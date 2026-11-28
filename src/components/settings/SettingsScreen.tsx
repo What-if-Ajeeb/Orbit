@@ -9,9 +9,8 @@ import {
   Text,
   View,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-
 import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { useBottomContentInset } from '@/hooks/useBottomContentInset';
 import { layout, spacing, typography } from '@/theme';
 
 import { SettingsHeader } from './SettingsHeader';
@@ -35,7 +34,7 @@ export function SettingsScreen({
 }: SettingsScreenProps) {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
-  const insets = useSafeAreaInsets();
+  const bottomInset = useBottomContentInset();
 
   return (
     <View style={styles.root}>
@@ -53,7 +52,7 @@ export function SettingsScreen({
           <ScrollView
             contentContainerStyle={[
               styles.content,
-              { paddingBottom: insets.bottom + spacing.xl },
+              { paddingBottom: bottomInset },
             ]}
             keyboardDismissMode="on-drag"
             keyboardShouldPersistTaps="handled"

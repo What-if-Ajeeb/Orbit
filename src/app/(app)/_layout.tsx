@@ -106,7 +106,7 @@ function AppLayoutContent() {
             headerShown: false,
             contentStyle: {
               backgroundColor: colors.background,
-              // Applied once, only on routes that show the floating footer.
+              // Floating pill reserve; screens add only their own content gap.
               paddingBottom: reserve,
             },
             animation: 'slide_from_right',

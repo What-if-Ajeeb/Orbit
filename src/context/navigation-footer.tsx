@@ -1,7 +1,8 @@
 import { createContext, useContext, useMemo, type PropsWithChildren } from 'react';
 import { useGlobalSearchParams, usePathname } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { BOTTOM_NAV_RESERVE } from '@/components/BottomNavigation';
+import { bottomNavReserve } from '@/components/BottomNavigation';
 import { useTabletLayout } from '@/context/tablet-layout';
 import { isBottomNavRoute, type BottomNavChatParams } from '@/lib/bottom-navigation';
 
@@ -25,6 +26,7 @@ export function NavigationFooterProvider({ children }: PropsWithChildren) {
   const pathname = usePathname();
   const params = useGlobalSearchParams<BottomNavChatParams>();
   const { layout } = useTabletLayout();
+  const insets = useSafeAreaInsets();
 
   const visible =
     layout.showBottomNav &&
@@ -32,8 +34,11 @@ export function NavigationFooterProvider({ children }: PropsWithChildren) {
     !layout.keyboardVisible;
 
   const value = useMemo<NavigationFooterContextValue>(
-    () => ({ visible, reserve: visible ? BOTTOM_NAV_RESERVE : 0 }),
-    [visible]
+    () => ({
+      visible,
+      reserve: visible ? bottomNavReserve(insets.bottom) : 0,
+    }),
+    [insets.bottom, visible]
   );
 
   return (

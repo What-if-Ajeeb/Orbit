@@ -1,16 +1,19 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import { radius, spacing } from '@/theme';
+import { layout, radius, spacing } from '@/theme';
 
 type FormMessageProps = {
   message: string | null;
+  /** Optional inline action, for example a retry button. */
+  action?: ReactNode;
   /** When provided, the banner shows a close button and can be dismissed. */
   onDismiss?: () => void;
 };
 
-export function FormError({ message, onDismiss }: FormMessageProps) {
+export function FormError({ message, action, onDismiss }: FormMessageProps) {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
 
@@ -22,13 +25,14 @@ export function FormError({ message, onDismiss }: FormMessageProps) {
     <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.banner}>
       <Ionicons name="alert-circle" size={18} color={colors.danger} style={styles.icon} />
       <Text style={styles.text}>{message}</Text>
+      {action ? <View style={styles.action}>{action}</View> : null}
       {onDismiss ? (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Dismiss message"
           hitSlop={12}
           onPress={onDismiss}
-          style={styles.close}
+          style={({ pressed }) => [styles.close, pressed && styles.pressed]}
         >
           <Ionicons name="close" size={18} color={colors.danger} />
         </Pressable>
@@ -41,17 +45,17 @@ const makeStyles = ({ colors }: AppTheme) =>
   StyleSheet.create({
     banner: {
       flexDirection: 'row',
-      alignItems: 'flex-start',
+      alignItems: 'center',
       gap: spacing.sm,
       backgroundColor: colors.dangerSoft,
       borderWidth: 1,
       borderColor: `${colors.danger}40`,
       borderRadius: radius.md,
-      paddingVertical: spacing.sm + 2,
+      paddingVertical: spacing.sm,
       paddingHorizontal: spacing.md,
     },
     icon: {
-      marginTop: 1,
+      flexShrink: 0,
     },
     text: {
       flex: 1,
@@ -59,7 +63,17 @@ const makeStyles = ({ colors }: AppTheme) =>
       fontSize: 14,
       lineHeight: 20,
     },
+    action: {
+      flexShrink: 0,
+    },
     close: {
-      marginTop: 1,
+      width: layout.iconButton,
+      height: layout.iconButton,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderRadius: radius.sm,
+    },
+    pressed: {
+      opacity: 0.7,
     },
   });

@@ -10,7 +10,13 @@ import { layout, radius, spacing, typography } from '@/theme';
 
 /** Shared with the app layout so main-screen content is never covered by the pill. */
 export const BOTTOM_NAV_PILL_HEIGHT = layout.touchTarget + spacing.xs * 2;
-export const BOTTOM_NAV_RESERVE = BOTTOM_NAV_PILL_HEIGHT + spacing.lg;
+
+/** Full vertical space the floating pill needs, including the device safe area. */
+export function bottomNavReserve(insetsBottom: number): number {
+  return BOTTOM_NAV_PILL_HEIGHT + Math.max(insetsBottom, spacing.sm) + spacing.md;
+}
+
+export const BOTTOM_NAV_RESERVE = bottomNavReserve(0);
 
 const BOTTOM_NAV_MAX_WIDTH = 420;
 
