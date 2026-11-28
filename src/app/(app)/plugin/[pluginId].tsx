@@ -95,13 +95,11 @@ export default function PluginHomeScreen() {
         ]}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.headerRow}>
-          <SidebarButton onPress={openSidebar} />
-          <ScreenHeader
-            title={route?.title ?? manifest.name}
-            subtitle={navEntry?.label ?? manifest.description}
-          />
-        </View>
+        <ScreenHeader
+          title={route?.title ?? manifest.name}
+          subtitle={navEntry?.label ?? manifest.description}
+          left={<SidebarButton onPress={openSidebar} />}
+        />
 
         <Pressable
           accessibilityRole="button"
@@ -357,11 +355,6 @@ const makeStyles = ({ colors, glass }: AppTheme) =>
     content: {
       paddingHorizontal: spacing.md,
       gap: spacing.md,
-    },
-    headerRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
     },
     backLink: {
       flexDirection: 'row',

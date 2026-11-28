@@ -257,13 +257,11 @@ export default function PluginsScreen() {
         ]}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.headerRow}>
-          <SidebarButton onPress={openSidebar} />
-          <ScreenHeader
-            title="Plugins"
-            subtitle="Install, approve and control every extension in one place."
-          />
-        </View>
+        <ScreenHeader
+          title="Plugins"
+          subtitle="Install, approve and control every extension in one place."
+          left={<SidebarButton onPress={openSidebar} />}
+        />
 
         <GlassView style={styles.stats}>
           <Stat label="Installed" value={snapshot.stats.installed} />
@@ -520,11 +518,6 @@ const makeStyles = ({ colors }: AppTheme) =>
     content: {
       paddingHorizontal: spacing.md,
       gap: spacing.md,
-    },
-    headerRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
     },
     stats: {
       flexDirection: 'row',

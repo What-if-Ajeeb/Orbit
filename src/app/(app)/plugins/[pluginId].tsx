@@ -222,13 +222,11 @@ export default function PluginDetailScreen() {
             },
           ]}
         >
-          <View style={styles.headerRow}>
-            <SidebarButton onPress={openSidebar} />
-            <ScreenHeader
-              title="Plugin not found"
-              subtitle={pluginId || 'Missing plugin id'}
-            />
-          </View>
+          <ScreenHeader
+            title="Plugin not found"
+            subtitle={pluginId || 'Missing plugin id'}
+            left={<SidebarButton onPress={openSidebar} />}
+          />
           <GlassView style={styles.section}>
             <EmptyState
               icon="help-circle-outline"
@@ -284,10 +282,11 @@ export default function PluginDetailScreen() {
         ]}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.headerRow}>
-          <SidebarButton onPress={openSidebar} />
-          <ScreenHeader title={manifest.name} subtitle={manifest.description} />
-        </View>
+        <ScreenHeader
+          title={manifest.name}
+          subtitle={manifest.description}
+          left={<SidebarButton onPress={openSidebar} />}
+        />
 
         <Pressable
           accessibilityRole="button"
@@ -716,11 +715,6 @@ const makeStyles = ({ colors }: AppTheme) =>
     content: {
       paddingHorizontal: spacing.md,
       gap: spacing.md,
-    },
-    headerRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
     },
     backLink: {
       flexDirection: 'row',

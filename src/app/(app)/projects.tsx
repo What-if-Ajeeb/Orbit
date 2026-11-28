@@ -20,6 +20,7 @@ import { StatusPill } from '@/components/StatusPill';
 import { useSession } from '@/context/auth';
 import { useSidebar } from '@/context/sidebar';
 import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { useBottomContentInset } from '@/hooks/useBottomContentInset';
 import { artifactTypeLabel, ArtifactStore, type ArtifactSummary } from '@/lib/artifacts';
 import { getChatStore, type Conversation } from '@/lib/chat';
 import { MASTER_AGENT } from '@/lib/permissions';
@@ -96,6 +97,7 @@ export default function ProjectsScreen() {
   const { user } = useSession();
   const db = useSQLiteContext();
   const insets = useSafeAreaInsets();
+  const bottomInset = useBottomContentInset();
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [conversations, setConversations] = useState<Conversation[]>([]);
@@ -200,7 +202,10 @@ export default function ProjectsScreen() {
   return (
     <View style={styles.screen}>
       <ScrollView
-        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing.xl }]}
+        contentContainerStyle={[
+          styles.content,
+          { paddingTop: insets.top + spacing.md, paddingBottom: bottomInset },
+        ]}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={() => void load()} tintColor={colors.accent} />
         }
