@@ -12,9 +12,6 @@ function migrationDb(version: number, columns: string[] = []) {
     execAsync: vi.fn(async (sql: string) => {
       executed.push(sql);
     }),
-    withTransactionAsync: vi.fn(async (task: () => Promise<void>) => {
-      await task();
-    }),
   };
 
   return { db: db as unknown as SQLiteDatabase, executed, mocks: db };
@@ -28,7 +25,7 @@ describe('database migration', () => {
 
     const sql = executed.join('\n');
 
-    expect(mocks.withTransactionAsync).not.toHaveBeenCalled();
+    expect(mocks.execAsync).not.toHaveBeenCalledWith('BEGIN');
     expect(sql).toContain('ALTER TABLE permission_requests ADD COLUMN resource_key');
     expect(sql).toContain('ALTER TABLE permission_grants ADD COLUMN choice');
     expect(sql).toContain('CREATE TABLE IF NOT EXISTS permission_denials');
@@ -45,13 +42,13 @@ describe('database migration', () => {
   });
 
   it('applies the older agent migration on the way to v17', async () => {
-    const { db, executed, mocks } = migrationDb(12, ['id', 'user_id', 'title']);
+    const { db, executed } = migrationDb(12, ['id', 'user_id', 'title']);
 
     await migrateDbIfNeeded(db);
 
     const sql = executed.join('\n');
 
-    expect(mocks.withTransactionAsync).toHaveBeenCalledTimes(1);
+    expect(executed.filter((sql) => sql === 'BEGIN')).toHaveLength(1);
     expect(sql).toContain('ALTER TABLE conversations ADD COLUMN agent_id TEXT');
     expect(sql).toContain("UPDATE conversations SET agent_id = 'master'");
     expect(sql).toContain('CREATE TABLE IF NOT EXISTS agent_configs');

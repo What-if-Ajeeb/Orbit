@@ -1,5 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
+import { runInTransaction } from '../db-transaction';
 import { MemoryStore, type MemoryEntry, type MemoryScope } from '../memory/store';
 import { recordHybridEvent } from '../hybrid-agent/audit';
 
@@ -337,7 +338,7 @@ export async function applyHermesMemoryWrite(
     return invalidate(error instanceof Error ? error.message : 'Memory write overflowed its budget.');
   }
 
-  await db.withTransactionAsync(async () => {
+  await runInTransaction(db, async () => {
     const fresh = await getRow(db, input.userId, input.id);
     if (!fresh || fresh.state !== 'approved') {
       throw new Error('The memory write was resolved before it could be applied.');

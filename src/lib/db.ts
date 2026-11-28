@@ -1,5 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
+import { runInTransaction } from './db-transaction';
+
 export const DATABASE_NAME = 'orbit.db';
 
 /**
@@ -695,7 +697,7 @@ export async function migrateDbIfNeeded(db: SQLiteDatabase): Promise<void> {
 
     // One transaction keeps the column, backfill, and supporting tables in
     // lockstep. A crash mid-migration must not leave agent_id NULL forever.
-    await db.withTransactionAsync(async () => {
+    await runInTransaction(db, async () => {
       if (!hasAgentId) {
         await db.execAsync(`
           ALTER TABLE conversations ADD COLUMN agent_id TEXT;
