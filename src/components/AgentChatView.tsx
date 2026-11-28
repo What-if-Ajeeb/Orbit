@@ -142,6 +142,34 @@ function looksOffline(error: unknown): boolean {
   );
 }
 
+function looksLikeStorageError(error: unknown): boolean {
+  const text = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
+  const message = text.toLowerCase();
+  return (
+    message.includes('sqlite') ||
+    message.includes('transaction') ||
+    message.includes('database') ||
+    message.includes('cannot start') ||
+    message.includes('begin') ||
+    message.includes('commit') ||
+    message.includes('rollback') ||
+    message.includes('locked')
+  );
+}
+
+/** Keep SQLite details in logs; show a calm, actionable message in the banner. */
+function chatErrorMessage(
+  error: unknown,
+  fallback = 'Something went wrong. Please try again.'
+): string {
+  if (looksLikeStorageError(error)) {
+    console.warn('Chat storage error:', error);
+    return "Couldn't save this message. Try again.";
+  }
+
+  return error instanceof Error ? error.message : typeof error === 'string' ? error : fallback;
+}
+
 function historyAttachments(message: ChatMessage): LlmAttachment[] {
   return (message.attachments ?? []).map((attachment) => ({
     name: attachment.name,
@@ -714,11 +742,7 @@ export function AgentChatView({
           await refreshConversations();
         }
       } else {
-        setError(
-          sendError instanceof Error
-            ? sendError.message
-            : 'Something went wrong. Please try again.'
-        );
+        setError(chatErrorMessage(sendError));
       }
     } finally {
       abortRef.current = null;

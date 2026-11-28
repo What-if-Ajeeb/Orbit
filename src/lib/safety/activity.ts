@@ -2,6 +2,7 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
 import type { SQLiteDatabase } from 'expo-sqlite';
 
+import { runInTransaction } from '../db-transaction';
 import { redactSecrets, truncate } from '../permissions/redact';
 import type { ActivityInput, ActivityRecord } from './types';
 
@@ -108,7 +109,7 @@ export class ActivityStore {
 
   async append(input: ActivityInput): Promise<ActivityRecord> {
     let saved: ActivityRecord | null = null;
-    await this.db.withTransactionAsync(async () => {
+    await runInTransaction(this.db, async () => {
       const [previous, sequenceRow] = await Promise.all([
         this.db.getFirstAsync(
           `SELECT hash FROM agent_activity WHERE user_id = ? ORDER BY sequence DESC LIMIT 1`,

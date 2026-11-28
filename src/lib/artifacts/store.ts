@@ -1,5 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
+import { runInTransaction } from '../db-transaction';
 import {
   ARTIFACT_CONTENT_MAX,
   ARTIFACT_KV_KEY_MAX_CHARS,
@@ -275,7 +276,7 @@ export class ArtifactStore {
     const key = validateKvKey(rawKey);
     const value = validateKvValue(rawValue);
 
-    await this.db.withTransactionAsync(async () => {
+    await runInTransaction(this.db, async () => {
       await this.assertArtifactOwner(userId, id);
 
       const previous = await this.db.getFirstAsync<ArtifactKvValueRow>(
@@ -362,7 +363,7 @@ export class ArtifactStore {
     const now = Date.now();
     const id = newArtifactId();
 
-    await this.db.withTransactionAsync(async () => {
+    await runInTransaction(this.db, async () => {
       await this.db.runAsync(
         `INSERT INTO artifacts (id, user_id, conversation_id, title, type, language,
            current_version, created_at, updated_at)
@@ -413,7 +414,7 @@ export class ArtifactStore {
     const now = Date.now();
     const nextVersion = artifact.currentVersion + 1;
 
-    await this.db.withTransactionAsync(async () => {
+    await runInTransaction(this.db, async () => {
       await this.db.runAsync(
         `INSERT INTO artifact_versions (artifact_id, version, content, summary, created_at)
          VALUES (?, ?, ?, ?, ?)`,

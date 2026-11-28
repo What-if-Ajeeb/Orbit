@@ -8,6 +8,7 @@ import type {
   HybridTaskState,
 } from '../hybrid-agent/types';
 import { publishTaskLifecycleEvent } from '../buddy/event-sources';
+import { runInTransaction } from '../db-transaction';
 
 import { hashChain, stableJson } from './hash';
 import type {
@@ -671,7 +672,7 @@ export async function appendAgentTaskEvent(
   await ensureHybridSchema(db);
   const savedRef: { value: AgentTaskEvent | null } = { value: null };
 
-  await db.withTransactionAsync(async () => {
+  await runInTransaction(db, async () => {
     const [previous, sequenceRow] = await Promise.all([
       db.getFirstAsync(
         `SELECT previous_hash, hash FROM agent_task_events
@@ -1106,7 +1107,7 @@ export async function appendHybridAuditEvent(
   await ensureHybridSchema(db);
   let saved: HybridAuditEvent | null = null;
 
-  await db.withTransactionAsync(async () => {
+  await runInTransaction(db, async () => {
     const [previous, countRow] = await Promise.all([
       db.getFirstAsync<{ hash: string }>(
         `SELECT hash FROM hybrid_audit_events

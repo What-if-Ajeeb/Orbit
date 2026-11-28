@@ -1,5 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
+import { runInTransaction } from '../db-transaction';
 import type {
   InstallHistoryAction,
   InstallHistoryRecord,
@@ -705,7 +706,7 @@ export class SqlitePluginPersistence implements PluginPersistence {
 
   async transaction<T>(task: () => Promise<T>): Promise<T> {
     let result: T | undefined;
-    await this.db.withTransactionAsync(async () => {
+    await runInTransaction(this.db, async () => {
       result = await task();
     });
 
