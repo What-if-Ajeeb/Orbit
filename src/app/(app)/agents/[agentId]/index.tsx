@@ -2,6 +2,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AgentChatView } from '@/components/AgentChatView';
 import { EmptyState } from '@/components/EmptyState';
@@ -21,6 +22,7 @@ export default function AgentChatScreen() {
   const db = useSQLiteContext();
   const { user } = useSession();
   const { open: openSidebar } = useSidebar();
+  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ agentId?: string }>();
   const rawId = params.agentId;
   const agentId = typeof rawId === 'string' ? decodeURIComponent(rawId) : '';
@@ -67,7 +69,7 @@ export default function AgentChatScreen() {
     return (
       <View style={styles.root}>
         <GlassBackdrop />
-        <View style={styles.header}>
+        <View style={[styles.header, { paddingTop: insets.top + spacing.md }]}>
           <ScreenHeader title="Agent not found" left={<SidebarButton onPress={openSidebar} />} />
         </View>
         <EmptyState
@@ -96,6 +98,5 @@ const makeStyles = ({ colors }: AppTheme) =>
     },
     header: {
       paddingHorizontal: spacing.lg,
-      paddingTop: spacing.xl,
     },
   });

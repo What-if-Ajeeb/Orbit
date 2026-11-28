@@ -3,19 +3,23 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AgentActionCard } from '@/components/actions/AgentActionCard';
 import { useSession } from '@/context/auth';
 import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { useBottomContentInset } from '@/hooks/useBottomContentInset';
 import { getAgentAction } from '@/lib/agent-actions/service';
 import type { AgentActionRecord } from '@/lib/agent-actions/types';
-import { radius, spacing } from '@/theme';
+import { layout, radius, spacing } from '@/theme';
 
 export default function AgentActionScreen() {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
   const db = useSQLiteContext();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const bottomInset = useBottomContentInset();
   const { user } = useSession();
   const params = useLocalSearchParams<{ id?: string | string[] }>();
   const id = Array.isArray(params.id) ? params.id[0] : params.id;
@@ -50,7 +54,13 @@ export default function AgentActionScreen() {
   );
 
   return (
-    <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+    <ScrollView
+      contentContainerStyle={[
+        styles.content,
+        { paddingTop: insets.top + spacing.md, paddingBottom: bottomInset },
+      ]}
+      showsVerticalScrollIndicator={false}
+    >
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Go back"
@@ -100,9 +110,11 @@ const makeStyles = ({ colors }: AppTheme) =>
     back: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 6,
+      gap: spacing.xs,
       alignSelf: 'flex-start',
-      paddingVertical: spacing.xs,
+      minHeight: layout.touchTarget,
+      paddingHorizontal: spacing.xs,
+      borderRadius: radius.sm,
     },
     backText: {
       color: colors.text,

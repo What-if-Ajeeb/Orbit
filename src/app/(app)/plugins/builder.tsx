@@ -297,13 +297,11 @@ export default function PluginBuilderScreen() {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        <View style={styles.headerRow}>
-          <SidebarButton onPress={openSidebar} />
-          <ScreenHeader
-            title={editingId ? 'Edit Plugin' : 'Create Plugin'}
-            subtitle="Build a safe, declarative plugin in four guided steps."
-          />
-        </View>
+        <ScreenHeader
+          title={editingId ? 'Edit Plugin' : 'Create Plugin'}
+          subtitle="Build a safe, declarative plugin in four guided steps."
+          left={<SidebarButton onPress={openSidebar} />}
+        />
 
         <BuilderStepper steps={STEPS} active={step} onSelect={setStep} />
 
@@ -966,11 +964,6 @@ const makeStyles = ({ colors }: AppTheme) =>
     content: {
       paddingHorizontal: spacing.md,
       gap: spacing.md,
-    },
-    headerRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
     },
     loadingWrap: {
       flex: 1,

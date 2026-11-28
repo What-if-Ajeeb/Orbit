@@ -300,13 +300,11 @@ export default function MyPluginsScreen() {
         ]}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.headerRow}>
-          <SidebarButton onPress={openSidebar} />
-          <ScreenHeader
-            title="My Plugins"
-            subtitle="Locally built plugins, drafts and their lifecycle."
-          />
-        </View>
+        <ScreenHeader
+          title="My Plugins"
+          subtitle="Locally built plugins, drafts and their lifecycle."
+          left={<SidebarButton onPress={openSidebar} />}
+        />
 
         <View style={styles.ctaRow}>
           <Button
@@ -560,11 +558,6 @@ const makeStyles = ({ colors }: AppTheme) =>
     content: {
       paddingHorizontal: spacing.md,
       gap: spacing.md,
-    },
-    headerRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
     },
     ctaRow: {
       flexDirection: 'row',
