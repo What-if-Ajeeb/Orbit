@@ -15,7 +15,9 @@ import { useSession } from '@/context/auth';
 import { usePluginSnapshot } from '@/context/plugins';
 import { useSidebar } from '@/context/sidebar';
 import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { useBottomContentInset } from '@/hooks/useBottomContentInset';
 import { isAiConfigured, loadAiSettings } from '@/lib/ai/settings';
+import { DIAGNOSTICS_PLUGIN_ID } from '@/lib/plugins/builtins';
 import { completeTask, getTaskStats, listTasks, reopenTask, type Task, type TaskStats } from '@/lib/tasks';
 import { fonts, layout, radius, spacing } from '@/theme';
 
@@ -86,6 +88,7 @@ export default function HomeScreen() {
   const db = useSQLiteContext();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const bottomInset = useBottomContentInset();
   const { user } = useSession();
   const snapshot = usePluginSnapshot();
   const { open: openSidebar } = useSidebar();
@@ -126,6 +129,15 @@ export default function HomeScreen() {
   const firstName = user.name.split(/\s+/)[0] ?? user.name;
   const initials = getInitials(user.name);
 
+  const pluginNeedsAttention = snapshot.stats.errors > 0 || snapshot.stats.updates > 0;
+  const visibleWidgets = snapshot.widgets.filter((widget) => {
+    if (!widget.title?.trim() || !widget.description?.trim()) return false;
+    if (widget.pluginId === DIAGNOSTICS_PLUGIN_ID && widget.id === 'plugin-health') {
+      return pluginNeedsAttention;
+    }
+    return true;
+  });
+
   /** Opens the agent chat, optionally pre-filling the composer (the user still taps send). */
   function openChat(prompt?: string) {
     if (!prompt) {
@@ -164,7 +176,7 @@ export default function HomeScreen() {
       <ScrollView
         contentContainerStyle={[
           styles.content,
-          { paddingTop: insets.top + spacing.md, paddingBottom: spacing.xl + insets.bottom },
+          { paddingTop: insets.top + spacing.md, paddingBottom: bottomInset },
         ]}
         showsVerticalScrollIndicator={false}
         refreshControl={
@@ -258,11 +270,15 @@ export default function HomeScreen() {
         </GlassView>
 
         {/* Quick actions: each one maps to something the agent really does */}
-        <View style={styles.quickRow}>
-          <QuickAction icon="add-circle-outline" label="Add task" onPress={() => openChat('Add task ')} />
-          <QuickAction icon="alarm-outline" label="Remind me" onPress={() => openChat('Remind me to ')} />
-          <QuickAction icon="list-outline" label="Pending" onPress={() => openChat("What's pending?")} />
-          <QuickAction icon="checkbox-outline" label="All tasks" onPress={() => router.navigate('/tasks')} />
+        <View style={styles.quickGrid}>
+          <View style={styles.quickRow}>
+            <QuickAction icon="add-circle-outline" label="Add task" onPress={() => openChat('Add task ')} />
+            <QuickAction icon="alarm-outline" label="Remind me" onPress={() => openChat('Remind me to ')} />
+          </View>
+          <View style={styles.quickRow}>
+            <QuickAction icon="list-outline" label="Pending" onPress={() => openChat("What's pending?")} />
+            <QuickAction icon="checkbox-outline" label="All tasks" onPress={() => router.navigate('/tasks')} />
+          </View>
         </View>
 
         {/* Overview */}
@@ -273,7 +289,7 @@ export default function HomeScreen() {
         </View>
 
         {/* Plugin dashboard widgets: only running plugins with granted ui.contribute reach here. */}
-        {snapshot.widgets.length > 0 ? (
+        {visibleWidgets.length > 0 ? (
           <View style={styles.pluginSection}>
             <View style={styles.sectionRow}>
               <Text accessibilityRole="header" style={styles.sectionLabel}>
@@ -281,7 +297,7 @@ export default function HomeScreen() {
               </Text>
             </View>
             <View style={styles.pluginWidgetRow}>
-              {snapshot.widgets.map((widget) => (
+              {visibleWidgets.map((widget) => (
                 <Pressable
                   key={`${widget.pluginId}:${widget.id}`}
                   accessibilityRole="button"
@@ -484,15 +500,20 @@ const makeStyles = ({ colors }: AppTheme) =>
       color: colors.textMuted,
       fontSize: 14,
     },
-    quickRow: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
+    quickGrid: {
       gap: spacing.sm,
       marginTop: spacing.md,
     },
+    quickRow: {
+      flexDirection: 'row',
+      gap: spacing.sm,
+    },
     quickAction: {
+      flex: 1,
+      minWidth: 0,
       flexDirection: 'row',
       alignItems: 'center',
+      justifyContent: 'center',
       gap: spacing.xs + 2,
       minHeight: 44,
       paddingHorizontal: spacing.md,

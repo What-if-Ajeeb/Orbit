@@ -23,6 +23,7 @@ import { TextField } from '@/components/TextField';
 import { useSession } from '@/context/auth';
 import { useSidebar } from '@/context/sidebar';
 import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { useBottomContentInset } from '@/hooks/useBottomContentInset';
 import {
   ArtifactStore,
   artifactTypeLabel,
@@ -55,6 +56,7 @@ export default function ArtifactsScreen() {
   const db = useSQLiteContext();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const bottomInset = useBottomContentInset();
   const { user } = useSession();
   const { open: openSidebar } = useSidebar();
   const store = useMemo(() => new ArtifactStore(db), [db]);
@@ -255,7 +257,7 @@ export default function ArtifactsScreen() {
         }
         contentContainerStyle={[
           styles.content,
-          { paddingTop: insets.top + spacing.md, paddingBottom: spacing.xl + insets.bottom },
+          { paddingTop: insets.top + spacing.md, paddingBottom: bottomInset },
         ]}
         refreshControl={
           <RefreshControl

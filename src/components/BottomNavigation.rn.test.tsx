@@ -2,11 +2,14 @@
 import React from 'react';
 import { act, fireEvent, render } from '@testing-library/react-native';
 
+import { spacing } from '@/theme';
+
 import {
   BOTTOM_NAV_PILL_HEIGHT,
   BOTTOM_NAV_RESERVE,
   BottomNavigation,
   BottomNavigationBar,
+  bottomNavReserve,
 } from './BottomNavigation';
 
 const mockNavigate = jest.fn();
@@ -167,5 +170,6 @@ describe('BottomNavigation', () => {
       expect.arrayContaining([expect.objectContaining({ bottom: 10 })])
     );
     expect(BOTTOM_NAV_RESERVE).toBeGreaterThan(BOTTOM_NAV_PILL_HEIGHT);
+    expect(bottomNavReserve(34)).toBe(BOTTOM_NAV_PILL_HEIGHT + 34 + spacing.md);
   });
 });

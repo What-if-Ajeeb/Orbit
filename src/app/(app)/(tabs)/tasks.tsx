@@ -30,6 +30,7 @@ import { TaskWorkspaceControls } from '@/components/tasks/TaskWorkspaceControls'
 import { useSession } from '@/context/auth';
 import { useSidebar } from '@/context/sidebar';
 import { useTabletLayout } from '@/context/tablet-layout';
+import { useBottomContentInset } from '@/hooks/useBottomContentInset';
 import type { AgentTask } from '@/lib/agent-runtime/types';
 import { listAgentTasks } from '@/lib/agent-runtime/task-manager';
 import { parseTaskText } from '@/lib/dates';
@@ -66,6 +67,7 @@ export default function TasksScreen() {
   const styles = useStyles(makeStyles);
   const db = useSQLiteContext();
   const insets = useSafeAreaInsets();
+  const bottomInset = useBottomContentInset();
   const router = useRouter();
   const { user } = useSession();
   const { open: openSidebar } = useSidebar();
@@ -389,7 +391,7 @@ export default function TasksScreen() {
     </View>
   );
 
-  const listContentStyle = [styles.listContent, { paddingBottom: spacing.xl + insets.bottom }];
+  const listContentStyle = [styles.listContent, { paddingBottom: bottomInset }];
 
   // Rows are rendered by the section component so its collapse state stays in one place.
   const activeList = (

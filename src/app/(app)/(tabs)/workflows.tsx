@@ -27,6 +27,7 @@ import { TextField } from '@/components/TextField';
 import { useSession } from '@/context/auth';
 import { useSidebar } from '@/context/sidebar';
 import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { useBottomContentInset } from '@/hooks/useBottomContentInset';
 import { isAiConfigured, loadAiSettings } from '@/lib/ai/settings';
 import {
   WORKFLOW_INSTRUCTION_MAX,
@@ -77,6 +78,7 @@ export default function WorkflowsScreen() {
   const db = useSQLiteContext();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const bottomInset = useBottomContentInset();
   const { user } = useSession();
   const { open: openSidebar } = useSidebar();
 
@@ -355,7 +357,7 @@ export default function WorkflowsScreen() {
       <ScrollView
         contentContainerStyle={[
           styles.content,
-          { paddingTop: insets.top + spacing.md, paddingBottom: spacing.xl + insets.bottom },
+          { paddingTop: insets.top + spacing.md, paddingBottom: bottomInset },
         ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}

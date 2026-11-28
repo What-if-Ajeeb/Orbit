@@ -31,6 +31,7 @@ import { useSession } from '@/context/auth';
 import { useSidebar } from '@/context/sidebar';
 import { useTabletLayout } from '@/context/tablet-layout';
 import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { useBottomContentInset } from '@/hooks/useBottomContentInset';
 import { runAgent } from '@/lib/ai/agent';
 import { AgentTurnCancelledError } from '@/lib/agent-runtime/orchestrator';
 import type { AgentTask, AgentTaskStatus, AgentTaskVerification } from '@/lib/agent-runtime/types';
@@ -192,6 +193,7 @@ export function AgentChatView({
   const store = getChatStore(db);
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const bottomInset = useBottomContentInset();
   const { user } = useSession();
   const { open: openSidebar } = useSidebar();
   const { layout: responsive } = useTabletLayout();
@@ -1114,28 +1116,34 @@ export function AgentChatView({
         style={[
           styles.composerWrap,
           responsive.isTablet && styles.contentWide,
-          { paddingBottom: Math.max(insets.bottom, spacing.xs) },
+          { paddingBottom: bottomInset },
         ]}
       >
         <BuddyReactionStrip />
 
         {error ? (
-          <View style={styles.errorWrap}>
-            <FormError message={error} onDismiss={() => setError(null)} />
-            {retryPayload && !isSending ? (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => {
-                  void retry();
-                }}
-                style={({ pressed }) => [styles.retryButton, pressed && styles.pressed]}
-              >
-                <Text style={styles.retryText}>
-                  {looksOffline(error) ? 'Retry when back online' : 'Retry'}
-                </Text>
-              </Pressable>
-            ) : null}
-          </View>
+          <FormError
+            message={error}
+            onDismiss={() => {
+              setError(null);
+              setRetryPayload(null);
+            }}
+            action={
+              retryPayload && !isSending ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    void retry();
+                  }}
+                  style={({ pressed }) => [styles.retryButton, pressed && styles.pressed]}
+                >
+                  <Text style={styles.retryText}>
+                    {looksOffline(error) ? 'Retry when back online' : 'Retry'}
+                  </Text>
+                </Pressable>
+              ) : undefined
+            }
+          />
         ) : null}
 
         {taskNotice ? (
@@ -1612,15 +1620,12 @@ const makeStyles = ({ colors }: AppTheme) =>
       paddingTop: 4,
       gap: 4,
     },
-    errorWrap: {
-      gap: spacing.xs,
-    },
     retryButton: {
-      alignSelf: 'flex-start',
+      minHeight: layout.touchTarget,
       paddingHorizontal: spacing.md,
-      paddingVertical: spacing.xs,
       borderRadius: radius.sm,
       backgroundColor: colors.surfaceAlt,
+      justifyContent: 'center',
     },
     retryText: {
       color: colors.accent,
