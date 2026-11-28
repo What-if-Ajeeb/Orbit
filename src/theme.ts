@@ -38,8 +38,12 @@ export const palette = {
   dangerOnLight: '#B83243',
 } as const;
 
-/** Serif for headings and greetings; the system font everywhere else. */
+/** Inter for body copy; serif and mono remain platform-native accents. */
 export const fonts = {
+  sans: 'Inter_400Regular',
+  medium: 'Inter_500Medium',
+  semibold: 'Inter_600SemiBold',
+  bold: 'Inter_700Bold',
   serif: Platform.select({ ios: 'Georgia', default: 'serif' }) as string,
   mono: Platform.select({ ios: 'Menlo', default: 'monospace' }) as string,
 } as const;
@@ -177,18 +181,17 @@ export const spacing = {
 
 /**
  * Typography scale. Headings keep the ORBIT serif in the components that use
- * them; everything else uses the system sans font so no font download is
- * required.
+ * them; body copy uses bundled Inter so rendering is consistent offline.
  */
 export const typography = {
   display: { fontSize: 34, lineHeight: 40, fontWeight: '600', letterSpacing: -0.8 },
   title: { fontSize: 27, lineHeight: 33, fontWeight: '600', letterSpacing: -0.4 },
   section: { fontSize: 18, lineHeight: 24, fontWeight: '600', letterSpacing: -0.2 },
-  body: { fontSize: 15, lineHeight: 22, fontWeight: '400' },
-  bodySmall: { fontSize: 13, lineHeight: 19, fontWeight: '400' },
-  caption: { fontSize: 12, lineHeight: 17, fontWeight: '400' },
+  body: { fontFamily: fonts.sans, fontSize: 15, lineHeight: 22, fontWeight: '400' },
+  bodySmall: { fontFamily: fonts.sans, fontSize: 13, lineHeight: 19, fontWeight: '400' },
+  caption: { fontFamily: fonts.sans, fontSize: 12, lineHeight: 17, fontWeight: '400' },
   overline: { fontSize: 11, lineHeight: 14, fontWeight: '700', letterSpacing: 1.4 },
-  button: { fontSize: 15, lineHeight: 20, fontWeight: '600' },
+  button: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 20, fontWeight: '600' },
   code: { fontSize: 13, lineHeight: 19, fontWeight: '500' },
 } as const;
 

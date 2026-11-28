@@ -9,7 +9,7 @@ import {
   type TextInputProps,
 } from 'react-native';
 
-import { layout, radius, spacing, typography } from '@/theme';
+import { fonts, layout, radius, spacing, typography } from '@/theme';
 
 
 type TextFieldProps = Omit<TextInputProps, 'style'> & {
@@ -86,17 +86,16 @@ const makeStyles = ({ colors }: AppTheme) =>
   input: {
     flex: 1,
     color: colors.text,
-    fontSize: typography.body.fontSize,
+    ...typography.body,
     paddingVertical: spacing.sm + 4,
   },
   toggle: {
     color: colors.blue,
-    fontSize: 14,
-    fontWeight: '600',
+    ...typography.bodySmall,
+    fontFamily: fonts.medium,
   },
   hint: {
     color: colors.textFaint,
-    fontSize: 12,
-    lineHeight: 17,
+    ...typography.caption,
   },
   });

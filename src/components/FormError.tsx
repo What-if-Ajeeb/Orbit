@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import { layout, radius, spacing } from '@/theme';
+import { layout, radius, spacing, typography } from '@/theme';
 
 type FormMessageProps = {
   message: string | null;
@@ -60,8 +60,7 @@ const makeStyles = ({ colors }: AppTheme) =>
     text: {
       flex: 1,
       color: colors.danger,
-      fontSize: 14,
-      lineHeight: 20,
+      ...typography.bodySmall,
     },
     action: {
       flexShrink: 0,

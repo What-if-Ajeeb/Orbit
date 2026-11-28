@@ -3,6 +3,7 @@ import type { PropsWithChildren } from 'react';
 import { useMemo } from 'react';
 
 import { useAppTheme } from '@/context/theme';
+import { fonts } from '@/theme';
 
 export function PaperThemeBridge({ children }: PropsWithChildren) {
   const { colors, isLight } = useAppTheme();
@@ -11,6 +12,13 @@ export function PaperThemeBridge({ children }: PropsWithChildren) {
     const base = isLight ? MD3LightTheme : MD3DarkTheme;
     return {
       ...base,
+      fonts: {
+        ...base.fonts,
+        regular: fonts.sans,
+        medium: fonts.medium,
+        light: fonts.sans,
+        thin: fonts.sans,
+      },
       roundness: 14,
       colors: {
         ...base.colors,
