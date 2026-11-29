@@ -81,6 +81,11 @@ export type ChatStore = {
   ): Promise<Conversation[]>;
   getConversation(userId: number, conversationId: number): Promise<Conversation | null>;
   createConversation(userId: number, title?: string, agentId?: string | null): Promise<Conversation>;
+  renameConversation(
+    userId: number,
+    conversationId: number,
+    title: string
+  ): Promise<Conversation>;
   listMessages(
     userId: number,
     conversationId: number,
@@ -408,6 +413,25 @@ export function createSqliteChatStore(db: SQLiteDatabase): ChatStore {
         createdAt: now,
         updatedAt: now,
       };
+    },
+
+    async renameConversation(userId, conversationId, title) {
+      const clean = cleanTitle(title) || 'New chat';
+
+      await db.runAsync(
+        `UPDATE conversations SET title = ? WHERE id = ? AND user_id = ?`,
+        clean,
+        conversationId,
+        userId
+      );
+
+      const updated = await getConversation(userId, conversationId);
+
+      if (!updated) {
+        throw new Error('Conversation not found.');
+      }
+
+      return updated;
     },
 
     async listMessages(userId, conversationId, limit = 100) {

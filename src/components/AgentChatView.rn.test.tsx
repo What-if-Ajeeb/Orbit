@@ -27,6 +27,15 @@ const mockStore = {
   })),
   listMessages: jest.fn(async () => []),
   addMessage: jest.fn(async () => ({})),
+  renameConversation: jest.fn(async (_userId: number, conversationId: number, title: string) => ({
+    id: conversationId,
+    userId: 1,
+    title,
+    agentId: 'research',
+    messageCount: 0,
+    createdAt: 1,
+    updatedAt: 1,
+  })),
   deleteConversation: jest.fn(async () => undefined),
 };
 
@@ -1013,5 +1022,118 @@ describe('AgentChatView', () => {
     await waitFor(() => expect(view.getByText('Needs a decision')).toBeTruthy());
     expect(view.getByText(/Task .* needs review/)).toBeTruthy();
     expect(view.getByText('Review the proposed change.')).toBeTruthy();
+  });
+
+  it('shows the conversation title and provider subtitle in the header', async () => {
+    seedConversation([
+      { id: 1, role: 'user', content: 'Question', traces: [], artifacts: [], createdAt: 1 },
+    ]);
+
+    const view = await render(<AgentChatView agent={AGENT} />);
+
+    await waitFor(() => expect(view.getAllByText('Saved chat').length).toBeGreaterThan(0));
+    expect(view.getByText('Research Agent · Ollama · local')).toBeTruthy();
+  });
+
+  it('offers starter prompts that can begin a chat', async () => {
+    const view = await render(<AgentChatView agent={AGENT} />);
+
+    await waitFor(() => expect(view.getByText('Chat with Research Agent')).toBeTruthy());
+    const suggestion = 'Explain a concept in simple terms';
+    expect(view.getByLabelText(`Suggestion: ${suggestion}`)).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.press(view.getByLabelText(`Suggestion: ${suggestion}`));
+    });
+
+    await waitFor(() => expect(mockAgent.runAgent).toHaveBeenCalledTimes(1));
+    const input = mockAgent.runAgent.mock.calls[0][0] as {
+      history: { role: string; content: string }[];
+    };
+    expect(input.history[input.history.length - 1].content).toBe(suggestion);
+  });
+
+  it('starts a new chat from the header', async () => {
+    seedConversation([
+      { id: 1, role: 'user', content: 'Question', traces: [], artifacts: [], createdAt: 1 },
+    ]);
+
+    const view = await render(<AgentChatView agent={AGENT} />);
+
+    await waitFor(() => expect(view.getAllByText('Saved chat').length).toBeGreaterThan(0));
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('New chat'));
+    });
+
+    await waitFor(() =>
+      expect(mockStore.createConversation).toHaveBeenCalledWith(1, 'New chat', 'research')
+    );
+  });
+
+  it('renames the active chat from the overflow menu', async () => {
+    seedConversation([
+      { id: 1, role: 'user', content: 'Question', traces: [], artifacts: [], createdAt: 1 },
+    ]);
+
+    const view = await render(<AgentChatView agent={AGENT} />);
+
+    await waitFor(() => expect(view.getAllByText('Saved chat').length).toBeGreaterThan(0));
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Chat options'));
+    });
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Rename chat'));
+    });
+
+    await act(async () => {
+      fireEvent.changeText(view.getByLabelText('Chat title'), 'Renamed chat');
+    });
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Save chat title'));
+    });
+
+    await waitFor(() =>
+      expect(mockStore.renameConversation).toHaveBeenCalledWith(1, 7, 'Renamed chat')
+    );
+    await waitFor(() => expect(view.getAllByText('Renamed chat').length).toBeGreaterThan(0));
+  });
+
+  it('deletes the active chat from the overflow menu', async () => {
+    const alertSpy = jest.spyOn(require('react-native').Alert, 'alert').mockImplementation(
+      (_title?: string, _message?: string, buttons?: { text: string; onPress?: () => void }[]) => {
+        buttons?.[1]?.onPress?.();
+      }
+    );
+    seedConversation([
+      { id: 1, role: 'user', content: 'Question', traces: [], artifacts: [], createdAt: 1 },
+    ]);
+
+    const view = await render(<AgentChatView agent={AGENT} />);
+
+    await waitFor(() => expect(view.getAllByText('Saved chat').length).toBeGreaterThan(0));
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Chat options'));
+    });
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Delete chat'));
+    });
+
+    await waitFor(() => expect(mockStore.deleteConversation).toHaveBeenCalledWith(1, 7));
+    alertSpy.mockRestore();
+  });
+
+  it('keeps creator mode available from the overflow menu', async () => {
+    const view = await render(<AgentChatView agent={AGENT} allowCreatorMode />);
+
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Chat options'));
+    });
+    expect(view.getByLabelText('Enable creator mode')).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Enable creator mode'));
+    });
+
+    expect(view.getByText('Creator mode — cordis tools active')).toBeTruthy();
   });
 });

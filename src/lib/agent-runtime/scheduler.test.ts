@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => {
   const chatStore = {
     getConversation: vi.fn(async () => null),
     createConversation: vi.fn(async () => ({ id: 42 })),
+    renameConversation: vi.fn(async () => ({ id: 42 })),
     listConversations: vi.fn(async () => []),
     listMessages: vi.fn(async () => []),
     addMessage: vi.fn(async () => 1),
