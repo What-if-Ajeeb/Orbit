@@ -475,9 +475,11 @@ describe('AgentChatView', () => {
     await waitFor(() => expect(mockAgent.runAgent).toHaveBeenCalledTimes(1));
 
     const input = mockAgent.runAgent.mock.calls[0][0] as {
-      history: { attachments?: { data: string }[] }[];
+      history: { content: string; attachments?: { data: string }[] }[];
     };
-    expect(input.history[input.history.length - 1]?.attachments?.[0]?.data).toBe('abc123');
+    const latest = input.history[input.history.length - 1];
+    expect(latest?.attachments?.[0]?.data).toBe('abc123');
+    expect(latest?.content).toBe('[Attached image: photo.jpg]');
   });
 
   it('sends a prepared message from the hardware keyboard', async () => {

@@ -8,6 +8,7 @@ import {
   saveAgentConfig,
   type AgentConfig,
 } from '../agent-settings';
+import { userContentWithAttachmentFallback } from '../ai/attachment-content';
 import { parseArtifactToolRef } from '../ai/artifact-tools';
 import { runLocalAgent, type LocalToolExecutor } from '../ai/local-agent';
 import { agentToolRegistry, listAgentTools } from '../ai/tools';
@@ -872,17 +873,21 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
             ...input.history
               .filter((item) => item.content.trim().length > 0 || (item.attachments?.length ?? 0) > 0)
               .slice(-20)
-              .map((item) =>
-                (item.role === 'user'
-                  ? {
-                      role: 'user',
-                      content: item.content,
-                      ...(item.attachments && item.attachments.length > 0
-                        ? { attachments: item.attachments as LlmAttachment[] }
-                        : {}),
-                    }
-                  : { role: 'assistant', content: item.content }) as LlmMessage
-              ),
+              .map((item) => {
+                if (item.role !== 'user') {
+                  return { role: 'assistant' as const, content: item.content } as LlmMessage;
+                }
+
+                const attachments =
+                  item.attachments && item.attachments.length > 0
+                    ? (item.attachments as LlmAttachment[])
+                    : [];
+                return {
+                  role: 'user' as const,
+                  content: userContentWithAttachmentFallback(item.content, attachments),
+                  ...(attachments.length > 0 ? { attachments } : {}),
+                } as LlmMessage;
+              }),
           ];
 
           let aiText = '';

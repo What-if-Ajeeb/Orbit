@@ -149,6 +149,8 @@ export const ChatBubble = memo(function ChatBubble({
   const styles = useStyles(makeStyles);
   const isUser = message.role === 'user';
   const attachments = message.attachments ?? [];
+  const hasText = message.content.trim().length > 0;
+  const hasAttachments = attachments.length > 0;
   const toolEvents = message.toolEvents ?? [];
   const taskStatus = message.agentTaskId
     ? message.agentVerified === true
@@ -166,32 +168,36 @@ export const ChatBubble = memo(function ChatBubble({
 
   return (
     <View style={[styles.wrap, isUser ? styles.wrapUser : styles.wrapAssistant]}>
-      <View
-        style={[
-          styles.bubble,
-          isUser ? styles.userBubble : styles.assistantBubble,
-          structured && !isUser && styles.structuredBubble,
-        ]}
-      >
-        {hasChatMarkdown(message.content) ? (
-          <MarkdownText content={message.content} />
-        ) : (
-          <Text selectable style={[styles.text, isUser && styles.userText]}>
-            {message.content}
-          </Text>
-        )}
-      </View>
+      {hasText || hasAttachments ? (
+        <View
+          style={[
+            styles.bubble,
+            isUser ? styles.userBubble : styles.assistantBubble,
+            structured && !isUser && styles.structuredBubble,
+            hasText && hasAttachments && styles.bubbleGroup,
+          ]}
+        >
+          {hasText ? (
+            hasChatMarkdown(message.content) ? (
+              <MarkdownText content={message.content} />
+            ) : (
+              <Text selectable style={[styles.text, isUser && styles.userText]}>
+                {message.content}
+              </Text>
+            )
+          ) : null}
+          {hasAttachments ? (
+            <View style={styles.attachments}>
+              {attachments.map((attachment) => (
+                <AttachmentCard key={attachment.id} attachment={attachment} />
+              ))}
+            </View>
+          ) : null}
+        </View>
+      ) : null}
 
       {message.interrupted ? (
         <Text style={styles.interrupted}>Stopped early — this is a partial reply.</Text>
-      ) : null}
-
-      {attachments.length > 0 ? (
-        <View style={styles.attachments}>
-          {attachments.map((attachment) => (
-            <AttachmentCard key={attachment.id} attachment={attachment} />
-          ))}
-        </View>
       ) : null}
 
       {message.artifacts.length > 0 ? (
@@ -277,6 +283,9 @@ const makeStyles = ({ colors }: AppTheme) =>
     letterSpacing: 1.4,
   },
   bubble: {},
+  bubbleGroup: {
+    gap: spacing.sm,
+  },
   userBubble: {
     backgroundColor: colors.surfaceAlt,
     borderRadius: radius.lg,
@@ -319,7 +328,6 @@ const makeStyles = ({ colors }: AppTheme) =>
   },
   attachments: {
     gap: 6,
-    paddingTop: 4,
     alignSelf: 'stretch',
   },
   artifacts: {

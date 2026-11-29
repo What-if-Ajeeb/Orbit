@@ -53,6 +53,26 @@ export function safeImageAttachments(attachments: LlmAttachment[] = []): ImageDa
     .filter((image) => image.data.length > 0);
 }
 
+/** Keeps user turns non-empty for models without duplicating provider document text. */
+export function userContentWithAttachmentFallback(
+  text: string,
+  attachments: LlmAttachment[] = []
+): string {
+  if (text.trim().length > 0) return text;
+
+  const images = attachments.filter((item) => item.kind === 'image');
+  if (images.length > 0) {
+    return buildAttachmentText(images);
+  }
+
+  const documents = attachments.filter((item) => item.kind === 'document');
+  if (documents.length > 0) {
+    return buildAttachmentText(documents);
+  }
+
+  return '(see attachment)';
+}
+
 export function combineUserContent(message: string, attachments: LlmAttachment[] = []): string {
   const extra = buildAttachmentText(attachments);
 
