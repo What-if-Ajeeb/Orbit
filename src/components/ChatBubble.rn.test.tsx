@@ -3,7 +3,7 @@ import React from 'react';
 import { render } from '@testing-library/react-native';
 
 import type { AgentTask } from '@/lib/agent-runtime/types';
-import type { ChatMessage } from '@/lib/chat';
+import type { ChatAttachment, ChatMessage } from '@/lib/chat';
 
 jest.setTimeout(30_000);
 
@@ -113,6 +113,34 @@ function message(overrides: Partial<ChatMessage> = {}): ChatMessage {
   };
 }
 
+function imageAttachment(): ChatAttachment {
+  return {
+    id: 'attachment-1',
+    name: 'photo.jpg',
+    kind: 'image',
+    mimeType: 'image/jpeg',
+    uri: 'file:///photo.jpg',
+    size: 1024,
+  };
+}
+
+function hasEmptyTextChild(node: unknown): boolean {
+  if (Array.isArray(node)) {
+    return node.some(hasEmptyTextChild);
+  }
+  if (!node || typeof node !== 'object') {
+    return false;
+  }
+
+  const value = node as { props?: { children?: unknown }; children?: unknown };
+  const propsChildren = value.props?.children;
+  return (
+    propsChildren === '' ||
+    hasEmptyTextChild(propsChildren) ||
+    hasEmptyTextChild(value.children)
+  );
+}
+
 describe('ChatBubble structured output', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -168,6 +196,50 @@ describe('ChatBubble structured output', () => {
     expect(view.getByText('code')).toBeTruthy();
     expect(view.getByText('first item')).toBeTruthy();
     expect(view.getByText('<script>alert(1)</script>')).toBeTruthy();
+  });
+
+  it('renders an attachment-only message without an empty text bubble', async () => {
+    const view = await render(
+      <ChatBubble
+        message={message({
+          role: 'user',
+          content: '',
+          attachments: [imageAttachment()],
+          artifacts: [],
+          traces: [],
+        })}
+      />
+    );
+
+    expect(view.getByText('photo.jpg')).toBeTruthy();
+    expect(view.getByText('Image')).toBeTruthy();
+    expect(hasEmptyTextChild(view.toJSON())).toBe(false);
+  });
+
+  it('groups message text and attachments inside one bubble', async () => {
+    const view = await render(
+      <ChatBubble
+        message={message({
+          role: 'user',
+          content: 'Look at this',
+          attachments: [imageAttachment()],
+          artifacts: [],
+          traces: [],
+        })}
+      />
+    );
+
+    const caption = view.getByText('Look at this');
+    const attachmentName = view.getByText('photo.jpg');
+    const bubble = caption.parent;
+
+    expect(bubble?.props.style).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ backgroundColor: expect.any(String) }),
+        expect.objectContaining({ gap: expect.any(Number) }),
+      ])
+    );
+    expect(attachmentName.parent?.parent?.parent?.parent).toBe(bubble);
   });
 
   it('marks interrupted replies as partial', async () => {
