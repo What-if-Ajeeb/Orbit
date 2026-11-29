@@ -4,6 +4,11 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { runAgent, type AgentResult } from '@/lib/ai/agent';
 import type { LlmAttachment } from '@/lib/ai/types';
 import { isAiConfigured, loadAiSettings, type AiSettings } from '@/lib/ai/settings';
+import {
+  dropHeldTaskCompletions,
+  holdTaskCompletions,
+  releaseTaskCompletions,
+} from '@/lib/buddy/events';
 import type { AgentIdentity } from '@/lib/permissions';
 import type { ChatMessage, ChatStore, Conversation, ToolExecutionEvent } from '@/lib/chat';
 import { toChatAttachments, toLlmAttachments } from '@/lib/chat-attachments';
@@ -18,6 +23,7 @@ import {
   type ChatTurnHistoryMode,
   type ChatTurnPayload,
   type StreamBatcher,
+  type TaskNotice,
 } from '@/lib/chat-turn';
 import type { AgentTaskStatus, AgentTaskVerification } from '@/lib/agent-runtime/types';
 
@@ -67,6 +73,16 @@ function historySourceMessages(
   return [];
 }
 
+type PendingAssistantSave = {
+  userId: number;
+  conversationId: number;
+  content: string;
+  traces: string[];
+  artifacts: ChatMessage['artifacts'];
+  meta: Parameters<ChatStore['addMessage']>[6];
+  taskNotice: TaskNotice;
+};
+
 export type UseChatTurnOptions = {
   db: SQLiteDatabase;
   user: { id: number; name: string } | null;
@@ -104,6 +120,8 @@ export function useChatTurn({
   const toolEventsRef = useRef<Map<string, ToolExecutionEvent>>(new Map());
   const activeTaskIdRef = useRef<string | null>(null);
   const activePayloadRef = useRef<ChatTurnPayload | null>(null);
+  const pendingSaveRef = useRef<PendingAssistantSave | null>(null);
+  const completionHoldRef = useRef(false);
   const batcherRef = useRef<StreamBatcher | null>(null);
 
   const flushStream = useCallback(() => {
@@ -112,6 +130,10 @@ export function useChatTurn({
 
   useEffect(
     () => () => {
+      if (completionHoldRef.current) {
+        releaseTaskCompletions({ drop: true });
+        completionHoldRef.current = false;
+      }
       abortRef.current?.abort();
       batcherRef.current?.dispose();
     },
@@ -124,6 +146,42 @@ export function useChatTurn({
       await onConversationsRefreshed();
     },
     [onConversationsRefreshed, onMessagesChanged, store, user?.id]
+  );
+
+  /** Storage-only retry: the generated reply is never given back to the model. */
+  const saveAssistant = useCallback(
+    async (pending: PendingAssistantSave, attempts = 3) => {
+      let lastError: unknown = null;
+
+      for (let attempt = 0; attempt < attempts; attempt += 1) {
+        try {
+          const saved = await store.addMessage(
+            pending.userId,
+            pending.conversationId,
+            'assistant',
+            pending.content,
+            pending.traces,
+            pending.artifacts,
+            pending.meta
+          );
+          try {
+            await persistMessages(pending.conversationId);
+          } catch (refreshError) {
+            // The reply is durable; a failed list refresh must not duplicate it.
+            console.warn('Chat list refresh failed after saving.', refreshError);
+          }
+          return saved;
+        } catch (error) {
+          lastError = error;
+          if (attempt < attempts - 1) {
+            await new Promise((resolve) => setTimeout(resolve, 120 * (attempt + 1)));
+          }
+        }
+      }
+
+      throw lastError ?? new Error('The reply could not be saved.');
+    },
+    [persistMessages, store]
   );
 
   const run = useCallback(
@@ -154,6 +212,18 @@ export function useChatTurn({
       toolEventsRef.current.clear();
       activeTaskIdRef.current = null;
       activePayloadRef.current = nextPayload;
+      pendingSaveRef.current = null;
+
+      // A previous save failure keeps its completion held for inline retry; a
+      // brand-new turn abandons it so stale Buddy reactions cannot be replayed.
+      if (completionHoldRef.current) {
+        dropHeldTaskCompletions();
+        releaseTaskCompletions({ drop: true });
+        completionHoldRef.current = false;
+      }
+      holdTaskCompletions();
+      completionHoldRef.current = true;
+      let keepCompletionHold = false;
       batcherRef.current?.dispose();
       batcherRef.current = createStreamBatcher((text) => {
         streamRef.current = text;
@@ -261,35 +331,52 @@ export function useChatTurn({
         const verified = turnStatus === 'completed' && turnVerification.verified;
 
         activeTaskIdRef.current = result.taskId;
+        const taskNotice: TaskNotice = {
+          taskId: result.taskId,
+          status: turnStatus,
+          hybridState: result.hybridState,
+          verified,
+          reason: turnVerification.reason,
+        };
         dispatch({
           type: 'succeeded',
-          taskNotice: {
-            taskId: result.taskId,
-            status: turnStatus,
-            hybridState: result.hybridState,
-            verified,
-            reason: turnVerification.reason,
-          },
+          taskNotice,
           clearPayload: verified,
         });
 
-        await store.addMessage(
-          user.id,
+        pendingSaveRef.current = {
+          userId: user.id,
           conversationId,
-          'assistant',
-          result.reply,
-          result.traces,
-          result.artifacts,
-          {
+          content: result.reply,
+          traces: result.traces,
+          artifacts: result.artifacts,
+          meta: {
             toolEvents,
             agentId: scopeAgentId,
             agentTaskId: result.taskId,
             agentStatus: turnStatus,
             agentVerified: verified,
             verification: turnVerification,
+          },
+          taskNotice,
+        };
+
+        try {
+          await saveAssistant(pendingSaveRef.current);
+          pendingSaveRef.current = null;
+          if (completionHoldRef.current) {
+            releaseTaskCompletions();
+            completionHoldRef.current = false;
           }
-        );
-        await persistMessages(conversationId);
+        } catch (saveError) {
+          console.warn('[chat-turn] reply kept for save-only retry', saveError);
+          keepCompletionHold = true;
+          dispatch({
+            type: 'failed',
+            failure: mapChatError(saveError, userMessageId),
+          });
+          return;
+        }
 
         if (verified) {
           activePayloadRef.current = null;
@@ -366,6 +453,10 @@ export function useChatTurn({
           }
         }
       } finally {
+        if (completionHoldRef.current && !keepCompletionHold) {
+          releaseTaskCompletions({ drop: true });
+          completionHoldRef.current = false;
+        }
         abortRef.current = null;
         batcherRef.current?.dispose();
         batcherRef.current = null;
@@ -384,6 +475,7 @@ export function useChatTurn({
       onMessagesChanged,
       onSettingsLoaded,
       persistMessages,
+      saveAssistant,
       scopeAgentId,
       state.status,
       store,
@@ -391,7 +483,37 @@ export function useChatTurn({
     ]
   );
 
+  /** Retry only the failed write; the model reply is already in memory. */
+  const retrySave = useCallback(async () => {
+    const pending = pendingSaveRef.current;
+
+    if (!pending || isTurnActive(state.status)) {
+      return;
+    }
+
+    try {
+      await saveAssistant(pending);
+      pendingSaveRef.current = null;
+      if (completionHoldRef.current) {
+        releaseTaskCompletions();
+        completionHoldRef.current = false;
+      }
+      dispatch({
+        type: 'succeeded',
+        taskNotice: pending.taskNotice,
+        clearPayload: false,
+      });
+    } catch (error) {
+      dispatch({ type: 'failed', failure: mapChatError(error, null) });
+    }
+  }, [saveAssistant, state.status]);
+
   const retry = useCallback(async () => {
+    if (pendingSaveRef.current) {
+      await retrySave();
+      return;
+    }
+
     const payload = activePayloadRef.current;
 
     if (!payload || isTurnActive(state.status)) {
@@ -399,7 +521,7 @@ export function useChatTurn({
     }
 
     await run(payload, false);
-  }, [run, state.status]);
+  }, [retrySave, run, state.status]);
 
   const stop = useCallback(() => {
     if (!abortRef.current) {
@@ -430,6 +552,10 @@ export function useChatTurn({
   );
 
   const reset = useCallback(() => {
+    if (completionHoldRef.current) {
+      releaseTaskCompletions({ drop: true });
+      completionHoldRef.current = false;
+    }
     abortRef.current?.abort();
     abortRef.current = null;
     batcherRef.current?.dispose();

@@ -16,9 +16,7 @@ function makeLedgerDb(now = Date.parse('2026-11-28T10:00:00Z')) {
     `${userId}:${buddyId}:${day}:${action}`;
 
   const db = {
-    withTransactionAsync: vi.fn(async (task: () => Promise<void>) => {
-      await task();
-    }),
+    execAsync: vi.fn(async (_sql: string) => undefined),
     getFirstAsync: vi.fn(async (sql: string, params: unknown[]) => {
       if (sql.includes('FROM buddy_reward_ledger')) {
         return ledger.has(String(params[2])) ? { id: ledger.size } : null;

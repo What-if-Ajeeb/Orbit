@@ -240,11 +240,93 @@ const SCHEMA = `
     status TEXT NOT NULL DEFAULT 'running',
     created_at INTEGER NOT NULL
   );
+
+  CREATE TABLE user_buddies (
+    id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    species_id TEXT NOT NULL,
+    nickname TEXT,
+    current_form_id TEXT NOT NULL,
+    level INTEGER NOT NULL DEFAULT 1,
+    xp INTEGER NOT NULL DEFAULT 0,
+    bond INTEGER NOT NULL DEFAULT 0,
+    is_active INTEGER NOT NULL DEFAULT 0,
+    unlocked_forms TEXT NOT NULL DEFAULT '[]',
+    stats_override TEXT,
+    mood TEXT NOT NULL DEFAULT 'calm',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    last_interacted_at INTEGER
+  );
+
+  CREATE TABLE buddy_reward_ledger (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    user_buddy_id TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    source_key TEXT NOT NULL,
+    xp INTEGER NOT NULL,
+    bond INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    UNIQUE (user_id, user_buddy_id, source_key)
+  );
+
+  CREATE TABLE buddy_daily_counters (
+    user_id INTEGER NOT NULL,
+    user_buddy_id TEXT NOT NULL,
+    day TEXT NOT NULL,
+    action TEXT NOT NULL,
+    count INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, user_buddy_id, day, action)
+  );
+
+  CREATE TABLE buddy_activity_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    user_buddy_id TEXT NOT NULL,
+    activity TEXT NOT NULL,
+    xp_gained INTEGER NOT NULL DEFAULT 0,
+    bond_gained INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
+  );
+
+  CREATE TABLE agent_activity (
+    id TEXT PRIMARY KEY,
+    sequence INTEGER NOT NULL UNIQUE,
+    user_id INTEGER NOT NULL,
+    conversation_id INTEGER,
+    agent_id TEXT NOT NULL,
+    agent_name TEXT NOT NULL,
+    tool_name TEXT NOT NULL,
+    action TEXT NOT NULL,
+    resource_key TEXT NOT NULL DEFAULT '',
+    resource_label TEXT NOT NULL DEFAULT '',
+    permission_used TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL,
+    result TEXT NOT NULL DEFAULT '',
+    error TEXT NOT NULL DEFAULT '',
+    category TEXT,
+    risk TEXT,
+    request_id TEXT,
+    grant_id TEXT,
+    reversible INTEGER NOT NULL DEFAULT 0,
+    external INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    metadata TEXT NOT NULL DEFAULT '{}',
+    previous_hash TEXT NOT NULL DEFAULT '',
+    hash TEXT NOT NULL
+  );
 `;
 
 export function createTestDatabase(): TestDatabase {
   const raw = new DatabaseSync(':memory:');
   raw.exec(SCHEMA);
+
+  // Expo SQLite accepts both variadic and array bindings; normalize to the
+  // variadic form expected by node:sqlite's prepared statements.
+  const bindings = (params: unknown[]): unknown[] =>
+    params.length === 1 && Array.isArray(params[0]) ? params[0] : params;
 
   const db = {
     raw,
@@ -252,17 +334,17 @@ export function createTestDatabase(): TestDatabase {
       raw.exec(sql);
     },
     async runAsync(sql: string, ...params: unknown[]): Promise<{ changes: number; lastInsertRowId: number }> {
-      const result = raw.prepare(sql).run(...(params as never[]));
+      const result = raw.prepare(sql).run(...(bindings(params) as never[]));
       return {
         changes: Number(result.changes),
         lastInsertRowId: Number(result.lastInsertRowid),
       };
     },
     async getFirstAsync<T = unknown>(sql: string, ...params: unknown[]): Promise<T | null> {
-      return (raw.prepare(sql).get(...(params as never[])) as T | undefined) ?? null;
+      return (raw.prepare(sql).get(...(bindings(params) as never[])) as T | undefined) ?? null;
     },
     async getAllAsync<T = unknown>(sql: string, ...params: unknown[]): Promise<T[]> {
-      return raw.prepare(sql).all(...(params as never[])) as T[];
+      return raw.prepare(sql).all(...(bindings(params) as never[])) as T[];
     },
     async withTransactionAsync(task: () => Promise<void>): Promise<void> {
       raw.exec('BEGIN');

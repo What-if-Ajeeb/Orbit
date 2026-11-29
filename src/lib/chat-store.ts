@@ -579,11 +579,9 @@ export function createSqliteChatStore(db: SQLiteDatabase): ChatStore {
         } catch (err) {
           console.warn('Buddy interaction observation failed', err);
         }
-        try {
-          await rewardChatMessage(db, userId, messageKey, createdAt);
-        } catch (err) {
+        void rewardChatMessage(db, userId, messageKey, createdAt).catch((err) => {
           console.warn('Buddy chat reward failed', err);
-        }
+        });
       }
 
       return {
