@@ -2,6 +2,7 @@ import { useCallback, useEffect, useReducer, useRef, type MutableRefObject } fro
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { runAgent, type AgentResult } from '@/lib/ai/agent';
+import { userContentWithAttachmentFallback } from '@/lib/ai/attachment-content';
 import type { LlmAttachment } from '@/lib/ai/types';
 import { isAiConfigured, loadAiSettings, type AiSettings } from '@/lib/ai/settings';
 import {
@@ -267,21 +268,25 @@ export function useChatTurn({
             (message) => message.content.trim().length > 0 || (message.attachments?.length ?? 0) > 0
           )
           .slice(-20)
-          .map((message) =>
-            message.role === 'user'
-              ? {
-                  role: 'user' as const,
-                  content: message.content,
-                  attachments: historyAttachments(message),
-                }
-              : { role: 'assistant' as const, content: message.content }
-          );
+          .map((message) => {
+            if (message.role !== 'user') {
+              return { role: 'assistant' as const, content: message.content };
+            }
 
-        if (historyMode === 'append' && text) {
+            const attachments = historyAttachments(message);
+            return {
+              role: 'user' as const,
+              content: userContentWithAttachmentFallback(message.content, attachments),
+              attachments,
+            };
+          });
+
+        if (historyMode === 'append' && (text || nextPayload.attachments.length > 0)) {
+          const attachments = toLlmAttachments(nextPayload.attachments);
           history.push({
             role: 'user',
-            content: text,
-            attachments: toLlmAttachments(nextPayload.attachments),
+            content: userContentWithAttachmentFallback(text, attachments),
+            attachments,
           });
         }
 
