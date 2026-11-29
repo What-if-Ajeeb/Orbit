@@ -8,6 +8,7 @@
 
 import type { SQLiteDatabase } from 'expo-sqlite';
 
+import { runInTransaction } from '../db-transaction';
 import { DAILY_REWARD_CAPS, REWARDS, type RewardReason } from './reward-policy';
 import { xpForLevel } from './types';
 
@@ -48,7 +49,7 @@ export async function grantBuddyReward(
     previousLevel: 0,
   };
 
-  await db.withTransactionAsync(async () => {
+  await runInTransaction(db, async () => {
     const already = await db.getFirstAsync<{ id: number }>(
       `SELECT id FROM buddy_reward_ledger
        WHERE user_id = ? AND user_buddy_id = ? AND source_key = ? LIMIT 1`,
@@ -78,10 +79,11 @@ export async function grantBuddyReward(
       [userId, buddyId, reason, key, amount.xp, amount.bond, now]
     );
     await db.runAsync(
-      `INSERT INTO buddy_daily_counters (user_id, user_buddy_id, day, action, count)
-       VALUES (?, ?, ?, ?, 1)
-       ON CONFLICT(user_id, user_buddy_id, day, action) DO UPDATE SET count = count + 1`,
-      [userId, buddyId, day, reason]
+      `INSERT INTO buddy_daily_counters (user_id, user_buddy_id, day, action, count, updated_at)
+       VALUES (?, ?, ?, ?, 1, ?)
+       ON CONFLICT(user_id, user_buddy_id, day, action)
+       DO UPDATE SET count = count + 1, updated_at = excluded.updated_at`,
+      [userId, buddyId, day, reason, now]
     );
 
     let level = buddy.level;

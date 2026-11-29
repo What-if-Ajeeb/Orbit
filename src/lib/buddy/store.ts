@@ -1,6 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { randomUUID } from 'expo-crypto';
 
+import { runInTransaction } from '../db-transaction';
 import type { BuddyActivityLog, BuddyMood, EvolutionResult, UserBuddy } from './types';
 import { canEvolveTo, getDefaultActiveSpecies, getDefaultForm, getForm } from './species';
 import { grantBuddyReward } from './reward-ledger';
@@ -162,7 +163,7 @@ export async function tryEvolve(db: SQLiteDatabase, userId: number, buddyId: str
         : 'event';
 
   const ts = now();
-  await db.withTransactionAsync(async () => {
+  await runInTransaction(db, async () => {
     if (target.requirements?.items) {
       for (const it of target.requirements.items) {
         await addInventoryItem(db, userId, it.itemId, -it.quantity);

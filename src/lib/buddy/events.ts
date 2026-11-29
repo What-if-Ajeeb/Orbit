@@ -104,6 +104,8 @@ export type BuddyEventListener = (event: BuddyAgentEvent) => void;
 
 const listeners = new Set<BuddyEventListener>();
 const seenEventKeys = new Map<string, number>();
+const heldCompletions: BuddyAgentEvent[] = [];
+let completionHoldDepth = 0;
 const MAX_SEEN_EVENT_KEYS = 2_000;
 
 function pruneSeen(now: number): void {
@@ -120,8 +122,36 @@ function pruneSeen(now: number): void {
   }
 }
 
+/**
+ * Chat holds completion reactions until the assistant message is saved. Task
+ * status changes still commit normally; only the Buddy observation is delayed,
+ * so a storage failure can never announce a completed turn that was not saved.
+ */
+export function holdTaskCompletions(): void {
+  completionHoldDepth += 1;
+}
+
+export function releaseTaskCompletions(options: { drop?: boolean } = {}): void {
+  completionHoldDepth = Math.max(0, completionHoldDepth - 1);
+  if (completionHoldDepth > 0) return;
+
+  const pending = heldCompletions.splice(0);
+  if (options.drop) return;
+  for (const event of pending) publishBuddyEvent(event);
+}
+
+/** Forget a held completion when its turn is abandoned before a retry. */
+export function dropHeldTaskCompletions(): void {
+  heldCompletions.length = 0;
+}
+
 /** Internal only: lifecycle adapters call this after a durable state change. */
 export function publishBuddyEvent(event: BuddyAgentEvent): boolean {
+  if (event.type === 'task_completed' && completionHoldDepth > 0) {
+    heldCompletions.push(event);
+    return true;
+  }
+
   const now = event.occurredAt || Date.now();
   if (seenEventKeys.has(event.eventKey)) return false;
   seenEventKeys.set(event.eventKey, now);
@@ -151,6 +181,8 @@ export function subscribeBuddyEvents(listener: BuddyEventListener): () => void {
 export function resetBuddyEventBus(): void {
   listeners.clear();
   seenEventKeys.clear();
+  heldCompletions.length = 0;
+  completionHoldDepth = 0;
 }
 
 function fnv1a(value: string): number {

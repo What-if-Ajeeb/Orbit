@@ -8,7 +8,10 @@ import {
   publishUserInteraction,
 } from './event-sources';
 import {
+  dropHeldTaskCompletions,
+  holdTaskCompletions,
   publishBuddyEvent,
+  releaseTaskCompletions,
   resetBuddyEventBus,
   subscribeBuddyEvents,
   type BuddyAgentEvent,
@@ -182,6 +185,46 @@ describe('Buddy observation bus', () => {
     };
     expect(cooldowns.shouldPresent(completed, 200)).toBe(true);
     expect(cooldowns.shouldPresent(completed, 201)).toBe(true);
+  });
+
+  it('holds task completion observations until the chat reply is saved', () => {
+    const listener = vi.fn();
+    subscribeBuddyEvents(listener);
+    holdTaskCompletions();
+
+    expect(publishTaskLifecycleEvent({
+      userId: 1,
+      taskId: 'task-held',
+      type: 'task.completed',
+      eventId: 12,
+      payload: { verified: true, priority: 1 },
+    })).toBe(true);
+    expect(listener).not.toHaveBeenCalled();
+
+    releaseTaskCompletions();
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(listener.mock.calls[0]?.[0]).toMatchObject({
+      type: 'task_completed',
+      taskId: 'task-held',
+    });
+  });
+
+  it('drops held completions when a save is abandoned', () => {
+    const listener = vi.fn();
+    subscribeBuddyEvents(listener);
+    holdTaskCompletions();
+
+    publishTaskLifecycleEvent({
+      userId: 1,
+      taskId: 'task-dropped',
+      type: 'task.completed',
+      eventId: 13,
+      payload: { verified: true, priority: 1 },
+    });
+    dropHeldTaskCompletions();
+    releaseTaskCompletions({ drop: true });
+
+    expect(listener).not.toHaveBeenCalled();
   });
 
   it('keeps the internal publish path internal to adapters', () => {
