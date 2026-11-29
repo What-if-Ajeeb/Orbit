@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -25,29 +25,26 @@ import { ChatHistoryPanel } from '@/components/ChatHistoryPanel';
 import { FormError } from '@/components/FormError';
 import { SidebarButton } from '@/components/SidebarButton';
 import { ToolStatusList } from '@/components/ToolStatusList';
+import { TurnFailure } from '@/components/TurnFailure';
 import { useSession } from '@/context/auth';
 import { useSidebar } from '@/context/sidebar';
 import { useTabletLayout } from '@/context/tablet-layout';
 import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
 import { useBottomContentInset } from '@/hooks/useBottomContentInset';
-import { runAgent } from '@/lib/ai/agent';
-import { AgentTurnCancelledError } from '@/lib/agent-runtime/orchestrator';
-import type { AgentTask, AgentTaskStatus, AgentTaskVerification } from '@/lib/agent-runtime/types';
+import { useChatTurn } from '@/hooks/useChatTurn';
+import type { AgentTask, AgentTaskStatus } from '@/lib/agent-runtime/types';
 import type { HybridTaskState } from '@/lib/hybrid-agent/types';
-import type { LlmAttachment } from '@/lib/ai/types';
-import { OllamaRequestError } from '@/lib/ai/ollama';
 import { isAiConfigured, loadAiSettings, type AiSettings } from '@/lib/ai/settings';
 import {
   mergeAttachments,
   pickCamera,
   pickDocuments,
   pickImages,
-  toChatAttachments,
-  toLlmAttachments,
   type PickedAttachment,
 } from '@/lib/chat-attachments';
-import { getChatStore, type ChatMessage, type Conversation, type ToolExecutionEvent } from '@/lib/chat';
+import { getChatStore, type ChatMessage, type Conversation } from '@/lib/chat';
 import { setWebSearchPreference } from '@/lib/chat-preferences';
+import type { ChatTurnPayload } from '@/lib/chat-turn';
 import { permissionManager, type AgentIdentity } from '@/lib/permissions';
 import {
   WORKSPACE_PROJECT_ID,
@@ -80,19 +77,6 @@ type AgentChatViewProps = {
   detail?: TaskDetailHeaderInfo | null;
 };
 
-type RetryPayload = {
-  text: string;
-  attachments: PickedAttachment[];
-};
-
-type TaskNotice = {
-  taskId: string;
-  status: AgentTaskStatus;
-  hybridState?: HybridTaskState;
-  verified: boolean;
-  reason: string;
-};
-
 function describeAiMode(settings: AiSettings): string {
   if (!isAiConfigured(settings)) {
     return 'Local mode';
@@ -101,17 +85,6 @@ function describeAiMode(settings: AiSettings): string {
   return settings.provider === 'ollama' && settings.mode === 'local'
     ? 'On-device AI'
     : 'Cloud AI';
-}
-
-function isCancelledError(error: unknown): boolean {
-  return (
-    error instanceof AgentTurnCancelledError ||
-    (error instanceof OllamaRequestError && error.code === 'cancelled') ||
-    (error instanceof Error &&
-      (error.name === 'AbortError' ||
-        error.message === 'AI request cancelled.' ||
-        /^(?:tool|operation|request) cancelled/i.test(error.message)))
-  );
 }
 
 function taskStatusLabel(status: AgentTaskStatus): string {
@@ -128,54 +101,6 @@ function hybridStateLabel(state: HybridTaskState | undefined): string | null {
     .toLowerCase()
     .split('_')
     .join(' ');
-}
-
-function looksOffline(error: unknown): boolean {
-  const text = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
-  const message = text.toLowerCase();
-  return (
-    message.includes('network') ||
-    message.includes('offline') ||
-    message.includes('failed to fetch') ||
-    message.includes('could not reach')
-  );
-}
-
-function looksLikeStorageError(error: unknown): boolean {
-  const text = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
-  const message = text.toLowerCase();
-  return (
-    message.includes('sqlite') ||
-    message.includes('transaction') ||
-    message.includes('database') ||
-    message.includes('cannot start') ||
-    message.includes('begin') ||
-    message.includes('commit') ||
-    message.includes('rollback') ||
-    message.includes('locked')
-  );
-}
-
-/** Keep SQLite details in logs; show a calm, actionable message in the banner. */
-function chatErrorMessage(
-  error: unknown,
-  fallback = 'Something went wrong. Please try again.'
-): string {
-  if (looksLikeStorageError(error)) {
-    console.warn('Chat storage error:', error);
-    return "Couldn't save this message. Try again.";
-  }
-
-  return error instanceof Error ? error.message : typeof error === 'string' ? error : fallback;
-}
-
-function historyAttachments(message: ChatMessage): LlmAttachment[] {
-  return (message.attachments ?? []).map((attachment) => ({
-    name: attachment.name,
-    kind: attachment.kind,
-    mimeType: attachment.mimeType,
-    data: attachment.kind === 'document' ? (attachment.textPreview ?? '') : '',
-  }));
 }
 
 export function AgentChatView({
@@ -208,12 +133,8 @@ export function AgentChatView({
 
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const activeIdRef = useRef<number | null>(null);
-  const activeTaskIdRef = useRef<string | null>(null);
-  const abortRef = useRef<AbortController | null>(null);
-  const streamRef = useRef('');
   const handledPromptRef = useRef<string | null>(null);
   const handledNavRef = useRef<string | null>(null);
-  const toolEventsRef = useRef<Map<string, ToolExecutionEvent>>(new Map());
 
   const [loading, setLoading] = useState(true);
   const [conversations, setConversations] = useState<Conversation[]>([]);
@@ -221,16 +142,11 @@ export function AgentChatView({
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [attachments, setAttachments] = useState<PickedAttachment[]>([]);
-  const [isSending, setIsSending] = useState(false);
   const [aiReady, setAiReady] = useState<boolean | null>(null);
   const [aiLabel, setAiLabel] = useState('Local mode');
-  const [streamedText, setStreamedText] = useState('');
-  const [liveToolEvents, setLiveToolEvents] = useState<ToolExecutionEvent[]>([]);
   const [activity, setActivity] = useState<ActivityRecord[]>([]);
   const [agentStopped, setAgentStopped] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [taskNotice, setTaskNotice] = useState<TaskNotice | null>(null);
-  const [retryPayload, setRetryPayload] = useState<RetryPayload | null>(null);
   const [creatorMode, setCreatorMode] = useState(false);
   const [historyManualOpen, setHistoryManualOpen] = useState(false);
   const [historyDismissedKey, setHistoryDismissedKey] = useState<string | null>(null);
@@ -240,6 +156,32 @@ export function AgentChatView({
   const [projectScopes, setProjectScopes] = useState<ChatProjectScope[]>([WORKSPACE_PROJECT_SCOPE]);
   const [detailMenuVisible, setDetailMenuVisible] = useState(false);
   const voice = useVoiceInput(setInput);
+
+  const turn = useChatTurn({
+    db,
+    user,
+    agent,
+    scopeAgentId,
+    store,
+    activeIdRef,
+    onConversationCreated: (conversation) => {
+      setActiveId(conversation.id);
+      setConversations((current) => [conversation, ...current]);
+    },
+    onMessagesChanged: setMessages,
+    onConversationsRefreshed: refreshConversations,
+    onSettingsLoaded: (configured, label) => {
+      setAiReady(configured);
+      setAiLabel(label);
+    },
+    getTurnContext: () => ({
+      projectId: selectedProject?.id ?? WORKSPACE_PROJECT_ID,
+      projectLabel: selectedProject?.label ?? WORKSPACE_PROJECT_LABEL,
+      creatorMode: allowCreatorMode && creatorMode,
+    }),
+  });
+  const { state: turnState, isActive: isSending } = turn;
+  const { streamedText, toolEvents: liveToolEvents, failure, taskNotice } = turnState;
 
   const historyNavKey = historyParam ? `${promptStamp ?? ''}|${historyParam}` : null;
   const historyOpen =
@@ -381,13 +323,6 @@ export function AgentChatView({
     return () => subscription.remove();
   }, []);
 
-  useEffect(
-    () => () => {
-      abortRef.current?.abort();
-    },
-    []
-  );
-
   const activityUserId = user?.id ?? null;
 
   useEffect(() => {
@@ -471,16 +406,7 @@ export function AgentChatView({
   const activeTitle = conversations.find((item) => item.id === activeId)?.title ?? 'New chat';
 
   async function stopCurrentAgent() {
-    abortRef.current?.abort();
-
-    if (activeTaskIdRef.current) {
-      setTaskNotice({
-        taskId: activeTaskIdRef.current,
-        status: 'cancelled',
-        verified: false,
-        reason: 'Stop requested. Waiting for the runtime to confirm what stopped.',
-      });
-    }
+    turn.stop();
 
     try {
       const report = await permissionManager.stopAgent(activeUser.id, agent.id);
@@ -556,203 +482,10 @@ export function AgentChatView({
     router.navigate('/connections');
   }
 
-  function recordToolEvent(event: ToolExecutionEvent) {
-    toolEventsRef.current.set(event.id, event);
-    setLiveToolEvents(Array.from(toolEventsRef.current.values()));
-  }
-
   async function refreshConversations() {
     setConversations(await store.listConversations(activeUser.id, 50, scopeAgentId));
   }
 
-  async function runTurn(payload: RetryPayload, persistUserMessage: boolean) {
-    const text = payload.text.trim();
-    const turnAttachments = payload.attachments;
-
-    if (!text && turnAttachments.length === 0) {
-      return;
-    }
-
-    const controller = new AbortController();
-    abortRef.current = controller;
-    streamRef.current = '';
-    toolEventsRef.current.clear();
-    setStreamedText('');
-    setLiveToolEvents([]);
-    setError(null);
-    setTaskNotice(null);
-    activeTaskIdRef.current = null;
-    setRetryPayload(payload);
-    setIsSending(true);
-
-    let conversationId: number | null = null;
-
-    try {
-      conversationId = activeIdRef.current;
-
-      if (conversationId === null) {
-        const created = await store.createConversation(
-          activeUser.id,
-          'New chat',
-          scopeAgentId
-        );
-        conversationId = created.id;
-        activeIdRef.current = created.id;
-        setActiveId(created.id);
-        setConversations((current) => [created, ...current]);
-      }
-
-      if (persistUserMessage) {
-        await store.addMessage(
-          activeUser.id,
-          conversationId,
-          'user',
-          text,
-          [],
-          [],
-          {
-            attachments: toChatAttachments(turnAttachments),
-            agentId: scopeAgentId,
-          }
-        );
-      }
-
-      const storedMessages = await store.listMessages(activeUser.id, conversationId, 200);
-      setMessages(storedMessages);
-
-      const history = storedMessages
-        .filter((message) => message.content.trim().length > 0 || (message.attachments?.length ?? 0) > 0)
-        .slice(-20)
-        .map((message) =>
-          message.role === 'user'
-            ? {
-                role: 'user' as const,
-                content: message.content,
-                attachments: historyAttachments(message),
-              }
-            : { role: 'assistant' as const, content: message.content }
-        );
-
-      // Current-turn payloads carry real image data; older history keeps only
-      // attachment names and extracted text, never stored secrets.
-      const current = history[history.length - 1];
-
-      if (current?.role === 'user' && turnAttachments.length > 0) {
-        current.attachments = toLlmAttachments(turnAttachments);
-      }
-
-      const settings = await loadAiSettings();
-      setAiReady(isAiConfigured(settings));
-      setAiLabel(describeAiMode(settings));
-
-      const result = await runAgent({
-        db,
-        userId: activeUser.id,
-        userName: activeUser.name,
-        history,
-        settings,
-        conversationId,
-        agent,
-        projectId: selectedProject?.id ?? WORKSPACE_PROJECT_ID,
-        projectLabel: selectedProject?.label ?? WORKSPACE_PROJECT_LABEL,
-        creatorMode: allowCreatorMode && creatorMode,
-        signal: controller.signal,
-        onTextDelta: (delta) => {
-          streamRef.current += delta;
-          setStreamedText(streamRef.current);
-        },
-        onToolEvent: recordToolEvent,
-      });
-
-      const toolEvents = result.toolEvents.length > 0 ? result.toolEvents : liveToolEvents;
-      const turnStatus: AgentTaskStatus = result.status ?? 'needs_review';
-      const turnVerification: AgentTaskVerification = result.verification ?? {
-        verified: false,
-        status: 'uncertain',
-        reason: 'Completion could not be verified.',
-        evidence: {},
-      };
-      const verified = turnStatus === 'completed' && turnVerification.verified;
-      activeTaskIdRef.current = result.taskId;
-      setTaskNotice({
-        taskId: result.taskId,
-        status: turnStatus,
-        hybridState: result.hybridState,
-        verified,
-        reason: turnVerification.reason,
-      });
-
-      await store.addMessage(
-        activeUser.id,
-        conversationId,
-        'assistant',
-        result.reply,
-        result.traces,
-        result.artifacts,
-        {
-          toolEvents,
-          agentId: scopeAgentId,
-          agentTaskId: result.taskId,
-          agentStatus: turnStatus,
-          agentVerified: verified,
-          verification: turnVerification,
-        }
-      );
-      setMessages(await store.listMessages(activeUser.id, conversationId, 200));
-      if (verified) {
-        setRetryPayload(null);
-      }
-      await refreshConversations();
-    } catch (sendError) {
-      if (isCancelledError(sendError)) {
-        const taskId =
-          sendError instanceof AgentTurnCancelledError
-            ? sendError.taskId
-            : activeTaskIdRef.current ?? 'unknown';
-        const partial = streamRef.current.trim();
-        const events = Array.from(toolEventsRef.current.values());
-
-        setTaskNotice({
-          taskId,
-          status: 'cancelled',
-          hybridState: events.length > 0 ? 'BLOCKED' : 'CANCELLED',
-          verified: false,
-          reason: 'Stopped before completion. No completion was verified.',
-        });
-
-        if (conversationId !== null) {
-          await store.addMessage(
-            activeUser.id,
-            conversationId,
-            'assistant',
-            partial
-              ? `${partial}\n\nStopped — task ${taskId} was not verified.`
-              : `Stopped — task ${taskId} was not verified.`,
-            [],
-            [],
-            {
-              toolEvents: events,
-              agentId: scopeAgentId,
-              agentTaskId: taskId,
-              agentStatus: 'cancelled',
-              agentVerified: false,
-            }
-          );
-          setMessages(await store.listMessages(activeUser.id, conversationId, 200));
-          await refreshConversations();
-        }
-      } else {
-        setError(chatErrorMessage(sendError));
-      }
-    } finally {
-      abortRef.current = null;
-      streamRef.current = '';
-      toolEventsRef.current.clear();
-      setStreamedText('');
-      setLiveToolEvents([]);
-      setIsSending(false);
-    }
-  }
 
   async function send(rawText?: string) {
     if (isSending) {
@@ -766,18 +499,14 @@ export function AgentChatView({
       return;
     }
 
-    const payload: RetryPayload = { text, attachments: [...attachments] };
+    const payload: ChatTurnPayload = { text, attachments: [...attachments] };
     setInput('');
     setAttachments([]);
-    await runTurn(payload, true);
+    await turn.run(payload, true);
   }
 
   async function retry() {
-    if (isSending || !retryPayload) {
-      return;
-    }
-
-    await runTurn(retryPayload, false);
+    await turn.retry();
   }
 
   async function addPicked(picker: () => Promise<PickedAttachment[]>) {
@@ -802,7 +531,7 @@ export function AgentChatView({
 
     closeHistoryPanel();
     setError(null);
-    setRetryPayload(null);
+    turn.reset();
 
     const current = conversations.find((item) => item.id === activeIdRef.current);
 
@@ -832,7 +561,7 @@ export function AgentChatView({
     }
 
     setError(null);
-    setRetryPayload(null);
+    turn.reset();
     activeIdRef.current = conversation.id;
     setActiveId(conversation.id);
 
@@ -1071,16 +800,24 @@ export function AgentChatView({
             </View>
           ) : (
             messages.map((message) => (
-              <ChatBubble
-                key={message.id}
-                message={message}
-                structured={isTaskDetail}
-                task={detail?.task ?? null}
-              />
+              <Fragment key={message.id}>
+                <ChatBubble
+                  message={message}
+                  structured={isTaskDetail}
+                  task={detail?.task ?? null}
+                />
+                {failure?.userMessageId === message.id ? (
+                  <TurnFailure failure={failure} onRetry={() => void retry()} />
+                ) : null}
+              </Fragment>
             ))
           )}
 
-          {streamedText ? (
+          {failure && failure.userMessageId === null ? (
+            <TurnFailure failure={failure} onRetry={() => void retry()} />
+          ) : null}
+
+          {isSending && streamedText ? (
             <ChatBubble
               message={{
                 id: -1,
@@ -1094,7 +831,9 @@ export function AgentChatView({
               task={detail?.task ?? null}
             />
           ) : null}
-          {liveToolEvents.length > 0 ? <ToolStatusList events={liveToolEvents} /> : null}
+          {isSending && liveToolEvents.length > 0 ? (
+            <ToolStatusList events={liveToolEvents} />
+          ) : null}
           <AgentActivityTimeline
             records={activity}
             onOpenPermissions={() => router.navigate('/permissions')}
@@ -1117,30 +856,7 @@ export function AgentChatView({
       >
         <BuddyReactionStrip />
 
-        {error ? (
-          <FormError
-            message={error}
-            onDismiss={() => {
-              setError(null);
-              setRetryPayload(null);
-            }}
-            action={
-              retryPayload && !isSending ? (
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => {
-                    void retry();
-                  }}
-                  style={({ pressed }) => [styles.retryButton, pressed && styles.pressed]}
-                >
-                  <Text style={styles.retryText}>
-                    {looksOffline(error) ? 'Retry when back online' : 'Retry'}
-                  </Text>
-                </Pressable>
-              ) : undefined
-            }
-          />
-        ) : null}
+        {error ? <FormError message={error} onDismiss={() => setError(null)} /> : null}
 
         {taskNotice ? (
           <View style={styles.taskBanner} accessibilityLiveRegion="polite">
@@ -1157,17 +873,6 @@ export function AgentChatView({
                 {taskNotice.reason}
               </Text>
             </View>
-            {!taskNotice.verified && retryPayload && !isSending ? (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => {
-                  void retry();
-                }}
-                style={({ pressed }) => [styles.taskRetry, pressed && styles.pressed]}
-              >
-                <Text style={styles.taskRetryText}>Retry</Text>
-              </Pressable>
-            ) : null}
           </View>
         ) : null}
 

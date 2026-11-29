@@ -40,6 +40,8 @@ export type ChatMessageMeta = {
   agentTaskId?: string | null;
   agentStatus?: string | null;
   agentVerified?: boolean | null;
+  /** True when this reply stopped early and is not a complete answer. */
+  interrupted?: boolean;
   verification?: AgentTaskVerification | null;
   /** Legacy persistence fields kept here so meta payloads stay type-safe. */
   traces?: string[];
@@ -320,6 +322,7 @@ function toMessage(row: MessageRow): ChatMessage {
     agentTaskId: typeof meta.agentTaskId === 'string' ? meta.agentTaskId : null,
     agentStatus: typeof meta.agentStatus === 'string' ? meta.agentStatus : null,
     agentVerified: typeof meta.agentVerified === 'boolean' ? meta.agentVerified : null,
+    interrupted: meta.interrupted === true,
     verification: parseAgentVerification(row.meta),
     createdAt: row.created_at,
   };
@@ -493,6 +496,10 @@ export function createSqliteChatStore(db: SQLiteDatabase): ChatStore {
         metaPayload.agentVerified = extra.agentVerified;
       }
 
+      if (extra.interrupted === true) {
+        metaPayload.interrupted = true;
+      }
+
       if (extra.verification) {
         metaPayload.verification = extra.verification;
       }
@@ -564,6 +571,7 @@ export function createSqliteChatStore(db: SQLiteDatabase): ChatStore {
         attachments: metaPayload.attachments ?? [],
         toolEvents: metaPayload.toolEvents ?? [],
         agentId,
+        interrupted: metaPayload.interrupted === true,
         createdAt,
       };
     },
