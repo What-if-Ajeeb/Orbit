@@ -62,6 +62,7 @@ describe('policy engine persistence', () => {
     expect(mocks.getItemAsync).toHaveBeenCalledWith(POLICY_KEY);
     expect(policyEngine.getRule('policy.task.create')?.decision).toBe('deny');
     expect(policyEngine.getRule('policy.google.google_gmail_read')?.decision).toBe('ask');
+    expect(policyEngine.getRule('policy.slack.slack_channels_list')?.decision).toBe('ask');
 
     policyEngine.setRuleEnabled('policy.task.create', false);
 

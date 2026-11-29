@@ -158,7 +158,7 @@ chat.tsx / agents/[agentId]/index.tsx
                            └─ executeTool()  agentToolRegistry
                                 ├─ task tools src/lib/ai/task-tools.ts
                                 ├─ computer   permission/computer-tool.ts
-                                ├─ google_*   src/lib/connections/tools.ts
+                                ├─ google_*/slack_* src/lib/connections/tools.ts
                                 └─ mcp__ tools src/lib/mcp/registry.ts
 ```
 
@@ -189,11 +189,14 @@ model-issued calls, and forwards its `AbortController` signal into tool executio
 Streaming text and tool events are rendered live; the final persisted reply is loaded
 back into the visible message list so it survives the end of the stream.
 
-Google tools are side-effect registrations from `src/lib/connections/tools.ts` into
-the existing `agentToolRegistry`. They call the real Gmail/Calendar/Drive wrappers in
-`src/lib/connections/api.ts`, using OAuth tokens obtained by
-`src/lib/connections/google.ts` and stored per user in SecureStore. Missing config or
-expired credentials produce explicit setup/expired states; no connected state is
+Google and Slack tools are side-effect registrations from
+`src/lib/connections/tools.ts` into the existing `agentToolRegistry`. They call the
+real Gmail/Calendar/Drive/Slack wrappers in `src/lib/connections/api.ts`, using
+OAuth tokens obtained by `src/lib/connections/google.ts` and
+`src/lib/connections/slack.ts` and stored per user in SecureStore. Slack uses a
+PKCE public-client flow with only the `channels:read` user scope for its read-only
+public-channel tool; no history scopes are requested. Missing config or expired
+credentials produce explicit setup/expired states; no connected state is
 synthesized, and token values are redacted from logs, UI messages, and full tool
 results. Both reads and writes are classified as sensitive and go through
 `secureExecuteTool`, so content from a connected account is not exposed without an

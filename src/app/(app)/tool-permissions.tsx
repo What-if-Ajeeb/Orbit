@@ -30,7 +30,12 @@ import { useSidebar } from '@/context/sidebar';
 import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
 import { listAgentConfigs } from '@/lib/agent-settings';
 import { connectionLabel, connectionScopes, listGoogleConnectionStates } from '@/lib/connections/google';
-import { GOOGLE_CONNECTION_IDS, type GoogleConnectionId } from '@/lib/connections/types';
+import {
+  listSlackConnectionStates,
+  slackConnectionLabel,
+  slackConnectionScopes,
+} from '@/lib/connections/slack';
+import { CONNECTION_IDS, type ConnectionId } from '@/lib/connections/types';
 import { RISK_META, permissionManager } from '@/lib/permissions';
 import type {
   PermissionDenialRecord,
@@ -82,6 +87,12 @@ function decisionTone(decision: 'allow' | 'deny' | 'ask'): StatusTone {
   return 'warning';
 }
 
+function connectionMetaFor(id: ConnectionId): { label: string; scopes: string[] } {
+  return id === 'slack'
+    ? { label: slackConnectionLabel(), scopes: slackConnectionScopes() }
+    : { label: connectionLabel(id), scopes: connectionScopes(id) };
+}
+
 export default function ToolPermissionsScreen() {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
@@ -94,7 +105,7 @@ export default function ToolPermissionsScreen() {
   const [grants, setGrants] = useState<PermissionGrantRecord[]>([]);
   const [denials, setDenials] = useState<PermissionDenialRecord[]>([]);
   const [preferences, setPreferences] = useState<PermissionPreferenceRecord[]>([]);
-  const [connections, setConnections] = useState<GoogleConnectionId[]>([]);
+  const [connections, setConnections] = useState<ConnectionId[]>([]);
   const [agents, setAgents] = useState<{ id: string; name: string; tools: number }[]>([]);
   const [rules, setRules] = useState(policyEngine.listRules());
   const [loading, setLoading] = useState(true);
@@ -109,11 +120,13 @@ export default function ToolPermissionsScreen() {
 
     try {
       await waitForPolicyHydration();
-      const [dashboard, states, configs] = await Promise.all([
+      const [dashboard, googleStates, slackStates, configs] = await Promise.all([
         permissionManager.getDashboard(user.id),
         listGoogleConnectionStates(user.id, false),
+        listSlackConnectionStates(user.id, false),
         listAgentConfigs(db, user.id),
       ]);
+      const states = [...googleStates, ...slackStates];
 
       setGrants(
         [...dashboard.grants].sort(
@@ -241,8 +254,9 @@ export default function ToolPermissionsScreen() {
               description="Only accounts explicitly connected here can be used by agents. Each connection is scoped to this app."
             >
               <GlassView style={styles.card}>
-                {GOOGLE_CONNECTION_IDS.map((id, index) => {
+                {CONNECTION_IDS.map((id, index) => {
                   const active = connections.includes(id);
+                  const meta = connectionMetaFor(id);
 
                   return (
                     <View key={id} style={index > 0 ? styles.divider : undefined}>
@@ -255,11 +269,11 @@ export default function ToolPermissionsScreen() {
                           />
                         </View>
                         <View style={styles.rowCopy}>
-                          <Text style={styles.rowTitle}>{connectionLabel(id)}</Text>
+                          <Text style={styles.rowTitle}>{meta.label}</Text>
                           <Text style={styles.rowText}>
                             {active ? 'Connected · scopes granted to this app' : 'Not connected'}
                           </Text>
-                          <Text style={styles.scopes}>{connectionScopes(id).join('\n')}</Text>
+                          <Text style={styles.scopes}>{meta.scopes.join('\n')}</Text>
                         </View>
                         <StatusPill
                           label={active ? 'Connected' : 'Not connected'}

@@ -13,6 +13,7 @@ const SENSITIVE_PREFIXES = [
   'google_gmail_send',
   'google_calendar_',
   'google_drive_',
+  'slack_',
   'computer_execute',
   'orbit_plugin_request',
 ];

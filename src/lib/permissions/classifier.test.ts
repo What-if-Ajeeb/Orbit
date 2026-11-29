@@ -68,6 +68,18 @@ describe('Google permission classification', () => {
   });
 });
 
+describe('Slack permission classification', () => {
+  it('requires explicit approval for public channel metadata reads', () => {
+    const action = classify('slack_channels_list');
+
+    expect(action.risk).toBe('medium');
+    expect(action.autoApprove).toBe(false);
+    expect(action.category).toBe('external_api');
+    expect(action.metadata).toMatchObject({ connection: 'slack', sensitive: true });
+    expect(action.scopeKey).toContain('slack:');
+  });
+});
+
 function classifyArgs(toolName: string, args: Record<string, unknown>) {
   return classifyToolAction({
     toolName,

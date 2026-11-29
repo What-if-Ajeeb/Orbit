@@ -17,6 +17,7 @@ const apiMocks = vi.hoisted(() => ({
   driveSearch: vi.fn(),
   driveRead: vi.fn(),
   driveTrash: vi.fn(),
+  slackListChannels: vi.fn(),
 }));
 
 vi.mock('./api', () => apiMocks);
@@ -40,6 +41,13 @@ describe('connection tools', () => {
       permissions: ['connection.gmail.write'],
     });
     expect(CONNECTION_TOOLS.some((tool) => tool.connectionId === 'google_calendar')).toBe(true);
+
+    const slackChannels = agentToolRegistry.get('slack_channels_list');
+    expect(slackChannels?.meta).toMatchObject({
+      source: 'connection',
+      pluginId: 'connection.slack',
+      permissions: ['connection.slack.read'],
+    });
   });
 
   it('returns a safe failure when the account is not authorized', async () => {

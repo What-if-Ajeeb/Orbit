@@ -63,6 +63,8 @@ const GOOGLE_WRITE_TOOLS = [
   'google_drive_trash',
 ];
 
+const SLACK_READ_TOOLS = ['slack_channels_list'];
+
 type WebStorage = {
   getItem: (key: string) => string | null;
   setItem: (key: string, value: string) => void;
@@ -214,6 +216,18 @@ function defaultRules(): ToolPolicyRule[] {
         id: `policy.google.${toolName}`,
         name: `Connected Google: ${toolName.replace(/^google_/, '').replaceAll('_', ' ')}`,
         description: 'Reading connected Google content requires explicit approval.',
+        match: 'exact',
+        pattern: toolName,
+        decision: 'ask',
+        enabled: true,
+        sandbox: { allowNetwork: true },
+      })
+    ),
+    ...SLACK_READ_TOOLS.map(
+      (toolName): ToolPolicyRule => ({
+        id: `policy.slack.${toolName}`,
+        name: `Connected Slack: ${toolName.replace(/^slack_/, '').replaceAll('_', ' ')}`,
+        description: 'Reading connected Slack metadata requires explicit approval.',
         match: 'exact',
         pattern: toolName,
         decision: 'ask',

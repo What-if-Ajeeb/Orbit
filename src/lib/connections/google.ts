@@ -520,6 +520,7 @@ export async function getGoogleConnectionState(
   const config = getGoogleConfig();
   const base = {
     id,
+    provider: 'google' as const,
     label: meta.label,
     description: meta.description,
     configured: Boolean(config),

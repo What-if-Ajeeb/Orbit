@@ -166,11 +166,20 @@ instead of secrets. Streaming is shown live where the provider supports it, and
 Google account tools are opt-in and config-driven. Set
 `EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID` (optionally
 `EXPO_PUBLIC_GOOGLE_CLIENT_ID` and `EXPO_PUBLIC_GOOGLE_REDIRECT_URI`) for a
-development build. **Connections** then performs a real OAuth code + PKCE flow,
-stores tokens per user in SecureStore, and can refresh, disconnect, and revoke them.
-Both reading and changing connected-account content require explicit approval;
-repeated calls of the same exact tool can reuse that saved grant. Without that
-config, Gmail/Calendar/Drive show a setup state and their agent tools fail closed.
+development build. Slack uses `EXPO_PUBLIC_SLACK_OAUTH_CLIENT_ID` (optionally
+`EXPO_PUBLIC_SLACK_REDIRECT_URI`) and requires a PKCE-enabled Slack app with
+`channels:read` as a user scope and `orbit://oauthredirect` registered. No
+message-history scopes are requested. **Connections** then performs a real OAuth
+code + PKCE flow, stores tokens per user in SecureStore, and can refresh,
+disconnect, and revoke them. Both reading and changing connected-account content
+require explicit approval; repeated calls of the same exact tool can reuse that
+saved grant. Without that config, Gmail/Calendar/Drive/Slack show a setup state
+and their agent tools fail closed.
+
+**Connect your apps** is an optional setup screen in Settings → Integrations. It
+uses the same OAuth actions and account status as **Connections**; ongoing
+management, revocation, MCP servers and tool permissions stay in their existing
+screens. “And more apps” opens the Plugin Marketplace.
 
 **Marketplace** browses the bundled declarative plugin catalog, MCP tools, and
 connected-account actions. It does not download or execute remote plugin code.
