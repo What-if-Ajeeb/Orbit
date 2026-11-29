@@ -103,7 +103,7 @@ export type HybridAuditEvent = {
 
 export type CapabilityDescriptor = {
   name: string;
-  kind: 'builtin' | 'plugin' | 'mcp' | 'skill' | 'subagent';
+  kind: 'builtin' | 'plugin' | 'mcp' | 'skill' | 'subagent' | 'connection';
   description?: string;
   riskHint?: HybridRiskLevel;
   sensitive?: boolean;

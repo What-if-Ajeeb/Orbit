@@ -1,8 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect, type Href } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -17,6 +16,7 @@ import { GlassBackdrop } from '@/components/GlassBackdrop';
 import { GlassView } from '@/components/GlassView';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { SidebarButton } from '@/components/SidebarButton';
+import { Skeleton } from '@/components/Skeleton';
 import { useSession } from '@/context/auth';
 import { useSidebar } from '@/context/sidebar';
 import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
@@ -29,8 +29,9 @@ import {
   connectSlack,
   listSlackConnectionStates,
 } from '@/lib/connections/slack';
+import { listConnectionActions } from '@/lib/connections/api';
 import type { ConnectionId, ConnectionState } from '@/lib/connections/types';
-import { fonts, radius, spacing, typography } from '@/theme';
+import { fonts, layout, radius, spacing, typography } from '@/theme';
 
 type AppCard = {
   id: ConnectionId;
@@ -66,6 +67,18 @@ const APPS: AppCard[] = [
   },
 ];
 
+function actionLabel(state: ConnectionState | undefined): string {
+  if (!state || state.status === 'disconnected' || state.status === 'not_configured') {
+    return 'Connect';
+  }
+
+  if (state.status === 'connected') {
+    return 'Connected';
+  }
+
+  return 'Reconnect';
+}
+
 export default function ConnectYourAppsScreen() {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
@@ -76,30 +89,52 @@ export default function ConnectYourAppsScreen() {
   const [busy, setBusy] = useState<ConnectionId | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const requestId = useRef(0);
+  const hasLoaded = useRef(false);
 
   const load = useCallback(async () => {
     if (!user) {
       return;
     }
 
+    const current = ++requestId.current;
+
     try {
       const [googleStates, slackStates] = await Promise.all([
         listGoogleConnectionStates(user.id, false),
         listSlackConnectionStates(user.id, false),
       ]);
+
+      if (requestId.current !== current) {
+        return;
+      }
+
       setStates([...googleStates, ...slackStates]);
+      hasLoaded.current = true;
+      setError(null);
     } catch (loadError) {
+      if (requestId.current !== current) {
+        return;
+      }
+
       setError(
-        loadError instanceof Error ? loadError.message : 'Could not check connected apps.'
+        sanitizeConnectionMessage(
+          loadError instanceof Error ? loadError.message : 'Could not check connected apps.'
+        )
       );
     } finally {
-      setLoading(false);
+      if (requestId.current === current) {
+        setLoading(false);
+      }
     }
   }, [user]);
 
   useFocusEffect(
     useCallback(() => {
-      setLoading(true);
+      if (!hasLoaded.current) {
+        setLoading(true);
+      }
+
       void load();
     }, [load])
   );
@@ -113,6 +148,7 @@ export default function ConnectYourAppsScreen() {
   async function connect(id: ConnectionId) {
     setBusy(id);
     setError(null);
+    requestId.current += 1;
 
     try {
       const state =
@@ -144,125 +180,176 @@ export default function ConnectYourAppsScreen() {
       <ScrollView
         contentContainerStyle={[
           styles.content,
-          { paddingTop: insets.top + spacing.md, paddingBottom: insets.bottom + spacing.xl },
+          {
+            paddingTop: insets.top + spacing.md,
+            paddingBottom: insets.bottom + spacing.xl,
+            paddingLeft: Math.max(insets.left, 0) + spacing.lg,
+            paddingRight: Math.max(insets.right, 0) + spacing.lg,
+          },
         ]}
         showsVerticalScrollIndicator={false}
       >
-        <ScreenHeader
-          eyebrow="OPTIONAL SETUP"
-          title="Connect your apps"
-          subtitle="Give ORBIT access to the tools you already use. Every action still needs your approval."
-          left={<SidebarButton onPress={openSidebar} />}
-          right={
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => router.back()}
-              style={({ pressed }) => [styles.skipButton, pressed && styles.pressed]}
-            >
-              <Text style={styles.skipText}>Skip</Text>
-            </Pressable>
-          }
-        />
+        <View style={styles.inner}>
+          <ScreenHeader
+            eyebrow="OPTIONAL SETUP"
+            title="Connect your apps."
+            subtitle="Bring your favorite tools into ORBIT and let your personal agent help you get things done."
+            left={<SidebarButton onPress={openSidebar} />}
+            right={
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Skip app setup"
+                onPress={() => router.back()}
+                style={({ pressed }) => [styles.skipButton, pressed && styles.pressed]}
+              >
+                <Text style={styles.skipText}>Skip</Text>
+              </Pressable>
+            }
+          />
 
-        <GlassView style={styles.intro}>
-          <View style={styles.introIcon}>
-            <Ionicons name="sparkles-outline" size={22} color={colors.accent} />
-          </View>
-          <View style={styles.introCopy}>
-            <Text style={styles.introTitle}>Start with what you use every day</Text>
-            <Text style={styles.introText}>
-              Sign in now or later from Settings. Tokens stay in this device&apos;s secure storage, and
-              nothing shows as connected until the provider confirms it.
-            </Text>
-          </View>
-          <View style={styles.countPill}>
-            <Text style={styles.countText}>{connectedCount}/4</Text>
-          </View>
-        </GlassView>
+          <GlassView style={styles.intro}>
+            <View style={styles.introIcon}>
+              <Ionicons name="sparkles-outline" size={22} color={colors.accent} />
+            </View>
+            <View style={styles.introCopy}>
+              <Text style={styles.introTitle}>Start with what you use every day</Text>
+              <Text style={styles.introText}>
+                Sign in now or later from Settings. Tokens stay in this device&apos;s secure storage, and
+                nothing shows as connected until the provider confirms it.
+              </Text>
+            </View>
+            <View style={styles.countPill}>
+              <Text style={styles.countText}>{connectedCount}/4</Text>
+            </View>
+          </GlassView>
 
-        <FormError message={error} onDismiss={() => setError(null)} />
+          <FormError
+            message={error}
+            action={
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => void load()}
+                style={({ pressed }) => [styles.retryButton, pressed && styles.pressed]}
+              >
+                <Text style={styles.retryText}>Retry</Text>
+              </Pressable>
+            }
+          />
 
-        {loading ? (
-          <View style={styles.loading}>
-            <ActivityIndicator color={colors.accent} />
-            <Text style={styles.loadingText}>Checking app status…</Text>
-          </View>
-        ) : (
-          <View style={styles.list}>
-            {APPS.map((app, index) => {
-              const state = states.find((item) => item.id === app.id);
-              const connected = state?.status === 'connected';
-              const configured = state?.configured ?? false;
-              const isBusy = busy === app.id;
-
-              return (
+          {loading && states.length === 0 ? (
+            <View style={styles.list} accessibilityRole="alert" accessibilityLabel="Checking app status">
+              {APPS.map((app) => (
                 <GlassView key={app.id} style={styles.card}>
                   <View style={styles.cardHeader}>
-                    <View style={styles.iconWrap}>
-                      <Ionicons name={app.icon} size={22} color={colors.accent} />
-                    </View>
+                    <Skeleton width={44} height={44} radius={radius.md} />
                     <View style={styles.cardCopy}>
-                      <Text style={styles.step}>0{index + 1}</Text>
-                      <Text style={styles.cardTitle}>{app.title}</Text>
-                      <Text style={styles.cardDescription}>{app.description}</Text>
-                      {state?.detail && !connected ? (
-                        <Text style={styles.cardDetail}>
-                          {sanitizeConnectionMessage(state.detail)}
-                        </Text>
-                      ) : null}
+                      <Skeleton width="42%" height={12} />
+                      <Skeleton width="72%" height={18} />
+                      <Skeleton width="90%" height={13} />
                     </View>
                   </View>
-                  <View style={styles.cardFooter}>
-                    <Text
-                      style={[
-                        styles.statusLabel,
-                        { color: connected ? colors.success : colors.textFaint },
-                      ]}
-                    >
-                      {connected
-                        ? 'Connected'
-                        : configured
-                          ? 'Not connected'
-                          : 'Setup needed'}
-                    </Text>
-                    <Button
-                      label={connected ? 'Connected' : 'Connect'}
-                      variant={connected ? 'secondary' : 'primary'}
-                      onPress={() => void connect(app.id)}
-                      disabled={connected || !configured || isBusy}
-                      loading={isBusy}
-                    />
-                  </View>
+                  <Skeleton width="100%" height={layout.touchTarget} radius={radius.pill} />
                 </GlassView>
-              );
-            })}
-          </View>
-        )}
+              ))}
+            </View>
+          ) : (
+            <View style={styles.list}>
+              {APPS.map((app, index) => {
+                const state = states.find((item) => item.id === app.id);
+                const connected = state?.status === 'connected';
+                const configured = state?.configured ?? false;
+                const isBusy = busy === app.id;
+                const identity = state?.accountId || state?.email;
 
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => router.push('/marketplace' as Href)}
-          style={({ pressed }) => [styles.moreCard, pressed && styles.pressed]}
-        >
-          <View style={styles.moreIcon}>
-            <Ionicons name="storefront-outline" size={22} color={colors.accent} />
-          </View>
-          <View style={styles.moreCopy}>
-            <Text style={styles.moreTitle}>And more apps</Text>
-            <Text style={styles.moreText}>
-              Browse the Plugin Marketplace for trusted plugins and MCP tool servers.
-            </Text>
-          </View>
-          <Ionicons name="arrow-forward" size={19} color={colors.accent} />
-        </Pressable>
+                return (
+                  <GlassView key={app.id} style={styles.card}>
+                    <View style={styles.cardHeader}>
+                      <View style={styles.iconWrap}>
+                        <Ionicons name={app.icon} size={22} color={colors.accent} />
+                      </View>
+                      <View style={styles.cardCopy}>
+                        <Text style={styles.step}>0{index + 1}</Text>
+                        <Text style={styles.cardTitle}>{app.title}</Text>
+                        <Text style={styles.cardDescription}>{app.description}</Text>
+                        {identity ? <Text style={styles.identity}>{identity}</Text> : null}
+                        {state?.detail && !connected ? (
+                          <Text style={styles.cardDetail}>
+                            {sanitizeConnectionMessage(state.detail)}
+                          </Text>
+                        ) : null}
+                      </View>
+                    </View>
 
-        <View style={styles.footer}>
-          <Button
-            label="Manage connections"
-            variant="secondary"
-            onPress={() => router.push('/connections' as Href)}
-          />
-          <Button label="Continue to ORBIT" onPress={() => router.navigate('/chat' as Href)} />
+                    <View style={styles.permissionSummary}>
+                      <Text style={styles.permissionHeading}>Available to agents</Text>
+                      <Text style={styles.permissionText}>
+                        {connected || state?.status === 'refreshing'
+                          ? listConnectionActions(app.id).join(' · ')
+                          : 'Connect to enable these actions.'}
+                      </Text>
+                    </View>
+
+                    <View style={styles.cardFooter}>
+                      <Text
+                        style={[
+                          styles.statusLabel,
+                          {
+                            color: connected
+                              ? colors.success
+                              : state?.status === 'offline'
+                                ? colors.warning
+                                : colors.textFaint,
+                          },
+                        ]}
+                      >
+                        {state?.status === 'offline'
+                          ? 'Offline — retry when connected'
+                          : connected
+                            ? `Connected${state.unverified ? ' (unverified)' : ''}`
+                            : configured
+                              ? 'Not connected'
+                              : 'Setup needed'}
+                      </Text>
+                      <Button
+                        label={actionLabel(state)}
+                        variant={connected ? 'secondary' : 'primary'}
+                        onPress={() => void connect(app.id)}
+                        disabled={connected || !configured || isBusy}
+                        loading={isBusy}
+                      />
+                    </View>
+                  </GlassView>
+                );
+              })}
+            </View>
+          )}
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Browse the Plugin Marketplace"
+            onPress={() => router.push('/marketplace' as Href)}
+            style={({ pressed }) => [styles.moreCard, pressed && styles.pressed]}
+          >
+            <View style={styles.moreIcon}>
+              <Ionicons name="storefront-outline" size={22} color={colors.accent} />
+            </View>
+            <View style={styles.moreCopy}>
+              <Text style={styles.moreTitle}>And more apps</Text>
+              <Text style={styles.moreText}>
+                Browse the Plugin Marketplace for trusted plugins and MCP tool servers.
+              </Text>
+            </View>
+            <Ionicons name="arrow-forward" size={19} color={colors.accent} />
+          </Pressable>
+
+          <View style={styles.footer}>
+            <Button
+              label="Manage connections"
+              variant="secondary"
+              onPress={() => router.push('/connections' as Href)}
+            />
+            <Button label="Continue to ORBIT" onPress={() => router.navigate('/chat' as Href)} />
+          </View>
         </View>
       </ScrollView>
     </View>
@@ -276,12 +363,17 @@ const makeStyles = ({ colors }: AppTheme) =>
       backgroundColor: colors.background,
     },
     content: {
-      paddingHorizontal: spacing.lg,
+      gap: spacing.md,
+    },
+    inner: {
+      width: '100%',
+      maxWidth: layout.contentMaxWidth,
+      alignSelf: 'center',
       gap: spacing.md,
     },
     skipButton: {
-      minHeight: 44,
-      minWidth: 56,
+      minHeight: layout.touchTarget,
+      minWidth: 72,
       alignItems: 'center',
       justifyContent: 'center',
       borderRadius: radius.pill,
@@ -293,6 +385,16 @@ const makeStyles = ({ colors }: AppTheme) =>
     },
     skipText: {
       color: colors.text,
+      fontSize: 13,
+      fontWeight: '700',
+    },
+    retryButton: {
+      minHeight: layout.touchTarget,
+      justifyContent: 'center',
+      paddingHorizontal: spacing.sm,
+    },
+    retryText: {
+      color: colors.danger,
       fontSize: 13,
       fontWeight: '700',
     },
@@ -336,15 +438,6 @@ const makeStyles = ({ colors }: AppTheme) =>
       fontSize: 12,
       fontWeight: '700',
     },
-    loading: {
-      paddingVertical: spacing.xl,
-      alignItems: 'center',
-      gap: spacing.sm,
-    },
-    loadingText: {
-      color: colors.textMuted,
-      fontSize: 14,
-    },
     list: {
       gap: spacing.sm,
     },
@@ -383,11 +476,33 @@ const makeStyles = ({ colors }: AppTheme) =>
       fontSize: 13,
       lineHeight: 18,
     },
+    identity: {
+      color: colors.text,
+      fontSize: 12,
+      fontWeight: '600',
+      marginTop: 2,
+    },
     cardDetail: {
       color: colors.warning,
       fontSize: 12,
       lineHeight: 17,
       marginTop: 4,
+    },
+    permissionSummary: {
+      gap: 2,
+      paddingVertical: spacing.xs,
+    },
+    permissionHeading: {
+      color: colors.textMuted,
+      fontSize: 11,
+      fontWeight: '700',
+      textTransform: 'uppercase',
+      letterSpacing: 0.6,
+    },
+    permissionText: {
+      color: colors.textFaint,
+      fontSize: 12,
+      lineHeight: 17,
     },
     cardFooter: {
       flexDirection: 'row',
@@ -404,6 +519,7 @@ const makeStyles = ({ colors }: AppTheme) =>
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.md,
+      minHeight: layout.touchTarget,
       borderRadius: radius.md,
       borderWidth: 1,
       borderStyle: 'dashed',

@@ -126,7 +126,11 @@ const LONG_STRING = { type: 'string', maxLength: 10_000 };
 function defineTool(
   meta: ConnectionToolMeta,
   parameters: JsonSchema,
-  run: (userId: number, args: Record<string, unknown>) => Promise<Record<string, unknown>>
+  run: (
+    userId: number,
+    args: Record<string, unknown>,
+    signal?: AbortSignal | null
+  ) => Promise<Record<string, unknown>>
 ): AgentTool {
   return {
     definition: {
@@ -145,7 +149,7 @@ function defineTool(
       }
 
       try {
-        const result = await run(context.userId, args);
+        const result = await run(context.userId, args, context.signal);
 
         if (context.signal?.aborted) {
           return { content: toolFail('Request cancelled.'), trace: '' };
@@ -173,7 +177,11 @@ function defineTool(
 const CONNECTION_AGENT_TOOLS: AgentTool[] = [
   defineTool(
     TOOL_META[0],
-    schema({ query: STRING, limit: { type: 'number', minimum: 1, maximum: 25 } }),
+    schema({
+      query: STRING,
+      limit: { type: 'number', minimum: 1, maximum: 25 },
+      pageToken: STRING,
+    }),
     gmailSearch
   ),
   defineTool(TOOL_META[1], schema({ messageId: LIMITED_STRING }, ['messageId']), gmailRead),
@@ -194,6 +202,7 @@ const CONNECTION_AGENT_TOOLS: AgentTool[] = [
       timeMin: STRING,
       timeMax: STRING,
       limit: { type: 'number', minimum: 1, maximum: 25 },
+      pageToken: STRING,
     }),
     calendarSearch
   ),
@@ -225,14 +234,18 @@ const CONNECTION_AGENT_TOOLS: AgentTool[] = [
   ),
   defineTool(
     TOOL_META[7],
-    schema({ query: STRING, limit: { type: 'number', minimum: 1, maximum: 25 } }),
+    schema({
+      query: STRING,
+      limit: { type: 'number', minimum: 1, maximum: 25 },
+      pageToken: STRING,
+    }),
     driveSearch
   ),
   defineTool(TOOL_META[8], schema({ fileId: LIMITED_STRING }, ['fileId']), driveRead),
   defineTool(TOOL_META[9], schema({ fileId: LIMITED_STRING }, ['fileId']), driveTrash),
   defineTool(
     TOOL_META[10],
-    schema({ limit: { type: 'number', minimum: 1, maximum: 100 } }),
+    schema({ limit: { type: 'number', minimum: 1, maximum: 100 }, cursor: STRING }),
     slackListChannels
   ),
 ];

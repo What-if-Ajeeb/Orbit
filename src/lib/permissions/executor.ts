@@ -1,6 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { toolFail, type ToolExecution } from '../ai/tool-registry';
+import { connectionAccountKey } from '../connections/identity';
 import type { PolicyDecision, SandboxConstraints } from '../policy';
 import type {
   AgentIdentity,
@@ -347,6 +348,8 @@ export async function secureExecuteTool(input: SecureToolInput): Promise<SecureT
     devices = [];
   }
 
+  const accountKey = await connectionAccountKey(input.userId, input.toolName);
+
   const action = classifyToolAction({
     toolName: input.toolName,
     args,
@@ -355,6 +358,7 @@ export async function secureExecuteTool(input: SecureToolInput): Promise<SecureT
     projectLabel: input.projectLabel,
     devices,
     policyVersion: input.policy.policyVersion,
+    accountKey,
   });
   pipeline.enter('classify', `category=${action.category} risk=${action.risk}`);
 

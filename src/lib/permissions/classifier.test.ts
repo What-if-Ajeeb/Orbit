@@ -66,6 +66,37 @@ describe('Google permission classification', () => {
     expect(action.risk).toBe('high');
     expect(action.autoApprove).toBe(false);
   });
+
+  it('binds saved approvals to the connected account', () => {
+    const first = classifyToolAction({
+      toolName: 'google_gmail_read',
+      args: { messageId: 'message-1' },
+      agent: AGENT,
+      projectId: 'project-1',
+      projectLabel: 'Orbit',
+      accountKey: 'gmail:one@example.com',
+    });
+    const second = classifyToolAction({
+      toolName: 'google_gmail_read',
+      args: { messageId: 'message-1' },
+      agent: AGENT,
+      projectId: 'project-1',
+      projectLabel: 'Orbit',
+      accountKey: 'gmail:two@example.com',
+    });
+
+    expect(first.scopeKey).not.toBe(second.scopeKey);
+    expect(first.target.detail).toBe('gmail:one@example.com');
+    expect(second.target.detail).toBe('gmail:two@example.com');
+  });
+
+  it('never saves an approval when the connected account is unknown', () => {
+    const action = classify('google_gmail_read');
+
+    expect(action.freshConfirmation).toBe(true);
+    expect(action.allowAlways).toBe(false);
+    expect(action.narrowable).toBe(false);
+  });
 });
 
 describe('Slack permission classification', () => {
@@ -87,6 +118,7 @@ function classifyArgs(toolName: string, args: Record<string, unknown>) {
     agent: AGENT,
     projectId: 'project-1',
     projectLabel: 'Orbit',
+    accountKey: 'gmail:test@example.com',
   });
 }
 

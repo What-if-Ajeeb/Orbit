@@ -17,6 +17,10 @@ vi.mock('./devices', () => ({
   listPairedDevices: vi.fn(async () => []),
 }));
 
+vi.mock('../connections/identity', () => ({
+  connectionAccountKey: vi.fn(async () => null),
+}));
+
 vi.mock('react-native', () => ({
   Platform: { OS: 'android' },
   PermissionsAndroid: {

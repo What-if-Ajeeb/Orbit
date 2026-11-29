@@ -43,6 +43,7 @@ vi.mock('expo-secure-store', () => ({
 vi.mock('expo-auth-session', () => ({
   AuthRequest: class {
     codeVerifier = 'pkce-verifier';
+    state = 'state-123';
 
     constructor(options: Record<string, unknown>) {
       mocks.authRequestOptions.push(options);
@@ -128,19 +129,28 @@ describe('Google connections', () => {
     process.env.EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID = 'client.apps.googleusercontent.com';
     mocks.promptAsync.mockResolvedValue({
       type: 'success',
-      params: { code: 'auth-code-1' },
+      params: { code: 'auth-code-1', state: 'state-123' },
     });
+    const idTokenPayload = Buffer.from(JSON.stringify({ email: 'user@example.com' })).toString(
+      'base64url'
+    );
     mocks.exchangeCodeAsync.mockResolvedValue({
       accessToken: 'access-token',
       refreshToken: 'refresh-token',
       expiresIn: 3600,
-      scope: 'https://www.googleapis.com/auth/gmail.readonly',
+      scope: [
+        'https://www.googleapis.com/auth/gmail.readonly',
+        'https://www.googleapis.com/auth/gmail.compose',
+        'https://www.googleapis.com/auth/gmail.send',
+      ].join(' '),
       tokenType: 'Bearer',
+      idToken: `header.${idTokenPayload}.signature`,
     });
 
     const state = await connectGoogle(1, 'gmail');
 
     expect(state.status).toBe('connected');
+    expect(state.email).toBe('user@example.com');
     expect(mocks.authRequestOptions[0]).toMatchObject({
       clientId: 'client.apps.googleusercontent.com',
       responseType: 'code',
@@ -164,6 +174,99 @@ describe('Google connections', () => {
       kind: 'cancelled',
     } satisfies Partial<ConnectionError>);
     expect(mocks.store.has(TOKEN_KEY)).toBe(false);
+  });
+
+  it('rejects a callback whose state does not match the request', async () => {
+    process.env.EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID = 'client.apps.googleusercontent.com';
+    mocks.promptAsync.mockResolvedValue({
+      type: 'success',
+      params: { code: 'auth-code-1', state: 'forged-state' },
+    });
+
+    await expect(connectGoogle(1, 'gmail')).rejects.toMatchObject({
+      kind: 'unauthorized',
+    } satisfies Partial<ConnectionError>);
+    expect(mocks.exchangeCodeAsync).not.toHaveBeenCalled();
+    expect(mocks.store.has(TOKEN_KEY)).toBe(false);
+  });
+
+  it('redacts provider errors from the code exchange', async () => {
+    process.env.EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID = 'client.apps.googleusercontent.com';
+    mocks.promptAsync.mockResolvedValue({
+      type: 'success',
+      params: { code: 'auth-code-1', state: 'state-123' },
+    });
+    mocks.exchangeCodeAsync.mockRejectedValue(new Error('invalid_grant token=secret-value'));
+
+    const promise = connectGoogle(1, 'gmail');
+
+    await expect(promise).rejects.toMatchObject({
+      kind: 'unauthorized',
+    } satisfies Partial<ConnectionError>);
+    await expect(promise.catch((error: Error) => error.message)).resolves.not.toContain(
+      'secret-value'
+    );
+    expect(mocks.store.has(TOKEN_KEY)).toBe(false);
+  });
+
+  it('coalesces concurrent refreshes into one provider call', async () => {
+    process.env.EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID = 'client.apps.googleusercontent.com';
+    mocks.store.set(
+      TOKEN_KEY,
+      JSON.stringify({
+        accessToken: 'old-token',
+        refreshToken: 'refresh-token',
+        expiresAt: Date.now() - 1000,
+        scope: [
+          'https://www.googleapis.com/auth/gmail.readonly',
+          'https://www.googleapis.com/auth/gmail.compose',
+          'https://www.googleapis.com/auth/gmail.send',
+        ].join(' '),
+        tokenType: 'Bearer',
+        email: 'user@example.com',
+        lastError: null,
+        updatedAt: Date.now() - 10_000,
+      })
+    );
+    mocks.refreshAsync.mockImplementation(
+      () =>
+        new Promise((resolve) =>
+          setTimeout(
+            () =>
+              resolve({
+                accessToken: 'rotated-token',
+                refreshToken: 'rotated-refresh',
+                expiresIn: 3600,
+                scope: [
+                  'https://www.googleapis.com/auth/gmail.readonly',
+                  'https://www.googleapis.com/auth/gmail.compose',
+                  'https://www.googleapis.com/auth/gmail.send',
+                ].join(' '),
+              }),
+            20
+          )
+        )
+    );
+
+    const [first, second] = await Promise.all([
+      getGoogleConnectionState(1, 'gmail', false),
+      getGoogleConnectionState(1, 'gmail', false),
+    ]);
+
+    expect(mocks.refreshAsync).toHaveBeenCalledTimes(1);
+    expect(first.status).toBe('connected');
+    expect(second.status).toBe('connected');
+    expect(mocks.store.get(TOKEN_KEY)).toContain('rotated-token');
+  });
+
+  it('rejects a redirect URI outside the registered app scheme', async () => {
+    process.env.EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID = 'other.apps.googleusercontent.com';
+    process.env.EXPO_PUBLIC_GOOGLE_REDIRECT_URI = 'https://evil.example/callback';
+
+    await expect(connectGoogle(1, 'gmail')).rejects.toMatchObject({
+      kind: 'not_configured',
+    } satisfies Partial<ConnectionError>);
+    expect(mocks.promptAsync).not.toHaveBeenCalled();
   });
 
   it('revokes and removes the stored token on disconnect', async () => {

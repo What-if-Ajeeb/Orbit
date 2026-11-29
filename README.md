@@ -171,10 +171,15 @@ development build. Slack uses `EXPO_PUBLIC_SLACK_OAUTH_CLIENT_ID` (optionally
 `channels:read` as a user scope and `orbit://oauthredirect` registered. No
 message-history scopes are requested. **Connections** then performs a real OAuth
 code + PKCE flow, stores tokens per user in SecureStore, and can refresh,
-disconnect, and revoke them. Both reading and changing connected-account content
-require explicit approval; repeated calls of the same exact tool can reuse that
-saved grant. Without that config, Gmail/Calendar/Drive/Slack show a setup state
-and their agent tools fail closed.
+disconnect, and revoke them. Redirect URIs are restricted to the registered
+`orbit` scheme or localhost development. Status is derived from a verified
+provider response or an explicitly unverified stored sign-in; expired,
+rate-limited, offline, and reconnect-needed states are reported separately. Both
+reading and changing connected-account content require explicit approval;
+repeated calls of the same exact tool can reuse that saved grant only for the
+same connected account. Without config, Gmail/Calendar/Drive/Slack show a setup
+state and their agent tools fail closed. Disconnecting removes local tokens and
+claims provider revocation only when the provider confirms it.
 
 **Connect your apps** is an optional setup screen in Settings → Integrations. It
 uses the same OAuth actions and account status as **Connections**; ongoing

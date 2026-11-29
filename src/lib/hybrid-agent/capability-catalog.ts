@@ -10,9 +10,7 @@ const SENSITIVE_PREFIXES = [
   'mcp__',
   'terminal__',
   'fs__',
-  'google_gmail_send',
-  'google_calendar_',
-  'google_drive_',
+  'google_',
   'slack_',
   'computer_execute',
   'orbit_plugin_request',
@@ -74,7 +72,13 @@ export function buildCapabilityCatalog(input: {
 
     const source = descriptor.meta?.source;
     const kind =
-      source === 'plugin' ? 'plugin' : source === 'mcp' ? 'mcp' : source === 'connection' ? 'plugin' : 'builtin';
+      source === 'plugin'
+        ? 'plugin'
+        : source === 'mcp'
+          ? 'mcp'
+          : source === 'connection'
+            ? 'connection'
+            : 'builtin';
 
     catalog.push({
       name,

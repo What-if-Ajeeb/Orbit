@@ -1,8 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect, type Href } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -18,6 +17,7 @@ import { GlassView } from '@/components/GlassView';
 import { McpServersCard } from '@/components/McpServersCard';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { SidebarButton } from '@/components/SidebarButton';
+import { Skeleton } from '@/components/Skeleton';
 import { useSession } from '@/context/auth';
 import { useSidebar } from '@/context/sidebar';
 import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
@@ -34,15 +34,20 @@ import {
   listSlackConnectionStates,
 } from '@/lib/connections/slack';
 import type { ConnectionId, ConnectionState, ConnectionStatus } from '@/lib/connections/types';
-import { radius, spacing } from '@/theme';
+import { layout, radius, spacing } from '@/theme';
 
 const STATUS_LABEL: Record<ConnectionStatus, string> = {
   not_configured: 'Setup needed',
   disconnected: 'Not connected',
   connecting: 'Connecting…',
   connected: 'Connected',
+  refreshing: 'Refreshing…',
   expired: 'Expired',
+  reauthorization_required: 'Reconnect needed',
   error: 'Error',
+  rate_limited: 'Rate limited',
+  offline: 'Offline',
+  disconnecting: 'Disconnecting…',
 };
 
 const STATUS_ICONS: Record<ConnectionStatus, keyof typeof Ionicons.glyphMap> = {
@@ -50,20 +55,33 @@ const STATUS_ICONS: Record<ConnectionStatus, keyof typeof Ionicons.glyphMap> = {
   disconnected: 'link-outline',
   connecting: 'time-outline',
   connected: 'checkmark-circle-outline',
+  refreshing: 'sync-outline',
   expired: 'refresh-outline',
+  reauthorization_required: 'key-outline',
   error: 'alert-circle-outline',
+  rate_limited: 'hourglass-outline',
+  offline: 'wifi-outline',
+  disconnecting: 'time-outline',
 };
 
-function statusColor(status: ConnectionStatus, colors: { success: string; warning: string; danger: string; textFaint: string; accent: string }): string {
+function statusColor(
+  status: ConnectionStatus,
+  colors: { success: string; warning: string; danger: string; textFaint: string; accent: string }
+): string {
   switch (status) {
     case 'connected':
       return colors.success;
     case 'expired':
     case 'not_configured':
+    case 'offline':
+    case 'rate_limited':
+    case 'reauthorization_required':
       return colors.warning;
     case 'error':
       return colors.danger;
     case 'connecting':
+    case 'refreshing':
+    case 'disconnecting':
       return colors.accent;
     default:
       return colors.textFaint;
@@ -83,6 +101,10 @@ function iconForConnection(id: ConnectionId): keyof typeof Ionicons.glyphMap {
   }
 }
 
+function softColor(color: string): string {
+  return `${color}22`;
+}
+
 export default function ConnectionsScreen() {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
@@ -94,31 +116,61 @@ export default function ConnectionsScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const requestId = useRef(0);
+  const hasLoaded = useRef(false);
+  const controller = useRef<AbortController | null>(null);
 
   const load = useCallback(async () => {
     if (!user) {
       return;
     }
 
+    controller.current?.abort();
+    const nextController = new AbortController();
+    controller.current = nextController;
+    const current = ++requestId.current;
+
+    setError(null);
+    setNotice(null);
+
     try {
       const [googleStates, slackStates] = await Promise.all([
-        listGoogleConnectionStates(user.id, true),
-        listSlackConnectionStates(user.id, true),
+        listGoogleConnectionStates(user.id, true, nextController.signal),
+        listSlackConnectionStates(user.id, true, nextController.signal),
       ]);
+
+      if (requestId.current !== current) {
+        return;
+      }
+
       setStates([...googleStates, ...slackStates]);
+      hasLoaded.current = true;
     } catch (loadError) {
+      if (requestId.current !== current) {
+        return;
+      }
+
       setError(
-        loadError instanceof Error ? loadError.message : 'Could not check connected accounts.'
+        sanitizeConnectionMessage(
+          loadError instanceof Error ? loadError.message : 'Could not check connected accounts.'
+        )
       );
     } finally {
-      setLoading(false);
+      if (requestId.current === current) {
+        setLoading(false);
+      }
     }
   }, [user]);
 
   useFocusEffect(
     useCallback(() => {
-      setLoading(true);
+      if (!hasLoaded.current) {
+        setLoading(true);
+      }
+
       void load();
+
+      return () => controller.current?.abort();
     }, [load])
   );
 
@@ -132,6 +184,9 @@ export default function ConnectionsScreen() {
     setBusy(id);
     setError(null);
     setNotice(null);
+    setStates((current) =>
+      current.map((item) => (item.id === id ? { ...item, status: 'connecting' } : item))
+    );
 
     try {
       const state =
@@ -160,6 +215,11 @@ export default function ConnectionsScreen() {
     setBusy(state.id);
     setError(null);
     setNotice(null);
+    setStates((current) =>
+      current.map((item) =>
+        item.id === state.id ? { ...item, status: 'disconnecting' } : item
+      )
+    );
 
     try {
       const result =
@@ -173,6 +233,8 @@ export default function ConnectionsScreen() {
                 ...item,
                 status: 'disconnected',
                 email: null,
+                accountId: null,
+                scopes: [],
                 expiresAt: null,
                 detail: result.detail,
               }
@@ -181,15 +243,18 @@ export default function ConnectionsScreen() {
       );
       setNotice(
         result.revoked
-          ? `${state.label} was disconnected and access was revoked.`
-          : `${state.label} was removed from this device.`
+          ? `${state.label} was disconnected. ${result.detail ?? 'Access was revoked.'}`
+          : `${state.label} was removed from this device. Provider revocation may still be pending.`
       );
     } catch (disconnectError) {
       setError(
-        disconnectError instanceof Error
-          ? sanitizeConnectionMessage(disconnectError.message)
-          : 'Could not disconnect this account.'
+        sanitizeConnectionMessage(
+          disconnectError instanceof Error
+            ? disconnectError.message
+            : 'Could not disconnect this account.'
+        )
       );
+      await load();
     } finally {
       setBusy(null);
     }
@@ -203,152 +268,188 @@ export default function ConnectionsScreen() {
       <ScrollView
         contentContainerStyle={[
           styles.content,
-          { paddingTop: insets.top + spacing.md, paddingBottom: insets.bottom + spacing.xl },
+          {
+            paddingTop: insets.top + spacing.md,
+            paddingBottom: insets.bottom + spacing.xl,
+            paddingLeft: Math.max(insets.left, 0) + spacing.lg,
+            paddingRight: Math.max(insets.right, 0) + spacing.lg,
+          },
         ]}
         showsVerticalScrollIndicator={false}
       >
-        <ScreenHeader
-          eyebrow="Tool connections"
-          title="Connected accounts"
-          subtitle="Google and Slack use real OAuth with device-secure token storage. Nothing shows as connected until the provider confirms it."
-          left={<SidebarButton onPress={openSidebar} />}
-        />
+        <View style={styles.inner}>
+          <ScreenHeader
+            eyebrow="Tool connections"
+            title="Connected accounts"
+            subtitle="Google and Slack use real OAuth with device-secure token storage. Nothing shows as connected until the provider confirms it."
+            left={<SidebarButton onPress={openSidebar} />}
+          />
 
-        <FormError message={error} onDismiss={() => setError(null)} />
-        {notice ? (
-          <View style={styles.success}>
-            <Ionicons name="checkmark-circle-outline" size={18} color={colors.success} />
-            <Text style={styles.successText}>{notice}</Text>
-          </View>
-        ) : null}
-
-        {needsSetup ? (
-          <GlassView style={styles.setup}>
-            <Ionicons name="information-circle-outline" size={20} color={colors.warning} />
-            <View style={styles.setupCopy}>
-              <Text style={styles.setupTitle}>Some sign-ins need app configuration</Text>
-              <Text style={styles.setupText}>
-                Set EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID and EXPO_PUBLIC_SLACK_OAUTH_CLIENT_ID in
-                EAS environment secrets, then rebuild. Unconfigured tools stay unavailable.
-              </Text>
+          <FormError
+            message={error}
+            action={
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => void load()}
+                style={({ pressed }) => [styles.retryButton, pressed && styles.pressed]}
+              >
+                <Text style={styles.retryText}>Retry</Text>
+              </Pressable>
+            }
+          />
+          {notice ? (
+            <View accessibilityRole="status" style={styles.success}>
+              <Ionicons name="checkmark-circle-outline" size={18} color={colors.success} />
+              <Text style={styles.successText}>{notice}</Text>
             </View>
-          </GlassView>
-        ) : null}
+          ) : null}
 
-        {loading ? (
-          <View style={styles.loading}>
-            <ActivityIndicator color={colors.accent} />
-            <Text style={styles.loadingText}>Checking account status…</Text>
-          </View>
-        ) : (
-          <View style={styles.list}>
-            {states.map((state) => {
-              const isBusy = busy === state.id;
-              const canConnect = state.configured && state.status !== 'connected';
+          {needsSetup ? (
+            <GlassView style={styles.setup}>
+              <Ionicons name="information-circle-outline" size={20} color={colors.warning} />
+              <View style={styles.setupCopy}>
+                <Text style={styles.setupTitle}>Some sign-ins need app configuration</Text>
+                <Text style={styles.setupText}>
+                  Set EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID and EXPO_PUBLIC_SLACK_OAUTH_CLIENT_ID in
+                  EAS environment secrets, then rebuild. Unconfigured tools stay unavailable.
+                </Text>
+              </View>
+            </GlassView>
+          ) : null}
 
-              return (
-                <GlassView key={state.id} style={styles.card}>
+          {loading && states.length === 0 ? (
+            <View style={styles.list} accessibilityRole="alert" accessibilityLabel="Checking account status">
+              {[0, 1, 2, 3].map((index) => (
+                <GlassView key={index} style={styles.card}>
                   <View style={styles.cardHeader}>
-                    <View style={styles.iconWrap}>
-                      <Ionicons
-                        name={iconForConnection(state.id)}
-                        size={22}
-                        color={colors.accent}
-                      />
-                    </View>
+                    <Skeleton width={44} height={44} radius={radius.md} />
                     <View style={styles.cardCopy}>
-                      <Text style={styles.cardTitle}>{state.label}</Text>
-                      <Text style={styles.cardDescription}>{state.description}</Text>
-                    </View>
-                    <View
-                      style={[
-                        styles.statusPill,
-                        { backgroundColor: `${statusColor(state.status, colors)}22` },
-                      ]}
-                    >
-                      <Ionicons
-                        name={STATUS_ICONS[state.status]}
-                        size={13}
-                        color={statusColor(state.status, colors)}
-                      />
-                      <Text style={[styles.statusText, { color: statusColor(state.status, colors) }]}>
-                        {STATUS_LABEL[state.status]}
-                      </Text>
+                      <Skeleton width="46%" height={17} />
+                      <Skeleton width="80%" height={13} />
                     </View>
                   </View>
+                  <Skeleton width="100%" height={layout.touchTarget} radius={radius.pill} />
+                </GlassView>
+              ))}
+            </View>
+          ) : (
+            <View style={styles.list}>
+              {states.map((state) => {
+                const isBusy = busy === state.id;
+                const canConnect = state.configured && state.status !== 'connected';
+                const identity = state.email || state.accountId;
+                const tone = statusColor(state.status, colors);
 
-                  {state.email ? <Text style={styles.email}>{state.email}</Text> : null}
-                  {state.detail ? (
-                    <Text style={styles.detail}>{sanitizeConnectionMessage(state.detail)}</Text>
-                  ) : null}
-
-                  <View style={styles.actionsRow}>
-                    <View style={styles.actionButtons}>
-                      <Button
-                        label={state.status === 'expired' ? 'Reconnect' : 'Connect'}
-                        onPress={() => void connect(state.id)}
-                        disabled={!canConnect || isBusy}
-                        loading={isBusy && canConnect}
-                      />
-                      {state.status === 'connected' || state.status === 'expired' ? (
-                        <Button
-                          label="Disconnect"
-                          variant="secondary"
-                          onPress={() => void disconnect(state)}
-                          disabled={isBusy}
+                return (
+                  <GlassView key={state.id} style={styles.card}>
+                    <View style={styles.cardHeader}>
+                      <View style={styles.iconWrap}>
+                        <Ionicons
+                          name={iconForConnection(state.id)}
+                          size={22}
+                          color={colors.accent}
                         />
+                      </View>
+                      <View style={styles.cardCopy}>
+                        <Text style={styles.cardTitle}>{state.label}</Text>
+                        <Text style={styles.cardDescription}>{state.description}</Text>
+                        {identity ? <Text style={styles.email}>{identity}</Text> : null}
+                      </View>
+                      <View style={[styles.statusPill, { backgroundColor: softColor(tone) }]}>
+                        <Ionicons name={STATUS_ICONS[state.status]} size={13} color={tone} />
+                        <Text style={[styles.statusText, { color: tone }]}>
+                          {STATUS_LABEL[state.status]}
+                        </Text>
+                      </View>
+                    </View>
+
+                    {state.unverified && state.status === 'connected' ? (
+                      <Text style={styles.detail}>Saved sign-in; not verified in this session.</Text>
+                    ) : null}
+                    {state.detail ? (
+                      <Text style={styles.detail}>{sanitizeConnectionMessage(state.detail)}</Text>
+                    ) : null}
+
+                    <View style={styles.actionsRow}>
+                      <View style={styles.actionButtons}>
+                        <Button
+                          label={
+                            state.status === 'expired' ||
+                            state.status === 'reauthorization_required'
+                              ? 'Reconnect'
+                              : 'Connect'
+                          }
+                          onPress={() => void connect(state.id)}
+                          disabled={!canConnect || isBusy}
+                          loading={isBusy && canConnect}
+                        />
+                        {state.status === 'connected' ||
+                        state.status === 'expired' ||
+                        state.status === 'reauthorization_required' ? (
+                          <Button
+                            label="Disconnect"
+                            variant="secondary"
+                            onPress={() => void disconnect(state)}
+                            disabled={isBusy}
+                          />
+                        ) : null}
+                      </View>
+                    </View>
+
+                    <View style={styles.actionList}>
+                      <Text style={styles.actionHeading}>Available to agents</Text>
+                      <Text style={styles.actionItem}>
+                        {state.status === 'connected' && !state.unverified
+                          ? listConnectionActions(state.id).join(' · ')
+                          : 'Connect and verify to enable these actions.'}
+                      </Text>
+                      {state.scopes.length > 0 ? (
+                        <Text style={styles.actionItem}>
+                          Granted: {state.scopes.join(', ')}
+                        </Text>
                       ) : null}
                     </View>
-                  </View>
+                  </GlassView>
+                );
+              })}
+            </View>
+          )}
 
-                  <View style={styles.actionList}>
-                    <Text style={styles.actionHeading}>Available to agents</Text>
-                    {listConnectionActions(state.id).map((action) => (
-                      <Text key={action} style={styles.actionItem}>
-                        · {action}
-                      </Text>
-                    ))}
-                  </View>
-                </GlassView>
-              );
-            })}
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>MCP servers</Text>
+            <Text style={styles.sectionNote}>
+              Discovered through your saved configs. Tools are registered through the existing MCP
+              runtime and gated by plugin permissions.
+            </Text>
           </View>
-        )}
+          <McpServersCard onNotice={setNotice} onError={setError} />
 
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>MCP servers</Text>
-          <Text style={styles.sectionNote}>
-            Discovered through your saved configs. Tools are registered through the existing MCP
-            runtime and gated by plugin permissions.
-          </Text>
-        </View>
-        <McpServersCard onNotice={setNotice} onError={setError} />
-
-        <View style={styles.links}>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => router.push('/marketplace' as Href)}
-            style={({ pressed }) => [styles.linkCard, pressed && styles.pressed]}
-          >
-            <Ionicons name="storefront-outline" size={20} color={colors.accent} />
-            <View style={styles.linkCopy}>
-              <Text style={styles.linkTitle}>Tool Marketplace</Text>
-              <Text style={styles.linkText}>Browse built-in, plugin, MCP and account tools.</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={colors.textFaint} />
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => router.push('/tool-permissions' as Href)}
-            style={({ pressed }) => [styles.linkCard, pressed && styles.pressed]}
-          >
-            <Ionicons name="key-outline" size={20} color={colors.accent} />
-            <View style={styles.linkCopy}>
-              <Text style={styles.linkTitle}>Tool permissions</Text>
-              <Text style={styles.linkText}>Review grants and revoke access by agent.</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={colors.textFaint} />
-          </Pressable>
+          <View style={styles.links}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => router.push('/marketplace' as Href)}
+              style={({ pressed }) => [styles.linkCard, pressed && styles.pressed]}
+            >
+              <Ionicons name="storefront-outline" size={20} color={colors.accent} />
+              <View style={styles.linkCopy}>
+                <Text style={styles.linkTitle}>Tool Marketplace</Text>
+                <Text style={styles.linkText}>Browse built-in, plugin, MCP and account tools.</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.textFaint} />
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => router.push('/tool-permissions' as Href)}
+              style={({ pressed }) => [styles.linkCard, pressed && styles.pressed]}
+            >
+              <Ionicons name="key-outline" size={20} color={colors.accent} />
+              <View style={styles.linkCopy}>
+                <Text style={styles.linkTitle}>Tool permissions</Text>
+                <Text style={styles.linkText}>Review grants and revoke access by agent.</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.textFaint} />
+            </Pressable>
+          </View>
         </View>
       </ScrollView>
     </View>
@@ -362,17 +463,23 @@ const makeStyles = ({ colors }: AppTheme) =>
       backgroundColor: colors.background,
     },
     content: {
-      paddingHorizontal: spacing.lg,
       gap: spacing.md,
     },
-    loading: {
-      paddingVertical: spacing.xl,
-      alignItems: 'center',
-      gap: spacing.sm,
+    inner: {
+      width: '100%',
+      maxWidth: layout.contentMaxWidth,
+      alignSelf: 'center',
+      gap: spacing.md,
     },
-    loadingText: {
-      color: colors.textMuted,
-      fontSize: 14,
+    retryButton: {
+      minHeight: layout.touchTarget,
+      justifyContent: 'center',
+      paddingHorizontal: spacing.sm,
+    },
+    retryText: {
+      color: colors.danger,
+      fontSize: 13,
+      fontWeight: '700',
     },
     success: {
       flexDirection: 'row',
@@ -458,6 +565,7 @@ const makeStyles = ({ colors }: AppTheme) =>
     email: {
       color: colors.text,
       fontSize: 13,
+      marginTop: 2,
     },
     detail: {
       color: colors.warning,
@@ -469,6 +577,7 @@ const makeStyles = ({ colors }: AppTheme) =>
     },
     actionButtons: {
       flexDirection: 'row',
+      flexWrap: 'wrap',
       gap: spacing.sm,
       flexShrink: 1,
     },
@@ -507,6 +616,7 @@ const makeStyles = ({ colors }: AppTheme) =>
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.md,
+      minHeight: layout.touchTarget,
       borderRadius: radius.md,
       backgroundColor: colors.surface,
       borderWidth: StyleSheet.hairlineWidth,
