@@ -195,13 +195,21 @@ real Gmail/Calendar/Drive/Slack wrappers in `src/lib/connections/api.ts`, using
 OAuth tokens obtained by `src/lib/connections/google.ts` and
 `src/lib/connections/slack.ts` and stored per user in SecureStore. Slack uses a
 PKCE public-client flow with only the `channels:read` user scope for its read-only
-public-channel tool; no history scopes are requested. Missing config or expired
-credentials produce explicit setup/expired states; no connected state is
+public-channel tool; no history scopes are requested. Redirect URIs are validated
+against the app scheme, OAuth state and PKCE are checked before a code exchange,
+and token refreshes are single-flight with bounded timeouts and bounded retries
+for idempotent reads. Missing config, expired, reconnect-needed, rate-limited,
+offline, and unverified sign-ins produce distinct states; no connected state is
 synthesized, and token values are redacted from logs, UI messages, and full tool
-results. Both reads and writes are classified as sensitive and go through
-`secureExecuteTool`, so content from a connected account is not exposed without an
-explicit approval or an existing grant for that exact tool. Plugin JavaScript never
-receives credentials: the plugin SDK credential adapter still throws.
+results. Disconnect removes local tokens and reports provider revocation only
+when it is confirmed; Slack attempts both refresh and access tokens.
+
+Both reads and writes are classified as sensitive and go through
+`secureExecuteTool`. Approval scope keys include a stable connected-account
+identity, so a grant for one Google or Slack account cannot authorize another.
+The hybrid capability catalog preserves `connection` provenance and marks all
+`google_*` and `slack_*` tools sensitive. Plugin JavaScript never receives
+credentials: the plugin SDK credential adapter still throws.
 
 Marketplace, Connections, Tool Permissions, and Approvals are views over existing
 registries and permission stores. They do not start a second agent loop, MCP runtime,

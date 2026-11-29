@@ -22,6 +22,8 @@ export type ClassifyInput = {
   devices?: PairedDeviceRecord[];
   /** Stable version of the active policy rules, when supplied by the caller. */
   policyVersion?: string;
+  /** Stable connected-account identity, so approvals never carry across accounts. */
+  accountKey?: string | null;
 };
 
 const SAFE_TASK_TOOLS = new Set([
@@ -582,7 +584,11 @@ export function classifyToolAction(input: ClassifyInput): ClassifiedPermissionAc
           ? 'Google Calendar'
           : 'Google Drive';
     const connection = isSlack ? 'slack' : 'google';
-    const accountLabel = isSlack ? 'connected Slack account' : 'connected Google account';
+    const knownAccount = Boolean(input.accountKey?.trim());
+    const accountKey = input.accountKey?.trim() || 'unidentified';
+    const accountLabel = knownAccount
+      ? accountKey
+      : isSlack ? 'connected Slack account' : 'connected Google account';
 
     return makeAction(input, {
       category: 'external_api',
@@ -597,10 +603,14 @@ export function classifyToolAction(input: ClassifyInput): ClassifiedPermissionAc
       target: {
         kind: 'service',
         label: provider,
-        detail: isSlack ? 'Connected Slack account' : 'Connected Google account',
+        detail: accountLabel,
       },
       reason: 'The agent needs the connected account to complete your request.',
-      scopeKey: `${connection}:${rawName}:${input.projectId}`,
+      scopeKey: `${connection}:${accountKey}:${rawName}:${input.projectId}`,
+      // Without an account identity, no saved grant may be reused: another
+      // signed-in account could otherwise inherit the approval.
+      freshConfirmation: !knownAccount,
+      narrowable: knownAccount,
       external: true,
       cancellable: false,
       reversible: !writing,

@@ -2,17 +2,35 @@ import * as AuthSession from 'expo-auth-session';
 import * as SecureStore from 'expo-secure-store';
 
 import {
+  API_TIMEOUT_MS,
+  AUTH_TIMEOUT_MS,
+  REFRESH_MARGIN_MS,
+  SingleFlight,
+  decodeJwtPayload,
+  defaultRetryable,
+  getConnectionEnv,
+  grantedScopes,
+  makeTimeoutSignal,
+  missingScopes,
+  retryAfterMs,
+  sanitizeConnectionMessage,
+  validateRedirectUri,
+  withBodyTimeout,
+  withRetry,
+} from './shared';
+import {
   ConnectionError,
   type ConnectionState,
-  type GoogleConnectionId,
   type ConnectionStatus,
+  type GoogleConnectionId,
+  type ConnectionErrorKind,
 } from './types';
+
+export { redactConnectionText, sanitizeConnectionMessage } from './shared';
 
 const AUTHORIZATION_ENDPOINT = 'https://accounts.google.com/o/oauth2/v2/auth';
 const TOKEN_ENDPOINT = 'https://oauth2.googleapis.com/token';
 const REVOCATION_ENDPOINT = 'https://oauth2.googleapis.com/revoke';
-const REFRESH_MARGIN_MS = 60_000;
-const API_TIMEOUT_MS = 20_000;
 
 const CONNECTION_META: Record<
   GoogleConnectionId,
@@ -73,46 +91,42 @@ type TokenLike = {
   expiresIn?: number | null;
   scope?: string | null;
   tokenType?: string | null;
+  idToken?: string | null;
 };
 
-/** Redacts bearer tokens and secret-like assignments without changing content length. */
-export function redactConnectionText(input: string): string {
-  return input
-    .replace(/Bearer\s+\S+/gi, 'Bearer [redacted]')
-    .replace(
-      /(token|secret|password|passwd|api[-_]?key|authorization)\s*[:=]\s*([^,\s&]+)/gi,
-      '$1=[redacted]'
-    );
-}
-
-/** Redacts and bounds error detail for logs and UI messages. */
-export function sanitizeConnectionMessage(input: string, maxLength = 400): string {
-  return redactConnectionText(input).slice(0, maxLength);
-}
-
-function getEnv(name: string): string {
-  const value = (process.env as Record<string, string | undefined>)?.[name];
-  return typeof value === 'string' ? value.trim() : '';
-}
+let cachedConfig: GoogleConfig | null = null;
+let cachedConfigClientId: string | null = null;
+const refreshFlights = new SingleFlight();
 
 export function getGoogleConfig(): GoogleConfig | null {
-  const clientId = getEnv('EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID') || getEnv('EXPO_PUBLIC_GOOGLE_CLIENT_ID');
+  const clientId =
+    getConnectionEnv('EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID') ||
+    getConnectionEnv('EXPO_PUBLIC_GOOGLE_CLIENT_ID');
 
   if (!clientId) {
+    cachedConfig = null;
+    cachedConfigClientId = null;
     return null;
   }
 
-  const redirectUri =
-    getEnv('EXPO_PUBLIC_GOOGLE_REDIRECT_URI') ||
-    AuthSession.makeRedirectUri({ scheme: 'orbit', path: 'oauthredirect' });
+  if (cachedConfig && cachedConfigClientId === clientId) {
+    return cachedConfig;
+  }
 
-  return {
+  const configuredRedirect = getConnectionEnv('EXPO_PUBLIC_GOOGLE_REDIRECT_URI');
+  const redirectUri = validateRedirectUri(
+    configuredRedirect || AuthSession.makeRedirectUri({ scheme: 'orbit', path: 'oauthredirect' })
+  );
+
+  cachedConfig = {
     clientId,
     redirectUri,
     authorizationEndpoint: AUTHORIZATION_ENDPOINT,
     tokenEndpoint: TOKEN_ENDPOINT,
     revocationEndpoint: REVOCATION_ENDPOINT,
   };
+  cachedConfigClientId = clientId;
+  return cachedConfig;
 }
 
 export function isGoogleConnectionConfigured(): boolean {
@@ -165,7 +179,7 @@ async function readStoredToken(
           ? record.expiresAt
           : 0,
       scope: typeof record.scope === 'string' ? record.scope : '',
-      tokenType: typeof record.tokenType === 'string' ? record.tokenType : 'Bearer',
+      tokenType: record.tokenType === 'Bearer' ? record.tokenType : 'Bearer',
       email: typeof record.email === 'string' ? record.email : null,
       lastError: typeof record.lastError === 'string' ? record.lastError : null,
       updatedAt: typeof record.updatedAt === 'number' ? record.updatedAt : 0,
@@ -189,6 +203,25 @@ async function deleteStoredToken(userId: number, id: GoogleConnectionId): Promis
   await SecureStore.deleteItemAsync(storageKey(userId, id));
 }
 
+async function patchStoredToken(
+  userId: number,
+  id: GoogleConnectionId,
+  patch: Partial<StoredGoogleToken>
+): Promise<void> {
+  const current = await readStoredToken(userId, id);
+
+  if (!current) {
+    return;
+  }
+
+  await writeStoredToken(userId, id, { ...current, ...patch });
+}
+
+function emailFromIdToken(idToken: string | null | undefined): string | null {
+  const payload = decodeJwtPayload(idToken);
+  return typeof payload?.email === 'string' && payload.email.trim() ? payload.email.trim() : null;
+}
+
 function toStoredToken(
   id: GoogleConnectionId,
   token: TokenLike,
@@ -197,44 +230,55 @@ function toStoredToken(
   const accessToken = token.accessToken?.trim();
 
   if (!accessToken) {
-    throw new ConnectionError('api', 'Google did not return an access token.');
+    throw new ConnectionError('api', 'Google did not return an access token.', id);
   }
+
+  const requested = connectionScopes(id);
+  const confirmed = grantedScopes(token.scope, requested);
 
   return {
     accessToken,
     refreshToken: token.refreshToken?.trim() || previous?.refreshToken || null,
     expiresAt:
-      typeof token.expiresIn === 'number' && Number.isFinite(token.expiresIn)
+      typeof token.expiresIn === 'number' && Number.isFinite(token.expiresIn) && token.expiresIn > 0
         ? Date.now() + token.expiresIn * 1000
         : 0,
-    scope: token.scope?.trim() || previous?.scope || connectionScopes(id).join(' '),
-    tokenType: token.tokenType?.trim() || 'Bearer',
-    email: previous?.email ?? null,
+    scope: confirmed.length > 0 ? confirmed.join(' ') : '',
+    tokenType: 'Bearer',
+    email: emailFromIdToken(token.idToken) || previous?.email || null,
     lastError: null,
     updatedAt: Date.now(),
   };
 }
 
-async function fetchWithTimeout(url: string, init: RequestInit): Promise<Response> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  provider: string,
+  externalSignal?: AbortSignal | null
+): Promise<Response> {
+  const timeout = makeTimeoutSignal(API_TIMEOUT_MS, externalSignal);
 
   try {
-    return await fetch(url, { ...init, signal: controller.signal });
+    return await fetch(url, { ...init, signal: timeout.signal });
   } catch (error) {
     if (error instanceof Error && error.name === 'AbortError') {
-      throw new ConnectionError('network', 'Google did not respond in time. Try again.');
+      throw new ConnectionError('network', `${provider} did not respond in time. Try again.`);
     }
 
-    throw new ConnectionError('network', 'Could not reach Google. Check your connection.');
+    throw new ConnectionError('network', `Could not reach ${provider}. Check your connection.`);
   } finally {
-    clearTimeout(timeout);
+    timeout.cancel();
   }
 }
 
 async function readErrorDetail(response: Response): Promise<string> {
+  const raw = await withBodyTimeout(
+    response.text(),
+    'Google did not respond in time. Try again.'
+  );
+
   try {
-    const raw = await response.text();
     const parsed: unknown = JSON.parse(raw);
     const record = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>)
@@ -249,11 +293,11 @@ async function readErrorDetail(response: Response): Promise<string> {
 
     return sanitizeConnectionMessage(message || `Google returned HTTP ${response.status}.`);
   } catch {
-    return `Google returned HTTP ${response.status}.`;
+    return sanitizeConnectionMessage(`Google returned HTTP ${response.status}.`);
   }
 }
 
-function statusFromResponse(response: Response, detail: string): ConnectionError {
+function statusFromResponse(response: Response, detail: string, retryAfter: number): ConnectionError {
   if (response.status === 401) {
     return new ConnectionError('expired', `Google sign-in expired. Reconnect to continue. ${detail}`);
   }
@@ -265,6 +309,13 @@ function statusFromResponse(response: Response, detail: string): ConnectionError
     );
   }
 
+  if (response.status === 429 || response.status >= 500) {
+    return new ConnectionError(
+      'rate_limited',
+      `Google is temporarily unavailable${retryAfter > 0 ? ` (retry in ${Math.ceil(retryAfter / 1000)}s)` : ''}. ${detail}`
+    );
+  }
+
   return new ConnectionError('api', detail);
 }
 
@@ -272,7 +323,8 @@ async function apiFetchWithToken(
   id: GoogleConnectionId,
   token: StoredGoogleToken,
   url: string,
-  init: RequestInit = {}
+  init: RequestInit = {},
+  externalSignal?: AbortSignal | null
 ): Promise<Response> {
   const headers = new Headers(init.headers);
   headers.set('Authorization', `${token.tokenType || 'Bearer'} ${token.accessToken}`);
@@ -281,25 +333,42 @@ async function apiFetchWithToken(
     headers.set('Content-Type', 'application/json');
   }
 
-  const response = await fetchWithTimeout(url, { ...init, headers });
+  const response = await fetchWithTimeout(url, { ...init, headers }, 'Google', externalSignal);
 
   if (!response.ok) {
     const detail = await readErrorDetail(response);
-    throw statusFromResponse(response, detail);
+    const retryAfter = retryAfterMs(response.headers?.get?.('Retry-After') ?? null);
+    throw statusFromResponse(response, detail, retryAfter ?? 0);
   }
 
   return response;
 }
 
-async function verifyToken(id: GoogleConnectionId, token: StoredGoogleToken): Promise<void> {
-  await apiFetchWithToken(id, token, CONNECTION_META[id].verifyUrl);
+async function verifyToken(
+  id: GoogleConnectionId,
+  token: StoredGoogleToken,
+  signal?: AbortSignal | null
+): Promise<void> {
+  await apiFetchWithToken(id, token, CONNECTION_META[id].verifyUrl, {}, signal);
 }
 
 function needsRefresh(token: StoredGoogleToken): boolean {
   return token.expiresAt > 0 && token.expiresAt <= Date.now() + REFRESH_MARGIN_MS;
 }
 
-async function refreshToken(
+function refreshKind(error: unknown): ConnectionErrorKind {
+  if (error instanceof ConnectionError && error.kind === 'rate_limited') {
+    return 'rate_limited';
+  }
+
+  if (error instanceof ConnectionError && error.kind === 'network') {
+    return 'network';
+  }
+
+  return 'expired';
+}
+
+async function performRefresh(
   userId: number,
   id: GoogleConnectionId,
   token: StoredGoogleToken,
@@ -310,15 +379,25 @@ async function refreshToken(
   }
 
   try {
-    const refreshed = await AuthSession.refreshAsync(
-      {
-        clientId: config.clientId,
-        refreshToken: token.refreshToken,
-      },
-      { tokenEndpoint: config.tokenEndpoint }
+    const refreshed = await withBodyTimeout(
+      AuthSession.refreshAsync(
+        { clientId: config.clientId, refreshToken: token.refreshToken },
+        { tokenEndpoint: config.tokenEndpoint }
+      ),
+      'Google token refresh timed out. Try again.',
+      AUTH_TIMEOUT_MS
     );
 
     const next = toStoredToken(id, refreshed, token);
+
+    if (!next.refreshToken) {
+      throw new ConnectionError(
+        'reauthorization_required',
+        'Google needs you to sign in again to keep this connection active.',
+        id
+      );
+    }
+
     await writeStoredToken(userId, id, next);
     return next;
   } catch (error) {
@@ -327,13 +406,44 @@ async function refreshToken(
     }
 
     const detail = sanitizeConnectionMessage(error instanceof Error ? error.message : 'Unknown error');
-    throw new ConnectionError('expired', `Google sign-in expired. Reconnect to continue. ${detail}`, id);
+
+    if (/invalid_grant|invalid_client|unauthorized_client/i.test(detail)) {
+      throw new ConnectionError(
+        'expired',
+        `Google sign-in expired. Reconnect to continue. ${detail}`,
+        id
+      );
+    }
+
+    throw new ConnectionError(
+      refreshKind(error),
+      `Google token refresh failed. Try again. ${detail}`,
+      id
+    );
   }
+}
+
+async function refreshToken(
+  userId: number,
+  id: GoogleConnectionId,
+  token: StoredGoogleToken,
+  config: GoogleConfig
+): Promise<StoredGoogleToken> {
+  return refreshFlights.run(`${userId}:${id}`, async () => {
+    const latest = (await readStoredToken(userId, id)) ?? token;
+
+    if (!needsRefresh(latest)) {
+      return latest;
+    }
+
+    return performRefresh(userId, id, latest, config);
+  });
 }
 
 async function resolveToken(
   userId: number,
-  id: GoogleConnectionId
+  id: GoogleConnectionId,
+  signal?: AbortSignal | null
 ): Promise<StoredGoogleToken | null> {
   const token = await readStoredToken(userId, id);
 
@@ -351,15 +461,20 @@ async function resolveToken(
     return refreshToken(userId, id, token, config);
   }
 
+  if (signal?.aborted) {
+    throw new ConnectionError('network', 'Request cancelled.', id);
+  }
+
   return token;
 }
 
 /** Internal only: callers use googleApiFetch so the token never leaves this module. */
 async function getAuthorizedToken(
   userId: number,
-  id: GoogleConnectionId
+  id: GoogleConnectionId,
+  signal?: AbortSignal | null
 ): Promise<StoredGoogleToken> {
-  const token = await resolveToken(userId, id);
+  const token = await resolveToken(userId, id, signal);
 
   if (!token) {
     throw new ConnectionError('unauthorized', `${connectionLabel(id)} is not connected.`, id);
@@ -372,25 +487,91 @@ export async function googleApiFetch(
   userId: number,
   id: GoogleConnectionId,
   url: string,
-  init: RequestInit = {}
+  init: RequestInit = {},
+  signal?: AbortSignal | null
 ): Promise<Response> {
-  const token = await getAuthorizedToken(userId, id);
-  return apiFetchWithToken(id, token, url, init);
+  const token = await getAuthorizedToken(userId, id, signal);
+
+  if (signal?.aborted) {
+    throw new ConnectionError('network', 'Request cancelled.', id);
+  }
+
+  const task = () => apiFetchWithToken(id, token, url, init, signal);
+  const idempotent = !init.method || init.method.toUpperCase() === 'GET';
+
+  return idempotent
+    ? withRetry(task, {
+        retries: 1,
+        baseDelayMs: 350,
+        maxDelayMs: 1_500,
+        shouldRetry: defaultRetryable,
+        signal,
+      })
+    : task();
 }
 
 export async function googleApiJson<T>(
   userId: number,
   id: GoogleConnectionId,
   url: string,
-  init: RequestInit = {}
+  init: RequestInit = {},
+  signal?: AbortSignal | null
 ): Promise<T> {
-  const response = await googleApiFetch(userId, id, url, init);
+  const response = await googleApiFetch(userId, id, url, init, signal);
+  const data = await withBodyTimeout(
+    response.json(),
+    'Google did not respond in time. Try again.'
+  );
 
-  try {
-    return (await response.json()) as T;
-  } catch {
-    throw new ConnectionError('api', 'Google returned an invalid response.');
+  if (data === null || typeof data !== 'object') {
+    throw new ConnectionError('api', 'Google returned an invalid response.', id);
   }
+
+  return data as T;
+}
+
+function validatedCode(
+  request: AuthSession.AuthRequest,
+  result: AuthSession.AuthSessionResult,
+  id: GoogleConnectionId
+): { code: string; codeVerifier: string } {
+  if (result.type === 'cancel' || result.type === 'dismiss') {
+    throw new ConnectionError('cancelled', 'Google sign-in was cancelled.', id);
+  }
+
+  if (result.type === 'locked') {
+    throw new ConnectionError(
+      'network',
+      'Another sign-in is already in progress. Try again in a moment.',
+      id
+    );
+  }
+
+  if (result.type !== 'success') {
+    const detail =
+      result.type === 'error' && typeof result.error?.message === 'string'
+        ? sanitizeConnectionMessage(result.error.message)
+        : 'Google sign-in failed.';
+    throw new ConnectionError('unauthorized', detail, id);
+  }
+
+  if (!request.state || result.params.state !== request.state) {
+    throw new ConnectionError('unauthorized', 'Google sign-in state did not match. Try again.', id);
+  }
+
+  const codeVerifier = request.codeVerifier;
+
+  if (!codeVerifier) {
+    throw new ConnectionError('unauthorized', 'Google sign-in could not be secured. Try again.', id);
+  }
+
+  const code = result.params.code;
+
+  if (!code) {
+    throw new ConnectionError('unauthorized', 'Google did not return an authorization code.', id);
+  }
+
+  return { code, codeVerifier };
 }
 
 export async function connectGoogle(userId: number, id: GoogleConnectionId): Promise<ConnectionState> {
@@ -413,32 +594,38 @@ export async function connectGoogle(userId: number, id: GoogleConnectionId): Pro
     extraParams: { access_type: 'offline', prompt: 'consent' },
   });
 
-  const result = await request.promptAsync({ authorizationEndpoint: config.authorizationEndpoint });
-
-  if (result.type === 'cancel' || result.type === 'dismiss') {
-    throw new ConnectionError('cancelled', 'Google sign-in was cancelled.', id);
-  }
-
-  if (result.type !== 'success' || !result.params?.code) {
-    const detail = sanitizeConnectionMessage(
-      result.type === 'error' && typeof result.error === 'string'
-        ? result.error
-        : 'Google sign-in failed.'
-    );
-    throw new ConnectionError('unauthorized', detail, id);
-  }
-
-  const exchanged = await AuthSession.exchangeCodeAsync(
-    {
-      clientId: config.clientId,
-      code: result.params.code,
-      redirectUri: config.redirectUri,
-      ...(request.codeVerifier
-        ? { extraParams: { code_verifier: request.codeVerifier } }
-        : {}),
-    },
-    { tokenEndpoint: config.tokenEndpoint }
+  const result = await withBodyTimeout(
+    request.promptAsync({ authorizationEndpoint: config.authorizationEndpoint }),
+    'Google sign-in timed out. Try again.',
+    AUTH_TIMEOUT_MS
   );
+
+  const { code, codeVerifier } = validatedCode(request, result, id);
+
+  let exchanged: Awaited<ReturnType<typeof AuthSession.exchangeCodeAsync>>;
+
+  try {
+    exchanged = await withBodyTimeout(
+      AuthSession.exchangeCodeAsync(
+        {
+          clientId: config.clientId,
+          code,
+          redirectUri: config.redirectUri,
+          extraParams: { code_verifier: codeVerifier },
+        },
+        { tokenEndpoint: config.tokenEndpoint }
+      ),
+      'Google sign-in timed out. Try again.',
+      AUTH_TIMEOUT_MS
+    );
+  } catch (error) {
+    if (error instanceof ConnectionError) {
+      throw error;
+    }
+
+    const detail = sanitizeConnectionMessage(error instanceof Error ? error.message : 'Unknown error');
+    throw new ConnectionError('unauthorized', `Google sign-in failed. ${detail}`, id);
+  }
 
   const stored = toStoredToken(id, exchanged, null);
   await writeStoredToken(userId, id, stored);
@@ -465,10 +652,15 @@ export async function disconnectGoogle(
 
   if (config && revokeToken) {
     try {
-      revoked = await AuthSession.revokeAsync(
-        { clientId: config.clientId, token: revokeToken },
-        { revocationEndpoint: config.revocationEndpoint }
+      await withBodyTimeout(
+        AuthSession.revokeAsync(
+          { clientId: config.clientId, token: revokeToken },
+          { revocationEndpoint: config.revocationEndpoint }
+        ),
+        'Google revocation timed out. Try again.',
+        AUTH_TIMEOUT_MS
       );
+      revoked = true;
     } catch (error) {
       detail = sanitizeConnectionMessage(
         error instanceof Error ? error.message : 'Google revocation failed.'
@@ -484,6 +676,15 @@ export async function disconnectGoogle(
   };
 }
 
+/** Lightweight, offline account identity for approval binding; never returns a token. */
+export async function getGoogleConnectionIdentity(
+  userId: number,
+  id: GoogleConnectionId
+): Promise<string | null> {
+  const token = await readStoredToken(userId, id);
+  return token?.email || null;
+}
+
 export async function clearGoogleConnections(userId: number): Promise<void> {
   await Promise.all(
     (Object.keys(CONNECTION_META) as GoogleConnectionId[]).map((id) =>
@@ -492,17 +693,24 @@ export async function clearGoogleConnections(userId: number): Promise<void> {
   );
 }
 
-function statusForError(error: unknown): { status: ConnectionStatus; detail: string } {
+export function statusForGoogleError(
+  error: unknown,
+  id: GoogleConnectionId
+): { status: ConnectionStatus; detail: string } {
   if (error instanceof ConnectionError) {
-    if (error.kind === 'expired') {
-      return { status: 'expired', detail: error.message };
+    switch (error.kind) {
+      case 'expired':
+      case 'reauthorization_required':
+        return { status: error.kind, detail: error.message };
+      case 'rate_limited':
+        return { status: 'rate_limited', detail: error.message };
+      case 'network':
+        return { status: 'offline', detail: error.message };
+      case 'not_configured':
+        return { status: 'not_configured', detail: error.message };
+      default:
+        return { status: 'error', detail: error.message };
     }
-
-    if (error.kind === 'unauthorized' || error.kind === 'forbidden') {
-      return { status: 'error', detail: error.message };
-    }
-
-    return { status: 'error', detail: error.message };
   }
 
   return {
@@ -511,14 +719,10 @@ function statusForError(error: unknown): { status: ConnectionStatus; detail: str
   };
 }
 
-export async function getGoogleConnectionState(
-  userId: number,
-  id: GoogleConnectionId,
-  verify = true
-): Promise<ConnectionState> {
+function baseState(id: GoogleConnectionId, config: GoogleConfig | null) {
   const meta = CONNECTION_META[id];
-  const config = getGoogleConfig();
-  const base = {
+
+  return {
     id,
     provider: 'google' as const,
     label: meta.label,
@@ -527,9 +731,22 @@ export async function getGoogleConnectionState(
     expiresAt: null,
     lastCheckedAt: null,
     email: null,
-    scopes: meta.scopes,
+    accountId: null,
+    scopes: [] as string[],
+    requiredScopes: meta.scopes,
     detail: null,
+    unverified: false,
   };
+}
+
+export async function getGoogleConnectionState(
+  userId: number,
+  id: GoogleConnectionId,
+  verify = true,
+  signal?: AbortSignal | null
+): Promise<ConnectionState> {
+  const config = getGoogleConfig();
+  const base = baseState(id, config);
 
   if (!config) {
     return {
@@ -540,33 +757,59 @@ export async function getGoogleConnectionState(
   }
 
   try {
-    const token = await resolveToken(userId, id);
+    const token = await resolveToken(userId, id, signal);
 
     if (!token) {
-      return {
-        ...base,
-        status: 'disconnected',
-        scopes: meta.scopes,
-      };
+      return { ...base, status: 'disconnected' };
     }
+
+    const scopes = token.scope
+      ? grantedScopes(token.scope, base.requiredScopes)
+      : [];
+    const missing = missingScopes(scopes, base.requiredScopes);
 
     const state: ConnectionState = {
       ...base,
-      status: 'connected',
-      scopes: token.scope ? token.scope.split(/\s+/).filter(Boolean) : meta.scopes,
+      status:
+        missing.length > 0 && token.refreshToken === null
+          ? 'reauthorization_required'
+          : missing.length > 0
+            ? 'error'
+            : 'connected',
+      scopes,
       expiresAt: token.expiresAt || null,
       lastCheckedAt: Date.now(),
       email: token.email,
-      detail: token.lastError,
+      detail:
+        missing.length > 0
+          ? `Some permissions are missing: ${missing.join(', ')}. Reconnect to grant them.`
+          : token.lastError,
+      unverified: !verify,
     };
 
     if (verify) {
-      await verifyToken(id, token);
+      try {
+        await verifyToken(id, token, signal);
+      } catch (error) {
+        await patchStoredToken(userId, id, {
+          lastError: sanitizeConnectionMessage(
+            error instanceof Error ? error.message : 'Connection check failed.'
+          ),
+        });
+
+        const mapped = statusForGoogleError(error, id);
+        return {
+          ...state,
+          status: mapped.status,
+          detail: mapped.detail,
+          unverified: false,
+        };
+      }
     }
 
     return state;
   } catch (error) {
-    const mapped = statusForError(error);
+    const mapped = statusForGoogleError(error, id);
     return {
       ...base,
       status: mapped.status,
@@ -577,15 +820,14 @@ export async function getGoogleConnectionState(
 
 export async function listGoogleConnectionStates(
   userId: number,
-  verify = true
+  verify = true,
+  signal?: AbortSignal | null
 ): Promise<ConnectionState[]> {
-  const states = await Promise.all(
-    (Object.keys(CONNECTION_META) as GoogleConnectionId[]).map((id) =>
-      getGoogleConnectionState(userId, id, verify)
-    )
-  );
+  const ids = Object.keys(CONNECTION_META) as GoogleConnectionId[];
 
-  return states;
+  return Promise.all(
+    ids.map((id) => getGoogleConnectionState(userId, id, verify, signal))
+  );
 }
 
 /** Used by tool metadata (not by plugin JavaScript). */
@@ -594,6 +836,5 @@ export function requiredScopesForTool(
   action: 'read' | 'write'
 ): string[] {
   const scopes = connectionScopes(id);
-
-  return action === 'read' ? scopes.slice(0, 1) : scopes;
+  return action === 'read' ? scopes.slice(0, 1) : [...scopes];
 }

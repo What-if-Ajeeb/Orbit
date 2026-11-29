@@ -1,12 +1,15 @@
 import { ConnectionError, type ConnectionId } from './types';
 import { googleApiFetch, googleApiJson, redactConnectionText } from './google';
+import {
+  base64UrlToUtf8 as decodeBase64Url,
+  utf8ToBase64Url as encodeBase64Url,
+  withBodyTimeout,
+} from './shared';
 import { slackApiJson } from './slack';
 
+export { base64UrlToUtf8, utf8ToBase64Url } from './shared';
+
 const MAX_TEXT_CHARS = 20_000;
-const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-const BASE64_LOOKUP = new Map<string, number>(
-  Array.from(BASE64_ALPHABET).map((character, index) => [character, index])
-);
 
 type JsonRecord = Record<string, unknown>;
 
@@ -62,59 +65,8 @@ function clampText(value: string): string {
   return clean.length > MAX_TEXT_CHARS ? `${clean.slice(0, MAX_TEXT_CHARS)}\n[truncated]` : clean;
 }
 
-export function utf8ToBase64Url(input: string): string {
-  const bytes = new TextEncoder().encode(input);
-  let binary = '';
-
-  for (let index = 0; index < bytes.length; index += 1) {
-    binary += String.fromCharCode(bytes[index]);
-  }
-
-  let output = '';
-
-  for (let index = 0; index < binary.length; index += 3) {
-    const first = binary.charCodeAt(index);
-    const second = index + 1 < binary.length ? binary.charCodeAt(index + 1) : -1;
-    const third = index + 2 < binary.length ? binary.charCodeAt(index + 2) : -1;
-    const triplet = (first << 16) | ((second < 0 ? 0 : second) << 8) | (third < 0 ? 0 : third);
-
-    output += BASE64_ALPHABET[(triplet >> 18) & 63];
-    output += BASE64_ALPHABET[(triplet >> 12) & 63];
-    output += second < 0 ? '=' : BASE64_ALPHABET[(triplet >> 6) & 63];
-    output += third < 0 ? '=' : BASE64_ALPHABET[triplet & 63];
-  }
-
-  return output.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-export function base64UrlToUtf8(input: string): string {
-  const clean = input.replace(/-/g, '+').replace(/_/g, '/');
-  const padded = clean + '='.repeat((4 - (clean.length % 4)) % 4);
-  const bytes: number[] = [];
-
-  for (let index = 0; index < padded.length; index += 4) {
-    const first = BASE64_LOOKUP.get(padded[index]) ?? 0;
-    const second = BASE64_LOOKUP.get(padded[index + 1]) ?? 0;
-    const third = padded[index + 2] === '=' ? -1 : (BASE64_LOOKUP.get(padded[index + 2]) ?? 0);
-    const fourth = padded[index + 3] === '=' ? -1 : (BASE64_LOOKUP.get(padded[index + 3]) ?? 0);
-    const triplet = (first << 18) | (second << 12) | ((third < 0 ? 0 : third) << 6) | (fourth < 0 ? 0 : fourth);
-
-    bytes.push((triplet >> 16) & 255);
-
-    if (third >= 0) {
-      bytes.push((triplet >> 8) & 255);
-    }
-
-    if (fourth >= 0) {
-      bytes.push(triplet & 255);
-    }
-  }
-
-  return new TextDecoder().decode(new Uint8Array(bytes));
-}
-
 function encodeMimeMessage(to: string, subject: string, body: string): string {
-  return utf8ToBase64Url(
+  return encodeBase64Url(
     `To: ${to}\r\nSubject: ${subject}\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n${body}`
   );
 }
@@ -144,7 +96,7 @@ function findPlainBody(payload: unknown): string {
 
   if (typeof body?.data === 'string' && (mimeType === 'text/plain' || mimeType === '')) {
     try {
-      return base64UrlToUtf8(body.data);
+      return decodeBase64Url(body.data);
     } catch {
       return '';
     }
@@ -165,17 +117,22 @@ function findPlainBody(payload: unknown): string {
 
 export async function gmailSearch(
   userId: number,
-  args: Record<string, unknown>
+  args: Record<string, unknown>,
+  signal?: AbortSignal | null
 ): Promise<JsonRecord> {
   const queryText = optionalString(args.query, 300) ?? 'in:anywhere';
   const maxResults = Math.min(Math.max(Number(args.limit) || 10, 1), 25);
+  const pageToken = optionalString(args.pageToken, 200);
   const data = await googleApiJson<JsonRecord>(
     userId,
     'gmail',
     `https://gmail.googleapis.com/gmail/v1/users/me/messages${query({
       q: queryText,
       maxResults,
-    })}`
+      pageToken,
+    })}`,
+    {},
+    signal
   );
   const messages = Array.isArray(data.messages) ? data.messages : [];
 
@@ -187,15 +144,22 @@ export async function gmailSearch(
       return { id: typeof record?.id === 'string' ? record.id : '' };
     }),
     resultSizeEstimate: data.resultSizeEstimate ?? 0,
+    nextPageToken: typeof data.nextPageToken === 'string' ? data.nextPageToken : null,
   };
 }
 
-export async function gmailRead(userId: number, args: Record<string, unknown>): Promise<JsonRecord> {
+export async function gmailRead(
+  userId: number,
+  args: Record<string, unknown>,
+  signal?: AbortSignal | null
+): Promise<JsonRecord> {
   const messageId = requireString(args.messageId, 'messageId', 200).replace(/[^\w-]/g, '');
   const data = await googleApiJson<JsonRecord>(
     userId,
     'gmail',
-    `https://gmail.googleapis.com/gmail/v1/users/me/messages/${encodeURIComponent(messageId)}?format=full`
+    `https://gmail.googleapis.com/gmail/v1/users/me/messages/${encodeURIComponent(messageId)}?format=full`,
+    {},
+    signal
   );
   const payload = asRecord(data.payload);
   const headers = payload?.headers;
@@ -213,7 +177,11 @@ export async function gmailRead(userId: number, args: Record<string, unknown>): 
   };
 }
 
-export async function gmailDraft(userId: number, args: Record<string, unknown>): Promise<JsonRecord> {
+export async function gmailDraft(
+  userId: number,
+  args: Record<string, unknown>,
+  signal?: AbortSignal | null
+): Promise<JsonRecord> {
   const to = requireString(args.to, 'to', 320);
   const subject = requireString(args.subject, 'subject', 200);
   const body = requireString(args.body, 'body', 10_000);
@@ -226,13 +194,18 @@ export async function gmailDraft(userId: number, args: Record<string, unknown>):
       body: JSON.stringify({
         message: { raw: encodeMimeMessage(to, subject, body) },
       }),
-    }
+    },
+    signal
   );
 
   return { ok: true, id: data.id, messageId: asRecord(data.message)?.id ?? null };
 }
 
-export async function gmailSend(userId: number, args: Record<string, unknown>): Promise<JsonRecord> {
+export async function gmailSend(
+  userId: number,
+  args: Record<string, unknown>,
+  signal?: AbortSignal | null
+): Promise<JsonRecord> {
   const to = requireString(args.to, 'to', 320);
   const subject = requireString(args.subject, 'subject', 200);
   const body = requireString(args.body, 'body', 10_000);
@@ -243,7 +216,8 @@ export async function gmailSend(userId: number, args: Record<string, unknown>): 
     {
       method: 'POST',
       body: JSON.stringify({ raw: encodeMimeMessage(to, subject, body) }),
-    }
+    },
+    signal
   );
 
   return { ok: true, id: data.id, threadId: data.threadId };
@@ -265,7 +239,8 @@ function calendarTime(value: unknown, fallback: string): string {
 
 export async function calendarSearch(
   userId: number,
-  args: Record<string, unknown>
+  args: Record<string, unknown>,
+  signal?: AbortSignal | null
 ): Promise<JsonRecord> {
   const now = new Date();
   const timeMin = calendarTime(args.timeMin, now.toISOString());
@@ -281,9 +256,12 @@ export async function calendarSearch(
       timeMax,
       q: optionalString(args.query, 300),
       maxResults: Math.min(Math.max(Number(args.limit) || 10, 1), 25),
+      pageToken: optionalString(args.pageToken, 200),
       singleEvents: 'true',
       orderBy: 'startTime',
-    })}`
+    })}`,
+    {},
+    signal
   );
   const items = Array.isArray(data.items) ? data.items : [];
 
@@ -300,12 +278,14 @@ export async function calendarSearch(
         location: record?.location,
       };
     }),
+    nextPageToken: typeof data.nextPageToken === 'string' ? data.nextPageToken : null,
   };
 }
 
 export async function calendarCreate(
   userId: number,
-  args: Record<string, unknown>
+  args: Record<string, unknown>,
+  signal?: AbortSignal | null
 ): Promise<JsonRecord> {
   const summary = requireString(args.summary, 'summary', 200);
   const start = calendarTime(args.start, '');
@@ -330,7 +310,8 @@ export async function calendarCreate(
         end: { dateTime: end },
         ...(attendees.length > 0 ? { attendees } : {}),
       }),
-    }
+    },
+    signal
   );
 
   return { ok: true, id: data.id, htmlLink: data.htmlLink, status: data.status };
@@ -338,7 +319,8 @@ export async function calendarCreate(
 
 export async function calendarUpdate(
   userId: number,
-  args: Record<string, unknown>
+  args: Record<string, unknown>,
+  signal?: AbortSignal | null
 ): Promise<JsonRecord> {
   const eventId = requireString(args.eventId, 'eventId', 200).replace(/[^\w-]/g, '');
   const patch: JsonRecord = {};
@@ -367,13 +349,18 @@ export async function calendarUpdate(
     userId,
     'google_calendar',
     `https://www.googleapis.com/calendar/v3/calendars/primary/events/${encodeURIComponent(eventId)}`,
-    { method: 'PATCH', body: JSON.stringify(patch) }
+    { method: 'PATCH', body: JSON.stringify(patch) },
+    signal
   );
 
   return { ok: true, id: data.id, htmlLink: data.htmlLink, status: data.status };
 }
 
-export async function driveSearch(userId: number, args: Record<string, unknown>): Promise<JsonRecord> {
+export async function driveSearch(
+  userId: number,
+  args: Record<string, unknown>,
+  signal?: AbortSignal | null
+): Promise<JsonRecord> {
   const pageSize = Math.min(Math.max(Number(args.limit) || 10, 1), 25);
   const q = optionalString(args.query, 300) ?? 'trashed = false';
   const data = await googleApiJson<JsonRecord>(
@@ -382,8 +369,11 @@ export async function driveSearch(userId: number, args: Record<string, unknown>)
     `https://www.googleapis.com/drive/v3/files${query({
       q,
       pageSize,
+      pageToken: optionalString(args.pageToken, 200),
       fields: 'files(id,name,mimeType,modifiedTime,size),nextPageToken',
-    })}`
+    })}`,
+    {},
+    signal
   );
   const files = Array.isArray(data.files) ? data.files : [];
 
@@ -395,12 +385,18 @@ export async function driveSearch(userId: number, args: Record<string, unknown>)
   };
 }
 
-export async function driveRead(userId: number, args: Record<string, unknown>): Promise<JsonRecord> {
+export async function driveRead(
+  userId: number,
+  args: Record<string, unknown>,
+  signal?: AbortSignal | null
+): Promise<JsonRecord> {
   const fileId = requireString(args.fileId, 'fileId', 200).replace(/[^\w-]/g, '');
   const meta = await googleApiJson<JsonRecord>(
     userId,
     'google_drive',
-    `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=id,name,mimeType,size`
+    `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=id,name,mimeType,size`,
+    {},
+    signal
   );
   const mimeType = typeof meta.mimeType === 'string' ? meta.mimeType : '';
   const isText = mimeType.startsWith('text/') || mimeType === 'application/json';
@@ -414,23 +410,44 @@ export async function driveRead(userId: number, args: Record<string, unknown>): 
     };
   }
 
+  const bytes = typeof meta.size === 'number' && Number.isFinite(meta.size) ? meta.size : 0;
+
+  if (bytes > MAX_TEXT_CHARS * 4) {
+    return {
+      ok: true,
+      file: meta,
+      text: null,
+      note: 'This file is too large to read. Only its metadata is shown.',
+    };
+  }
+
   const response = await googleApiFetch(
     userId,
     'google_drive',
-    `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`
+    `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`,
+    {},
+    signal
   );
-  const raw = await response.text();
+  const raw = await withBodyTimeout(
+    response.text(),
+    'Google did not respond in time. Try again.'
+  );
 
   return { ok: true, file: meta, text: clampText(raw) };
 }
 
-export async function driveTrash(userId: number, args: Record<string, unknown>): Promise<JsonRecord> {
+export async function driveTrash(
+  userId: number,
+  args: Record<string, unknown>,
+  signal?: AbortSignal | null
+): Promise<JsonRecord> {
   const fileId = requireString(args.fileId, 'fileId', 200).replace(/[^\w-]/g, '');
   const data = await googleApiJson<JsonRecord>(
     userId,
     'google_drive',
     `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}/trash`,
-    { method: 'POST', body: JSON.stringify({}) }
+    { method: 'POST', body: JSON.stringify({}) },
+    signal
   );
 
   return { ok: true, id: data.id, name: data.name, trashed: data.trashed };
@@ -438,18 +455,24 @@ export async function driveTrash(userId: number, args: Record<string, unknown>):
 
 export async function slackListChannels(
   userId: number,
-  args: Record<string, unknown>
+  args: Record<string, unknown>,
+  signal?: AbortSignal | null
 ): Promise<JsonRecord> {
   const limit = Math.min(Math.max(Number(args.limit) || 20, 1), 100);
+  const cursor = optionalString(args.cursor, 200);
   const data = await slackApiJson<JsonRecord>(
     userId,
     `https://slack.com/api/conversations.list${query({
       types: 'public_channel',
       exclude_archived: 'true',
       limit,
-    })}`
+      cursor,
+    })}`,
+    {},
+    signal
   );
   const channels = Array.isArray(data.channels) ? data.channels : [];
+  const metadata = asRecord(data.response_metadata);
 
   return {
     ok: true,
@@ -462,8 +485,8 @@ export async function slackListChannels(
         isArchived: record?.is_archived === true,
       };
     }),
-    nextCursor: typeof data.response_metadata === 'object' && data.response_metadata !== null
-      ? (data.response_metadata as JsonRecord).next_cursor ?? null
+    nextCursor: typeof metadata?.next_cursor === 'string' && metadata.next_cursor
+      ? metadata.next_cursor
       : null,
   };
 }

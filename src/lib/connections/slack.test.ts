@@ -92,7 +92,7 @@ describe('Slack connections', () => {
         const url = String(input);
 
         if (url.includes('auth.revoke')) {
-          return jsonResponse({ ok: true });
+          return jsonResponse({ ok: true, revoked: true });
         }
 
         if (url.includes('conversations.list')) {
@@ -273,6 +273,40 @@ describe('Slack connections', () => {
     const result = await disconnectSlack(1);
 
     expect(result.revoked).toBe(true);
+    expect(mocks.store.has(TOKEN_KEY)).toBe(false);
+  });
+
+  it('does not claim revocation when Slack omits the revoked flag', async () => {
+    process.env.EXPO_PUBLIC_SLACK_OAUTH_CLIENT_ID = '123.456';
+    mocks.store.set(TOKEN_KEY, storedToken());
+    vi.mocked(fetch).mockResolvedValue(jsonResponse({ ok: true }));
+
+    const result = await disconnectSlack(1);
+
+    expect(result.revoked).toBe(false);
+    expect(mocks.store.has(TOKEN_KEY)).toBe(false);
+  });
+
+  it('tries the access token after refresh-token revocation fails', async () => {
+    process.env.EXPO_PUBLIC_SLACK_OAUTH_CLIENT_ID = '123.456';
+    mocks.store.set(TOKEN_KEY, storedToken());
+    let revokeCalls = 0;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      if (String(input).includes('auth.revoke')) {
+        revokeCalls += 1;
+        return String(init?.body ?? '').includes('refresh-token')
+          ? jsonResponse({ ok: false, error: 'invalid_auth' })
+          : jsonResponse({ ok: true, revoked: true });
+      }
+
+      return jsonResponse({ ok: true });
+    });
+
+    const result = await disconnectSlack(1);
+
+    expect(revokeCalls).toBe(2);
+    expect(result.revoked).toBe(true);
+    expect(result.detail).toContain('invalid_auth');
     expect(mocks.store.has(TOKEN_KEY)).toBe(false);
   });
 

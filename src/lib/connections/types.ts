@@ -3,13 +3,23 @@ export type SlackConnectionId = 'slack';
 export type ConnectionId = GoogleConnectionId | SlackConnectionId;
 export type ConnectionProvider = 'google' | 'slack';
 
+/**
+ * Lifecycle states rendered by connection screens. `refreshing`,
+ * `reauthorization_required` and `disconnecting` are transient and never
+ * inferred from saved configuration alone.
+ */
 export type ConnectionStatus =
   | 'not_configured'
   | 'disconnected'
   | 'connecting'
   | 'connected'
+  | 'refreshing'
   | 'expired'
-  | 'error';
+  | 'reauthorization_required'
+  | 'error'
+  | 'rate_limited'
+  | 'offline'
+  | 'disconnecting';
 
 export type ConnectionState = {
   id: ConnectionId;
@@ -18,11 +28,20 @@ export type ConnectionState = {
   description: string;
   status: ConnectionStatus;
   configured: boolean;
+  /** Human-readable account identity when the provider returns one. */
   email: string | null;
+  /** Provider workspace/team identifier when available (Slack). */
+  accountId: string | null;
+  /** Scopes the provider confirmed, never the requested superset. */
   scopes: string[];
+  /** Scopes declared by the app for this connection. */
+  requiredScopes: string[];
   expiresAt: number | null;
   lastCheckedAt: number | null;
+  /** Sanitized, bounded detail safe to render in the UI. */
   detail: string | null;
+  /** True when a stored token exists but has not been verified this session. */
+  unverified: boolean;
 };
 
 export type ConnectionErrorKind =
@@ -33,6 +52,8 @@ export type ConnectionErrorKind =
   | 'forbidden'
   | 'api'
   | 'network'
+  | 'rate_limited'
+  | 'reauthorization_required'
   | 'storage';
 
 export class ConnectionError extends Error {

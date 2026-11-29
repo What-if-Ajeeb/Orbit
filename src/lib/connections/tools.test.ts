@@ -68,6 +68,35 @@ describe('connection tools', () => {
     expect(result.trace).toContain('failed');
   });
 
+  it('exposes pagination parameters on list tools', () => {
+    const gmailSearch = agentToolRegistry.get('google_gmail_search');
+    const calendarSearch = agentToolRegistry.get('google_calendar_search');
+    const driveSearch = agentToolRegistry.get('google_drive_search');
+    const slackChannels = agentToolRegistry.get('slack_channels_list');
+
+    expect(gmailSearch?.definition.parameters.properties).toMatchObject({ pageToken: { type: 'string' } });
+    expect(calendarSearch?.definition.parameters.properties).toMatchObject({ pageToken: { type: 'string' } });
+    expect(driveSearch?.definition.parameters.properties).toMatchObject({ pageToken: { type: 'string' } });
+    expect(slackChannels?.definition.parameters.properties).toMatchObject({ cursor: { type: 'string' } });
+  });
+
+  it('forwards the abort signal to connection API calls', async () => {
+    apiMocks.gmailSearch.mockResolvedValue({ ok: true });
+    const controller = new AbortController();
+
+    await agentToolRegistry.execute(
+      { db, userId: 1, signal: controller.signal },
+      'google_gmail_search',
+      '{"query":"release","pageToken":"next"}'
+    );
+
+    expect(apiMocks.gmailSearch).toHaveBeenCalledWith(
+      1,
+      expect.objectContaining({ query: 'release', pageToken: 'next' }),
+      controller.signal
+    );
+  });
+
   it('does not call the remote API after cancellation', async () => {
     const controller = new AbortController();
     controller.abort();
