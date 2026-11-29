@@ -113,6 +113,12 @@ unsupported capabilities unimplemented:
 | `orbit.builtin.mcp` | `mcp_status`, `mcp_servers`, `mcp_sync` | Existing mirror introspection and approved re-sync; no second transport or gate. |
 | `orbit.builtin.sandbox` | `sandbox_policy`, `sandbox_validate_manifest`, `sandbox_check_permission`, `sandbox_validate_path`, `sandbox_validate_network`, `sandbox_validate_request`, `sandbox_authorize_operation`, `sandbox_read_file` | Android-only policy validation and mediation; `sandbox_read_file` needs `files.read`, fresh resource-bound approval, Rust allow and Kotlin bounded app-private UTF-8 enforcement. No code execution, JS, network or device access in the sandbox. |
 
+Agent chat uses a docked Buddy sprite instead of a reaction banner. Its action and
+comment copy is assembled on-device from per-species pools and sanitized event
+facts; it never calls the AI provider, opens tools, approves actions or changes
+tasks. The dock auto-hides after eight seconds, and the Off reaction mode hides the
+sprite while leaving Buddy care screens and their rewards unchanged.
+
 Artifact previews are a separate UI surface: markdown is escaped before rendering,
 HTML runs only inside the sandboxed WebView, and preview documents have no network
 access. Manual edits and version restore happen through `ArtifactStore`; exporting

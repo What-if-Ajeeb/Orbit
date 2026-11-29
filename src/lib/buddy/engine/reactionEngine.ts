@@ -8,7 +8,11 @@ import type { BuddyAgentEvent } from '../events';
 import type { BuddyCharacterProfile } from '../characters/profiles';
 import type { RewardReason } from '../reward-policy';
 import type { BuddyAnimationState, BuddyMood, UserBuddy } from '../types';
+import { buildReactionText, type ReactionTone } from './reaction-text';
 import { isTransient, transientMs } from './stateMachine';
+
+/** Time the docked sprite stays visible; animation length is kept separate. */
+export const DOCK_REACTION_MS = 8_000;
 
 export interface ReactionReward {
   reason: RewardReason;
@@ -19,13 +23,20 @@ export interface ReactionDecision {
   eventKey: string;
   eventType: BuddyAgentEvent['type'];
   templateId: string;
+  action: string;
+  comment: string;
   message: string;
+  tone: ReactionTone;
+  speciesId: string;
+  formId: string;
+  displayName: string;
   animation: BuddyAnimationState;
   mood: BuddyMood;
   reward?: ReactionReward;
   presentation: 'inline' | 'history_only' | 'suppressed';
   animate: boolean;
   durationMs: number;
+  dockDurationMs: number;
 }
 
 export interface ReactionOptions {
@@ -33,15 +44,7 @@ export interface ReactionOptions {
   reducedMotion?: boolean;
   appActive?: boolean;
   allowed?: boolean;
-}
-
-function stableHash(value: string): number {
-  let hash = 2166136261;
-  for (let index = 0; index < value.length; index += 1) {
-    hash ^= value.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-  return hash >>> 0;
+  previousTemplateId?: string;
 }
 
 function animationAndMood(
@@ -108,8 +111,7 @@ export function resolveReaction(
   buddy: UserBuddy,
   options: ReactionOptions = {}
 ): ReactionDecision {
-  const templates = profile.reactionTemplates[event.type] ?? ['...'];
-  const index = stableHash(`${buddy.id}:${event.eventKey}`) % templates.length;
+  const text = buildReactionText(event, profile, buddy, options.previousTemplateId);
   const { animation, mood } = animationAndMood(event, profile);
   const allowed = options.allowed !== false;
   const appActive = options.appActive !== false;
@@ -124,13 +126,20 @@ export function resolveReaction(
   return {
     eventKey: event.eventKey,
     eventType: event.type,
-    templateId: `${event.type}:${index}`,
-    message: templates[index],
+    templateId: text.templateId,
+    action: text.action,
+    comment: text.comment,
+    message: text.message,
+    tone: text.tone,
+    speciesId: buddy.speciesId,
+    formId: buddy.currentFormId,
+    displayName: buddy.nickname?.trim() || profile.name,
     animation,
     mood,
     ...(rewardForEvent(event) ? { reward: rewardForEvent(event) } : {}),
     presentation,
     animate,
     durationMs,
+    dockDurationMs: presentation === 'inline' ? DOCK_REACTION_MS : 0,
   };
 }

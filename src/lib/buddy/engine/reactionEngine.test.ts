@@ -44,7 +44,9 @@ describe('deterministic Buddy reactions', () => {
     expect(first).toEqual(second);
     expect(first.animation).toBe('celebrating');
     expect(first.mood).toBe('happy');
-    expect(profile.reactionTemplates.task_completed).toContain(first.message);
+    expect(first.action).toContain('Kiko');
+    expect(first.comment.length).toBeLessThanOrEqual(140);
+    expect(first.dockDurationMs).toBe(8_000);
   });
 
   it('maps high-priority task completion to the canonical reward', () => {
@@ -130,7 +132,8 @@ describe('deterministic Buddy reactions', () => {
       buddy
     );
     expect(decision.animation).toBe('waiting');
-    expect(profile.reactionTemplates.approval_required).toContain(decision.message);
-    expect(decision.message).not.toContain('shell.exec');
+    expect(decision.tone).toBe('attention');
+    expect(decision.action).toContain('Kiko');
+    expect(decision.comment).not.toContain('shell.exec');
   });
 });
