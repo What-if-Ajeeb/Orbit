@@ -59,6 +59,7 @@ export async function searchHermesSession(input: {
   );
 
   return messages
+    .filter((message) => !message.buddy)
     .map((message) => {
       const content = redactSecrets(message.content.replace(/\s+/g, ' ').trim());
       return {

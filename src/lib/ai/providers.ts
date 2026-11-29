@@ -424,6 +424,10 @@ async function openAiCompletion(
     messages: toOpenAiMessages(messages),
   };
 
+  if (options.maxTokens !== undefined) {
+    body.max_tokens = options.maxTokens;
+  }
+
   if (tools.length > 0) {
     body.tools = tools.map((tool) => ({
       type: 'function',
@@ -700,7 +704,7 @@ async function geminiCompletion(
     contents: toGeminiContents(messages),
     generationConfig: {
       temperature: 0.3,
-      maxOutputTokens: 2048,
+      maxOutputTokens: options.maxTokens ?? 2048,
     },
   };
 
@@ -855,6 +859,7 @@ export const ollamaAdapter: AiProviderAdapter = {
     ollamaChat(settings, messages, tools, {
       onTextDelta: options.onTextDelta,
       signal: options.signal,
+      maxTokens: options.maxTokens,
     }),
 };
 

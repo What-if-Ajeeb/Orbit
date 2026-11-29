@@ -137,6 +137,7 @@ function AppLayoutContent() {
           <Stack.Screen name="plugin/[pluginId]" />
           <Stack.Screen name="settings/artifacts" />
           <Stack.Screen name="settings/buddy-reactions" />
+          <Stack.Screen name="settings/buddy-chat" />
           <Stack.Screen name="settings/appearance" />
           <Stack.Screen name="settings/ai-connection" />
           <Stack.Screen name="settings/models" />
@@ -150,7 +151,6 @@ function AppLayoutContent() {
           <Stack.Screen name="buddy/evolve" />
           <Stack.Screen name="buddy/collection" />
           <Stack.Screen name="buddy/profile" />
-          <Stack.Screen name="buddy/chat" />
           <Stack.Screen name="buddy/progress" />
           <Stack.Screen name="buddy/reactions" />
           <Stack.Screen name="buddy/customize" />

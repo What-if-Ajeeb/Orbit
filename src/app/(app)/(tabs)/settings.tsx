@@ -162,6 +162,15 @@ export default function SettingsScreen() {
             keywords: ['buddy', 'reactions', 'companion', 'agent', 'activity'],
           },
           {
+            id: 'buddy-chat',
+            group: 'General',
+            title: 'Buddy Chat Context',
+            description: 'Whether Buddy may read a redacted chat excerpt when you ask by name.',
+            icon: MessagesSquare,
+            href: '/settings/buddy-chat' as Href,
+            keywords: ['buddy', 'chat', 'context', 'privacy', 'ask'],
+          },
+          {
             id: 'navigation',
             group: 'General',
             title: 'Navigation',

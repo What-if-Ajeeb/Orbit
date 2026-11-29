@@ -335,6 +335,23 @@ describe('SQLite chat store', () => {
     expect(messages[1].agentStatus).toBe('cancelled');
   });
 
+  it('round-trips the ask-by-name Buddy marker in message meta', async () => {
+    const db = makeDb();
+    const store = createSqliteChatStore(db);
+    const conversation = await store.createConversation(1, 'New chat', 'research');
+
+    await store.addMessage(1, conversation.id, 'user', 'Kiko, what do you think?', [], [], {
+      buddy: { source: 'user', asked: true },
+    });
+    await store.addMessage(1, conversation.id, 'assistant', 'I think it is fine.', [], [], {
+      buddy: { source: 'ai', offline: false },
+    });
+
+    const messages = await store.listMessages(1, conversation.id);
+    expect(messages[0].buddy).toEqual({ source: 'user', asked: true });
+    expect(messages[1].buddy).toEqual({ source: 'ai', offline: false });
+  });
+
   it('updates the title on the first user message and deletes scoped data', async () => {
     const db = makeDb();
     const store = createSqliteChatStore(db);
