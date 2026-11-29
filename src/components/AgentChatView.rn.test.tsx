@@ -65,6 +65,7 @@ const mockAgent = {
 
 const mockBottomSheetProps: Record<string, unknown> = {};
 const mockChatBubbleProps: Record<string, unknown>[] = [];
+const mockSessionStore = new Map<string, string>();
 
 const mockAttachments = {
   pickImages: jest.fn(async () => [
@@ -165,6 +166,16 @@ jest.mock('@/context/theme', () => {
       factory({ colors, glass }),
   };
 });
+
+jest.mock('@/lib/session-storage', () => ({
+  getSessionValue: jest.fn(async (key: string) => mockSessionStore.get(key) ?? null),
+  setSessionValue: jest.fn(async (key: string, value: string) => {
+    mockSessionStore.set(key, value);
+  }),
+  removeSessionValue: jest.fn(async (key: string) => {
+    mockSessionStore.delete(key);
+  }),
+}));
 
 jest.mock('@/context/auth', () => ({
   useSession: () => ({ user: { id: 1, name: 'Tester' } }),
@@ -267,6 +278,7 @@ const AGENT = {
 describe('AgentChatView', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockSessionStore.clear();
     mockChatBubbleProps.length = 0;
     for (const key of Object.keys(mockBottomSheetProps)) {
       delete mockBottomSheetProps[key];
@@ -744,5 +756,99 @@ describe('AgentChatView', () => {
     );
     expect(mockStore.addMessage.mock.calls.filter((call) => call[2] === 'user')).toHaveLength(1);
     alertSpy.mockRestore();
+  });
+
+  it('shows the configured provider and model in the composer pill', async () => {
+    const view = await render(<AgentChatView agent={AGENT} />);
+
+    await waitFor(() => expect(view.getByText('Ollama · local')).toBeTruthy());
+    expect(view.getByLabelText('Ollama · local. Open settings')).toBeTruthy();
+  });
+
+  it('keeps the composer editable while a turn streams', async () => {
+    let finish!: (result: unknown) => void;
+
+    mockAgent.runAgent.mockImplementation(
+      (input: any) =>
+        new Promise((resolve) => {
+          input.onTextDelta('Streaming');
+          finish = resolve;
+        })
+    );
+
+    const view = await render(<AgentChatView agent={AGENT} />);
+
+    await act(async () => {
+      fireEvent.changeText(view.getByLabelText('Message Research Agent'), 'Stream this');
+    });
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Send message'));
+    });
+
+    await waitFor(() => expect(view.getByLabelText('Stop Research Agent')).toBeTruthy());
+    expect(view.getByLabelText('Message Research Agent').props.editable).not.toBe(false);
+
+    await act(async () => {
+      finish({ reply: 'Done', traces: [], artifacts: [], toolEvents: [], mode: 'ai' });
+    });
+  });
+
+  it('shows a counter near the 20,000 character limit', async () => {
+    const view = await render(<AgentChatView agent={AGENT} />);
+
+    await act(async () => {
+      fireEvent.changeText(view.getByLabelText('Message Research Agent'), 'x'.repeat(18_000));
+    });
+
+    await waitFor(() => expect(view.getByText('18,000 / 20,000')).toBeTruthy());
+    expect(view.getByLabelText('Message Research Agent').props.maxLength).toBe(20_000);
+  });
+
+  it('treats a soft keyboard Enter as a newline instead of sending', async () => {
+    const view = await render(<AgentChatView agent={AGENT} />);
+
+    await act(async () => {
+      fireEvent.changeText(view.getByLabelText('Message Research Agent'), 'Keep typing');
+    });
+    await act(async () => {
+      fireEvent(view.getByLabelText('Message Research Agent'), 'keyPress', {
+        nativeEvent: { key: 'Enter' },
+      });
+    });
+    await act(async () => {
+      fireEvent(view.getByLabelText('Message Research Agent'), 'submitEditing');
+    });
+
+    expect(mockAgent.runAgent).not.toHaveBeenCalled();
+  });
+
+  it('restores and saves drafts per conversation', async () => {
+    mockStore.listConversations.mockResolvedValue([
+      {
+        id: 7,
+        userId: 1,
+        title: 'Saved chat',
+        agentId: 'research',
+        messageCount: 0,
+        createdAt: 1,
+        updatedAt: 1,
+      },
+    ]);
+    mockSessionStore.set('orbit.chat.draft.1.research.7', 'Restored draft');
+
+    const view = await render(<AgentChatView agent={AGENT} />);
+
+    await waitFor(() =>
+      expect(view.getByLabelText('Message Research Agent').props.value).toBe('Restored draft')
+    );
+
+    await act(async () => {
+      fireEvent.changeText(view.getByLabelText('Message Research Agent'), 'Edited draft');
+    });
+
+    await waitFor(
+      () => expect(mockSessionStore.get('orbit.chat.draft.1.research.7')).toBe('Edited draft'),
+      { timeout: 1000 }
+    );
   });
 });

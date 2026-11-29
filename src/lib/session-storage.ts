@@ -13,45 +13,58 @@ function getWebStorage(): WebStorage | null {
   return (globalThis as { localStorage?: WebStorage }).localStorage ?? null;
 }
 
-export async function getStoredSessionToken(): Promise<string | null> {
+/** Reads a session-scoped string, failing closed when storage is unavailable. */
+export async function getSessionValue(key: string): Promise<string | null> {
   if (Platform.OS === 'web') {
     try {
-      return getWebStorage()?.getItem(SESSION_KEY) ?? null;
+      return getWebStorage()?.getItem(key) ?? null;
     } catch {
       return null;
     }
   }
 
   try {
-    return await SecureStore.getItemAsync(SESSION_KEY);
+    return await SecureStore.getItemAsync(key);
   } catch {
     return null;
   }
 }
 
-export async function setStoredSessionToken(token: string): Promise<void> {
+/** Writes a session-scoped string. Callers handle native storage failures. */
+export async function setSessionValue(key: string, value: string): Promise<void> {
   if (Platform.OS === 'web') {
     try {
-      getWebStorage()?.setItem(SESSION_KEY, token);
+      getWebStorage()?.setItem(key, value);
     } catch {
-      // Web storage can be unavailable in private browsing; the session still
-      // works for the current app run.
+      // Web storage can be unavailable in private browsing.
     }
     return;
   }
 
-  await SecureStore.setItemAsync(SESSION_KEY, token);
+  await SecureStore.setItemAsync(key, value);
 }
 
-export async function clearStoredSessionToken(): Promise<void> {
+export async function removeSessionValue(key: string): Promise<void> {
   if (Platform.OS === 'web') {
     try {
-      getWebStorage()?.removeItem(SESSION_KEY);
+      getWebStorage()?.removeItem(key);
     } catch {
       // Ignore unavailable storage.
     }
     return;
   }
 
-  await SecureStore.deleteItemAsync(SESSION_KEY);
+  await SecureStore.deleteItemAsync(key);
+}
+
+export async function getStoredSessionToken(): Promise<string | null> {
+  return getSessionValue(SESSION_KEY);
+}
+
+export async function setStoredSessionToken(token: string): Promise<void> {
+  await setSessionValue(SESSION_KEY, token);
+}
+
+export async function clearStoredSessionToken(): Promise<void> {
+  await removeSessionValue(SESSION_KEY);
 }

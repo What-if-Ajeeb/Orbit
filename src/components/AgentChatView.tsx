@@ -5,14 +5,14 @@ import { Fragment, useCallback, useEffect, useRef, useState, type ComponentRef }
 import {
   ActivityIndicator,
   Alert,
-  Image,
   Keyboard,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -21,6 +21,7 @@ import { AddToChatSheet } from '@/components/AddToChatSheet';
 import { AgentActivityTimeline } from '@/components/AgentActivityTimeline';
 import { BuddyReactionStrip } from '@/components/buddy/BuddyReactionStrip';
 import { ChatBubble } from '@/components/ChatBubble';
+import { Composer } from '@/components/Composer';
 import { ChatHistoryPanel } from '@/components/ChatHistoryPanel';
 import { FormError } from '@/components/FormError';
 import { SidebarButton } from '@/components/SidebarButton';
@@ -31,10 +32,11 @@ import { useSidebar } from '@/context/sidebar';
 import { useTabletLayout } from '@/context/tablet-layout';
 import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
 import { useBottomContentInset } from '@/hooks/useBottomContentInset';
+import { useChatDraft } from '@/hooks/useChatDraft';
 import { useChatTurn } from '@/hooks/useChatTurn';
 import type { AgentTask, AgentTaskStatus } from '@/lib/agent-runtime/types';
 import type { HybridTaskState } from '@/lib/hybrid-agent/types';
-import { isAiConfigured, loadAiSettings, type AiSettings } from '@/lib/ai/settings';
+import { isAiConfigured, loadAiSettings, type AiProvider, type AiSettings } from '@/lib/ai/settings';
 import {
   mergeAttachments,
   pickCamera,
@@ -77,14 +79,26 @@ type AgentChatViewProps = {
   detail?: TaskDetailHeaderInfo | null;
 };
 
+const PROVIDER_LABELS: Record<AiProvider, string> = {
+  deepseek: 'DeepSeek',
+  openai: 'OpenAI',
+  gemini: 'Gemini',
+  anthropic: 'Anthropic',
+  mistral: 'Mistral',
+  huggingface: 'Hugging Face',
+  ollama: 'Ollama',
+  openrouter: 'OpenRouter',
+  custom: 'Custom',
+};
+
 function describeAiMode(settings: AiSettings): string {
   if (!isAiConfigured(settings)) {
     return 'Local mode';
   }
 
-  return settings.provider === 'ollama' && settings.mode === 'local'
-    ? 'On-device AI'
-    : 'Cloud AI';
+  const model = settings.model.trim();
+  const provider = PROVIDER_LABELS[settings.provider] ?? settings.provider;
+  return model ? `${provider} · ${model}` : provider;
 }
 
 function taskStatusLabel(status: AgentTaskStatus): string {
@@ -140,7 +154,6 @@ export function AgentChatView({
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeId, setActiveId] = useState<number | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [input, setInput] = useState('');
   const [attachments, setAttachments] = useState<PickedAttachment[]>([]);
   const [aiReady, setAiReady] = useState<boolean | null>(null);
   const [aiLabel, setAiLabel] = useState('Local mode');
@@ -155,6 +168,11 @@ export function AgentChatView({
   const [selectedProject, setSelectedProject] = useState<ChatProjectScope | null>(null);
   const [projectScopes, setProjectScopes] = useState<ChatProjectScope[]>([WORKSPACE_PROJECT_SCOPE]);
   const [detailMenuVisible, setDetailMenuVisible] = useState(false);
+  const { draft: input, setDraft: setInput, clearDraft } = useChatDraft(
+    user?.id ?? 0,
+    scopeAgentId,
+    activeId
+  );
   const voice = useVoiceInput(setInput);
 
   const turn = useChatTurn({
@@ -254,7 +272,7 @@ export function AgentChatView({
 
     handledPromptRef.current = key;
     setInput(prompt);
-  }, [prompt, promptStamp]);
+  }, [prompt, promptStamp, setInput]);
 
   useEffect(() => {
     if (!user || isTaskDetail || (!conversationParam && !newParam && !historyParam)) {
@@ -500,7 +518,7 @@ export function AgentChatView({
     }
 
     const payload: ChatTurnPayload = { text, attachments: [...attachments] };
-    setInput('');
+    clearDraft();
     setAttachments([]);
     await turn.run(payload, true);
   }
@@ -847,195 +865,90 @@ export function AgentChatView({
         </ScrollView>
       </View>
 
-      <View
-        style={[
-          styles.composerWrap,
-          responsive.isTablet && styles.contentWide,
-          { paddingBottom: bottomInset },
-        ]}
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={styles.composerAvoiding}
       >
-        <BuddyReactionStrip />
+        <View
+          style={[
+            styles.composerWrap,
+            responsive.isTablet && styles.contentWide,
+            { paddingBottom: bottomInset },
+          ]}
+        >
+          <BuddyReactionStrip />
 
-        {error ? <FormError message={error} onDismiss={() => setError(null)} /> : null}
+          {error ? <FormError message={error} onDismiss={() => setError(null)} /> : null}
 
-        {taskNotice ? (
-          <View style={styles.taskBanner} accessibilityLiveRegion="polite">
-            <Ionicons
-              name={taskNotice.verified ? 'checkmark-circle-outline' : 'alert-circle-outline'}
-              size={15}
-              color={taskNotice.verified ? colors.success : colors.accent}
-            />
-            <View style={styles.taskCopy}>
-              <Text style={styles.taskTitle}>
-                Task {taskNotice.taskId} · {hybridStateLabel(taskNotice.hybridState) ?? taskStatusLabel(taskNotice.status)}
-              </Text>
-              <Text numberOfLines={2} style={styles.taskReason}>
-                {taskNotice.reason}
-              </Text>
-            </View>
-          </View>
-        ) : null}
-
-        {agentStopped ? (
-          <View style={styles.stoppedBanner}>
-            <Ionicons name="stop-circle-outline" size={16} color={colors.danger} />
-            <Text style={styles.stoppedText}>
-              {agent.name} is stopped. New actions are blocked until you resume this agent.
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Resume ${agent.name}`}
-              onPress={() => {
-                void permissionManager.resumeAgent(activeUser.id, agent.id);
-              }}
-              style={styles.resumeButton}
-            >
-              <Text style={styles.resumeText}>Resume</Text>
-            </Pressable>
-          </View>
-        ) : null}
-
-        {attachments.length > 0 ? (
-          <ScrollView horizontal style={styles.attachmentStrip} showsHorizontalScrollIndicator={false}>
-            {attachments.map((attachment) => (
-              <View key={attachment.id} style={styles.attachmentChip}>
-                {attachment.kind === 'image' ? (
-                  <Image source={{ uri: attachment.uri }} style={styles.attachmentThumb} />
-                ) : (
-                  <Ionicons name="document-text-outline" size={15} color={colors.accent} />
-                )}
-                <Text numberOfLines={1} style={styles.attachmentChipText}>
-                  {attachment.name}
+          {taskNotice ? (
+            <View style={styles.taskBanner} accessibilityLiveRegion="polite">
+              <Ionicons
+                name={taskNotice.verified ? 'checkmark-circle-outline' : 'alert-circle-outline'}
+                size={15}
+                color={taskNotice.verified ? colors.success : colors.accent}
+              />
+              <View style={styles.taskCopy}>
+                <Text style={styles.taskTitle}>
+                  Task {taskNotice.taskId} · {hybridStateLabel(taskNotice.hybridState) ?? taskStatusLabel(taskNotice.status)}
                 </Text>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Remove ${attachment.name}`}
-                  onPress={() =>
-                    setAttachments((current) => current.filter((item) => item.id !== attachment.id))
-                  }
-                  hitSlop={8}
-                >
-                  <Ionicons name="close" size={14} color={colors.textMuted} />
-                </Pressable>
+                <Text numberOfLines={2} style={styles.taskReason}>
+                  {taskNotice.reason}
+                </Text>
               </View>
-            ))}
-          </ScrollView>
-        ) : null}
+            </View>
+          ) : null}
 
-        {voice.error ? <Text style={styles.voiceError}>{voice.error}</Text> : null}
+          {agentStopped ? (
+            <View style={styles.stoppedBanner}>
+              <Ionicons name="stop-circle-outline" size={16} color={colors.danger} />
+              <Text style={styles.stoppedText}>
+                {agent.name} is stopped. New actions are blocked until you resume this agent.
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Resume ${agent.name}`}
+                onPress={() => {
+                  void permissionManager.resumeAgent(activeUser.id, agent.id);
+                }}
+                style={styles.resumeButton}
+              >
+                <Text style={styles.resumeText}>Resume</Text>
+              </Pressable>
+            </View>
+          ) : null}
 
-        <View style={styles.composer}>
-          <TextInput
+          {!responsive.keyboardVisible ? (
+            <Text style={styles.disclaimer}>
+              Images and text documents stay on this device · tasks stay local
+            </Text>
+          ) : null}
+
+          <Composer
             value={input}
             onChangeText={setInput}
-            placeholder={isTaskDetail ? 'Reply to Orbit...' : `Message ${agent.name}`}
-            accessibilityLabel={isTaskDetail ? 'Reply to Orbit...' : `Message ${agent.name}`}
-            placeholderTextColor={colors.textFaint}
-            selectionColor={colors.accent}
-            style={styles.input}
-            multiline
-            maxLength={1500}
-            editable={!isSending}
-            returnKeyType="send"
-            blurOnSubmit={false}
-            onSubmitEditing={() => {
-              if (canSend) {
-                void send();
-              }
+            onSend={() => {
+              void send();
             }}
+            canSend={canSend}
+            isSending={isSending}
+            onStop={() => {
+              void stopCurrentAgent();
+            }}
+            agentName={agent.name}
+            placeholder={isTaskDetail ? 'Reply to Orbit...' : `Message ${agent.name}`}
+            attachments={attachments}
+            onRemoveAttachment={(id) =>
+              setAttachments((current) => current.filter((item) => item.id !== id))
+            }
+            showAddMenu={showAddMenu}
+            onAdd={openAddSheet}
+            voice={voice}
+            aiReady={aiReady}
+            aiLabel={aiLabel}
+            onOpenSettings={() => router.navigate('/settings')}
           />
-
-          <View style={styles.composerRow}>
-            <View style={styles.composerTools}>
-              {showAddMenu ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Add to chat"
-                  disabled={isSending}
-                  onPress={openAddSheet}
-                  style={({ pressed }) => [styles.attachButton, pressed && styles.pressed]}
-                >
-                  <Ionicons name="add-circle-outline" size={20} color={colors.accent} />
-                </Pressable>
-              ) : null}
-              {voice.available !== false ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={voice.listening ? 'Stop voice input' : 'Voice input'}
-                  disabled={isSending}
-                  onPress={() => {
-                    if (voice.listening) {
-                      voice.stop();
-                    } else {
-                      void voice.start(input);
-                    }
-                  }}
-                  style={({ pressed }) => [
-                    styles.attachButton,
-                    voice.listening && styles.listeningButton,
-                    pressed && styles.pressed,
-                  ]}
-                >
-                  <Ionicons
-                    name={voice.listening ? 'mic' : 'mic-outline'}
-                    size={18}
-                    color={voice.listening ? colors.accent : colors.textMuted}
-                  />
-                </Pressable>
-              ) : null}
-              {aiReady !== null ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`${aiLabel}. Open settings`}
-                  onPress={() => router.navigate('/settings')}
-                  style={({ pressed }) => [styles.modePill, pressed && styles.pressed]}
-                >
-                  <Text style={styles.modePillText}>{aiLabel}</Text>
-                </Pressable>
-              ) : null}
-            </View>
-
-            {isSending ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Stop ${agent.name}`}
-                onPress={() => {
-                  void stopCurrentAgent();
-                }}
-                style={({ pressed }) => [styles.stopButton, pressed && styles.pressed]}
-              >
-                <Text style={styles.stopText}>Stop</Text>
-              </Pressable>
-            ) : (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Send message"
-                disabled={!canSend}
-                onPress={() => {
-                  void send();
-                }}
-                style={({ pressed }) => [
-                  styles.sendButton,
-                  canSend ? styles.sendEnabled : styles.sendDisabled,
-                  pressed && styles.pressed,
-                ]}
-              >
-                <Ionicons
-                  name="arrow-up"
-                  size={20}
-                  color={canSend ? colors.onInverse : colors.textFaint}
-                />
-              </Pressable>
-            )}
-          </View>
         </View>
-
-        {!responsive.keyboardVisible ? (
-          <Text style={styles.disclaimer}>
-            Images and text documents stay on this device · tasks stay local
-          </Text>
-        ) : null}
-      </View>
+      </KeyboardAvoidingView>
 
       {showAddMenu ? (
         <AddToChatSheet
@@ -1316,22 +1229,13 @@ const makeStyles = ({ colors }: AppTheme) =>
       color: colors.textMuted,
       fontSize: 14,
     },
+    composerAvoiding: {
+      backgroundColor: colors.background,
+    },
     composerWrap: {
       paddingHorizontal: spacing.md,
       paddingTop: 4,
       gap: 4,
-    },
-    retryButton: {
-      minHeight: layout.touchTarget,
-      paddingHorizontal: spacing.md,
-      borderRadius: radius.sm,
-      backgroundColor: colors.surfaceAlt,
-      justifyContent: 'center',
-    },
-    retryText: {
-      color: colors.accent,
-      fontSize: 13,
-      fontWeight: '700',
     },
     taskBanner: {
       flexDirection: 'row',
@@ -1357,17 +1261,6 @@ const makeStyles = ({ colors }: AppTheme) =>
       color: colors.textMuted,
       fontSize: 11,
       lineHeight: 15,
-    },
-    taskRetry: {
-      paddingHorizontal: spacing.sm,
-      paddingVertical: 4,
-      borderRadius: radius.sm,
-      backgroundColor: colors.accentSoft,
-    },
-    taskRetryText: {
-      color: colors.accent,
-      fontSize: 11,
-      fontWeight: '700',
     },
     stoppedBanner: {
       flexDirection: 'row',
@@ -1395,119 +1288,6 @@ const makeStyles = ({ colors }: AppTheme) =>
     resumeText: {
       color: colors.accent,
       fontSize: 11,
-      fontWeight: '700',
-    },
-    attachmentStrip: {
-      maxHeight: 46,
-    },
-    attachmentChip: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.xs,
-      backgroundColor: colors.surface,
-      borderRadius: radius.pill,
-      borderWidth: 1,
-      borderColor: colors.border,
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.sm,
-      marginRight: spacing.sm,
-      maxWidth: 220,
-    },
-    attachmentThumb: {
-      width: 26,
-      height: 26,
-      borderRadius: 7,
-      backgroundColor: colors.surfaceAlt,
-    },
-    attachmentChipText: {
-      color: colors.text,
-      fontSize: 13,
-      maxWidth: 150,
-    },
-    composer: {
-      backgroundColor: colors.surface,
-      borderRadius: radius.lg,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.border,
-      paddingHorizontal: spacing.sm + 2,
-      paddingTop: 2,
-      paddingBottom: spacing.xs,
-    },
-    input: {
-      color: colors.text,
-      fontSize: 16,
-      lineHeight: 22,
-      maxHeight: 120,
-      minHeight: 44,
-      paddingTop: spacing.xs,
-      paddingBottom: spacing.xs,
-      paddingHorizontal: spacing.xs,
-    },
-    composerRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: spacing.xs,
-    },
-    composerTools: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 2,
-      flexShrink: 1,
-    },
-    attachButton: {
-      width: 36,
-      height: 36,
-      borderRadius: 18,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    listeningButton: {
-      backgroundColor: colors.accentSoft,
-    },
-    voiceError: {
-      color: colors.danger,
-      fontSize: 12,
-      paddingHorizontal: spacing.sm,
-      paddingBottom: spacing.xs,
-    },
-    modePill: {
-      paddingHorizontal: spacing.sm,
-      height: 36,
-      borderRadius: radius.pill,
-      backgroundColor: colors.surfaceAlt,
-      justifyContent: 'center',
-    },
-    modePillText: {
-      color: colors.text,
-      fontSize: 12,
-      fontWeight: '600',
-    },
-    sendButton: {
-      width: 44,
-      height: 44,
-      borderRadius: 22,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    sendEnabled: {
-      backgroundColor: colors.accent,
-    },
-    sendDisabled: {
-      backgroundColor: colors.surfaceAlt,
-    },
-    stopButton: {
-      minWidth: 60,
-      height: 44,
-      borderRadius: radius.pill,
-      paddingHorizontal: spacing.md,
-      backgroundColor: colors.surfaceAlt,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    stopText: {
-      color: colors.text,
-      fontSize: 14,
       fontWeight: '700',
     },
     disclaimer: {
