@@ -22,6 +22,33 @@ describe('Buddy observation bus', () => {
     resetBuddyEventBus();
   });
 
+  it('ignores plain chat lifecycles but keeps tasks that did real work', () => {
+    const seen: BuddyAgentEvent[] = [];
+    subscribeBuddyEvents((event) => seen.push(event));
+
+    expect(
+      publishTaskLifecycleEvent({
+        userId: 7,
+        taskId: 'chat-1',
+        type: 'task.completed',
+        eventId: 1,
+        payload: { kind: 'turn', verified: true },
+      })
+    ).toBe(false);
+    expect(seen).toHaveLength(0);
+
+    expect(
+      publishTaskLifecycleEvent({
+        userId: 7,
+        taskId: 'work-1',
+        type: 'task.completed',
+        eventId: 2,
+        payload: { kind: 'turn', verified: true, buddyVisible: true },
+      })
+    ).toBe(true);
+    expect(seen.map((event) => event.type)).toEqual(['task_completed']);
+  });
+
   it('drops raw lifecycle payload data and freezes observed events', () => {
     const seen: BuddyAgentEvent[] = [];
     const unsubscribe = subscribeBuddyEvents((event) => seen.push(event));

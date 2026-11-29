@@ -10,6 +10,9 @@ jest.setTimeout(30_000);
 
 const mockPush = jest.fn();
 const mockListAgentTasks = jest.fn();
+const mockListAgentTaskAttemptTaskIds = jest.fn(
+  async () => new Set(['t-review', 't-approval', 't-running', 't-done'])
+);
 const mockListTasks = jest.fn();
 const mockCreateTask = jest.fn();
 const mockCompleteTask = jest.fn();
@@ -117,6 +120,7 @@ jest.mock('@/context/tablet-layout', () => ({
 }));
 
 jest.mock('@/lib/agent-runtime/task-manager', () => ({
+  listAgentTaskAttemptTaskIds: (...args: unknown[]) => mockListAgentTaskAttemptTaskIds(...args),
   listAgentTasks: (...args: unknown[]) => mockListAgentTasks(...args),
 }));
 

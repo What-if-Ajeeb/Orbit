@@ -129,6 +129,20 @@ function compareBySort(a: AgentTask, b: AgentTask, sort: TaskSortMode): number {
   return b.updatedAt - a.updatedAt;
 }
 
+export type TaskVisibilitySignals = {
+  hasAttempts?: boolean;
+};
+
+/** Plain chat turns are conversations, not user-visible agent tasks. */
+export function isUserVisibleTask(
+  task: AgentTask,
+  signals: TaskVisibilitySignals = {}
+): boolean {
+  if (task.kind !== 'turn') return true;
+  if (task.status === 'awaiting_approval' || task.status === 'awaiting_tool') return true;
+  return signals.hasAttempts === true;
+}
+
 export type TaskGroup = {
   id: TaskGroupId;
   title: string;

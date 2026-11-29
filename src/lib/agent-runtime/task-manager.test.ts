@@ -15,6 +15,7 @@ import {
   getAgentTask,
   getAgentTaskApproval,
   getAgentTaskSchedule,
+  listAgentTaskAttemptTaskIds,
   listAgentTaskEvents,
   listAgentTasks,
   listHybridAuditEvents,
@@ -62,6 +63,33 @@ describe('durable agent task ledger', () => {
     });
 
     expect(next.id).not.toBe(first.id);
+  });
+
+  it('lists only tasks with recorded attempts', async () => {
+    db = createTestDatabase();
+    const worked = await createAgentTask(db, { userId: 1, title: 'Tool work' });
+    const chatted = await createAgentTask(db, { userId: 1, title: 'Plain chat' });
+    const otherUser = await createAgentTask(db, { userId: 2, title: 'Someone else' });
+
+    await recordAgentTaskAttempt(db, {
+      taskId: worked.id,
+      attempt: 1,
+      toolName: 'search',
+      status: 'success',
+      startedAt: Date.now(),
+    });
+    await recordAgentTaskAttempt(db, {
+      taskId: otherUser.id,
+      attempt: 1,
+      toolName: 'search',
+      status: 'success',
+      startedAt: Date.now(),
+    });
+
+    const ids = await listAgentTaskAttemptTaskIds(db, 1);
+    expect(ids.has(worked.id)).toBe(true);
+    expect(ids.has(chatted.id)).toBe(false);
+    expect(ids.has(otherUser.id)).toBe(false);
   });
 
   it('grants a single active lease', async () => {
