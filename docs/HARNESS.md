@@ -181,6 +181,10 @@ Web Search toggle persists with AI settings while also updating the built-in
 skill and that agent's tool allowlist. Connectors reopen the existing
 connections screen; grants and approvals are unchanged. The shared footer hides
 while `/chat` carries an open-conversation parameter and returns on main routes.
+The header shows the active conversation title with the agent and provider as its
+subtitle. History and New chat stay one tap away, while the overflow menu keeps
+rename, delete, tools and creator mode without changing approval semantics. The
+empty state offers tappable starter prompts that begin a normal turn.
 
 Per-agent instructions, memory, and tool patterns come from `src/lib/agent-settings.ts`.
 The default is `selected` mode with a small safe allowlist. `runAgent` filters every
@@ -342,6 +346,9 @@ registerChatStorePlugin({
     listConversations: async () => [],
     getConversation: async () => null,
     createConversation: async () => {
+      /* … */
+    },
+    renameConversation: async () => {
       /* … */
     },
     listMessages: async () => [],

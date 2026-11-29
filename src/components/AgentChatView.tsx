@@ -24,8 +24,11 @@ import { AddToChatSheet } from '@/components/AddToChatSheet';
 import { AgentActivityTimeline } from '@/components/AgentActivityTimeline';
 import { BuddyReactionStrip } from '@/components/buddy/BuddyReactionStrip';
 import { ChatBubble } from '@/components/ChatBubble';
-import { Composer } from '@/components/Composer';
+import { ChatEmptyState } from '@/components/ChatEmptyState';
 import { ChatHistoryPanel } from '@/components/ChatHistoryPanel';
+import { ChatOptionsMenu } from '@/components/ChatOptionsMenu';
+import { ChatRenameDialog } from '@/components/ChatRenameDialog';
+import { Composer } from '@/components/Composer';
 import { FormError } from '@/components/FormError';
 import { MessageActions } from '@/components/MessageActions';
 import { SidebarButton } from '@/components/SidebarButton';
@@ -266,6 +269,8 @@ export function AgentChatView({
   const [selectedProject, setSelectedProject] = useState<ChatProjectScope | null>(null);
   const [projectScopes, setProjectScopes] = useState<ChatProjectScope[]>([WORKSPACE_PROJECT_SCOPE]);
   const [detailMenuVisible, setDetailMenuVisible] = useState(false);
+  const [chatMenuVisible, setChatMenuVisible] = useState(false);
+  const [renameVisible, setRenameVisible] = useState(false);
   const [atBottom, setAtBottom] = useState(true);
   const { draft: input, setDraft: setInput, clearDraft } = useChatDraft(
     user?.id ?? 0,
@@ -273,6 +278,7 @@ export function AgentChatView({
     activeId
   );
   const voice = useVoiceInput(setInput);
+  const { cancel: cancelVoice } = voice;
 
   const turn = useChatTurn({
     db,
@@ -297,7 +303,13 @@ export function AgentChatView({
       creatorMode: allowCreatorMode && creatorMode,
     }),
   });
-  const { state: turnState, isActive: isSending, retry: retryTurn, regenerate: regenerateTurn } = turn;
+  const {
+    state: turnState,
+    isActive: isSending,
+    run: runTurn,
+    retry: retryTurn,
+    regenerate: regenerateTurn,
+  } = turn;
   const { streamedText, toolEvents: liveToolEvents, failure, taskNotice } = turnState;
   const actionableTaskNotice = isTaskNoticeActionable(taskNotice) ? taskNotice : null;
 
@@ -331,6 +343,34 @@ export function AgentChatView({
 
     return result;
   }, [failure, isSending, messages, streamedText]);
+
+  const send = useCallback(
+    async (rawText?: string) => {
+      if (isSending) {
+        return;
+      }
+
+      cancelVoice();
+      const text = (rawText ?? input).trim();
+
+      if (!text && attachments.length === 0) {
+        return;
+      }
+
+      const payload: ChatTurnPayload = { text, attachments: [...attachments] };
+      clearDraft();
+      setAttachments([]);
+      await runTurn(payload, true);
+    },
+    [attachments, cancelVoice, clearDraft, input, isSending, runTurn]
+  );
+
+  const startFromSuggestion = useCallback(
+    (prompt: string) => {
+      void send(prompt);
+    },
+    [send]
+  );
 
   const editMessage = useCallback(
     (message: ChatMessage) => {
@@ -660,27 +700,27 @@ export function AgentChatView({
     }
 
     return (
-      <View style={styles.empty}>
-        <View style={styles.emptyIcon}>
-          <Ionicons
-            name={
-              isTaskDetail ? 'document-text-outline' : (agent.icon as keyof typeof Ionicons.glyphMap)
-            }
-            size={28}
-            color={colors.accent}
-          />
-        </View>
-        <Text accessibilityRole="header" style={styles.emptyTitle}>
-          {isTaskDetail ? 'No conversation for this task yet' : `Chat with ${agent.name}`}
-        </Text>
-        <Text style={styles.emptyText}>
-          {isTaskDetail
+      <ChatEmptyState
+        title={isTaskDetail ? 'No conversation for this task yet' : `Chat with ${agent.name}`}
+        description={
+          isTaskDetail
             ? 'This task has no linked conversation. Its recorded status is shown in the header.'
-            : agent.description}
-        </Text>
-      </View>
+            : agent.description
+        }
+        iconName={isTaskDetail ? 'document-text-outline' : undefined}
+        showSuggestions={!isTaskDetail}
+        onSuggestion={startFromSuggestion}
+      />
     );
-  }, [agent.description, agent.icon, agent.name, colors.accent, isTaskDetail, loading, styles]);
+  }, [
+    agent.description,
+    agent.name,
+    colors.accent,
+    isTaskDetail,
+    loading,
+    startFromSuggestion,
+    styles,
+  ]);
 
   const renderListFooter = useCallback(
     () => (
@@ -725,7 +765,8 @@ export function AgentChatView({
     !isSending &&
     !agentStopped &&
     (input.trim().length > 0 || attachments.length > 0);
-  const activeTitle = conversations.find((item) => item.id === activeId)?.title ?? 'New chat';
+  const activeConversation = conversations.find((item) => item.id === activeId) ?? null;
+  const activeTitle = activeConversation?.title ?? 'New chat';
 
   async function stopCurrentAgent() {
     turn.stop();
@@ -768,6 +809,47 @@ export function AgentChatView({
     setHistoryManualOpen(true);
   }
 
+  function openChatMenu() {
+    Keyboard.dismiss();
+    setChatMenuVisible(true);
+  }
+
+  function closeChatMenu() {
+    setChatMenuVisible(false);
+  }
+
+  function openRenameDialog() {
+    closeChatMenu();
+    setRenameVisible(true);
+  }
+
+  function openAgentTools() {
+    closeChatMenu();
+    router.push(`/agents/${encodeURIComponent(agent.id)}/tools` as Href);
+  }
+
+  async function saveRename(title: string) {
+    setRenameVisible(false);
+
+    if (!activeConversation) {
+      return;
+    }
+
+    try {
+      const updated = await store.renameConversation(
+        activeUser.id,
+        activeConversation.id,
+        title
+      );
+      setConversations((current) =>
+        current.map((item) => (item.id === updated.id ? updated : item))
+      );
+      setError(null);
+    } catch {
+      setError('Could not rename that chat. Try again.');
+    }
+  }
+
   function openAddSheet() {
     Keyboard.dismiss();
     setAddSheetOpen(true);
@@ -808,24 +890,6 @@ export function AgentChatView({
     setConversations(await store.listConversations(activeUser.id, 50, scopeAgentId));
   }
 
-
-  async function send(rawText?: string) {
-    if (isSending) {
-      return;
-    }
-
-    voice.cancel();
-    const text = (rawText ?? input).trim();
-
-    if (!text && attachments.length === 0) {
-      return;
-    }
-
-    const payload: ChatTurnPayload = { text, attachments: [...attachments] };
-    clearDraft();
-    setAttachments([]);
-    await turn.run(payload, true);
-  }
 
   async function addPicked(picker: () => Promise<PickedAttachment[]>) {
     try {
@@ -992,17 +1056,30 @@ export function AgentChatView({
 
                 <View style={styles.headerTitleWrap}>
                   <Text accessibilityRole="header" numberOfLines={1} style={styles.headerTitle}>
-                    {agent.name}
+                    {activeTitle}
                   </Text>
                   <Text numberOfLines={1} style={styles.headerSubtitle}>
-                    {activeTitle}
+                    {agent.name} · {aiLabel}
                   </Text>
                 </View>
 
                 <View style={styles.headerActions}>
                   <Pressable
                     accessibilityRole="button"
+                    accessibilityLabel="New chat"
+                    hitSlop={8}
+                    onPress={() => {
+                      void startNewChat();
+                    }}
+                    style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
+                  >
+                    <Ionicons name="create-outline" size={19} color={colors.text} />
+                  </Pressable>
+
+                  <Pressable
+                    accessibilityRole="button"
                     accessibilityLabel="Open chat history"
+                    hitSlop={8}
                     onPress={openHistory}
                     style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
                   >
@@ -1018,34 +1095,13 @@ export function AgentChatView({
 
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={`${agent.name} tools and memory`}
-                    onPress={() =>
-                      router.push(`/agents/${encodeURIComponent(agent.id)}/tools` as Href)
-                    }
+                    accessibilityLabel="Chat options"
+                    hitSlop={8}
+                    onPress={openChatMenu}
                     style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
                   >
-                    <Ionicons name="options-outline" size={18} color={colors.text} />
+                    <Ionicons name="ellipsis-vertical" size={20} color={colors.text} />
                   </Pressable>
-
-                  {allowCreatorMode ? (
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={creatorMode ? 'Disable creator mode' : 'Enable creator mode'}
-                      accessibilityState={{ selected: creatorMode }}
-                      onPress={() => setCreatorMode((prev) => !prev)}
-                      style={({ pressed }) => [
-                        styles.iconButton,
-                        creatorMode && { backgroundColor: colors.accentSoft },
-                        pressed && styles.pressed,
-                      ]}
-                    >
-                      <Ionicons
-                        name={creatorMode ? 'construct' : 'construct-outline'}
-                        size={18}
-                        color={creatorMode ? colors.accent : colors.text}
-                      />
-                    </Pressable>
-                  ) : null}
                 </View>
               </>
             )}
@@ -1230,6 +1286,45 @@ export function AgentChatView({
         }}
         onDelete={confirmDeleteConversation}
       />
+
+      {detail ? null : (
+        <ChatOptionsMenu
+          visible={chatMenuVisible}
+          canManageConversation={activeConversation !== null && !isSending}
+          allowCreatorMode={allowCreatorMode}
+          creatorMode={creatorMode}
+          onClose={closeChatMenu}
+          onRename={openRenameDialog}
+          onDelete={() => {
+            closeChatMenu();
+
+            if (activeConversation) {
+              confirmDeleteConversation(activeConversation);
+            }
+          }}
+          onNew={() => {
+            closeChatMenu();
+            void startNewChat();
+          }}
+          onHistory={() => {
+            closeChatMenu();
+            openHistory();
+          }}
+          onTools={openAgentTools}
+          onToggleCreatorMode={() => setCreatorMode((current) => !current)}
+        />
+      )}
+
+      {detail || !renameVisible ? null : (
+        <ChatRenameDialog
+          visible
+          title={activeTitle}
+          onCancel={() => setRenameVisible(false)}
+          onSave={(title) => {
+            void saveRename(title);
+          }}
+        />
+      )}
 
       {detail ? (
         <Modal
