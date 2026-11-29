@@ -121,6 +121,7 @@ function AppLayoutContent() {
           <Stack.Screen name="agents/[agentId]/tools" />
           <Stack.Screen name="conversations" />
           <Stack.Screen name="connections" />
+          <Stack.Screen name="onboarding/connect-your-apps" />
           <Stack.Screen name="marketplace" />
           <Stack.Screen name="tool-permissions" />
           <Stack.Screen name="approvals" />

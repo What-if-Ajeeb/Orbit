@@ -56,6 +56,8 @@ const GOOGLE_WRITE_TOOLS = new Set([
   'google_drive_trash',
 ]);
 
+const SLACK_READ_TOOLS = new Set(['slack_channels_list']);
+
 const COMMAND_TOOL_PATTERN =
   /(?:^|_)(?:command|terminal|shell|exec|execute|run)(?:$|_)/i;
 
@@ -565,13 +567,22 @@ export function classifyToolAction(input: ClassifyInput): ClassifiedPermissionAc
     });
   }
 
-  if (GOOGLE_READ_TOOLS.has(name) || GOOGLE_WRITE_TOOLS.has(name)) {
+  if (
+    GOOGLE_READ_TOOLS.has(name) ||
+    GOOGLE_WRITE_TOOLS.has(name) ||
+    SLACK_READ_TOOLS.has(name)
+  ) {
     const writing = GOOGLE_WRITE_TOOLS.has(name);
-    const provider = name.includes('gmail')
-      ? 'Gmail'
-      : name.includes('calendar')
-        ? 'Google Calendar'
-        : 'Google Drive';
+    const isSlack = SLACK_READ_TOOLS.has(name);
+    const provider = isSlack
+      ? 'Slack'
+      : name.includes('gmail')
+        ? 'Gmail'
+        : name.includes('calendar')
+          ? 'Google Calendar'
+          : 'Google Drive';
+    const connection = isSlack ? 'slack' : 'google';
+    const accountLabel = isSlack ? 'connected Slack account' : 'connected Google account';
 
     return makeAction(input, {
       category: 'external_api',
@@ -580,24 +591,24 @@ export function classifyToolAction(input: ClassifyInput): ClassifiedPermissionAc
         ? `Allow ${input.agent.name} to change ${provider}?`
         : `Allow ${input.agent.name} to read ${provider}?`,
       summary: writing
-        ? 'This changes data in your connected Google account. Approve only when you trust this exact request.'
-        : 'Orbit will read content from your connected Google account. Tokens stay in Android Keystore and are never passed to plugins.',
+        ? `This changes data in your ${accountLabel}. Approve only when you trust this exact request.`
+        : `Orbit will read content from your ${accountLabel}. Tokens stay in Android Keystore and are never passed to plugins.`,
       actions: [`Use ${display} on ${provider}`, ...summarizeArguments(args, 3)],
       target: {
         kind: 'service',
         label: provider,
-        detail: 'Connected Google account',
+        detail: isSlack ? 'Connected Slack account' : 'Connected Google account',
       },
       reason: 'The agent needs the connected account to complete your request.',
-      scopeKey: `google:${rawName}:${input.projectId}`,
+      scopeKey: `${connection}:${rawName}:${input.projectId}`,
       external: true,
       cancellable: false,
       reversible: !writing,
       consequences: writing
-        ? ['The connected Google account will be changed outside ORBIT.', 'External changes are not guaranteed to be undoable.']
-        : ['ORBIT will read data from your connected Google account.'],
+        ? [`The ${accountLabel} will be changed outside ORBIT.`, 'External changes are not guaranteed to be undoable.']
+        : [`ORBIT will read data from your ${accountLabel}.`],
       autoApprove: false,
-      metadata: { connection: 'google', tool: rawName, sensitive: true },
+      metadata: { connection, tool: rawName, sensitive: true },
     });
   }
 

@@ -28,7 +28,12 @@ import {
   listGoogleConnectionStates,
   sanitizeConnectionMessage,
 } from '@/lib/connections/google';
-import type { ConnectionState, ConnectionStatus, GoogleConnectionId } from '@/lib/connections/types';
+import {
+  connectSlack,
+  disconnectSlack,
+  listSlackConnectionStates,
+} from '@/lib/connections/slack';
+import type { ConnectionId, ConnectionState, ConnectionStatus } from '@/lib/connections/types';
 import { radius, spacing } from '@/theme';
 
 const STATUS_LABEL: Record<ConnectionStatus, string> = {
@@ -65,6 +70,19 @@ function statusColor(status: ConnectionStatus, colors: { success: string; warnin
   }
 }
 
+function iconForConnection(id: ConnectionId): keyof typeof Ionicons.glyphMap {
+  switch (id) {
+    case 'gmail':
+      return 'mail-outline';
+    case 'google_calendar':
+      return 'calendar-outline';
+    case 'google_drive':
+      return 'folder-open-outline';
+    case 'slack':
+      return 'chatbubbles-outline';
+  }
+}
+
 export default function ConnectionsScreen() {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
@@ -72,7 +90,7 @@ export default function ConnectionsScreen() {
   const { user } = useSession();
   const { open: openSidebar } = useSidebar();
   const [states, setStates] = useState<ConnectionState[]>([]);
-  const [busy, setBusy] = useState<GoogleConnectionId | null>(null);
+  const [busy, setBusy] = useState<ConnectionId | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -83,8 +101,11 @@ export default function ConnectionsScreen() {
     }
 
     try {
-      const next = await listGoogleConnectionStates(user.id, true);
-      setStates(next);
+      const [googleStates, slackStates] = await Promise.all([
+        listGoogleConnectionStates(user.id, true),
+        listSlackConnectionStates(user.id, true),
+      ]);
+      setStates([...googleStates, ...slackStates]);
     } catch (loadError) {
       setError(
         loadError instanceof Error ? loadError.message : 'Could not check connected accounts.'
@@ -107,13 +128,16 @@ export default function ConnectionsScreen() {
 
   const activeUser = user;
 
-  async function connect(id: GoogleConnectionId) {
+  async function connect(id: ConnectionId) {
     setBusy(id);
     setError(null);
     setNotice(null);
 
     try {
-      const state = await connectGoogle(activeUser.id, id);
+      const state =
+        id === 'slack'
+          ? await connectSlack(activeUser.id)
+          : await connectGoogle(activeUser.id, id);
       setStates((current) => current.map((item) => (item.id === id ? state : item)));
       setNotice(`${state.label} is connected. Tools from this account are now available.`);
     } catch (connectError) {
@@ -138,7 +162,10 @@ export default function ConnectionsScreen() {
     setNotice(null);
 
     try {
-      const result = await disconnectGoogle(activeUser.id, state.id);
+      const result =
+        state.id === 'slack'
+          ? await disconnectSlack(activeUser.id)
+          : await disconnectGoogle(activeUser.id, state.id);
       setStates((current) =>
         current.map((item) =>
           item.id === state.id
@@ -183,7 +210,7 @@ export default function ConnectionsScreen() {
         <ScreenHeader
           eyebrow="Tool connections"
           title="Connected accounts"
-          subtitle="Google accounts use real OAuth and device-secure token storage. Nothing shows as connected until Google confirms it."
+          subtitle="Google and Slack use real OAuth with device-secure token storage. Nothing shows as connected until the provider confirms it."
           left={<SidebarButton onPress={openSidebar} />}
         />
 
@@ -199,10 +226,10 @@ export default function ConnectionsScreen() {
           <GlassView style={styles.setup}>
             <Ionicons name="information-circle-outline" size={20} color={colors.warning} />
             <View style={styles.setupCopy}>
-              <Text style={styles.setupTitle}>Google sign-in needs app configuration</Text>
+              <Text style={styles.setupTitle}>Some sign-ins need app configuration</Text>
               <Text style={styles.setupText}>
-                Set EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID in EAS environment secrets, then rebuild.
-                Until then Google tools stay unavailable.
+                Set EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID and EXPO_PUBLIC_SLACK_OAUTH_CLIENT_ID in
+                EAS environment secrets, then rebuild. Unconfigured tools stay unavailable.
               </Text>
             </View>
           </GlassView>
@@ -224,7 +251,7 @@ export default function ConnectionsScreen() {
                   <View style={styles.cardHeader}>
                     <View style={styles.iconWrap}>
                       <Ionicons
-                        name={state.id === 'gmail' ? 'mail-outline' : state.id === 'google_drive' ? 'folder-open-outline' : 'calendar-outline'}
+                        name={iconForConnection(state.id)}
                         size={22}
                         color={colors.accent}
                       />
@@ -276,7 +303,7 @@ export default function ConnectionsScreen() {
 
                   <View style={styles.actionList}>
                     <Text style={styles.actionHeading}>Available to agents</Text>
-                    {listConnectionActions(state.id as GoogleConnectionId).map((action) => (
+                    {listConnectionActions(state.id).map((action) => (
                       <Text key={action} style={styles.actionItem}>
                         · {action}
                       </Text>

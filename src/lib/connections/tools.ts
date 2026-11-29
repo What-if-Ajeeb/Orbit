@@ -13,15 +13,16 @@ import {
   gmailRead,
   gmailSearch,
   gmailSend,
+  slackListChannels,
 } from './api';
-import { ConnectionError, type GoogleConnectionId } from './types';
+import { ConnectionError, type ConnectionId } from './types';
 
 export type ConnectionToolAction = 'read' | 'write';
 
 export type ConnectionToolMeta = {
   name: string;
   label: string;
-  connectionId: GoogleConnectionId;
+  connectionId: ConnectionId;
   action: ConnectionToolAction;
   description: string;
 };
@@ -96,6 +97,13 @@ const TOOL_META: ConnectionToolMeta[] = [
     connectionId: 'google_drive',
     action: 'write',
     description: 'Move a file to trash in the connected Google Drive. Requires approval.',
+  },
+  {
+    name: 'slack_channels_list',
+    label: 'List Slack channels',
+    connectionId: 'slack',
+    action: 'read',
+    description: 'List public channels in the connected Slack workspace. Requires approval.',
   },
 ];
 
@@ -222,6 +230,11 @@ const CONNECTION_AGENT_TOOLS: AgentTool[] = [
   ),
   defineTool(TOOL_META[8], schema({ fileId: LIMITED_STRING }, ['fileId']), driveRead),
   defineTool(TOOL_META[9], schema({ fileId: LIMITED_STRING }, ['fileId']), driveTrash),
+  defineTool(
+    TOOL_META[10],
+    schema({ limit: { type: 'number', minimum: 1, maximum: 100 } }),
+    slackListChannels
+  ),
 ];
 
 for (const tool of CONNECTION_AGENT_TOOLS) {

@@ -29,6 +29,7 @@ import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
 import '@/lib/ai/tools';
 import { agentToolRegistry, type AgentToolDescriptor } from '@/lib/ai/tool-registry';
 import { listGoogleConnectionStates } from '@/lib/connections/google';
+import { listSlackConnectionStates } from '@/lib/connections/slack';
 import type { ConnectionState } from '@/lib/connections/types';
 import { getMcpStatuses, getMcpToolCount } from '@/lib/mcp/registry';
 import type { PluginSummary } from '@/lib/plugins/types';
@@ -120,9 +121,12 @@ export default function MarketplaceScreen() {
 
       void (async () => {
         try {
-          const states = await listGoogleConnectionStates(user.id, false);
+          const [googleStates, slackStates] = await Promise.all([
+            listGoogleConnectionStates(user.id, false),
+            listSlackConnectionStates(user.id, false),
+          ]);
           if (active) {
-            setConnections(states);
+            setConnections([...googleStates, ...slackStates]);
             setDescriptors(agentToolRegistry.descriptors());
           }
         } finally {

@@ -1,6 +1,6 @@
-import { ConnectionError } from './types';
+import { ConnectionError, type ConnectionId } from './types';
 import { googleApiFetch, googleApiJson, redactConnectionText } from './google';
-import type { GoogleConnectionId } from './types';
+import { slackApiJson } from './slack';
 
 const MAX_TEXT_CHARS = 20_000;
 const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
@@ -436,7 +436,39 @@ export async function driveTrash(userId: number, args: Record<string, unknown>):
   return { ok: true, id: data.id, name: data.name, trashed: data.trashed };
 }
 
-export function listConnectionActions(id: GoogleConnectionId): string[] {
+export async function slackListChannels(
+  userId: number,
+  args: Record<string, unknown>
+): Promise<JsonRecord> {
+  const limit = Math.min(Math.max(Number(args.limit) || 20, 1), 100);
+  const data = await slackApiJson<JsonRecord>(
+    userId,
+    `https://slack.com/api/conversations.list${query({
+      types: 'public_channel',
+      exclude_archived: 'true',
+      limit,
+    })}`
+  );
+  const channels = Array.isArray(data.channels) ? data.channels : [];
+
+  return {
+    ok: true,
+    count: channels.length,
+    channels: channels.slice(0, limit).map((item) => {
+      const record = asRecord(item);
+      return {
+        id: typeof record?.id === 'string' ? record.id : '',
+        name: typeof record?.name === 'string' ? record.name : '',
+        isArchived: record?.is_archived === true,
+      };
+    }),
+    nextCursor: typeof data.response_metadata === 'object' && data.response_metadata !== null
+      ? (data.response_metadata as JsonRecord).next_cursor ?? null
+      : null,
+  };
+}
+
+export function listConnectionActions(id: ConnectionId): string[] {
   switch (id) {
     case 'gmail':
       return ['Search mail', 'Read a message', 'Create a draft', 'Send mail'];
@@ -444,5 +476,7 @@ export function listConnectionActions(id: GoogleConnectionId): string[] {
       return ['Find events', 'Create an event', 'Change an event'];
     case 'google_drive':
       return ['Search files', 'Read text files', 'Move a file to trash'];
+    case 'slack':
+      return ['List public channels'];
   }
 }

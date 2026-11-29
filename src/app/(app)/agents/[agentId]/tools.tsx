@@ -38,7 +38,11 @@ import {
   connectionLabel,
   listGoogleConnectionStates,
 } from '@/lib/connections/google';
-import type { GoogleConnectionId } from '@/lib/connections/types';
+import {
+  listSlackConnectionStates,
+  slackConnectionLabel,
+} from '@/lib/connections/slack';
+import type { ConnectionId } from '@/lib/connections/types';
 import { resolveAgentIdentity } from '@/lib/permissions/agents';
 import type { AgentIdentity } from '@/lib/permissions';
 import { fonts, radius, spacing } from '@/theme';
@@ -61,7 +65,7 @@ function sourceLabel(source: string | undefined): string {
   }
 }
 
-function connectionIdForTool(tool: AgentToolDescriptor): GoogleConnectionId | null {
+function connectionIdForTool(tool: AgentToolDescriptor): ConnectionId | null {
   const pluginId = tool.meta?.pluginId;
 
   if (pluginId === 'connection.gmail') {
@@ -76,7 +80,15 @@ function connectionIdForTool(tool: AgentToolDescriptor): GoogleConnectionId | nu
     return 'google_drive';
   }
 
+  if (pluginId === 'connection.slack') {
+    return 'slack';
+  }
+
   return null;
+}
+
+function labelForConnection(id: ConnectionId): string {
+  return id === 'slack' ? slackConnectionLabel() : connectionLabel(id);
 }
 
 export default function AgentToolsScreen() {
@@ -93,7 +105,7 @@ export default function AgentToolsScreen() {
   const [agent, setAgent] = useState<AgentIdentity | null>(null);
   const [config, setConfig] = useState<AgentConfig | null>(null);
   const [descriptors, setDescriptors] = useState<AgentToolDescriptor[]>([]);
-  const [disconnected, setDisconnected] = useState<Set<GoogleConnectionId>>(new Set());
+  const [disconnected, setDisconnected] = useState<Set<ConnectionId>>(new Set());
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -110,11 +122,13 @@ export default function AgentToolsScreen() {
 
       void (async () => {
         try {
-          const [identity, settings, connections] = await Promise.all([
+          const [identity, settings, googleConnections, slackConnections] = await Promise.all([
             resolveAgentIdentity(db, user.id, agentId),
             loadAgentConfig(db, user.id, agentId),
             listGoogleConnectionStates(user.id, false),
+            listSlackConnectionStates(user.id, false),
           ]);
+          const connections = [...googleConnections, ...slackConnections];
 
           if (!active) {
             return;
@@ -343,7 +357,7 @@ export default function AgentToolsScreen() {
                         </Text>
                         {needsConnection && allowed ? (
                           <Text style={styles.connectionWarning}>
-                            {connectionId ? connectionLabel(connectionId) : 'Account'} is not
+                            {connectionId ? labelForConnection(connectionId) : 'Account'} is not
                             connected. Connect it in Connections before use.
                           </Text>
                         ) : null}
