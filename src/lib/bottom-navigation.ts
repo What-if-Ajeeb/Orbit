@@ -224,7 +224,6 @@ export function unavailableNavIds(
  */
 export const BOTTOM_NAV_VISIBLE_ROUTES: ReadonlySet<string> = new Set([
   '/',
-  '/chat',
   '/tasks',
   '/workflows',
   '/marketplace',

@@ -90,7 +90,6 @@ describe('bottom navigation destinations', () => {
 describe('bottom navigation footer visibility', () => {
   it.each([
     '/',
-    '/chat',
     '/tasks',
     '/workflows',
     '/marketplace',
@@ -106,6 +105,7 @@ describe('bottom navigation footer visibility', () => {
   });
 
   it.each([
+    '/chat',
     '/settings',
     '/settings/navigation',
     '/artifact',
@@ -128,12 +128,12 @@ describe('bottom navigation footer visibility', () => {
     expect(normalizeNavPath('/index')).toBe('/');
     expect(normalizeNavPath('/chat/?n=1')).toBe('/chat');
     expect(isBottomNavRoute('/index')).toBe(true);
-    expect(isBottomNavRoute('/chat/?n=1')).toBe(true);
+    expect(isBottomNavRoute('/chat/?n=1')).toBe(false);
     expect(isBottomNavRoute('/settings?tab=general')).toBe(false);
   });
 
   it('hides the footer while /chat holds an active conversation', () => {
-    expect(isBottomNavRoute('/chat')).toBe(true);
+    expect(isBottomNavRoute('/chat')).toBe(false);
     expect(isBottomNavRoute('/chat', { c: '7' })).toBe(false);
     expect(isBottomNavRoute('/chat', { n: '1' })).toBe(false);
     expect(isBottomNavRoute('/chat', { prompt: 'Explain this' })).toBe(false);

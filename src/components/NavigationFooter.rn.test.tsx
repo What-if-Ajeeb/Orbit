@@ -6,7 +6,7 @@ import { NavigationFooterProvider } from '@/context/navigation-footer';
 
 import { NavigationFooter } from './NavigationFooter';
 
-let mockPathname = '/chat';
+let mockPathname = '/tasks';
 let mockSearchParams: Record<string, string> = {};
 const mockLayout = { showBottomNav: true, keyboardVisible: false };
 const mockNavigate = jest.fn();
@@ -126,7 +126,7 @@ function renderFooter() {
 
 describe('NavigationFooter', () => {
   beforeEach(() => {
-    mockPathname = '/chat';
+    mockPathname = '/tasks';
     mockSearchParams = {};
     mockLayout.showBottomNav = true;
     mockLayout.keyboardVisible = false;
@@ -137,12 +137,13 @@ describe('NavigationFooter', () => {
     const view = await renderFooter();
 
     expect(view.getAllByRole('tab')).toHaveLength(3);
-    expect(view.getByLabelText('Open Chat').props.accessibilityState.selected).toBe(true);
+    expect(view.getByLabelText('Open Tasks').props.accessibilityState.selected).toBe(true);
   });
 
   it.each([{ c: '7' }, { n: '1' }, { prompt: 'Explain this' }, { h: '1' }])(
     'hides the footer inside an active chat with %p',
     async (params) => {
+      mockPathname = '/chat';
       mockSearchParams = params;
 
       const view = await renderFooter();
