@@ -2,6 +2,11 @@
 // modules below are evaluated, so import-time crashes are visible on the phone.
 import { getEarlyStartupErrors } from '@/lib/early-startup-errors';
 
+import { Inter_400Regular } from '@expo-google-fonts/inter/400Regular';
+import { Inter_500Medium } from '@expo-google-fonts/inter/500Medium';
+import { Inter_600SemiBold } from '@expo-google-fonts/inter/600SemiBold';
+import { Inter_700Bold } from '@expo-google-fonts/inter/700Bold';
+import { useFonts } from 'expo-font';
 import { Stack, SplashScreen } from 'expo-router';
 import { SQLiteProvider, useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
@@ -201,9 +206,15 @@ function SandboxLifecycle() {
 
 function SplashController() {
   const { isLoading } = useSession();
+  const [fontsLoaded, fontsError] = useFonts({
+    Inter_400Regular,
+    Inter_500Medium,
+    Inter_600SemiBold,
+    Inter_700Bold,
+  });
 
   useEffect(() => {
-    if (!isLoading) {
+    if (!isLoading && (fontsLoaded || fontsError)) {
       void clearLaunchMarker();
       // A stale marker from an older crash is no longer relevant: the app is
       // live now, so remove the report before it hides the real UI.
@@ -224,7 +235,7 @@ function SplashController() {
     }, 8000);
 
     return () => clearTimeout(timeout);
-  }, [isLoading]);
+  }, [fontsError, fontsLoaded, isLoading]);
 
   return null;
 }
