@@ -8,6 +8,7 @@ import {
   filterPersonalTasks,
   getTaskWorkspaceState,
   groupForStatus,
+  isUserVisibleTask,
   resetTaskWorkspaceState,
   statusLabel,
   toneForStatus,
@@ -65,6 +66,34 @@ function personal(id: number, overrides: Partial<Task> = {}): Task {
     ...overrides,
   };
 }
+
+describe('user-visible agent tasks', () => {
+  it('hides plain chat turns even when they completed', () => {
+    expect(isUserVisibleTask(task('chat', 'completed'))).toBe(false);
+    expect(
+      isUserVisibleTask(
+        task('chat', 'completed', {
+          verification: {
+            verified: true,
+            status: 'verified',
+            reason: 'A conversational reply.',
+            evidence: {},
+          },
+        })
+      )
+    ).toBe(false);
+  });
+
+  it('keeps turns that executed tools or need input', () => {
+    expect(isUserVisibleTask(task('work', 'completed'), { hasAttempts: true })).toBe(true);
+    expect(isUserVisibleTask(task('approval', 'awaiting_approval'))).toBe(true);
+  });
+
+  it('keeps non-turn tasks by default', () => {
+    expect(isUserVisibleTask(task('workflow', 'completed', { kind: 'workflow' }))).toBe(true);
+    expect(isUserVisibleTask(task('scheduled', 'queued', { kind: 'scheduled' }))).toBe(true);
+  });
+});
 
 describe('task workspace grouping', () => {
   it('maps real agent statuses into the four workspace groups', () => {

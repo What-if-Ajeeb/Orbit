@@ -31,6 +31,12 @@ function priority(value: unknown): PriorityBucket {
   return priorityBucketFromNumber(number(value));
 }
 
+/** Plain chat turns are not user-visible tasks; real work opts in explicitly. */
+function isObservableTask(payload: Record<string, unknown>): boolean {
+  if (payload.buddyVisible === true) return true;
+  return text(payload.kind) !== 'turn';
+}
+
 export function publishTaskLifecycleEvent(input: {
   userId: number;
   taskId: string;
@@ -42,6 +48,7 @@ export function publishTaskLifecycleEvent(input: {
   const { userId, taskId, type, eventId } = input;
   const occurredAt = input.occurredAt ?? Date.now();
   const payload = input.payload ?? {};
+  if (!isObservableTask(payload)) return false;
   const base = {
     userId,
     occurredAt,

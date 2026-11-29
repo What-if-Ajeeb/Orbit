@@ -1045,10 +1045,12 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
     traceId: trace.traceId,
     toolCalls: runtimeCalls.length,
   });
-  try {
-    publishAgentIdle(userId, task.id, Date.now());
-  } catch (error) {
-    console.warn('Buddy idle observation failed', error);
+  if (runtimeCalls.length > 0) {
+    try {
+      publishAgentIdle(userId, task.id, Date.now());
+    } catch (error) {
+      console.warn('Buddy idle observation failed', error);
+    }
   }
   await hookEngine.executeHook('after_agent_turn', {
     userId,
@@ -1068,6 +1070,7 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
     leaseUntil: null,
     hybridState: finalHybridState,
     traceId: trace.traceId,
+    buddyVisible: runtimeCalls.length > 0,
   } as Parameters<typeof updateAgentTaskStatus>[3]);
 
   await recordHybridEvent(db, {
