@@ -20,6 +20,7 @@ import {
   SearchX,
   Server,
   ShieldCheck,
+  Sparkles,
   UserRound,
   Wrench,
   type LucideIcon,
@@ -48,6 +49,10 @@ import { useSession } from '@/context/auth';
 import { usePluginSnapshot } from '@/context/plugins';
 import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
 import { isAiConfigured, loadAiSettings, type AiSettings } from '@/lib/ai/settings';
+import {
+  loadBuddyReactionMode,
+  type BuddyReactionMode,
+} from '@/lib/buddy/reaction-settings';
 import {
   getNotificationPermission,
   type NotificationPermissionState,
@@ -95,6 +100,7 @@ export default function SettingsScreen() {
   const { user, signOut } = useSession();
   const snapshot = usePluginSnapshot();
   const [aiSettings, setAiSettings] = useState<AiSettings | null>(null);
+  const [buddyReactionMode, setBuddyReactionMode] = useState<BuddyReactionMode>('full');
   const [permission, setPermission] = useState<NotificationPermissionState>('undetermined');
   const [query, setQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
@@ -144,6 +150,16 @@ export default function SettingsScreen() {
             icon: Brain,
             href: '/settings/memory' as Href,
             keywords: ['remember', 'context', 'agent', 'notes'],
+          },
+          {
+            id: 'buddy-reactions',
+            group: 'General',
+            title: 'Buddy Reactions',
+            description: 'How much Buddy reacts to agent activity.',
+            icon: Sparkles,
+            href: '/settings/buddy-reactions' as Href,
+            value: buddyReactionMode === 'full' ? 'Full' : buddyReactionMode === 'minimal' ? 'Minimal' : 'Off',
+            keywords: ['buddy', 'reactions', 'companion', 'agent', 'activity'],
           },
           {
             id: 'navigation',
@@ -326,6 +342,7 @@ export default function SettingsScreen() {
       aiConfigured,
       aiSettings?.artifactCdnjsAllowed,
       aiSettings?.model,
+      buddyReactionMode,
       permission,
       snapshot.stats.installed,
     ]
@@ -336,14 +353,16 @@ export default function SettingsScreen() {
       let active = true;
 
       void (async () => {
-        const [nextSettings, nextPermission] = await Promise.all([
+        const [nextSettings, nextPermission, nextReactionMode] = await Promise.all([
           loadAiSettings(),
           getNotificationPermission(),
+          loadBuddyReactionMode(),
         ]);
 
         if (active) {
           setAiSettings(nextSettings);
           setPermission(nextPermission);
+          setBuddyReactionMode(nextReactionMode);
         }
       })();
 

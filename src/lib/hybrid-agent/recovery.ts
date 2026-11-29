@@ -89,7 +89,13 @@ export async function recoverHybridAgentTasks(
       taskId: row.id,
       userId: row.user_id,
       type: 'task.recovered',
-      payload: { from: state, to: nextState, hasSideEffects },
+      payload: {
+        from: state,
+        to: nextState,
+        hasSideEffects,
+        kind: task.kind,
+        buddyVisible: hasSideEffects,
+      },
       createdAt: now,
     });
 

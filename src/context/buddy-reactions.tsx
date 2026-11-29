@@ -23,6 +23,11 @@ import {
   type BuddyReactionRecord,
 } from '@/lib/buddy/progression';
 import { grantBuddyReward } from '@/lib/buddy/reward-ledger';
+import {
+  isReactionAllowed,
+  loadBuddyReactionMode,
+  type BuddyReactionMode,
+} from '@/lib/buddy/reaction-settings';
 import { getActiveBuddy, getUserBuddy } from '@/lib/buddy/store';
 import type { UserBuddy } from '@/lib/buddy/types';
 
@@ -41,6 +46,7 @@ export function BuddyReactionProvider({ children }: { children: ReactNode }) {
 
   const [reaction, setReaction] = useState<ReactionDecision | null>(null);
   const [recent, setRecent] = useState<BuddyReactionRecord[]>([]);
+  const [reactionMode, setReactionMode] = useState<BuddyReactionMode>('full');
 
   const buddyRef = useRef<UserBuddy | null>(null);
   const cooldownRef = useRef(new BuddyCooldowns());
@@ -72,6 +78,22 @@ export function BuddyReactionProvider({ children }: { children: ReactNode }) {
       mountedRef.current = false;
       subscription?.remove();
       if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+
+    void loadBuddyReactionMode()
+      .then((saved) => {
+        if (active) setReactionMode(saved);
+      })
+      .catch(() => {
+        if (active) setReactionMode('full');
+      });
+
+    return () => {
+      active = false;
     };
   }, []);
 
@@ -127,6 +149,7 @@ export function BuddyReactionProvider({ children }: { children: ReactNode }) {
       if (!buddy) return;
 
       try {
+        if (!isReactionAllowed(reactionMode, event)) return;
         if (!cooldownRef.current.shouldPresent(event)) return;
 
         const decision = resolveReaction(
@@ -194,7 +217,7 @@ export function BuddyReactionProvider({ children }: { children: ReactNode }) {
         console.warn('Buddy reaction could not be resolved.', error);
       }
     });
-  }, [db, userId]);
+  }, [db, userId, reactionMode]);
 
   const value = useMemo<BuddyReactionsSnapshot>(
     () => ({ reaction, recent, dismiss }),

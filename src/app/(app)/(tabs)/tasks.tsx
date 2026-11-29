@@ -32,7 +32,10 @@ import { useSidebar } from '@/context/sidebar';
 import { useTabletLayout } from '@/context/tablet-layout';
 import { useBottomContentInset } from '@/hooks/useBottomContentInset';
 import type { AgentTask } from '@/lib/agent-runtime/types';
-import { listAgentTasks } from '@/lib/agent-runtime/task-manager';
+import {
+  listAgentTaskAttemptTaskIds,
+  listAgentTasks,
+} from '@/lib/agent-runtime/task-manager';
 import { parseTaskText } from '@/lib/dates';
 import {
   completeTask,
@@ -47,6 +50,7 @@ import {
   buildTaskGroups,
   filterPersonalTasks,
   getTaskWorkspaceState,
+  isUserVisibleTask,
   updateTaskWorkspaceState,
   type TaskGroup,
   type TaskSortMode,
@@ -105,12 +109,17 @@ export default function TasksScreen() {
       }
 
       try {
-        const [agent, personal] = await Promise.all([
+        const [agent, personal, attemptTaskIds] = await Promise.all([
           listAgentTasks(db, user.id, 200),
           listTasks(db, user.id, { status: 'all', limit: 100 }),
+          listAgentTaskAttemptTaskIds(db, user.id),
         ]);
 
-        setAgentTasks(agent);
+        setAgentTasks(
+          agent.filter((task) =>
+            isUserVisibleTask(task, { hasAttempts: attemptTaskIds.has(task.id) })
+          )
+        );
         setPersonalTasks(personal);
       } catch (loadError) {
         setError(loadError instanceof Error ? loadError.message : 'Could not load tasks.');

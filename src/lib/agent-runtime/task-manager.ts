@@ -582,6 +582,8 @@ type TaskStatusPatch = {
   traceId?: string;
   plan?: Record<string, unknown>;
   risk?: Record<string, unknown>;
+  /** Marks a chat turn as real work for best-effort Buddy observation. */
+  buddyVisible?: boolean;
 };
 
 export async function updateAgentTaskStatus(
@@ -650,6 +652,8 @@ export async function updateAgentTaskStatus(
         phase: patch.phase ?? task.phase,
         verified: patch.verification?.verified ?? task.verification?.verified ?? false,
         priority: task.priority,
+        kind: task.kind,
+        ...(patch.buddyVisible === undefined ? {} : { buddyVisible: patch.buddyVisible }),
       },
       traceId: patch.traceId ?? task.traceId,
       hybridState: patch.hybridState ?? task.hybridState,
@@ -761,6 +765,22 @@ export async function listAgentTaskEvents(
     Math.max(1, Math.min(1000, limit))
   )) as EventRow[];
   return rows.map(rowToEvent);
+}
+
+export async function listAgentTaskAttemptTaskIds(
+  db: SQLiteDatabase,
+  userId: number
+): Promise<Set<string>> {
+  await ensureHybridSchema(db);
+  const rows = (await db.getAllAsync(
+    `SELECT DISTINCT attempts.task_id
+     FROM agent_task_attempts AS attempts
+     JOIN agent_tasks AS tasks ON tasks.id = attempts.task_id
+     WHERE tasks.user_id = ?`,
+    userId
+  )) as { task_id: string }[];
+
+  return new Set(rows.map((row) => row.task_id));
 }
 
 export async function recordAgentTaskAttempt(
