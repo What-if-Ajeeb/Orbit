@@ -299,8 +299,9 @@ describe('AgentChatView', () => {
         artifacts: unknown[] = [],
         meta: Record<string, unknown> = {}
       ) => {
+        const id = mockStoredMessages.length + 1;
         mockStoredMessages.push({
-          id: mockStoredMessages.length + 1,
+          id,
           role,
           content,
           traces,
@@ -308,7 +309,7 @@ describe('AgentChatView', () => {
           createdAt: 1,
           ...meta,
         });
-        return {};
+        return { id };
       }
     );
     mockAgent.runAgent.mockResolvedValue({
@@ -386,13 +387,19 @@ describe('AgentChatView', () => {
       fireEvent.press(view.getByLabelText('Send message'));
     });
 
-    await waitFor(() => expect(view.getByText('Retry when back online')).toBeTruthy());
+    await waitFor(() =>
+      expect(view.getByText("You're offline or the connection dropped. Check your connection and try again.")).toBeTruthy()
+    );
+    expect(view.queryByText('Network unavailable')).toBeNull();
     await act(async () => {
-      fireEvent.press(view.getByText('Retry when back online'));
+      fireEvent.press(view.getByLabelText('Retry failed message'));
     });
 
     await waitFor(() => expect(mockAgent.runAgent).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(view.getByText('Recovered')).toBeTruthy());
+    expect(
+      mockStore.addMessage.mock.calls.filter((call) => call[2] === 'user')
+    ).toHaveLength(1);
   });
 
   it('turns a picked image into an attachment sent with the next turn', async () => {
@@ -666,5 +673,76 @@ describe('AgentChatView', () => {
     expect(mockStore.listMessages).toHaveBeenCalledWith(1, 7, 200);
     expect(mockChatBubbleProps.length).toBeGreaterThan(0);
     expect(mockChatBubbleProps.every((props) => props.structured === true)).toBe(true);
+  });
+
+  it('keeps streamed text as an interrupted reply when a turn fails', async () => {
+    mockAgent.runAgent.mockImplementation(async (input: any) => {
+      input.onTextDelta('Partial answer');
+      throw new Error('SQLite: database is locked');
+    });
+
+    const view = await render(<AgentChatView agent={AGENT} />);
+
+    await waitFor(() => expect(view.getByLabelText('Message Research Agent')).toBeTruthy());
+    await act(async () => {
+      fireEvent.changeText(view.getByLabelText('Message Research Agent'), 'Keep this');
+    });
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Send message'));
+    });
+
+    await waitFor(() =>
+      expect(view.getByText("Couldn't save this message. Try again.")).toBeTruthy()
+    );
+    expect(view.queryByText('SQLite: database is locked')).toBeNull();
+
+    const assistantCalls = mockStore.addMessage.mock.calls.filter((call) => call[2] === 'assistant');
+    expect(
+      assistantCalls.some(
+        (call) => call[3] === 'Partial answer' && (call[6] as { interrupted?: boolean })?.interrupted
+      )
+    ).toBe(true);
+  });
+
+  it('keeps partial output when stopped without adding another user message', async () => {
+    const alertSpy = jest
+      .spyOn(require('react-native').Alert, 'alert')
+      .mockImplementation(() => undefined);
+
+    mockAgent.runAgent.mockImplementation(
+      (input: any) =>
+        new Promise((_resolve, reject) => {
+          input.onTextDelta('Half answer');
+          input.signal.addEventListener('abort', () => reject(new Error('AI request cancelled.')));
+        })
+    );
+
+    const view = await render(<AgentChatView agent={AGENT} />);
+
+    await waitFor(() => expect(view.getByLabelText('Message Research Agent')).toBeTruthy());
+    await act(async () => {
+      fireEvent.changeText(view.getByLabelText('Message Research Agent'), 'Stop me');
+    });
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Send message'));
+    });
+
+    await waitFor(() => expect(view.getByLabelText('Stop Research Agent')).toBeTruthy());
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Stop Research Agent'));
+    });
+
+    await waitFor(() =>
+      expect(
+        mockStore.addMessage.mock.calls.some(
+          (call) =>
+            call[2] === 'assistant' &&
+            call[3] === 'Half answer' &&
+            (call[6] as { interrupted?: boolean })?.interrupted
+        )
+      ).toBe(true)
+    );
+    expect(mockStore.addMessage.mock.calls.filter((call) => call[2] === 'user')).toHaveLength(1);
+    alertSpy.mockRestore();
   });
 });

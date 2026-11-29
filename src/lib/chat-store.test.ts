@@ -291,6 +291,23 @@ describe('SQLite chat store', () => {
     });
   });
 
+  it('round-trips the interrupted flag in message meta', async () => {
+    const db = makeDb();
+    const store = createSqliteChatStore(db);
+    const conversation = await store.createConversation(1, 'New chat', 'research');
+
+    await store.addMessage(1, conversation.id, 'user', 'Explain this');
+    await store.addMessage(1, conversation.id, 'assistant', 'Partial answer', [], [], {
+      interrupted: true,
+      agentStatus: 'cancelled',
+    });
+
+    const messages = await store.listMessages(1, conversation.id);
+
+    expect(messages[1].interrupted).toBe(true);
+    expect(messages[1].agentStatus).toBe('cancelled');
+  });
+
   it('updates the title on the first user message and deletes scoped data', async () => {
     const db = makeDb();
     const store = createSqliteChatStore(db);
