@@ -7,9 +7,7 @@ import {
   Alert,
   Image,
   Keyboard,
-  KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -895,10 +893,7 @@ export function AgentChatView({
   }
 
   return (
-    <KeyboardAvoidingView
-      style={styles.root}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
+    <View style={styles.root}>
       <View style={styles.flex}>
         <View
           style={[
@@ -1045,6 +1040,7 @@ export function AgentChatView({
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
           onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
+          contentInsetAdjustmentBehavior="automatic"
         >
           {loading ? (
             <View style={styles.loading}>
@@ -1420,7 +1416,7 @@ export function AgentChatView({
           </Pressable>
         </Modal>
       ) : null}
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
