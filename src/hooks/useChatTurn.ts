@@ -9,12 +9,15 @@ import type { ChatMessage, ChatStore, Conversation, ToolExecutionEvent } from '@
 import { toChatAttachments, toLlmAttachments } from '@/lib/chat-attachments';
 import {
   cancelledTaskId,
+  createStreamBatcher,
   initialChatTurnState,
   isChatTurnCancelledError,
   isTurnActive,
   mapChatError,
   turnReducer,
+  type ChatTurnHistoryMode,
   type ChatTurnPayload,
+  type StreamBatcher,
 } from '@/lib/chat-turn';
 import type { AgentTaskStatus, AgentTaskVerification } from '@/lib/agent-runtime/types';
 
@@ -35,6 +38,33 @@ function describeAiMode(settings: AiSettings): string {
   return settings.provider === 'ollama' && settings.mode === 'local'
     ? 'On-device AI'
     : 'Cloud AI';
+}
+
+function historySourceMessages(
+  messages: ChatMessage[],
+  payload: ChatTurnPayload,
+  historyMode: ChatTurnHistoryMode
+): ChatMessage[] {
+  if (historyMode !== 'regenerate') {
+    return messages;
+  }
+
+  const targetIndex =
+    payload.userMessageId == null
+      ? -1
+      : messages.findIndex((message) => message.id === payload.userMessageId);
+
+  if (targetIndex >= 0) {
+    return messages.slice(0, targetIndex + 1);
+  }
+
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    if (messages[index].role === 'user') {
+      return messages.slice(0, index + 1);
+    }
+  }
+
+  return [];
 }
 
 export type UseChatTurnOptions = {
@@ -74,10 +104,16 @@ export function useChatTurn({
   const toolEventsRef = useRef<Map<string, ToolExecutionEvent>>(new Map());
   const activeTaskIdRef = useRef<string | null>(null);
   const activePayloadRef = useRef<ChatTurnPayload | null>(null);
+  const batcherRef = useRef<StreamBatcher | null>(null);
+
+  const flushStream = useCallback(() => {
+    batcherRef.current?.flush();
+  }, []);
 
   useEffect(
     () => () => {
       abortRef.current?.abort();
+      batcherRef.current?.dispose();
     },
     []
   );
@@ -95,6 +131,10 @@ export function useChatTurn({
       if (!user || isTurnActive(state.status)) {
         return;
       }
+
+      const historyMode: ChatTurnHistoryMode =
+        payload.historyMode ??
+        (!persistUserMessage && payload.userMessageId == null ? 'append' : 'existing');
 
       const text = payload.text.trim();
 
@@ -114,6 +154,11 @@ export function useChatTurn({
       toolEventsRef.current.clear();
       activeTaskIdRef.current = null;
       activePayloadRef.current = nextPayload;
+      batcherRef.current?.dispose();
+      batcherRef.current = createStreamBatcher((text) => {
+        streamRef.current = text;
+        dispatch({ type: 'stream', text });
+      });
       dispatch({ type: 'start', payload: nextPayload });
 
       let conversationId = activeIdRef.current;
@@ -147,7 +192,7 @@ export function useChatTurn({
         const storedMessages = await store.listMessages(user.id, conversationId, 200);
         onMessagesChanged(storedMessages);
 
-        const history = storedMessages
+        const history = historySourceMessages(storedMessages, nextPayload, historyMode)
           .filter(
             (message) => message.content.trim().length > 0 || (message.attachments?.length ?? 0) > 0
           )
@@ -161,6 +206,14 @@ export function useChatTurn({
                 }
               : { role: 'assistant' as const, content: message.content }
           );
+
+        if (historyMode === 'append' && text) {
+          history.push({
+            role: 'user',
+            content: text,
+            attachments: toLlmAttachments(nextPayload.attachments),
+          });
+        }
 
         const current = history[history.length - 1];
 
@@ -185,14 +238,16 @@ export function useChatTurn({
           creatorMode: context.creatorMode,
           signal: controller.signal,
           onTextDelta: (delta) => {
-            streamRef.current += delta;
-            dispatch({ type: 'stream', text: streamRef.current });
+            batcherRef.current?.append(delta);
+            streamRef.current = batcherRef.current?.text ?? streamRef.current + delta;
           },
           onToolEvent: (event) => {
             toolEventsRef.current.set(event.id, event);
             dispatch({ type: 'tool', events: Array.from(toolEventsRef.current.values()) });
           },
         });
+
+        flushStream();
 
         const toolEvents =
           result.toolEvents.length > 0 ? result.toolEvents : Array.from(toolEventsRef.current.values());
@@ -240,6 +295,7 @@ export function useChatTurn({
           activePayloadRef.current = null;
         }
       } catch (error) {
+        flushStream();
         const partial = streamRef.current.trim();
         const events = Array.from(toolEventsRef.current.values());
         const aborted = controller.signal.aborted;
@@ -311,6 +367,8 @@ export function useChatTurn({
         }
       } finally {
         abortRef.current = null;
+        batcherRef.current?.dispose();
+        batcherRef.current = null;
         streamRef.current = '';
         toolEventsRef.current.clear();
       }
@@ -320,6 +378,7 @@ export function useChatTurn({
       agent,
       db,
       dispatch,
+      flushStream,
       getTurnContext,
       onConversationCreated,
       onMessagesChanged,
@@ -347,13 +406,34 @@ export function useChatTurn({
       return;
     }
 
+    flushStream();
     dispatch({ type: 'stopRequested' });
     abortRef.current.abort();
-  }, []);
+  }, [flushStream]);
+
+  const regenerate = useCallback(
+    async (payload: ChatTurnPayload) => {
+      if (isTurnActive(state.status)) {
+        return;
+      }
+
+      const text = payload.text.trim();
+
+      if (!text && payload.attachments.length === 0) {
+        return;
+      }
+
+      activePayloadRef.current = { ...payload, text, historyMode: 'regenerate' };
+      await run(activePayloadRef.current, false);
+    },
+    [run, state.status]
+  );
 
   const reset = useCallback(() => {
     abortRef.current?.abort();
     abortRef.current = null;
+    batcherRef.current?.dispose();
+    batcherRef.current = null;
     streamRef.current = '';
     toolEventsRef.current.clear();
     activeTaskIdRef.current = null;
@@ -366,6 +446,7 @@ export function useChatTurn({
     isActive: isTurnActive(state.status),
     run,
     retry,
+    regenerate,
     stop,
     reset,
   };

@@ -1,9 +1,10 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
 import type { ToolExecutionEvent } from '@/lib/chat';
-import { radius, spacing } from '@/theme';
+import { layout, radius, spacing } from '@/theme';
 
 type ToolStatusListProps = {
   events: ToolExecutionEvent[];
@@ -16,52 +17,95 @@ const ICONS: Record<ToolExecutionEvent['status'], keyof typeof Ionicons.glyphMap
   denied: 'shield-outline',
 };
 
+/** Keeps tool chatter to one row until the user asks for details. */
 export function ToolStatusList({ events }: ToolStatusListProps) {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
+  const [expanded, setExpanded] = useState(false);
 
   if (events.length === 0) {
     return null;
   }
 
-  return (
-    <View style={styles.list} accessibilityLiveRegion="polite">
-      {events.map((event) => {
-        const iconColor =
-          event.status === 'success'
-            ? colors.success
-            : event.status === 'running'
-              ? colors.accent
-              : colors.danger;
+  const label = `Used ${events.length} ${events.length === 1 ? 'tool' : 'tools'}`;
 
-        return (
-          <View key={event.id} style={styles.row}>
-            <Ionicons name={ICONS[event.status]} size={16} color={iconColor} />
-            <View style={styles.copy}>
-              <Text style={styles.title} numberOfLines={2}>
-                {event.summary}
-              </Text>
-              {event.detail ? (
-                <Text style={styles.detail} numberOfLines={2}>
-                  {event.detail}
-                </Text>
-              ) : null}
-            </View>
-            {typeof event.durationMs === 'number' ? (
-              <Text style={styles.duration}>{(event.durationMs / 1000).toFixed(1)}s</Text>
-            ) : null}
-          </View>
-        );
-      })}
+  return (
+    <View style={styles.container}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={expanded ? `Hide ${label} details` : `Show ${label} details`}
+        accessibilityState={{ expanded }}
+        onPress={() => setExpanded((current) => !current)}
+        style={({ pressed }) => [styles.summary, pressed && styles.pressed]}
+      >
+        <Ionicons name="construct-outline" size={15} color={colors.textMuted} />
+        <Text style={styles.summaryText}>{label}</Text>
+        <Ionicons
+          name={expanded ? 'chevron-up' : 'chevron-down'}
+          size={14}
+          color={colors.textFaint}
+        />
+      </Pressable>
+
+      {expanded ? (
+        <View style={styles.list} accessibilityLiveRegion="polite">
+          {events.map((event) => {
+            const iconColor =
+              event.status === 'success'
+                ? colors.success
+                : event.status === 'running'
+                  ? colors.accent
+                  : colors.danger;
+
+            return (
+              <View key={event.id} style={styles.row}>
+                <Ionicons name={ICONS[event.status]} size={16} color={iconColor} />
+                <View style={styles.copy}>
+                  <Text style={styles.title} numberOfLines={2}>
+                    {event.summary}
+                  </Text>
+                  {event.detail ? (
+                    <Text style={styles.detail} numberOfLines={2}>
+                      {event.detail}
+                    </Text>
+                  ) : null}
+                </View>
+                {typeof event.durationMs === 'number' ? (
+                  <Text style={styles.duration}>{(event.durationMs / 1000).toFixed(1)}s</Text>
+                ) : null}
+              </View>
+            );
+          })}
+        </View>
+      ) : null}
     </View>
   );
 }
 
 const makeStyles = ({ colors }: AppTheme) =>
   StyleSheet.create({
+    container: {
+      alignSelf: 'flex-start',
+      gap: spacing.xs,
+      marginTop: spacing.xs,
+      maxWidth: '100%',
+    },
+    summary: {
+      alignItems: 'center',
+      backgroundColor: colors.surfaceAlt,
+      borderRadius: radius.pill,
+      flexDirection: 'row',
+      gap: 6,
+      minHeight: layout.touchTarget,
+      paddingHorizontal: spacing.md,
+    },
+    summaryText: {
+      color: colors.textMuted,
+      fontSize: 12,
+      fontWeight: '600',
+    },
     list: {
       gap: spacing.xs,
-      marginTop: spacing.sm,
     },
     row: {
       flexDirection: 'row',
@@ -89,5 +133,8 @@ const makeStyles = ({ colors }: AppTheme) =>
     duration: {
       color: colors.textFaint,
       fontSize: 11,
+    },
+    pressed: {
+      opacity: 0.75,
     },
   });

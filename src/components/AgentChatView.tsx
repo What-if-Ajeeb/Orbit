@@ -1,19 +1,22 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { Fragment, useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Image,
+  FlatList,
   Keyboard,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
+  type ListRenderItemInfo,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -21,8 +24,13 @@ import { AddToChatSheet } from '@/components/AddToChatSheet';
 import { AgentActivityTimeline } from '@/components/AgentActivityTimeline';
 import { BuddyReactionStrip } from '@/components/buddy/BuddyReactionStrip';
 import { ChatBubble } from '@/components/ChatBubble';
+import { ChatEmptyState } from '@/components/ChatEmptyState';
 import { ChatHistoryPanel } from '@/components/ChatHistoryPanel';
+import { ChatOptionsMenu } from '@/components/ChatOptionsMenu';
+import { ChatRenameDialog } from '@/components/ChatRenameDialog';
+import { Composer } from '@/components/Composer';
 import { FormError } from '@/components/FormError';
+import { MessageActions } from '@/components/MessageActions';
 import { SidebarButton } from '@/components/SidebarButton';
 import { ToolStatusList } from '@/components/ToolStatusList';
 import { TurnFailure } from '@/components/TurnFailure';
@@ -30,11 +38,14 @@ import { useSession } from '@/context/auth';
 import { useSidebar } from '@/context/sidebar';
 import { useTabletLayout } from '@/context/tablet-layout';
 import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { announce } from '@/lib/announcements';
 import { useBottomContentInset } from '@/hooks/useBottomContentInset';
+import { useChatDraft } from '@/hooks/useChatDraft';
 import { useChatTurn } from '@/hooks/useChatTurn';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { AgentTask, AgentTaskStatus } from '@/lib/agent-runtime/types';
 import type { HybridTaskState } from '@/lib/hybrid-agent/types';
-import { isAiConfigured, loadAiSettings, type AiSettings } from '@/lib/ai/settings';
+import { isAiConfigured, loadAiSettings, type AiProvider, type AiSettings } from '@/lib/ai/settings';
 import {
   mergeAttachments,
   pickCamera,
@@ -42,9 +53,18 @@ import {
   pickImages,
   type PickedAttachment,
 } from '@/lib/chat-attachments';
-import { getChatStore, type ChatMessage, type Conversation } from '@/lib/chat';
+import {
+  getChatStore,
+  type ChatAttachment,
+  type ChatMessage,
+  type Conversation,
+} from '@/lib/chat';
 import { setWebSearchPreference } from '@/lib/chat-preferences';
-import type { ChatTurnPayload } from '@/lib/chat-turn';
+import {
+  isTaskNoticeActionable,
+  type ChatTurnFailure,
+  type ChatTurnPayload,
+} from '@/lib/chat-turn';
 import { permissionManager, type AgentIdentity } from '@/lib/permissions';
 import {
   WORKSPACE_PROJECT_ID,
@@ -77,14 +97,26 @@ type AgentChatViewProps = {
   detail?: TaskDetailHeaderInfo | null;
 };
 
+const PROVIDER_LABELS: Record<AiProvider, string> = {
+  deepseek: 'DeepSeek',
+  openai: 'OpenAI',
+  gemini: 'Gemini',
+  anthropic: 'Anthropic',
+  mistral: 'Mistral',
+  huggingface: 'Hugging Face',
+  ollama: 'Ollama',
+  openrouter: 'OpenRouter',
+  custom: 'Custom',
+};
+
 function describeAiMode(settings: AiSettings): string {
   if (!isAiConfigured(settings)) {
     return 'Local mode';
   }
 
-  return settings.provider === 'ollama' && settings.mode === 'local'
-    ? 'On-device AI'
-    : 'Cloud AI';
+  const model = settings.model.trim();
+  const provider = PROVIDER_LABELS[settings.provider] ?? settings.provider;
+  return model ? `${provider} · ${model}` : provider;
 }
 
 function taskStatusLabel(status: AgentTaskStatus): string {
@@ -102,6 +134,86 @@ function hybridStateLabel(state: HybridTaskState | undefined): string | null {
     .split('_')
     .join(' ');
 }
+
+type ChatRow = {
+  message: ChatMessage;
+  failure: ChatTurnFailure | null;
+  showActions: boolean;
+  streaming: boolean;
+};
+
+function lastIndexWhere<T>(items: T[], predicate: (item: T) => boolean): number {
+  for (let index = items.length - 1; index >= 0; index -= 1) {
+    if (predicate(items[index])) {
+      return index;
+    }
+  }
+
+  return -1;
+}
+
+function toPickedAttachment(attachment: ChatAttachment): PickedAttachment {
+  return {
+    id: attachment.id,
+    name: attachment.name,
+    kind: attachment.kind,
+    mimeType: attachment.mimeType,
+    uri: attachment.uri,
+    size: attachment.size,
+    data: attachment.textPreview ?? '',
+  };
+}
+
+function isNearBottom(event: NativeSyntheticEvent<NativeScrollEvent>): boolean {
+  const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+  return contentSize.height - layoutMeasurement.height - contentOffset.y <= 80;
+}
+
+type ChatListRowProps = {
+  item: ChatRow;
+  structured: boolean;
+  task: AgentTask | null;
+  onRetry: () => void;
+  onEdit: (message: ChatMessage) => void;
+  onRegenerate: () => void;
+};
+
+const ChatListRow = memo(function ChatListRow({
+  item,
+  structured,
+  task,
+  onRetry,
+  onEdit,
+  onRegenerate,
+}: ChatListRowProps) {
+  const styles = useStyles(makeRowStyles);
+
+  return (
+    <View style={styles.row}>
+      <ChatBubble message={item.message} structured={structured} task={task} />
+      {item.failure ? <TurnFailure failure={item.failure} onRetry={onRetry} /> : null}
+      {item.showActions && !item.streaming ? (
+        <MessageActions
+          message={item.message}
+          onEdit={item.message.role === 'user' ? () => onEdit(item.message) : undefined}
+          onRegenerate={item.message.role === 'assistant' ? onRegenerate : undefined}
+        />
+      ) : null}
+    </View>
+  );
+}, (previous, next) => {
+  return (
+    previous.item.message === next.item.message &&
+    previous.item.failure === next.item.failure &&
+    previous.item.showActions === next.item.showActions &&
+    previous.item.streaming === next.item.streaming &&
+    previous.structured === next.structured &&
+    previous.task === next.task &&
+    previous.onRetry === next.onRetry &&
+    previous.onEdit === next.onEdit &&
+    previous.onRegenerate === next.onRegenerate
+  );
+});
 
 export function AgentChatView({
   agent,
@@ -131,16 +243,18 @@ export function AgentChatView({
     h: historyParam,
   } = useLocalSearchParams<{ prompt?: string; t?: string; c?: string; n?: string; h?: string }>();
 
-  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const scrollRef = useRef<FlatList<ChatRow>>(null);
   const activeIdRef = useRef<number | null>(null);
   const handledPromptRef = useRef<string | null>(null);
   const handledNavRef = useRef<string | null>(null);
+  const atBottomRef = useRef(true);
+  const announcedTurnRef = useRef<string | null>(null);
+  const reducedMotion = useReducedMotion();
 
   const [loading, setLoading] = useState(true);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeId, setActiveId] = useState<number | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [input, setInput] = useState('');
   const [attachments, setAttachments] = useState<PickedAttachment[]>([]);
   const [aiReady, setAiReady] = useState<boolean | null>(null);
   const [aiLabel, setAiLabel] = useState('Local mode');
@@ -155,7 +269,16 @@ export function AgentChatView({
   const [selectedProject, setSelectedProject] = useState<ChatProjectScope | null>(null);
   const [projectScopes, setProjectScopes] = useState<ChatProjectScope[]>([WORKSPACE_PROJECT_SCOPE]);
   const [detailMenuVisible, setDetailMenuVisible] = useState(false);
+  const [chatMenuVisible, setChatMenuVisible] = useState(false);
+  const [renameVisible, setRenameVisible] = useState(false);
+  const [atBottom, setAtBottom] = useState(true);
+  const { draft: input, setDraft: setInput, clearDraft } = useChatDraft(
+    user?.id ?? 0,
+    scopeAgentId,
+    activeId
+  );
   const voice = useVoiceInput(setInput);
+  const { cancel: cancelVoice } = voice;
 
   const turn = useChatTurn({
     db,
@@ -180,8 +303,158 @@ export function AgentChatView({
       creatorMode: allowCreatorMode && creatorMode,
     }),
   });
-  const { state: turnState, isActive: isSending } = turn;
+  const {
+    state: turnState,
+    isActive: isSending,
+    run: runTurn,
+    retry: retryTurn,
+    regenerate: regenerateTurn,
+  } = turn;
   const { streamedText, toolEvents: liveToolEvents, failure, taskNotice } = turnState;
+  const actionableTaskNotice = isTaskNoticeActionable(taskNotice) ? taskNotice : null;
+
+  const rows = useMemo<ChatRow[]>(() => {
+    const lastUserIndex = lastIndexWhere(messages, (message) => message.role === 'user');
+    const lastAssistantIndex = lastIndexWhere(messages, (message) => message.role === 'assistant');
+    const result: ChatRow[] = messages.map((message, index) => ({
+      message,
+      failure: failure?.userMessageId === message.id ? failure : null,
+      showActions:
+        !isSending &&
+        (index === lastUserIndex || index === lastAssistantIndex),
+      streaming: false,
+    }));
+
+    if (isSending && streamedText.trim()) {
+      result.push({
+        message: {
+          id: -1,
+          role: 'assistant',
+          content: streamedText,
+          traces: [],
+          artifacts: [],
+          createdAt: 0,
+        },
+        failure: null,
+        showActions: false,
+        streaming: true,
+      });
+    }
+
+    return result;
+  }, [failure, isSending, messages, streamedText]);
+
+  const send = useCallback(
+    async (rawText?: string) => {
+      if (isSending) {
+        return;
+      }
+
+      cancelVoice();
+      const text = (rawText ?? input).trim();
+
+      if (!text && attachments.length === 0) {
+        return;
+      }
+
+      const payload: ChatTurnPayload = { text, attachments: [...attachments] };
+      clearDraft();
+      setAttachments([]);
+      await runTurn(payload, true);
+    },
+    [attachments, cancelVoice, clearDraft, input, isSending, runTurn]
+  );
+
+  const startFromSuggestion = useCallback(
+    (prompt: string) => {
+      void send(prompt);
+    },
+    [send]
+  );
+
+  const editMessage = useCallback(
+    (message: ChatMessage) => {
+      setInput(message.content);
+      setAttachments([]);
+    },
+    [setInput]
+  );
+
+  const regenerateMessage = useCallback(() => {
+    const assistantIndex = lastIndexWhere(messages, (message) => message.role === 'assistant');
+
+    if (assistantIndex < 0) {
+      return;
+    }
+
+    const userIndex = lastIndexWhere(
+      messages.slice(0, assistantIndex),
+      (message) => message.role === 'user'
+    );
+
+    if (userIndex < 0) {
+      return;
+    }
+
+    const userMessage = messages[userIndex];
+
+    void regenerateTurn({
+      text: userMessage.content,
+      attachments: (userMessage.attachments ?? []).map(toPickedAttachment),
+      userMessageId: userMessage.id,
+    });
+  }, [messages, regenerateTurn]);
+
+  const scrollToLatest = useCallback(() => {
+    atBottomRef.current = true;
+    setAtBottom(true);
+    scrollRef.current?.scrollToEnd({ animated: !reducedMotion });
+  }, [reducedMotion]);
+
+  const handleScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const nearBottom = isNearBottom(event);
+
+    if (nearBottom !== atBottomRef.current) {
+      atBottomRef.current = nearBottom;
+      setAtBottom(nearBottom);
+    }
+  }, []);
+
+  const handleContentSizeChange = useCallback(() => {
+    if (atBottomRef.current) {
+      scrollRef.current?.scrollToEnd({ animated: false });
+    }
+  }, []);
+
+  useEffect(() => {
+    const subscription = Keyboard.addListener('keyboardDidShow', () => {
+      if (atBottomRef.current) {
+        scrollRef.current?.scrollToEnd({ animated: false });
+      }
+    });
+
+    return () => subscription.remove();
+  }, []);
+
+  useEffect(() => {
+    const status = turnState.status;
+
+    if (
+      announcedTurnRef.current !== status &&
+      (status === 'done' || status === 'stopped' || status === 'failed')
+    ) {
+      const announcement =
+        status === 'done'
+          ? 'Reply finished.'
+          : status === 'stopped'
+            ? 'Reply stopped.'
+            : 'Reply failed. Retry is available.';
+
+      announce(announcement);
+    }
+
+    announcedTurnRef.current = status;
+  }, [turnState.status]);
 
   const historyNavKey = historyParam ? `${promptStamp ?? ''}|${historyParam}` : null;
   const historyOpen =
@@ -254,7 +527,7 @@ export function AgentChatView({
 
     handledPromptRef.current = key;
     setInput(prompt);
-  }, [prompt, promptStamp]);
+  }, [prompt, promptStamp, setInput]);
 
   useEffect(() => {
     if (!user || isTaskDetail || (!conversationParam && !newParam && !historyParam)) {
@@ -393,6 +666,95 @@ export function AgentChatView({
     };
   }, [activityUserId, addSheetOpen, db, showAddMenu]);
 
+  const retryMessage = useCallback(() => {
+    void retryTurn();
+  }, [retryTurn]);
+
+  const keyExtractor = useCallback(
+    (item: ChatRow) => `${item.streaming ? 'stream' : item.message.role}-${item.message.id}`,
+    []
+  );
+
+  const renderChatRow = useCallback(
+    ({ item }: ListRenderItemInfo<ChatRow>) => (
+      <ChatListRow
+        item={item}
+        structured={isTaskDetail}
+        task={detail?.task ?? null}
+        onRetry={retryMessage}
+        onEdit={editMessage}
+        onRegenerate={regenerateMessage}
+      />
+    ),
+    [detail?.task, editMessage, isTaskDetail, regenerateMessage, retryMessage]
+  );
+
+  const renderListEmpty = useCallback(() => {
+    if (loading) {
+      return (
+        <View style={styles.loading}>
+          <ActivityIndicator color={colors.accent} />
+          <Text style={styles.loadingText}>Loading conversation…</Text>
+        </View>
+      );
+    }
+
+    return (
+      <ChatEmptyState
+        title={isTaskDetail ? 'No conversation for this task yet' : `Chat with ${agent.name}`}
+        description={
+          isTaskDetail
+            ? 'This task has no linked conversation. Its recorded status is shown in the header.'
+            : agent.description
+        }
+        iconName={isTaskDetail ? 'document-text-outline' : undefined}
+        showSuggestions={!isTaskDetail}
+        onSuggestion={startFromSuggestion}
+      />
+    );
+  }, [
+    agent.description,
+    agent.name,
+    colors.accent,
+    isTaskDetail,
+    loading,
+    startFromSuggestion,
+    styles,
+  ]);
+
+  const renderListFooter = useCallback(
+    () => (
+      <>
+        {failure && failure.userMessageId === null ? (
+          <TurnFailure failure={failure} onRetry={retryMessage} />
+        ) : null}
+        {isSending && liveToolEvents.length > 0 ? <ToolStatusList events={liveToolEvents} /> : null}
+        <AgentActivityTimeline
+          records={activity}
+          onOpenPermissions={() => router.navigate('/permissions')}
+        />
+        {isSending && !streamedText && liveToolEvents.length === 0 ? (
+          <View style={styles.typing} accessibilityLiveRegion="polite">
+            <ActivityIndicator size="small" color={colors.accent} />
+            <Text style={styles.typingText}>{agent.name} is thinking…</Text>
+          </View>
+        ) : null}
+      </>
+    ),
+    [
+      activity,
+      agent.name,
+      colors.accent,
+      failure,
+      isSending,
+      liveToolEvents,
+      retryMessage,
+      router,
+      streamedText,
+      styles,
+    ]
+  );
+
   if (!user) {
     return null;
   }
@@ -403,7 +765,8 @@ export function AgentChatView({
     !isSending &&
     !agentStopped &&
     (input.trim().length > 0 || attachments.length > 0);
-  const activeTitle = conversations.find((item) => item.id === activeId)?.title ?? 'New chat';
+  const activeConversation = conversations.find((item) => item.id === activeId) ?? null;
+  const activeTitle = activeConversation?.title ?? 'New chat';
 
   async function stopCurrentAgent() {
     turn.stop();
@@ -446,6 +809,47 @@ export function AgentChatView({
     setHistoryManualOpen(true);
   }
 
+  function openChatMenu() {
+    Keyboard.dismiss();
+    setChatMenuVisible(true);
+  }
+
+  function closeChatMenu() {
+    setChatMenuVisible(false);
+  }
+
+  function openRenameDialog() {
+    closeChatMenu();
+    setRenameVisible(true);
+  }
+
+  function openAgentTools() {
+    closeChatMenu();
+    router.push(`/agents/${encodeURIComponent(agent.id)}/tools` as Href);
+  }
+
+  async function saveRename(title: string) {
+    setRenameVisible(false);
+
+    if (!activeConversation) {
+      return;
+    }
+
+    try {
+      const updated = await store.renameConversation(
+        activeUser.id,
+        activeConversation.id,
+        title
+      );
+      setConversations((current) =>
+        current.map((item) => (item.id === updated.id ? updated : item))
+      );
+      setError(null);
+    } catch {
+      setError('Could not rename that chat. Try again.');
+    }
+  }
+
   function openAddSheet() {
     Keyboard.dismiss();
     setAddSheetOpen(true);
@@ -486,28 +890,6 @@ export function AgentChatView({
     setConversations(await store.listConversations(activeUser.id, 50, scopeAgentId));
   }
 
-
-  async function send(rawText?: string) {
-    if (isSending) {
-      return;
-    }
-
-    voice.cancel();
-    const text = (rawText ?? input).trim();
-
-    if (!text && attachments.length === 0) {
-      return;
-    }
-
-    const payload: ChatTurnPayload = { text, attachments: [...attachments] };
-    setInput('');
-    setAttachments([]);
-    await turn.run(payload, true);
-  }
-
-  async function retry() {
-    await turn.retry();
-  }
 
   async function addPicked(picker: () => Promise<PickedAttachment[]>) {
     try {
@@ -674,17 +1056,30 @@ export function AgentChatView({
 
                 <View style={styles.headerTitleWrap}>
                   <Text accessibilityRole="header" numberOfLines={1} style={styles.headerTitle}>
-                    {agent.name}
+                    {activeTitle}
                   </Text>
                   <Text numberOfLines={1} style={styles.headerSubtitle}>
-                    {activeTitle}
+                    {agent.name} · {aiLabel}
                   </Text>
                 </View>
 
                 <View style={styles.headerActions}>
                   <Pressable
                     accessibilityRole="button"
+                    accessibilityLabel="New chat"
+                    hitSlop={8}
+                    onPress={() => {
+                      void startNewChat();
+                    }}
+                    style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
+                  >
+                    <Ionicons name="create-outline" size={19} color={colors.text} />
+                  </Pressable>
+
+                  <Pressable
+                    accessibilityRole="button"
                     accessibilityLabel="Open chat history"
+                    hitSlop={8}
                     onPress={openHistory}
                     style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
                   >
@@ -700,34 +1095,13 @@ export function AgentChatView({
 
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={`${agent.name} tools and memory`}
-                    onPress={() =>
-                      router.push(`/agents/${encodeURIComponent(agent.id)}/tools` as Href)
-                    }
+                    accessibilityLabel="Chat options"
+                    hitSlop={8}
+                    onPress={openChatMenu}
                     style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
                   >
-                    <Ionicons name="options-outline" size={18} color={colors.text} />
+                    <Ionicons name="ellipsis-vertical" size={20} color={colors.text} />
                   </Pressable>
-
-                  {allowCreatorMode ? (
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={creatorMode ? 'Disable creator mode' : 'Enable creator mode'}
-                      accessibilityState={{ selected: creatorMode }}
-                      onPress={() => setCreatorMode((prev) => !prev)}
-                      style={({ pressed }) => [
-                        styles.iconButton,
-                        creatorMode && { backgroundColor: colors.accentSoft },
-                        pressed && styles.pressed,
-                      ]}
-                    >
-                      <Ionicons
-                        name={creatorMode ? 'construct' : 'construct-outline'}
-                        size={18}
-                        color={creatorMode ? colors.accent : colors.text}
-                      />
-                    </Pressable>
-                  ) : null}
                 </View>
               </>
             )}
@@ -759,283 +1133,119 @@ export function AgentChatView({
           ) : null}
         </View>
 
-        <ScrollView
-          ref={scrollRef}
-          style={styles.flex}
-          contentContainerStyle={[
-            styles.messageContent,
-            responsive.isTablet && styles.contentWide,
-          ]}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-          onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
-          contentInsetAdjustmentBehavior="automatic"
-        >
-          {loading ? (
-            <View style={styles.loading}>
-              <ActivityIndicator color={colors.accent} />
-              <Text style={styles.loadingText}>Loading conversation…</Text>
-            </View>
-          ) : messages.length === 0 ? (
-            <View style={styles.empty}>
-              <View style={styles.emptyIcon}>
-                <Ionicons
-                  name={
-                    isTaskDetail
-                      ? 'document-text-outline'
-                      : (agent.icon as keyof typeof Ionicons.glyphMap)
-                  }
-                  size={28}
-                  color={colors.accent}
-                />
-              </View>
-              <Text accessibilityRole="header" style={styles.emptyTitle}>
-                {isTaskDetail ? 'No conversation for this task yet' : `Chat with ${agent.name}`}
-              </Text>
-              <Text style={styles.emptyText}>
-                {isTaskDetail
-                  ? 'This task has no linked conversation. Its recorded status is shown in the header.'
-                  : agent.description}
-              </Text>
-            </View>
-          ) : (
-            messages.map((message) => (
-              <Fragment key={message.id}>
-                <ChatBubble
-                  message={message}
-                  structured={isTaskDetail}
-                  task={detail?.task ?? null}
-                />
-                {failure?.userMessageId === message.id ? (
-                  <TurnFailure failure={failure} onRetry={() => void retry()} />
-                ) : null}
-              </Fragment>
-            ))
-          )}
-
-          {failure && failure.userMessageId === null ? (
-            <TurnFailure failure={failure} onRetry={() => void retry()} />
-          ) : null}
-
-          {isSending && streamedText ? (
-            <ChatBubble
-              message={{
-                id: -1,
-                role: 'assistant',
-                content: streamedText,
-                traces: [],
-                artifacts: [],
-                createdAt: 0,
-              }}
-              structured={isTaskDetail}
-              task={detail?.task ?? null}
-            />
-          ) : null}
-          {isSending && liveToolEvents.length > 0 ? (
-            <ToolStatusList events={liveToolEvents} />
-          ) : null}
-          <AgentActivityTimeline
-            records={activity}
-            onOpenPermissions={() => router.navigate('/permissions')}
+        <View style={styles.listWrap}>
+          <FlatList
+            ref={scrollRef}
+            testID="chat-message-list"
+            data={rows}
+            renderItem={renderChatRow}
+            keyExtractor={keyExtractor}
+            ListEmptyComponent={renderListEmpty}
+            ListFooterComponent={renderListFooter}
+            style={styles.flex}
+            contentContainerStyle={[
+              styles.messageContent,
+              responsive.isTablet && styles.contentWide,
+            ]}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+            onScroll={handleScroll}
+            scrollEventThrottle={16}
+            onContentSizeChange={handleContentSizeChange}
           />
-          {isSending && !streamedText && liveToolEvents.length === 0 ? (
-            <View style={styles.typing} accessibilityLiveRegion="polite">
-              <ActivityIndicator size="small" color={colors.accent} />
-              <Text style={styles.typingText}>{agent.name} is thinking…</Text>
-            </View>
-          ) : null}
-        </ScrollView>
-      </View>
-
-      <View
-        style={[
-          styles.composerWrap,
-          responsive.isTablet && styles.contentWide,
-          { paddingBottom: bottomInset },
-        ]}
-      >
-        <BuddyReactionStrip />
-
-        {error ? <FormError message={error} onDismiss={() => setError(null)} /> : null}
-
-        {taskNotice ? (
-          <View style={styles.taskBanner} accessibilityLiveRegion="polite">
-            <Ionicons
-              name={taskNotice.verified ? 'checkmark-circle-outline' : 'alert-circle-outline'}
-              size={15}
-              color={taskNotice.verified ? colors.success : colors.accent}
-            />
-            <View style={styles.taskCopy}>
-              <Text style={styles.taskTitle}>
-                Task {taskNotice.taskId} · {hybridStateLabel(taskNotice.hybridState) ?? taskStatusLabel(taskNotice.status)}
-              </Text>
-              <Text numberOfLines={2} style={styles.taskReason}>
-                {taskNotice.reason}
-              </Text>
-            </View>
-          </View>
-        ) : null}
-
-        {agentStopped ? (
-          <View style={styles.stoppedBanner}>
-            <Ionicons name="stop-circle-outline" size={16} color={colors.danger} />
-            <Text style={styles.stoppedText}>
-              {agent.name} is stopped. New actions are blocked until you resume this agent.
-            </Text>
+          {!atBottom && rows.length > 0 ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`Resume ${agent.name}`}
-              onPress={() => {
-                void permissionManager.resumeAgent(activeUser.id, agent.id);
-              }}
-              style={styles.resumeButton}
+              accessibilityLabel="Jump to latest"
+              onPress={scrollToLatest}
+              style={({ pressed }) => [styles.jumpButton, pressed && styles.pressed]}
             >
-              <Text style={styles.resumeText}>Resume</Text>
+              <Text style={styles.jumpText}>Jump to latest ↓</Text>
             </Pressable>
-          </View>
-        ) : null}
+          ) : null}
+        </View>
+      </View>
 
-        {attachments.length > 0 ? (
-          <ScrollView horizontal style={styles.attachmentStrip} showsHorizontalScrollIndicator={false}>
-            {attachments.map((attachment) => (
-              <View key={attachment.id} style={styles.attachmentChip}>
-                {attachment.kind === 'image' ? (
-                  <Image source={{ uri: attachment.uri }} style={styles.attachmentThumb} />
-                ) : (
-                  <Ionicons name="document-text-outline" size={15} color={colors.accent} />
-                )}
-                <Text numberOfLines={1} style={styles.attachmentChipText}>
-                  {attachment.name}
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={styles.composerAvoiding}
+      >
+        <View
+          style={[
+            styles.composerWrap,
+            responsive.isTablet && styles.contentWide,
+            { paddingBottom: bottomInset },
+          ]}
+        >
+          <BuddyReactionStrip />
+
+          {error ? <FormError message={error} onDismiss={() => setError(null)} /> : null}
+
+          {actionableTaskNotice ? (
+            <View style={styles.taskBanner} accessibilityLiveRegion="polite">
+              <Ionicons name="alert-circle-outline" size={15} color={colors.accent} />
+              <View style={styles.taskCopy}>
+                <Text style={styles.taskTitle}>
+                  Task {actionableTaskNotice.taskId} · {hybridStateLabel(actionableTaskNotice.hybridState) ?? taskStatusLabel(actionableTaskNotice.status)}
                 </Text>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Remove ${attachment.name}`}
-                  onPress={() =>
-                    setAttachments((current) => current.filter((item) => item.id !== attachment.id))
-                  }
-                  hitSlop={8}
-                >
-                  <Ionicons name="close" size={14} color={colors.textMuted} />
-                </Pressable>
+                <Text numberOfLines={2} style={styles.taskReason}>
+                  {actionableTaskNotice.reason}
+                </Text>
               </View>
-            ))}
-          </ScrollView>
-        ) : null}
+            </View>
+          ) : null}
 
-        {voice.error ? <Text style={styles.voiceError}>{voice.error}</Text> : null}
+          {agentStopped ? (
+            <View style={styles.stoppedBanner}>
+              <Ionicons name="stop-circle-outline" size={16} color={colors.danger} />
+              <Text style={styles.stoppedText}>
+                {agent.name} is stopped. New actions are blocked until you resume this agent.
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Resume ${agent.name}`}
+                onPress={() => {
+                  void permissionManager.resumeAgent(activeUser.id, agent.id);
+                }}
+                style={styles.resumeButton}
+              >
+                <Text style={styles.resumeText}>Resume</Text>
+              </Pressable>
+            </View>
+          ) : null}
 
-        <View style={styles.composer}>
-          <TextInput
+          {!responsive.keyboardVisible ? (
+            <Text style={styles.disclaimer}>
+              Images and text documents stay on this device · tasks stay local
+            </Text>
+          ) : null}
+
+          <Composer
             value={input}
             onChangeText={setInput}
-            placeholder={isTaskDetail ? 'Reply to Orbit...' : `Message ${agent.name}`}
-            accessibilityLabel={isTaskDetail ? 'Reply to Orbit...' : `Message ${agent.name}`}
-            placeholderTextColor={colors.textFaint}
-            selectionColor={colors.accent}
-            style={styles.input}
-            multiline
-            maxLength={1500}
-            editable={!isSending}
-            returnKeyType="send"
-            blurOnSubmit={false}
-            onSubmitEditing={() => {
-              if (canSend) {
-                void send();
-              }
+            onSend={() => {
+              void send();
             }}
+            canSend={canSend}
+            isSending={isSending}
+            onStop={() => {
+              void stopCurrentAgent();
+            }}
+            agentName={agent.name}
+            placeholder={isTaskDetail ? 'Reply to Orbit...' : `Message ${agent.name}`}
+            attachments={attachments}
+            onRemoveAttachment={(id) =>
+              setAttachments((current) => current.filter((item) => item.id !== id))
+            }
+            showAddMenu={showAddMenu}
+            onAdd={openAddSheet}
+            voice={voice}
+            aiReady={aiReady}
+            aiLabel={aiLabel}
+            onOpenSettings={() => router.navigate('/settings')}
           />
-
-          <View style={styles.composerRow}>
-            <View style={styles.composerTools}>
-              {showAddMenu ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Add to chat"
-                  disabled={isSending}
-                  onPress={openAddSheet}
-                  style={({ pressed }) => [styles.attachButton, pressed && styles.pressed]}
-                >
-                  <Ionicons name="add-circle-outline" size={20} color={colors.accent} />
-                </Pressable>
-              ) : null}
-              {voice.available !== false ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={voice.listening ? 'Stop voice input' : 'Voice input'}
-                  disabled={isSending}
-                  onPress={() => {
-                    if (voice.listening) {
-                      voice.stop();
-                    } else {
-                      void voice.start(input);
-                    }
-                  }}
-                  style={({ pressed }) => [
-                    styles.attachButton,
-                    voice.listening && styles.listeningButton,
-                    pressed && styles.pressed,
-                  ]}
-                >
-                  <Ionicons
-                    name={voice.listening ? 'mic' : 'mic-outline'}
-                    size={18}
-                    color={voice.listening ? colors.accent : colors.textMuted}
-                  />
-                </Pressable>
-              ) : null}
-              {aiReady !== null ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`${aiLabel}. Open settings`}
-                  onPress={() => router.navigate('/settings')}
-                  style={({ pressed }) => [styles.modePill, pressed && styles.pressed]}
-                >
-                  <Text style={styles.modePillText}>{aiLabel}</Text>
-                </Pressable>
-              ) : null}
-            </View>
-
-            {isSending ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Stop ${agent.name}`}
-                onPress={() => {
-                  void stopCurrentAgent();
-                }}
-                style={({ pressed }) => [styles.stopButton, pressed && styles.pressed]}
-              >
-                <Text style={styles.stopText}>Stop</Text>
-              </Pressable>
-            ) : (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Send message"
-                disabled={!canSend}
-                onPress={() => {
-                  void send();
-                }}
-                style={({ pressed }) => [
-                  styles.sendButton,
-                  canSend ? styles.sendEnabled : styles.sendDisabled,
-                  pressed && styles.pressed,
-                ]}
-              >
-                <Ionicons
-                  name="arrow-up"
-                  size={20}
-                  color={canSend ? colors.onInverse : colors.textFaint}
-                />
-              </Pressable>
-            )}
-          </View>
         </View>
-
-        {!responsive.keyboardVisible ? (
-          <Text style={styles.disclaimer}>
-            Images and text documents stay on this device · tasks stay local
-          </Text>
-        ) : null}
-      </View>
+      </KeyboardAvoidingView>
 
       {showAddMenu ? (
         <AddToChatSheet
@@ -1076,6 +1286,45 @@ export function AgentChatView({
         }}
         onDelete={confirmDeleteConversation}
       />
+
+      {detail ? null : (
+        <ChatOptionsMenu
+          visible={chatMenuVisible}
+          canManageConversation={activeConversation !== null && !isSending}
+          allowCreatorMode={allowCreatorMode}
+          creatorMode={creatorMode}
+          onClose={closeChatMenu}
+          onRename={openRenameDialog}
+          onDelete={() => {
+            closeChatMenu();
+
+            if (activeConversation) {
+              confirmDeleteConversation(activeConversation);
+            }
+          }}
+          onNew={() => {
+            closeChatMenu();
+            void startNewChat();
+          }}
+          onHistory={() => {
+            closeChatMenu();
+            openHistory();
+          }}
+          onTools={openAgentTools}
+          onToggleCreatorMode={() => setCreatorMode((current) => !current)}
+        />
+      )}
+
+      {detail || !renameVisible ? null : (
+        <ChatRenameDialog
+          visible
+          title={activeTitle}
+          onCancel={() => setRenameVisible(false)}
+          onSave={(title) => {
+            void saveRename(title);
+          }}
+        />
+      )}
 
       {detail ? (
         <Modal
@@ -1124,6 +1373,13 @@ export function AgentChatView({
     </View>
   );
 }
+
+const makeRowStyles = () =>
+  StyleSheet.create({
+    row: {
+      gap: spacing.sm,
+    },
+  });
 
 const makeStyles = ({ colors }: AppTheme) =>
   StyleSheet.create({
@@ -1259,12 +1515,32 @@ const makeStyles = ({ colors }: AppTheme) =>
       fontSize: 13,
       lineHeight: 18,
     },
+    listWrap: {
+      flex: 1,
+    },
     messageContent: {
       flexGrow: 1,
       paddingHorizontal: spacing.lg,
       paddingTop: spacing.md,
       paddingBottom: spacing.lg,
       gap: spacing.lg,
+    },
+    jumpButton: {
+      alignSelf: 'center',
+      backgroundColor: colors.surface,
+      borderColor: colors.border,
+      borderRadius: radius.pill,
+      borderWidth: 1,
+      bottom: spacing.md,
+      minHeight: layout.touchTarget,
+      paddingHorizontal: spacing.md,
+      justifyContent: 'center',
+      position: 'absolute',
+    },
+    jumpText: {
+      color: colors.accent,
+      fontSize: 13,
+      fontWeight: '600',
     },
     loading: {
       flex: 1,
@@ -1316,22 +1592,13 @@ const makeStyles = ({ colors }: AppTheme) =>
       color: colors.textMuted,
       fontSize: 14,
     },
+    composerAvoiding: {
+      backgroundColor: colors.background,
+    },
     composerWrap: {
       paddingHorizontal: spacing.md,
       paddingTop: 4,
       gap: 4,
-    },
-    retryButton: {
-      minHeight: layout.touchTarget,
-      paddingHorizontal: spacing.md,
-      borderRadius: radius.sm,
-      backgroundColor: colors.surfaceAlt,
-      justifyContent: 'center',
-    },
-    retryText: {
-      color: colors.accent,
-      fontSize: 13,
-      fontWeight: '700',
     },
     taskBanner: {
       flexDirection: 'row',
@@ -1357,17 +1624,6 @@ const makeStyles = ({ colors }: AppTheme) =>
       color: colors.textMuted,
       fontSize: 11,
       lineHeight: 15,
-    },
-    taskRetry: {
-      paddingHorizontal: spacing.sm,
-      paddingVertical: 4,
-      borderRadius: radius.sm,
-      backgroundColor: colors.accentSoft,
-    },
-    taskRetryText: {
-      color: colors.accent,
-      fontSize: 11,
-      fontWeight: '700',
     },
     stoppedBanner: {
       flexDirection: 'row',
@@ -1395,119 +1651,6 @@ const makeStyles = ({ colors }: AppTheme) =>
     resumeText: {
       color: colors.accent,
       fontSize: 11,
-      fontWeight: '700',
-    },
-    attachmentStrip: {
-      maxHeight: 46,
-    },
-    attachmentChip: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.xs,
-      backgroundColor: colors.surface,
-      borderRadius: radius.pill,
-      borderWidth: 1,
-      borderColor: colors.border,
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.sm,
-      marginRight: spacing.sm,
-      maxWidth: 220,
-    },
-    attachmentThumb: {
-      width: 26,
-      height: 26,
-      borderRadius: 7,
-      backgroundColor: colors.surfaceAlt,
-    },
-    attachmentChipText: {
-      color: colors.text,
-      fontSize: 13,
-      maxWidth: 150,
-    },
-    composer: {
-      backgroundColor: colors.surface,
-      borderRadius: radius.lg,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.border,
-      paddingHorizontal: spacing.sm + 2,
-      paddingTop: 2,
-      paddingBottom: spacing.xs,
-    },
-    input: {
-      color: colors.text,
-      fontSize: 16,
-      lineHeight: 22,
-      maxHeight: 120,
-      minHeight: 44,
-      paddingTop: spacing.xs,
-      paddingBottom: spacing.xs,
-      paddingHorizontal: spacing.xs,
-    },
-    composerRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: spacing.xs,
-    },
-    composerTools: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 2,
-      flexShrink: 1,
-    },
-    attachButton: {
-      width: 36,
-      height: 36,
-      borderRadius: 18,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    listeningButton: {
-      backgroundColor: colors.accentSoft,
-    },
-    voiceError: {
-      color: colors.danger,
-      fontSize: 12,
-      paddingHorizontal: spacing.sm,
-      paddingBottom: spacing.xs,
-    },
-    modePill: {
-      paddingHorizontal: spacing.sm,
-      height: 36,
-      borderRadius: radius.pill,
-      backgroundColor: colors.surfaceAlt,
-      justifyContent: 'center',
-    },
-    modePillText: {
-      color: colors.text,
-      fontSize: 12,
-      fontWeight: '600',
-    },
-    sendButton: {
-      width: 44,
-      height: 44,
-      borderRadius: 22,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    sendEnabled: {
-      backgroundColor: colors.accent,
-    },
-    sendDisabled: {
-      backgroundColor: colors.surfaceAlt,
-    },
-    stopButton: {
-      minWidth: 60,
-      height: 44,
-      borderRadius: radius.pill,
-      paddingHorizontal: spacing.md,
-      backgroundColor: colors.surfaceAlt,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    stopText: {
-      color: colors.text,
-      fontSize: 14,
       fontWeight: '700',
     },
     disclaimer: {

@@ -159,22 +159,37 @@ function makeDb() {
       }
 
       if (sql.startsWith('UPDATE conversations')) {
+        if (sql.includes('CASE')) {
+          const title = params[0] as string;
+          const now = params[2] as number;
+          const id = params[3] as number;
+          const userId = params[4] as number;
+          const row = conversations.find(
+            (item) => item.id === id && item.user_id === userId
+          );
+
+          if (row) {
+            if (row.title === 'New chat' && title) {
+              row.title = title;
+            }
+            row.updated_at = now;
+          }
+
+          return { changes: 1 };
+        }
+
         const title = params[0] as string;
-        const now = params[2] as number;
-        const id = params[3] as number;
-        const userId = params[4] as number;
+        const id = params[1] as number;
+        const userId = params[2] as number;
         const row = conversations.find(
           (item) => item.id === id && item.user_id === userId
         );
 
         if (row) {
-          if (row.title === 'New chat' && title) {
-            row.title = title;
-          }
-          row.updated_at = now;
+          row.title = title;
         }
 
-        return { changes: 1 };
+        return { changes: row ? 1 : 0 };
       }
 
       if (sql.startsWith('DELETE FROM messages')) {
@@ -233,6 +248,18 @@ describe('SQLite chat store', () => {
       'Research',
     ]);
     expect(await store.getConversation(2, 1)).toBeNull();
+  });
+
+  it('renames only the requested conversation and keeps its recency', async () => {
+    const db = makeDb();
+    const store = createSqliteChatStore(db);
+    const conversation = await store.createConversation(1, 'New chat', 'research');
+
+    const renamed = await store.renameConversation(1, conversation.id, '  Project   notes  ');
+
+    expect(renamed.title).toBe('Project notes');
+    expect(renamed.updatedAt).toBe(conversation.updatedAt);
+    expect((await store.getConversation(1, conversation.id))?.title).toBe('Project notes');
   });
 
   it('persists attachment metadata and tool events on messages', async () => {
