@@ -2,7 +2,7 @@ import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AgentActionCard } from '@/components/actions/AgentActionCard';
@@ -13,7 +13,10 @@ import { ArtifactStore } from '@/lib/artifacts/store';
 import { artifactTypeLabel, type ArtifactRef, type ArtifactType } from '@/lib/artifacts/types';
 import type { AgentTask } from '@/lib/agent-runtime/types';
 import type { ChatAttachment, ChatMessage } from '@/lib/chat';
+import { hasChatMarkdown } from '@/lib/chat-markdown';
 import { radius, spacing } from '@/theme';
+
+import { MarkdownText } from './MarkdownText';
 
 import {
   ReportPreviewCard,
@@ -137,7 +140,11 @@ function AttachmentCard({ attachment }: { attachment: ChatAttachment }) {
   );
 }
 
-export function ChatBubble({ message, structured = false, task = null }: ChatBubbleProps) {
+export const ChatBubble = memo(function ChatBubble({
+  message,
+  structured = false,
+  task = null,
+}: ChatBubbleProps) {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
   const isUser = message.role === 'user';
@@ -166,8 +173,18 @@ export function ChatBubble({ message, structured = false, task = null }: ChatBub
           structured && !isUser && styles.structuredBubble,
         ]}
       >
-        <Text style={[styles.text, isUser && styles.userText]}>{message.content}</Text>
+        {hasChatMarkdown(message.content) ? (
+          <MarkdownText content={message.content} />
+        ) : (
+          <Text selectable style={[styles.text, isUser && styles.userText]}>
+            {message.content}
+          </Text>
+        )}
       </View>
+
+      {message.interrupted ? (
+        <Text style={styles.interrupted}>Stopped early — this is a partial reply.</Text>
+      ) : null}
 
       {attachments.length > 0 ? (
         <View style={styles.attachments}>
@@ -231,7 +248,7 @@ export function ChatBubble({ message, structured = false, task = null }: ChatBub
       ) : null}
     </View>
   );
-}
+});
 
 const makeStyles = ({ colors }: AppTheme) =>
   StyleSheet.create({
@@ -290,6 +307,12 @@ const makeStyles = ({ colors }: AppTheme) =>
     color: colors.text,
     fontSize: 16,
     lineHeight: 24,
+  },
+  interrupted: {
+    color: colors.textFaint,
+    fontSize: 11,
+    lineHeight: 16,
+    paddingLeft: 2,
   },
   userText: {
     color: colors.text,

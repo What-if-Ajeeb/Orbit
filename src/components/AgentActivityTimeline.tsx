@@ -45,6 +45,10 @@ export function AgentActivityTimeline({ records, onOpenPermissions }: AgentActiv
   const styles = useStyles(makeStyles);
   const visible = records.slice(0, 6);
 
+  if (records.length === 0) {
+    return null;
+  }
+
   return (
     <View style={styles.card}>
       <View style={styles.header}>

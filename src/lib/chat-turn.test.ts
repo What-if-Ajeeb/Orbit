@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  createStreamBatcher,
   initialChatTurnState,
+  isTaskNoticeActionable,
   mapChatError,
   turnReducer,
   type ChatTurnPayload,
@@ -34,6 +36,82 @@ describe('mapChatError', () => {
 
     expect(failure.details).toBe('Provider said: bad request stack_trace_here');
     expect(failure.details).not.toContain('\n');
+  });
+});
+
+describe('createStreamBatcher', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('coalesces rapid deltas into one update per window', () => {
+    vi.useFakeTimers();
+    const emit = vi.fn();
+    const batcher = createStreamBatcher(emit, 50);
+
+    batcher.append('Hel');
+    batcher.append('lo');
+
+    expect(emit).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(50);
+
+    expect(emit).toHaveBeenCalledTimes(1);
+    expect(emit).toHaveBeenCalledWith('Hello');
+  });
+
+  it('flushes the final partial text immediately', () => {
+    vi.useFakeTimers();
+    const emit = vi.fn();
+    const batcher = createStreamBatcher(emit, 50);
+
+    batcher.append('Partial');
+    batcher.flush();
+
+    expect(emit).toHaveBeenCalledWith('Partial');
+    batcher.flush();
+    expect(emit).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('isTaskNoticeActionable', () => {
+  it('hides verified and informational notices', () => {
+    expect(
+      isTaskNoticeActionable({
+        taskId: 'task-1',
+        status: 'completed',
+        verified: true,
+        reason: 'Done',
+      })
+    ).toBe(false);
+    expect(
+      isTaskNoticeActionable({
+        taskId: 'task-2',
+        status: 'cancelled',
+        verified: false,
+        reason: 'Stopped',
+      })
+    ).toBe(false);
+  });
+
+  it('shows notices that still need a user decision', () => {
+    expect(
+      isTaskNoticeActionable({
+        taskId: 'task-3',
+        status: 'needs_review',
+        verified: false,
+        reason: 'Review this',
+      })
+    ).toBe(true);
+    expect(
+      isTaskNoticeActionable({
+        taskId: 'task-4',
+        status: 'running',
+        verified: false,
+        reason: 'Blocked by policy',
+        hybridState: 'BLOCKED',
+      })
+    ).toBe(true);
   });
 });
 
