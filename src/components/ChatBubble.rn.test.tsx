@@ -156,6 +156,25 @@ describe('ChatBubble structured output', () => {
     expect(mockResultProps[0]?.task).toBe(task);
   });
 
+  it('renders safe markdown as selectable native text', async () => {
+    const markdown = message({
+      content: '# Heading\nUse **bold** and `code`.\n- first item\n<script>alert(1)</script>',
+    });
+
+    const view = await render(<ChatBubble message={markdown} />);
+
+    expect(view.getByText('Heading').props.selectable).toBe(true);
+    expect(view.getByText('bold')).toBeTruthy();
+    expect(view.getByText('code')).toBeTruthy();
+    expect(view.getByText('first item')).toBeTruthy();
+    expect(view.getByText('<script>alert(1)</script>')).toBeTruthy();
+  });
+
+  it('marks interrupted replies as partial', async () => {
+    const view = await render(<ChatBubble message={message({ interrupted: true })} />);
+    expect(view.getByText('Stopped early — this is a partial reply.')).toBeTruthy();
+  });
+
   it('reuses the exact-payload approval card for proposed actions', async () => {
     const proposed = message({
       toolEvents: [

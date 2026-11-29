@@ -66,6 +66,10 @@ const mockAgent = {
 const mockBottomSheetProps: Record<string, unknown> = {};
 const mockChatBubbleProps: Record<string, unknown>[] = [];
 const mockSessionStore = new Map<string, string>();
+const mockClipboard = {
+  setStringAsync: jest.fn(async () => true),
+};
+const mockAnnounce = jest.fn();
 
 const mockAttachments = {
   pickImages: jest.fn(async () => [
@@ -177,6 +181,14 @@ jest.mock('@/lib/session-storage', () => ({
   }),
 }));
 
+jest.mock('expo-clipboard', () => ({
+  setStringAsync: (...args: unknown[]) => mockClipboard.setStringAsync(...args),
+}));
+
+jest.mock('@/lib/announcements', () => ({
+  announce: (message: string) => mockAnnounce(message),
+}));
+
 jest.mock('@/context/auth', () => ({
   useSession: () => ({ user: { id: 1, name: 'Tester' } }),
 }));
@@ -274,6 +286,23 @@ const AGENT = {
   description: 'Finds and summarizes information.',
   icon: 'search',
 };
+
+function seedConversation(messages: Record<string, unknown>[]) {
+  mockStoredMessages.length = 0;
+  mockStoredMessages.push(...messages);
+  mockStore.listConversations.mockResolvedValue([
+    {
+      id: 7,
+      userId: 1,
+      title: 'Saved chat',
+      agentId: 'research',
+      messageCount: messages.length,
+      createdAt: 1,
+      updatedAt: 1,
+    },
+  ]);
+  mockStore.listMessages.mockResolvedValue(mockStoredMessages.slice());
+}
 
 describe('AgentChatView', () => {
   beforeEach(() => {
@@ -850,5 +879,139 @@ describe('AgentChatView', () => {
       () => expect(mockSessionStore.get('orbit.chat.draft.1.research.7')).toBe('Edited draft'),
       { timeout: 1000 }
     );
+  });
+
+  it('hides the empty activity card and shows actions on the latest messages', async () => {
+    seedConversation([
+      { id: 1, role: 'user', content: 'Original question', traces: [], artifacts: [], createdAt: 1 },
+      { id: 2, role: 'assistant', content: 'Original answer', traces: [], artifacts: [], createdAt: 2 },
+    ]);
+
+    const view = await render(<AgentChatView agent={AGENT} />);
+
+    await waitFor(() => expect(view.getByText('Original answer')).toBeTruthy());
+    expect(view.queryByText('No actions recorded for this chat yet.')).toBeNull();
+    expect(view.getAllByLabelText('Copy message')).toHaveLength(2);
+    expect(view.getByLabelText('Regenerate reply')).toBeTruthy();
+    expect(view.getByLabelText('Edit message')).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Edit message'));
+    });
+
+    expect(view.getByLabelText('Message Research Agent').props.value).toBe('Original question');
+  });
+
+  it('copies a message through the clipboard helper', async () => {
+    seedConversation([
+      { id: 1, role: 'user', content: 'Copy me', traces: [], artifacts: [], createdAt: 1 },
+    ]);
+
+    const view = await render(<AgentChatView agent={AGENT} />);
+
+    await waitFor(() => expect(view.getByLabelText('Copy message')).toBeTruthy());
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Copy message'));
+    });
+
+    await waitFor(() => expect(mockClipboard.setStringAsync).toHaveBeenCalledWith('Copy me'));
+  });
+
+  it('regenerates from the last user message without persisting another one', async () => {
+    seedConversation([
+      { id: 1, role: 'user', content: 'Original question', traces: [], artifacts: [], createdAt: 1 },
+      { id: 2, role: 'assistant', content: 'Original answer', traces: [], artifacts: [], createdAt: 2 },
+    ]);
+
+    const view = await render(<AgentChatView agent={AGENT} />);
+
+    await waitFor(() => expect(view.getByLabelText('Regenerate reply')).toBeTruthy());
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Regenerate reply'));
+    });
+
+    await waitFor(() => expect(mockAgent.runAgent).toHaveBeenCalledTimes(1));
+    const input = mockAgent.runAgent.mock.calls[0][0] as {
+      history: { role: string; content: string }[];
+    };
+    expect(input.history).toEqual([
+      { role: 'user', content: 'Original question', attachments: [] },
+    ]);
+    expect(mockStore.addMessage.mock.calls.filter((call) => call[2] === 'user')).toHaveLength(0);
+  });
+
+  it('shows a jump-to-latest control only after scrolling away from the bottom', async () => {
+    seedConversation([
+      { id: 1, role: 'user', content: 'Scroll test', traces: [], artifacts: [], createdAt: 1 },
+    ]);
+
+    const view = await render(<AgentChatView agent={AGENT} />);
+
+    await waitFor(() => expect(view.getByText('Scroll test')).toBeTruthy());
+    expect(view.queryByLabelText('Jump to latest')).toBeNull();
+
+    await act(async () => {
+      fireEvent(view.getByTestId('chat-message-list'), 'scroll', {
+        nativeEvent: {
+          contentOffset: { x: 0, y: 0 },
+          contentSize: { width: 320, height: 1200 },
+          layoutMeasurement: { width: 320, height: 500 },
+        },
+      });
+    });
+
+    expect(view.getByLabelText('Jump to latest')).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Jump to latest'));
+    });
+
+    expect(view.queryByLabelText('Jump to latest')).toBeNull();
+  });
+
+  it('announces one finished reply and hides the banner for a verified answer', async () => {
+    const view = await render(<AgentChatView agent={AGENT} />);
+
+    await act(async () => {
+      fireEvent.changeText(view.getByLabelText('Message Research Agent'), 'Quick question');
+    });
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Send message'));
+    });
+
+    await waitFor(() => expect(view.getByText('Done')).toBeTruthy());
+    expect(mockAnnounce).toHaveBeenCalledWith('Reply finished.');
+    expect(mockAnnounce).toHaveBeenCalledTimes(1);
+    expect(view.queryByText(/Task .* completed/)).toBeNull();
+  });
+
+  it('shows a task notice only when the user still needs to act', async () => {
+    mockAgent.runAgent.mockResolvedValue({
+      reply: 'Needs a decision',
+      traces: [],
+      artifacts: [],
+      toolEvents: [],
+      mode: 'ai',
+      status: 'needs_review',
+      verification: {
+        verified: false,
+        status: 'unverified',
+        reason: 'Review the proposed change.',
+        evidence: {},
+      },
+    });
+
+    const view = await render(<AgentChatView agent={AGENT} />);
+
+    await act(async () => {
+      fireEvent.changeText(view.getByLabelText('Message Research Agent'), 'Make a change');
+    });
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Send message'));
+    });
+
+    await waitFor(() => expect(view.getByText('Needs a decision')).toBeTruthy());
+    expect(view.getByText(/Task .* needs review/)).toBeTruthy();
+    expect(view.getByText('Review the proposed change.')).toBeTruthy();
   });
 });

@@ -14,11 +14,15 @@ export type ChatTurnFailureKind =
   | 'storage'
   | 'unknown';
 
+export type ChatTurnHistoryMode = 'existing' | 'append' | 'regenerate';
+
 export type ChatTurnPayload = {
   text: string;
   attachments: PickedAttachment[];
   /** Set once the turn's user row exists so the failure can render under it. */
   userMessageId?: number | null;
+  /** Regeneration reuses the stored user turn and drops the reply being replaced. */
+  historyMode?: ChatTurnHistoryMode;
 };
 
 export type ChatTurnFailure = {
@@ -249,6 +253,73 @@ export function mapChatError(error: unknown, userMessageId: number | null = null
     message: FRIENDLY_MESSAGES[failureKind],
     ...(failureKind === 'storage' ? {} : { details: sanitizeDetails(error) }),
     userMessageId,
+  };
+}
+
+/** True when a task notice represents something the user still needs to handle. */
+export function isTaskNoticeActionable(notice: TaskNotice | null): boolean {
+  if (!notice || notice.verified) {
+    return false;
+  }
+
+  return (
+    notice.status === 'awaiting_approval' ||
+    notice.status === 'blocked' ||
+    notice.status === 'paused' ||
+    notice.status === 'needs_review' ||
+    notice.status === 'failed' ||
+    notice.hybridState === 'BLOCKED'
+  );
+}
+
+export type StreamBatcher = {
+  append: (delta: string) => void;
+  flush: () => void;
+  dispose: () => void;
+  readonly text: string;
+};
+
+/** Coalesces high-frequency text deltas into one UI update per short window. */
+export function createStreamBatcher(emit: (text: string) => void, delayMs = 50): StreamBatcher {
+  let value = '';
+  let emitted = false;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+
+  return {
+    append(delta: string) {
+      value += delta;
+      emitted = false;
+
+      if (timer) {
+        return;
+      }
+
+      timer = setTimeout(() => {
+        timer = null;
+        emitted = true;
+        emit(value);
+      }, delayMs);
+    },
+    flush() {
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+
+      if (value && !emitted) {
+        emitted = true;
+        emit(value);
+      }
+    },
+    dispose() {
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+    },
+    get text() {
+      return value;
+    },
   };
 }
 
