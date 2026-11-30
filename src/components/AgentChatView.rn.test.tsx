@@ -1218,6 +1218,124 @@ describe('AgentChatView', () => {
     await waitFor(() => expect(mockClipboard.setStringAsync).toHaveBeenCalledWith('Copy me'));
   });
 
+  it('shows one compact thinking indicator until text starts streaming', async () => {
+    let emit!: (text: string) => void;
+    let finish!: (result: unknown) => void;
+
+    mockAgent.runAgent.mockImplementation(
+      (input: any) =>
+        new Promise((resolve) => {
+          emit = input.onTextDelta;
+          finish = resolve;
+        })
+    );
+
+    const view = await render(<AgentChatView agent={AGENT} />);
+
+    await act(async () => {
+      fireEvent.changeText(view.getByLabelText('Message Research Agent'), 'Think first');
+    });
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Send message'));
+    });
+
+    await waitFor(() => expect(view.getByTestId('thinking-indicator')).toBeTruthy());
+    expect(view.getAllByTestId('thinking-indicator')).toHaveLength(1);
+    expect(view.getByLabelText('Thinking...')).toBeTruthy();
+
+    await act(async () => {
+      emit('A first word');
+    });
+
+    await waitFor(() => expect(view.queryByTestId('thinking-indicator')).toBeNull());
+
+    await act(async () => {
+      finish({ reply: 'Done', traces: [], artifacts: [], toolEvents: [], mode: 'ai' });
+    });
+  });
+
+  it('offers derived follow-ups under the latest completed reply', async () => {
+    seedConversation([
+      { id: 1, role: 'user', content: 'Explain the plan', traces: [], artifacts: [], createdAt: 1 },
+      {
+        id: 2,
+        role: 'assistant',
+        content: 'A detailed answer. '.repeat(20),
+        traces: [],
+        artifacts: [],
+        createdAt: 2,
+      },
+    ]);
+
+    const view = await render(<AgentChatView agent={AGENT} />);
+
+    await waitFor(() =>
+      expect(view.getByLabelText('Suggested follow-up: Give me a shorter summary')).toBeTruthy()
+    );
+    expect(view.getByLabelText('Suggested follow-up: What should I do next?')).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Suggested follow-up: What should I do next?'));
+    });
+
+    await waitFor(() => expect(mockAgent.runAgent).toHaveBeenCalledTimes(1));
+    const userCalls = mockStore.addMessage.mock.calls.filter((call) => call[2] === 'user');
+    expect(userCalls[userCalls.length - 1][3]).toBe('What should I do next?');
+  });
+
+  it('hides follow-ups while a turn is streaming and never repeats asked prompts', async () => {
+    let finish!: (result: unknown) => void;
+
+    mockAgent.runAgent.mockImplementation(
+      (input: any) =>
+        new Promise((resolve) => {
+          input.onTextDelta('Streaming');
+          finish = resolve;
+        })
+    );
+
+    seedConversation([
+      {
+        id: 1,
+        role: 'user',
+        content: 'What should I do next?',
+        traces: [],
+        artifacts: [],
+        createdAt: 1,
+      },
+      {
+        id: 2,
+        role: 'assistant',
+        content: 'A detailed answer. '.repeat(20),
+        traces: [],
+        artifacts: [],
+        createdAt: 2,
+      },
+    ]);
+
+    const view = await render(<AgentChatView agent={AGENT} />);
+
+    await waitFor(() =>
+      expect(view.getByLabelText('Suggested follow-up: Give me a shorter summary')).toBeTruthy()
+    );
+    expect(view.queryByLabelText('Suggested follow-up: What should I do next?')).toBeNull();
+    expect(view.getByLabelText('Suggested follow-up: Give me a shorter summary')).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.changeText(view.getByLabelText('Message Research Agent'), 'Another turn');
+    });
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Send message'));
+    });
+
+    await waitFor(() => expect(view.getByLabelText('Stop Research Agent')).toBeTruthy());
+    expect(view.queryByLabelText(/Suggested follow-up:/)).toBeNull();
+
+    await act(async () => {
+      finish({ reply: 'Done', traces: [], artifacts: [], toolEvents: [], mode: 'ai' });
+    });
+  });
+
   it('regenerates from the last user message without persisting another one', async () => {
     seedConversation([
       { id: 1, role: 'user', content: 'Original question', traces: [], artifacts: [], createdAt: 1 },

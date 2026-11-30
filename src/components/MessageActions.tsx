@@ -1,10 +1,13 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Clipboard from 'expo-clipboard';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import * as Speech from 'expo-speech';
+import { useEffect, useRef, useState } from 'react';
+import { Pressable, Share, StyleSheet, Text, View } from 'react-native';
 
-import { useStyles, type AppTheme } from '@/context/theme';
+import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
 import { announce } from '@/lib/announcements';
 import type { ChatMessage } from '@/lib/chat';
-import { layout, spacing } from '@/theme';
+import { layout, radius, spacing } from '@/theme';
 
 type MessageActionsProps = {
   message: ChatMessage;
@@ -12,53 +15,139 @@ type MessageActionsProps = {
   onEdit?: () => void;
 };
 
-/** Actions sit under only the latest messages, so older history stays quiet. */
+type ActionButtonProps = {
+  accessibilityLabel: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  active?: boolean;
+  onPress: () => void;
+};
+
+function ActionButton({ accessibilityLabel, icon, label, active = false, onPress }: ActionButtonProps) {
+  const { colors } = useAppTheme();
+  const styles = useStyles(makeStyles);
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ selected: active }}
+      hitSlop={6}
+      onPress={onPress}
+      style={({ pressed }) => [styles.button, active && styles.active, pressed && styles.pressed]}
+    >
+      <Ionicons name={icon} size={15} color={active ? colors.accent : colors.textMuted} />
+      <Text style={[styles.label, active && styles.activeLabel]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+/** Real actions only, attached to the latest completed user or assistant message. */
 export function MessageActions({ message, onRegenerate, onEdit }: MessageActionsProps) {
   const styles = useStyles(makeStyles);
+  const [listening, setListening] = useState(false);
+  const speakingRef = useRef(false);
+  const isAssistant = message.role === 'assistant';
+  const text = message.content;
+
+  useEffect(
+    () => () => {
+      if (speakingRef.current) {
+        void Speech.stop();
+      }
+    },
+    []
+  );
 
   async function copy() {
     try {
-      await Clipboard.setStringAsync(message.content);
+      await Clipboard.setStringAsync(text);
       announce('Copied to clipboard');
     } catch {
       announce('Could not copy message');
     }
   }
 
-  return (
-    <View style={styles.row}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Copy message"
-        hitSlop={8}
-        onPress={() => void copy()}
-        style={({ pressed }) => [styles.button, pressed && styles.pressed]}
-      >
-        <Text style={styles.label}>Copy</Text>
-      </Pressable>
+  async function share() {
+    try {
+      await Share.share({ message: text }, { dialogTitle: 'Share reply' });
+    } catch {
+      announce('Could not share reply');
+    }
+  }
 
-      {onRegenerate ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Regenerate reply"
-          hitSlop={8}
-          onPress={onRegenerate}
-          style={({ pressed }) => [styles.button, pressed && styles.pressed]}
-        >
-          <Text style={styles.label}>Regenerate</Text>
-        </Pressable>
+  function listen() {
+    if (listening) {
+      speakingRef.current = false;
+      setListening(false);
+      void Speech.stop();
+      return;
+    }
+
+    const limit = Speech.maxSpeechInputLength > 0 ? Speech.maxSpeechInputLength : text.length;
+    const spoken = text.slice(0, limit).trim();
+    if (!spoken) return;
+
+    speakingRef.current = true;
+    setListening(true);
+
+    const finish = () => {
+      speakingRef.current = false;
+      setListening(false);
+    };
+
+    Speech.speak(spoken, {
+      onDone: finish,
+      onStopped: finish,
+      onError: () => {
+        finish();
+        announce('Could not read reply aloud');
+      },
+    });
+  }
+
+  return (
+    <View style={styles.row} testID="message-actions">
+      <ActionButton
+        accessibilityLabel="Copy message"
+        icon="copy-outline"
+        label="Copy"
+        onPress={() => void copy()}
+      />
+
+      {isAssistant ? (
+        <>
+          <ActionButton
+            accessibilityLabel="Share message"
+            icon="share-outline"
+            label="Share"
+            onPress={() => void share()}
+          />
+          <ActionButton
+            accessibilityLabel={listening ? 'Stop listening' : 'Listen to message'}
+            icon={listening ? 'stop-circle-outline' : 'volume-high-outline'}
+            label={listening ? 'Stop' : 'Listen'}
+            active={listening}
+            onPress={listen}
+          />
+          {onRegenerate ? (
+            <ActionButton
+              accessibilityLabel="Regenerate reply"
+              icon="refresh-outline"
+              label="Regenerate"
+              onPress={onRegenerate}
+            />
+          ) : null}
+        </>
       ) : null}
 
       {onEdit ? (
-        <Pressable
-          accessibilityRole="button"
+        <ActionButton
           accessibilityLabel="Edit message"
-          hitSlop={8}
+          icon="create-outline"
+          label="Edit"
           onPress={onEdit}
-          style={({ pressed }) => [styles.button, pressed && styles.pressed]}
-        >
-          <Text style={styles.label}>Edit</Text>
-        </Pressable>
+        />
       ) : null}
     </View>
   );
@@ -67,6 +156,7 @@ export function MessageActions({ message, onRegenerate, onEdit }: MessageActions
 const makeStyles = ({ colors }: AppTheme) =>
   StyleSheet.create({
     row: {
+      alignItems: 'center',
       flexDirection: 'row',
       flexWrap: 'wrap',
       gap: spacing.xs,
@@ -74,18 +164,29 @@ const makeStyles = ({ colors }: AppTheme) =>
     },
     button: {
       alignItems: 'center',
+      backgroundColor: colors.surface,
+      borderColor: colors.border,
+      borderRadius: radius.pill,
+      borderWidth: StyleSheet.hairlineWidth,
+      flexDirection: 'row',
+      gap: 5,
       justifyContent: 'center',
-      minHeight: layout.touchTarget,
-      minWidth: layout.touchTarget,
+      minHeight: layout.touchTarget - 4,
       paddingHorizontal: spacing.sm,
-      borderRadius: layout.touchTarget / 2,
     },
     label: {
       color: colors.textMuted,
       fontSize: 12,
       fontWeight: '600',
     },
+    active: {
+      backgroundColor: colors.accentSoft,
+      borderColor: colors.accent,
+    },
+    activeLabel: {
+      color: colors.accent,
+    },
     pressed: {
-      backgroundColor: colors.surfaceAlt,
+      opacity: 0.7,
     },
   });

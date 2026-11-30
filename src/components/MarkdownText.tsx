@@ -1,6 +1,9 @@
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import * as Clipboard from 'expo-clipboard';
+import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { useStyles, type AppTheme } from '@/context/theme';
+import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { announce } from '@/lib/announcements';
 import { parseChatMarkdown, type ChatMarkdownSpan } from '@/lib/chat-markdown';
 import { fonts, radius, spacing } from '@/theme';
 
@@ -9,10 +12,30 @@ type MarkdownTextProps = {
   muted?: boolean;
 };
 
+/** Only parser-approved http(s)/mailto URLs reach this handler. */
+function openLink(url: string): void {
+  void Linking.openURL(url).catch(() => announce('Could not open link'));
+}
+
 function Spans({ spans, styles }: { spans: ChatMarkdownSpan[]; styles: ReturnType<typeof makeStyles> }) {
   return (
     <>
       {spans.map((span, index) => {
+        const url = span.url;
+
+        if (span.style === 'link' && url) {
+          return (
+            <Text
+              key={index}
+              accessibilityRole="link"
+              onPress={() => openLink(url)}
+              style={styles.link}
+            >
+              {span.text}
+            </Text>
+          );
+        }
+
         if (span.style === 'code') {
           return (
             <Text key={index} style={styles.inlineCode}>
@@ -47,6 +70,88 @@ function Spans({ spans, styles }: { spans: ChatMarkdownSpan[]; styles: ReturnTyp
   );
 }
 
+function CodeBlock({
+  language,
+  text,
+  styles,
+}: {
+  language: string | null;
+  text: string;
+  styles: ReturnType<typeof makeStyles>;
+}) {
+  const { colors } = useAppTheme();
+
+  async function copy() {
+    try {
+      await Clipboard.setStringAsync(text);
+      announce('Code copied');
+    } catch {
+      announce('Could not copy code');
+    }
+  }
+
+  return (
+    <View style={styles.codeBlock}>
+      <View style={styles.codeHeader}>
+        <Text style={styles.codeLanguage}>{language ?? 'code'}</Text>
+        <Pressable
+          accessibilityLabel="Copy code"
+          accessibilityRole="button"
+          hitSlop={6}
+          onPress={() => void copy()}
+          style={({ pressed }) => [styles.copyButton, pressed && styles.copyPressed]}
+        >
+          <Ionicons name="copy-outline" size={13} color={colors.textMuted} />
+          <Text style={styles.copyText}>Copy</Text>
+        </Pressable>
+      </View>
+      <ScrollView
+        horizontal
+        style={styles.codeScroll}
+        contentContainerStyle={styles.codeContent}
+        showsHorizontalScrollIndicator
+      >
+        <Text style={styles.code}>{text}</Text>
+      </ScrollView>
+    </View>
+  );
+}
+
+function TableBlock({
+  header,
+  rows,
+  styles,
+  muted,
+}: {
+  header: ChatMarkdownSpan[][];
+  rows: ChatMarkdownSpan[][][];
+  styles: ReturnType<typeof makeStyles>;
+  muted: boolean;
+}) {
+  const renderCell = (spans: ChatMarkdownSpan[], index: number, isHeader: boolean) => (
+    <View key={index} style={[styles.tableCell, isHeader && styles.tableHeaderCell]}>
+      <Text style={[styles.tableText, isHeader && styles.tableHeaderText, muted && styles.muted]}>
+        <Spans spans={spans} styles={styles} />
+      </Text>
+    </View>
+  );
+
+  return (
+    <ScrollView horizontal style={styles.tableScroll} showsHorizontalScrollIndicator>
+      <View style={styles.table}>
+        <View style={[styles.tableRow, styles.tableHeaderRow]}>
+          {header.map((cell, index) => renderCell(cell, index, true))}
+        </View>
+        {rows.map((row, rowIndex) => (
+          <View key={rowIndex} style={styles.tableRow}>
+            {row.map((cell, cellIndex) => renderCell(cell, cellIndex, false))}
+          </View>
+        ))}
+      </View>
+    </ScrollView>
+  );
+}
+
 /** Renders the safe chat Markdown model as bounded native text. */
 export function MarkdownText({ content, muted = false }: MarkdownTextProps) {
   const styles = useStyles(makeStyles);
@@ -57,17 +162,24 @@ export function MarkdownText({ content, muted = false }: MarkdownTextProps) {
       {blocks.map((block, blockIndex) => {
         if (block.type === 'code') {
           return (
-            <View key={blockIndex} style={styles.codeBlock}>
-              {block.language ? <Text style={styles.codeLanguage}>{block.language}</Text> : null}
-              <ScrollView
-                horizontal
-                style={styles.codeScroll}
-                contentContainerStyle={styles.codeContent}
-                showsHorizontalScrollIndicator
-              >
-                <Text style={styles.code}>{block.text}</Text>
-              </ScrollView>
-            </View>
+            <CodeBlock
+              key={blockIndex}
+              language={block.language}
+              text={block.text}
+              styles={styles}
+            />
+          );
+        }
+
+        if (block.type === 'table') {
+          return (
+            <TableBlock
+              key={blockIndex}
+              header={block.header}
+              rows={block.rows}
+              styles={styles}
+              muted={muted}
+            />
           );
         }
 
@@ -179,6 +291,46 @@ const makeStyles = ({ colors }: AppTheme) =>
       minWidth: 0,
       paddingLeft: spacing.sm,
     },
+    link: {
+      color: colors.accent,
+      textDecorationLine: 'underline',
+    },
+    tableScroll: {
+      maxWidth: '100%',
+    },
+    table: {
+      borderColor: colors.border,
+      borderRadius: radius.sm,
+      borderWidth: StyleSheet.hairlineWidth,
+      marginVertical: spacing.xs,
+      overflow: 'hidden',
+    },
+    tableRow: {
+      flexDirection: 'row',
+    },
+    tableHeaderRow: {
+      backgroundColor: colors.surfaceAlt,
+    },
+    tableCell: {
+      borderRightColor: colors.border,
+      borderRightWidth: StyleSheet.hairlineWidth,
+      maxWidth: 220,
+      minWidth: 96,
+      paddingHorizontal: spacing.sm,
+      paddingVertical: 6,
+    },
+    tableHeaderCell: {
+      minWidth: 96,
+    },
+    tableText: {
+      color: colors.text,
+      fontSize: 14,
+      lineHeight: 20,
+    },
+    tableHeaderText: {
+      color: colors.textMuted,
+      fontWeight: '700',
+    },
     codeBlock: {
       backgroundColor: colors.surfaceAlt,
       borderRadius: radius.sm,
@@ -194,13 +346,34 @@ const makeStyles = ({ colors }: AppTheme) =>
       flexGrow: 1,
       padding: spacing.sm,
     },
+    codeHeader: {
+      alignItems: 'center',
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      paddingHorizontal: spacing.sm,
+      paddingTop: 4,
+    },
     codeLanguage: {
       color: colors.textFaint,
+      flexShrink: 1,
       fontSize: 10,
       fontWeight: '700',
       letterSpacing: 0.8,
-      paddingBottom: 2,
       textTransform: 'uppercase',
+    },
+    copyButton: {
+      alignItems: 'center',
+      flexDirection: 'row',
+      gap: 4,
+      paddingVertical: 2,
+    },
+    copyText: {
+      color: colors.textMuted,
+      fontSize: 11,
+      fontWeight: '600',
+    },
+    copyPressed: {
+      opacity: 0.7,
     },
     code: {
       color: colors.text,

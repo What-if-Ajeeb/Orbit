@@ -43,6 +43,51 @@ describe('chat markdown', () => {
     expect(blocks[4]).toMatchObject({ language: 'ts', text: 'const x = 1 < 2;' });
   });
 
+  it('parses safe links without opening raw HTML or unsafe schemes', () => {
+    const blocks = parseChatMarkdown('Read [the docs](https://example.com/docs) now.');
+
+    expect(blocks[0]).toMatchObject({
+      type: 'paragraph',
+      spans: [
+        { text: 'Read ' },
+        { text: 'the docs', style: 'link', url: 'https://example.com/docs' },
+        { text: ' now.' },
+      ],
+    });
+    expect(hasChatMarkdown('[docs](https://example.com)')).toBe(true);
+  });
+
+  it('does not turn links inside inline code into actions', () => {
+    const blocks = parseChatMarkdown('Use `[docs](https://example.com)` here.');
+
+    expect(blocks[0]).toEqual({
+      type: 'paragraph',
+      spans: [
+        { text: 'Use ' },
+        { text: '[docs](https://example.com)', style: 'code' },
+        { text: ' here.' },
+      ],
+    });
+  });
+
+  it('parses simple pipe tables', () => {
+    const blocks = parseChatMarkdown(
+      '| Step | Status |\n| --- | --- |\n| Draft | Done |\n| Review | Pending |'
+    );
+
+    expect(blocks).toEqual([
+      {
+        type: 'table',
+        header: [[{ text: 'Step' }], [{ text: 'Status' }]],
+        rows: [
+          [[{ text: 'Draft' }], [{ text: 'Done' }]],
+          [[{ text: 'Review' }], [{ text: 'Pending' }]],
+        ],
+      },
+    ]);
+    expect(hasChatMarkdown('| A | B |\n| --- | --- |')).toBe(true);
+  });
+
   it('detects markdown without treating every URL as markup', () => {
     expect(hasChatMarkdown('Read https://example.com')).toBe(false);
     expect(hasChatMarkdown('Use **bold** here')).toBe(true);

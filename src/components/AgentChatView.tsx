@@ -30,8 +30,10 @@ import { ChatHistoryPanel } from '@/components/ChatHistoryPanel';
 import { ChatOptionsMenu } from '@/components/ChatOptionsMenu';
 import { ChatRenameDialog } from '@/components/ChatRenameDialog';
 import { Composer } from '@/components/Composer';
+import { FollowUpSuggestions } from '@/components/FollowUpSuggestions';
 import { FormError } from '@/components/FormError';
 import { MessageActions } from '@/components/MessageActions';
+import { ThinkingIndicator } from '@/components/ThinkingIndicator';
 import { SidebarButton } from '@/components/SidebarButton';
 import { ToolStatusList } from '@/components/ToolStatusList';
 import { TurnFailure } from '@/components/TurnFailure';
@@ -69,6 +71,7 @@ import {
   type Conversation,
 } from '@/lib/chat';
 import { setWebSearchPreference } from '@/lib/chat-preferences';
+import { suggestFollowUps } from '@/lib/chat-followups';
 import {
   isTaskNoticeActionable,
   type ChatTurnFailure,
@@ -171,6 +174,7 @@ type ChatRow = {
   failure: ChatTurnFailure | null;
   showActions: boolean;
   streaming: boolean;
+  suggestions: string[];
 };
 
 function lastIndexWhere<T>(items: T[], predicate: (item: T) => boolean): number {
@@ -207,6 +211,7 @@ type ChatListRowProps = {
   onRetry: () => void;
   onEdit: (message: ChatMessage) => void;
   onRegenerate: () => void;
+  onSuggestion: (prompt: string) => void;
 };
 
 function BuddyReplyHeader({ buddy }: { buddy: NonNullable<ChatMessage['buddy']> }) {
@@ -244,8 +249,15 @@ const ChatListRow = memo(function ChatListRow({
   onRetry,
   onEdit,
   onRegenerate,
+  onSuggestion,
 }: ChatListRowProps) {
   const styles = useStyles(makeRowStyles);
+  const showFollowUps =
+    !structured &&
+    item.showActions &&
+    !item.streaming &&
+    item.message.role === 'assistant' &&
+    item.suggestions.length > 0;
 
   return (
     <View style={styles.row}>
@@ -259,6 +271,9 @@ const ChatListRow = memo(function ChatListRow({
           onRegenerate={item.message.role === 'assistant' ? onRegenerate : undefined}
         />
       ) : null}
+      {showFollowUps ? (
+        <FollowUpSuggestions suggestions={item.suggestions} onSuggestion={onSuggestion} />
+      ) : null}
     </View>
   );
 }, (previous, next) => {
@@ -267,11 +282,13 @@ const ChatListRow = memo(function ChatListRow({
     previous.item.failure === next.item.failure &&
     previous.item.showActions === next.item.showActions &&
     previous.item.streaming === next.item.streaming &&
+    previous.item.suggestions === next.item.suggestions &&
     previous.structured === next.structured &&
     previous.task === next.task &&
     previous.onRetry === next.onRetry &&
     previous.onEdit === next.onEdit &&
-    previous.onRegenerate === next.onRegenerate
+    previous.onRegenerate === next.onRegenerate &&
+    previous.onSuggestion === next.onSuggestion
   );
 });
 
@@ -614,6 +631,15 @@ export function AgentChatView({
   const rows = useMemo<ChatRow[]>(() => {
     const lastUserIndex = lastIndexWhere(messages, (message) => message.role === 'user' && !message.buddy);
     const lastAssistantIndex = lastIndexWhere(messages, (message) => message.role === 'assistant' && !message.buddy);
+    const recentUserPrompts = messages
+      .filter((message) => message.role === 'user' && !message.buddy)
+      .slice(-4)
+      .map((message) => message.content);
+    const followUps =
+      lastAssistantIndex >= 0 && !isSending
+        ? suggestFollowUps(messages[lastAssistantIndex], recentUserPrompts)
+        : [];
+
     const result: ChatRow[] = messages.map((message, index) => ({
       message,
       failure: failure?.userMessageId === message.id ? failure : null,
@@ -622,6 +648,7 @@ export function AgentChatView({
         !message.buddy &&
         (index === lastUserIndex || index === lastAssistantIndex),
       streaming: false,
+      suggestions: index === lastAssistantIndex ? followUps : [],
     }));
 
     if (isSending && streamedText.trim()) {
@@ -637,6 +664,7 @@ export function AgentChatView({
         failure: null,
         showActions: false,
         streaming: true,
+        suggestions: [],
       });
     }
 
@@ -1027,9 +1055,17 @@ export function AgentChatView({
         onRetry={retryMessage}
         onEdit={editMessage}
         onRegenerate={regenerateMessage}
+        onSuggestion={startFromSuggestion}
       />
     ),
-    [detail?.task, editMessage, isTaskDetail, regenerateMessage, retryMessage]
+    [
+      detail?.task,
+      editMessage,
+      isTaskDetail,
+      regenerateMessage,
+      retryMessage,
+      startFromSuggestion,
+    ]
   );
 
   const renderListEmpty = useCallback(() => {
@@ -1077,26 +1113,13 @@ export function AgentChatView({
           onOpenPermissions={() => router.navigate('/permissions')}
         />
         {isGenerating && !streamedText && liveToolEvents.length === 0 ? (
-          <View style={styles.typing} accessibilityLiveRegion="polite">
-            <ActivityIndicator size="small" color={colors.accent} />
-            <Text style={styles.typingText}>{agent.name} is thinking…</Text>
+          <View accessibilityLiveRegion="polite">
+            <ThinkingIndicator label="Thinking..." />
           </View>
         ) : null}
       </>
     ),
-    [
-      activity,
-      agent.name,
-      colors.accent,
-      failure,
-      isGenerating,
-      isSending,
-      liveToolEvents,
-      retryMessage,
-      router,
-      streamedText,
-      styles,
-    ]
+    [activity, failure, isGenerating, isSending, liveToolEvents, retryMessage, router, streamedText]
   );
 
   if (!user) {
@@ -1376,10 +1399,15 @@ export function AgentChatView({
                     <Ionicons name="document-text-outline" size={18} color={colors.accent} />
                   </View>
                   <View style={styles.headerTitleWrap}>
-                    <Text accessibilityRole="header" numberOfLines={1} style={styles.headerTitle}>
+                    <Text
+                      accessibilityRole="header"
+                      ellipsizeMode="tail"
+                      numberOfLines={1}
+                      style={styles.headerTitle}
+                    >
                       {detail.title}
                     </Text>
-                    <Text numberOfLines={1} style={styles.headerSubtitle}>
+                    <Text ellipsizeMode="tail" numberOfLines={1} style={styles.headerSubtitle}>
                       {detail.status}
                     </Text>
                   </View>
@@ -1400,10 +1428,15 @@ export function AgentChatView({
                 <SidebarButton onPress={openSidebar} />
 
                 <View style={styles.headerTitleWrap}>
-                  <Text accessibilityRole="header" numberOfLines={1} style={styles.headerTitle}>
+                  <Text
+                    accessibilityRole="header"
+                    ellipsizeMode="tail"
+                    numberOfLines={1}
+                    style={styles.headerTitle}
+                  >
                     {activeTitle}
                   </Text>
-                  <Text numberOfLines={1} style={styles.headerSubtitle}>
+                  <Text ellipsizeMode="tail" numberOfLines={1} style={styles.headerSubtitle}>
                     {agent.name} · {aiLabel}
                   </Text>
                 </View>
@@ -1810,6 +1843,7 @@ const makeStyles = ({ colors }: AppTheme) =>
     },
     headerTitle: {
       color: colors.text,
+      flexShrink: 1,
       fontSize: 16,
       fontWeight: '700',
       textAlign: 'left',
@@ -1921,13 +1955,13 @@ const makeStyles = ({ colors }: AppTheme) =>
       paddingHorizontal: spacing.lg,
       paddingTop: spacing.md,
       paddingBottom: spacing.lg,
-      gap: spacing.lg,
+      gap: spacing.md,
     },
     landscapeMessageContent: {
       paddingHorizontal: spacing.md,
       paddingTop: spacing.sm,
       paddingBottom: spacing.md,
-      gap: spacing.md,
+      gap: spacing.sm,
     },
     jumpButton: {
       alignSelf: 'center',
@@ -1986,15 +2020,6 @@ const makeStyles = ({ colors }: AppTheme) =>
       lineHeight: 22,
       textAlign: 'center',
       maxWidth: 330,
-    },
-    typing: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
-    },
-    typingText: {
-      color: colors.textMuted,
-      fontSize: 14,
     },
     composerWrap: {
       width: '100%',

@@ -143,6 +143,17 @@ active provider and model, and **Chat options → AI model** opens the existing
 Settings → Models screen. Settings states: “Reactions run on your phone and use
 no AI. Buddy only uses your AI provider when you ask it something.”
 
+Completed replies get a compact action row with **Copy**, **Share**, **Listen**
+(device text-to-speech) and **Regenerate**; user rows get **Copy** and **Edit**.
+There are no Like/Dislike buttons because ORBIT has no feedback store to make
+them real. Fenced code blocks have their own **Copy** control, safe `http`,
+`https` and `mailto` links open through the OS handler, and simple pipe tables
+scroll horizontally. Up to two deterministic follow-up chips appear under the
+latest completed reply; they are filtered against recent prompts and submit
+through the normal send flow. The row is hidden while a turn is active, and a
+single inline animated thinking indicator is shown until streaming text arrives.
+**Stop** cancels the turn and preserves the partial reply.
+
 An explicit `/buddy soul` (or the card's **Invite a soul** button) asks the same
 narrow Buddy completion route once for a tiny quirk, capped at 80 characters.
 No chat context is sent, no chat row is written, and the result lives only in
