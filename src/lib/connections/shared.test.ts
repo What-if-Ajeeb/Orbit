@@ -7,6 +7,7 @@ import {
   defaultRetryable,
   grantedScopes,
   missingScopes,
+  promptWithAppRedirect,
   retryAfterMs,
   sanitizeConnectionMessage,
   sanitizeSlackMessage,
@@ -22,13 +23,36 @@ describe('connection helpers', () => {
     expect(sanitizeSlackMessage('error xoxp-abc')).toBe('error [redacted]');
   });
 
-  it('accepts only app-scheme or local development redirect URIs', () => {
+  it('accepts provider HTTPS callbacks and the app return scheme', () => {
     expect(validateRedirectUri('orbit://oauthredirect')).toBe('orbit://oauthredirect');
     expect(validateRedirectUri('https://localhost:19006/--/oauthredirect')).toBe(
       'https://localhost:19006/--/oauthredirect'
     );
-    expect(() => validateRedirectUri('https://evil.example/callback')).toThrow(ConnectionError);
+    expect(
+      validateRedirectUri('https://what-if-ajeeb.github.io/Orbit/oauth/callback.html')
+    ).toBe('https://what-if-ajeeb.github.io/Orbit/oauth/callback.html');
+    expect(() => validateRedirectUri('https://evil.example/callback?code=forged')).toThrow(
+      ConnectionError
+    );
     expect(() => validateRedirectUri('orbit://oauthredirect?code=forged')).toThrow(ConnectionError);
+  });
+
+  it('sends the provider to HTTPS but returns the browser to the app', async () => {
+    const request = {
+      redirectUri: 'https://example.com/callback',
+      makeAuthUrlAsync: vi.fn(async () => 'https://provider.example/authorize?redirect_uri=https'),
+      promptAsync: vi.fn(async () => ({ type: 'success' as const })),
+    };
+
+    const result = await promptWithAppRedirect(request, { authorizationEndpoint: 'auth' }, 'orbit://oauthredirect');
+
+    expect(result).toEqual({ type: 'success' });
+    expect(request.makeAuthUrlAsync).toHaveBeenCalledWith({ authorizationEndpoint: 'auth' });
+    expect(request.promptAsync).toHaveBeenCalledWith(
+      { authorizationEndpoint: 'auth' },
+      { url: 'https://provider.example/authorize?redirect_uri=https' }
+    );
+    expect(request.redirectUri).toBe('https://example.com/callback');
   });
 
   it('decodes only well-formed base64url JWT payloads', () => {

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Returning to Orbit</title>
+    <style>
+      body {
+        font: 16px/1.5 system-ui, sans-serif;
+        margin: 2rem;
+      }
+    </style>
+  </head>
+  <body>
+    <p id="status">Returning to Orbit…</p>
+    <a id="continue" href="orbit://oauthredirect">Open Orbit</a>
+    <script>
+      var status = document.getElementById('status');
+      var continueLink = document.getElementById('continue');
+      var query = window.location.search;
+
+      if (query && query !== '?') {
+        var target = 'orbit://oauthredirect' + query;
+        continueLink.href = target;
+        status.textContent = 'Returning to Orbit…';
+        window.location.replace(target);
+      } else {
+        status.textContent = 'No authorization response was returned. Close this tab and try again.';
+        continueLink.hidden = true;
+      }
+    </script>
+  </body>
+</html>

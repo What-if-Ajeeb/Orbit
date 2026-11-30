@@ -28,7 +28,9 @@ const mocks = vi.hoisted(() => {
     refreshAsync: vi.fn(),
     revokeAsync: vi.fn(async () => true),
     makeRedirectUri: vi.fn(() => 'orbit://oauthredirect'),
+    makeAuthUrlAsync: vi.fn(async () => 'https://accounts.google.com/auth?redirect_uri=https'),
     authRequestOptions: [] as Record<string, unknown>[],
+    promptRedirectUris: [] as string[],
     ResponseType: { Code: 'code' },
   };
 });
@@ -44,12 +46,19 @@ vi.mock('expo-auth-session', () => ({
   AuthRequest: class {
     codeVerifier = 'pkce-verifier';
     state = 'state-123';
+    redirectUri: string;
 
     constructor(options: Record<string, unknown>) {
       mocks.authRequestOptions.push(options);
+      this.redirectUri = String(options.redirectUri);
     }
 
-    promptAsync = mocks.promptAsync;
+    makeAuthUrlAsync = mocks.makeAuthUrlAsync;
+
+    promptAsync = vi.fn(async () => {
+      mocks.promptRedirectUris.push(this.redirectUri);
+      return mocks.promptAsync();
+    });
   },
   ResponseType: mocks.ResponseType,
   makeRedirectUri: mocks.makeRedirectUri,
@@ -73,6 +82,7 @@ describe('Google connections', () => {
   beforeEach(() => {
     mocks.store.clear();
     mocks.authRequestOptions.length = 0;
+    mocks.promptRedirectUris.length = 0;
     vi.clearAllMocks();
     delete process.env.EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID;
     delete process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID;
@@ -153,12 +163,15 @@ describe('Google connections', () => {
     expect(state.email).toBe('user@example.com');
     expect(mocks.authRequestOptions[0]).toMatchObject({
       clientId: 'client.apps.googleusercontent.com',
+      redirectUri: 'https://what-if-ajeeb.github.io/Orbit/oauth/callback.html',
       responseType: 'code',
       usePKCE: true,
     });
+    expect(mocks.promptRedirectUris).toEqual(['orbit://oauthredirect']);
     expect(mocks.exchangeCodeAsync).toHaveBeenCalledWith(
       expect.objectContaining({
         code: 'auth-code-1',
+        redirectUri: 'https://what-if-ajeeb.github.io/Orbit/oauth/callback.html',
         extraParams: { code_verifier: 'pkce-verifier' },
       }),
       expect.any(Object)
@@ -259,9 +272,9 @@ describe('Google connections', () => {
     expect(mocks.store.get(TOKEN_KEY)).toContain('rotated-token');
   });
 
-  it('rejects a redirect URI outside the registered app scheme', async () => {
+  it('rejects a redirect URI with injected callback parameters', async () => {
     process.env.EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID = 'other.apps.googleusercontent.com';
-    process.env.EXPO_PUBLIC_GOOGLE_REDIRECT_URI = 'https://evil.example/callback';
+    process.env.EXPO_PUBLIC_GOOGLE_REDIRECT_URI = 'https://evil.example/callback?code=forged';
 
     await expect(connectGoogle(1, 'gmail')).rejects.toMatchObject({
       kind: 'not_configured',

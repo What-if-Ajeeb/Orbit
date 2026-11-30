@@ -11,8 +11,17 @@ export function getConnectionEnv(name: string): string {
 }
 
 /**
- * OAuth redirect URIs must stay inside the app's registered `orbit` scheme.
- * An https override is allowed only for Expo web development.
+ * Providers require an HTTPS callback. The hosted page forwards the response
+ * to the app's registered `orbit` scheme, which is used only as the browser
+ * return URL and never as the provider-registered redirect URI.
+ */
+export const OAUTH_PROVIDER_REDIRECT_URI =
+  'https://what-if-ajeeb.github.io/Orbit/oauth/callback.html';
+
+/**
+ * Accepts the provider's HTTPS callback and the app's custom-scheme return
+ * URL. Query and fragment components are rejected so a forged callback cannot
+ * be injected through build-time configuration.
  */
 export function validateRedirectUri(uri: string, scheme = 'orbit'): string {
   const clean = uri.trim();
@@ -29,22 +38,53 @@ export function validateRedirectUri(uri: string, scheme = 'orbit'): string {
     throw new ConnectionError('not_configured', 'OAuth redirect URI is not a valid URL.');
   }
 
+  if (parsed.username || parsed.password || parsed.search || parsed.hash) {
+    throw new ConnectionError('not_configured', 'OAuth redirect URI has an unexpected shape.');
+  }
+
   if (parsed.protocol === `${scheme}:`) {
-    if (!parsed.hostname || parsed.pathname.length > 120 || parsed.search || parsed.hash) {
+    if (!parsed.hostname || parsed.pathname.length > 120) {
       throw new ConnectionError('not_configured', 'OAuth redirect URI has an unexpected shape.');
     }
 
     return clean;
   }
 
-  if (parsed.protocol === 'https:' && parsed.hostname === 'localhost') {
+  if (parsed.protocol === 'https:' && parsed.hostname && parsed.pathname.length <= 200) {
     return clean;
   }
 
   throw new ConnectionError(
     'not_configured',
-    `OAuth redirect URI must use the ${scheme}:// scheme.`
+    `OAuth redirect URI must use HTTPS or the ${scheme}:// scheme.`
   );
+}
+
+type PromptableAuthRequest<TDiscovery, TResult> = {
+  redirectUri: string;
+  makeAuthUrlAsync(discovery: TDiscovery): Promise<string>;
+  promptAsync(discovery: TDiscovery, options: { url: string }): Promise<TResult>;
+};
+
+/**
+ * Sends the provider to its registered HTTPS callback, but asks the browser
+ * to return to the app through the custom scheme once that callback forwards
+ * the response. The provider redirect URI is restored for the code exchange.
+ */
+export async function promptWithAppRedirect<TDiscovery, TResult>(
+  request: PromptableAuthRequest<TDiscovery, TResult>,
+  discovery: TDiscovery,
+  appRedirectUri: string
+): Promise<TResult> {
+  const authUrl = await request.makeAuthUrlAsync(discovery);
+  const providerRedirectUri = request.redirectUri;
+  request.redirectUri = appRedirectUri;
+
+  try {
+    return await request.promptAsync(discovery, { url: authUrl });
+  } finally {
+    request.redirectUri = providerRedirectUri;
+  }
 }
 
 /** Redacts bearer tokens and secret-like assignments without changing content length. */

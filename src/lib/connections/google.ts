@@ -4,6 +4,7 @@ import * as SecureStore from 'expo-secure-store';
 import {
   API_TIMEOUT_MS,
   AUTH_TIMEOUT_MS,
+  OAUTH_PROVIDER_REDIRECT_URI,
   REFRESH_MARGIN_MS,
   SingleFlight,
   decodeJwtPayload,
@@ -12,6 +13,7 @@ import {
   grantedScopes,
   makeTimeoutSignal,
   missingScopes,
+  promptWithAppRedirect,
   retryAfterMs,
   sanitizeConnectionMessage,
   validateRedirectUri,
@@ -114,9 +116,7 @@ export function getGoogleConfig(): GoogleConfig | null {
   }
 
   const configuredRedirect = getConnectionEnv('EXPO_PUBLIC_GOOGLE_REDIRECT_URI');
-  const redirectUri = validateRedirectUri(
-    configuredRedirect || AuthSession.makeRedirectUri({ scheme: 'orbit', path: 'oauthredirect' })
-  );
+  const redirectUri = validateRedirectUri(configuredRedirect || OAUTH_PROVIDER_REDIRECT_URI);
 
   cachedConfig = {
     clientId,
@@ -595,7 +595,11 @@ export async function connectGoogle(userId: number, id: GoogleConnectionId): Pro
   });
 
   const result = await withBodyTimeout(
-    request.promptAsync({ authorizationEndpoint: config.authorizationEndpoint }),
+    promptWithAppRedirect(
+      request,
+      { authorizationEndpoint: config.authorizationEndpoint },
+      AuthSession.makeRedirectUri({ scheme: 'orbit', path: 'oauthredirect' })
+    ),
     'Google sign-in timed out. Try again.',
     AUTH_TIMEOUT_MS
   );
