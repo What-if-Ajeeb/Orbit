@@ -351,9 +351,9 @@ const makeStyles = ({ colors }: AppTheme) =>
   },
   userBubble: {
     backgroundColor: colors.surfaceAlt,
-    borderRadius: radius.lg,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm + 2,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: spacing.xs + 2,
   },
   // Assistant replies are plain text on the page, like a document — no bubble.
   assistantBubble: {
