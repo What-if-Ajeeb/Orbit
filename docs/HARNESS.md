@@ -128,6 +128,16 @@ deterministic system fallback is discarded in favour of local Buddy copy. The
 optional chat excerpt is redacted, capped and off-switchable. There is no
 standalone Buddy chat screen.
 
+The composer also handles local `/buddy` commands: `/buddy` opens a profile
+card with five fixed identity stats (DEBUGGING, PATIENCE, CHAOS, WISDOM and
+SNARK) derived purely from the existing character profile, while `/buddy off`
+and `/buddy on` hide or show agent-activity reactions. These commands never
+reach the agent or chat storage. Typing `/` shows the small command hint list,
+and the composer footer reads “`<Name>` is here. It chimes in as you work.”,
+“Reactions use no AI.” and “Say `<Name>`'s name to get its take.” Settings
+states: “Reactions run on your phone and use no AI. Buddy only uses your AI
+provider when you ask it something.”
+
 Artifact previews are a separate UI surface: markdown is escaped before rendering,
 HTML runs only inside the sandboxed WebView, and preview documents have no network
 access. Manual edits and version restore happen through `ArtifactStore`; exporting

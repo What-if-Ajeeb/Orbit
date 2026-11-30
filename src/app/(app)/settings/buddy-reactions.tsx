@@ -6,10 +6,10 @@ import { StyleSheet, View } from 'react-native';
 import { SettingsFeedback } from '@/components/settings/SettingsFeedback';
 import { SettingsGroup } from '@/components/settings/SettingsGroup';
 import { SettingsScreen } from '@/components/settings/SettingsScreen';
+import { useBuddyReactions } from '@/context/buddy-reactions';
 import { useStyles } from '@/context/theme';
 import {
   loadBuddyReactionMode,
-  saveBuddyReactionMode,
   type BuddyReactionMode,
 } from '@/lib/buddy/reaction-settings';
 import { spacing } from '@/theme';
@@ -22,6 +22,7 @@ const MODES: { value: BuddyReactionMode; label: string }[] = [
 
 export default function BuddyReactionsSettingsScreen() {
   const styles = useStyles(makeStyles);
+  const { setReactionMode } = useBuddyReactions();
   const [mode, setMode] = useState<BuddyReactionMode>('full');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -59,7 +60,7 @@ export default function BuddyReactionsSettingsScreen() {
 
       void (async () => {
         try {
-          await saveBuddyReactionMode(next);
+          await setReactionMode(next);
           setNotice(`Buddy reactions set to ${next}.`);
         } catch {
           setMode(mode);
@@ -69,7 +70,7 @@ export default function BuddyReactionsSettingsScreen() {
         }
       })();
     },
-    [mode, saving]
+    [mode, saving, setReactionMode]
   );
 
   return (
@@ -85,7 +86,8 @@ export default function BuddyReactionsSettingsScreen() {
 
       <SettingsGroup
         title="Reaction level"
-        footer="Off hides agent-activity reactions and their bonus rewards. Minimal keeps approvals and failures. Full shows every allowed reaction. Buddy chat, pet care and ordinary chat XP are unaffected."
+        description="Off hides agent activity. Minimal keeps approvals and failures. Full shows every allowed reaction. Buddy care and ordinary chat XP are unaffected."
+        footer="Reactions run on your phone and use no AI. Buddy only uses your AI provider when you ask it something."
       >
         <View style={styles.control}>
           <SegmentedButtons
