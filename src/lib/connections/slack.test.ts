@@ -26,7 +26,9 @@ const mocks = vi.hoisted(() => {
     exchangeCodeAsync: vi.fn(),
     refreshAsync: vi.fn(),
     makeRedirectUri: vi.fn(() => 'orbit://oauthredirect'),
+    makeAuthUrlAsync: vi.fn(async () => 'https://slack.com/auth?redirect_uri=https'),
     authRequestOptions: [] as Record<string, unknown>[],
+    promptRedirectUris: [] as string[],
     ResponseType: { Code: 'code' },
   };
 });
@@ -42,12 +44,19 @@ vi.mock('expo-auth-session', () => ({
   AuthRequest: class {
     codeVerifier = 'pkce-verifier';
     state = 'state-123';
+    redirectUri: string;
 
     constructor(options: Record<string, unknown>) {
       mocks.authRequestOptions.push(options);
+      this.redirectUri = String(options.redirectUri);
     }
 
-    promptAsync = mocks.promptAsync;
+    makeAuthUrlAsync = mocks.makeAuthUrlAsync;
+
+    promptAsync = vi.fn(async () => {
+      mocks.promptRedirectUris.push(this.redirectUri);
+      return mocks.promptAsync();
+    });
   },
   ResponseType: mocks.ResponseType,
   makeRedirectUri: mocks.makeRedirectUri,
@@ -83,6 +92,7 @@ describe('Slack connections', () => {
   beforeEach(() => {
     mocks.store.clear();
     mocks.authRequestOptions.length = 0;
+    mocks.promptRedirectUris.length = 0;
     vi.clearAllMocks();
     delete process.env.EXPO_PUBLIC_SLACK_OAUTH_CLIENT_ID;
     delete process.env.EXPO_PUBLIC_SLACK_REDIRECT_URI;
@@ -153,6 +163,7 @@ describe('Slack connections', () => {
     expect(state.email).toBe('Slack user U123');
     expect(mocks.authRequestOptions[0]).toMatchObject({
       clientId: '123.456',
+      redirectUri: 'https://what-if-ajeeb.github.io/Orbit/oauth/callback.html',
       responseType: 'code',
       usePKCE: true,
       scopes: [],
@@ -161,9 +172,11 @@ describe('Slack connections', () => {
     expect(mocks.authRequestOptions[0].extraParams).not.toMatchObject({
       user_scope: expect.stringContaining('history'),
     });
+    expect(mocks.promptRedirectUris).toEqual(['orbit://oauthredirect']);
     expect(mocks.exchangeCodeAsync).toHaveBeenCalledWith(
       expect.objectContaining({
         code: 'auth-code-1',
+        redirectUri: 'https://what-if-ajeeb.github.io/Orbit/oauth/callback.html',
         extraParams: { code_verifier: 'pkce-verifier' },
       }),
       expect.any(Object)

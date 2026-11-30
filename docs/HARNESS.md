@@ -224,8 +224,9 @@ real Gmail/Calendar/Drive/Slack wrappers in `src/lib/connections/api.ts`, using
 OAuth tokens obtained by `src/lib/connections/google.ts` and
 `src/lib/connections/slack.ts` and stored per user in SecureStore. Slack uses a
 PKCE public-client flow with only the `channels:read` user scope for its read-only
-public-channel tool; no history scopes are requested. Redirect URIs are validated
-against the app scheme, OAuth state and PKCE are checked before a code exchange,
+public-channel tool; no history scopes are requested. Provider callbacks use a
+hosted HTTPS URL that forwards to the app scheme, OAuth state and PKCE are checked
+before a code exchange,
 and token refreshes are single-flight with bounded timeouts and bounded retries
 for idempotent reads. Missing config, expired, reconnect-needed, rate-limited,
 offline, and unverified sign-ins produce distinct states; no connected state is
