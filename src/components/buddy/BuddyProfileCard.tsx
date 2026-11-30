@@ -3,7 +3,12 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 
 import { BuddyAvatar } from './BuddyAvatar';
 import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import { getBuddyIdentityStats } from '@/lib/buddy/identity-stats';
+import {
+  BUDDY_IDENTITY_STAT_KEYS,
+  BUDDY_IDENTITY_STAT_LABEL_BY_KEY,
+  getBuddyBones,
+  getBuddyQuirkLine,
+} from '@/lib/buddy/bones';
 import { getBuddyCharacterProfile } from '@/lib/buddy/characters/profiles';
 import { getForm, getSpecies } from '@/lib/buddy/species';
 import type { UserBuddy } from '@/lib/buddy/types';
@@ -29,7 +34,9 @@ export function BuddyProfileCard({ visible, buddy, onClose }: BuddyProfileCardPr
   const form = getForm(buddy.currentFormId);
   const displayName =
     buddy.nickname?.trim() || form?.name || species?.name || profile.name || 'Buddy';
-  const stats = getBuddyIdentityStats(buddy.speciesId);
+  const rarity = form?.rarity ?? 'common';
+  const isShiny = rarity === 'shiny';
+  const bones = getBuddyBones(buddy.id, buddy.speciesId, rarity);
 
   return (
     <Modal
@@ -75,6 +82,17 @@ export function BuddyProfileCard({ visible, buddy, onClose }: BuddyProfileCardPr
                 <Text allowFontScaling maxFontSizeMultiplier={1.5} style={styles.name}>
                   {displayName}
                 </Text>
+                {isShiny ? (
+                  <Text
+                    allowFontScaling
+                    accessibilityLabel="Shiny form"
+                    maxFontSizeMultiplier={1.5}
+                    style={styles.shiny}
+                    testID="buddy-shiny-mark"
+                  >
+                    ✦ Shiny form
+                  </Text>
+                ) : null}
                 <Text allowFontScaling maxFontSizeMultiplier={1.5} style={styles.meta}>
                   {profile.mbti} · {profile.personalityGroup} · {profile.species}
                 </Text>
@@ -88,28 +106,51 @@ export function BuddyProfileCard({ visible, buddy, onClose }: BuddyProfileCardPr
               Identity
             </Text>
             <View style={styles.stats}>
-              {stats.map((stat) => (
-                <View
-                  accessibilityLabel={`${stat.label}: ${stat.value} out of 100`}
-                  accessibilityRole="text"
-                  key={stat.label}
-                  style={styles.statRow}
-                >
-                  <Text allowFontScaling maxFontSizeMultiplier={1.5} style={styles.statLabel}>
-                    {stat.label}
-                  </Text>
-                  <View style={styles.track}>
-                    <View
-                      style={[styles.fill, { backgroundColor: colors.accent, width: `${stat.value}%` }]}
-                    />
+              {BUDDY_IDENTITY_STAT_KEYS.map((key) => {
+                const value = bones.stats[key];
+                const label = BUDDY_IDENTITY_STAT_LABEL_BY_KEY[key];
+                const isPeak = key === bones.peakStat;
+                return (
+                  <View
+                    accessibilityLabel={`${label}: ${value} out of 100${isPeak ? ', peak stat' : ''}`}
+                    accessibilityRole="text"
+                    key={key}
+                    style={styles.statRow}
+                    testID={`buddy-stat-${key}`}
+                  >
+                    <Text allowFontScaling maxFontSizeMultiplier={1.5} style={styles.statLabel}>
+                      {label}
+                    </Text>
+                    {isPeak ? (
+                      <Text
+                        accessibilityLabel="Peak stat"
+                        style={styles.peak}
+                        testID={`buddy-stat-peak-${key}`}
+                      >
+                        ★
+                      </Text>
+                    ) : null}
+                    <View style={styles.track}>
+                      <View
+                        style={[styles.fill, { backgroundColor: colors.accent, width: `${value}%` }]}
+                      />
+                    </View>
+                    <Text allowFontScaling maxFontSizeMultiplier={1.5} style={styles.statValue}>
+                      {value}
+                    </Text>
                   </View>
-                  <Text allowFontScaling maxFontSizeMultiplier={1.5} style={styles.statValue}>
-                    {stat.value}
-                  </Text>
-                </View>
-              ))}
+                );
+              })}
             </View>
 
+            <Text
+              allowFontScaling
+              maxFontSizeMultiplier={1.5}
+              style={styles.quirk}
+              testID="buddy-quirk"
+            >
+              {getBuddyQuirkLine(bones)}
+            </Text>
             <Text allowFontScaling maxFontSizeMultiplier={1.5} style={styles.note}>
               {'Reactions run on your phone and use no AI. Buddy only uses your AI provider when you ask it something.'}
             </Text>
@@ -177,6 +218,7 @@ const makeStyles = ({ colors }: AppTheme) =>
     heroCopy: { flex: 1, minWidth: 0 },
     name: { color: colors.text, fontSize: 20, fontWeight: '700' },
     meta: { color: colors.textMuted, fontSize: 12, marginTop: 3 },
+    shiny: { color: colors.accent, fontSize: 12, fontWeight: '700', marginTop: 3 },
     section: {
       color: colors.textMuted,
       fontSize: 11,
@@ -201,7 +243,14 @@ const makeStyles = ({ colors }: AppTheme) =>
       overflow: 'hidden',
     },
     fill: { borderRadius: radius.pill, height: '100%' },
+    peak: { color: colors.accent, fontSize: 12 },
     statValue: { color: colors.text, fontSize: 12, minWidth: 26, textAlign: 'right' },
+    quirk: {
+      color: colors.text,
+      fontSize: 13,
+      fontStyle: 'italic',
+      marginTop: spacing.md,
+    },
     note: {
       color: colors.textFaint,
       fontSize: 12,

@@ -2,6 +2,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { randomUUID } from 'expo-crypto';
 
 import { runInTransaction } from '../db-transaction';
+import { rollStarterShiny } from './bones';
 import type { BuddyActivityLog, BuddyMood, EvolutionResult, UserBuddy } from './types';
 import { canEvolveTo, getDefaultActiveSpecies, getDefaultForm, getForm } from './species';
 import { grantBuddyReward } from './reward-ledger';
@@ -41,16 +42,20 @@ export async function ensureStarterBuddy(db: SQLiteDatabase, userId: number): Pr
   if (existing) return rowToUserBuddy(existing);
 
   const speciesId = getDefaultActiveSpecies();
-  const form = getDefaultForm(speciesId);
-  if (!form) throw new Error(`Default species ${speciesId} not found`);
+  const baseForm = getDefaultForm(speciesId);
+  if (!baseForm) throw new Error(`Default species ${speciesId} not found`);
 
   const id = randomUUID();
+  const shinyForm = getForm(`${speciesId}_base_shiny`);
+  const form = shinyForm && rollStarterShiny(id, speciesId) ? shinyForm : baseForm;
   const ts = now();
-  await db.runAsync(
-    `INSERT INTO user_buddies (id, user_id, species_id, nickname, current_form_id, level, xp, bond, is_active, mood, unlocked_forms, created_at, updated_at, last_interacted_at)
-     VALUES (?, ?, ?, ?, ?, 1, 0, 10, 1, 'calm', ?, ?, ?, ?)`,
-    [id, userId, speciesId, null, form.id, JSON.stringify([form.id]), ts, ts, ts]
-  );
+  await runInTransaction(db, async () => {
+    await db.runAsync(
+      `INSERT INTO user_buddies (id, user_id, species_id, nickname, current_form_id, level, xp, bond, is_active, mood, unlocked_forms, created_at, updated_at, last_interacted_at)
+       VALUES (?, ?, ?, ?, ?, 1, 0, 10, 1, 'calm', ?, ?, ?, ?)`,
+      [id, userId, speciesId, null, form.id, JSON.stringify([form.id]), ts, ts, ts]
+    );
+  });
   const row = await db.getFirstAsync<any>('SELECT * FROM user_buddies WHERE id = ?', [id]);
   return rowToUserBuddy(row);
 }
