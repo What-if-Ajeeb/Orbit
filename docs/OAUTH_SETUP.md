@@ -61,6 +61,12 @@ GitHub Pages serves `docs/` at the callback URL above. Enable Pages with
 page contains no external scripts and forwards only the provider's query string
 to `orbit://oauthredirect`.
 
+## Android deep link
+
+The release build registers an intent filter for `orbit://oauthredirect` so the
+GitHub Pages callback can return into the app after consent. Browser consent can
+take longer than a network API call; the in-app auth wait is 120 seconds.
+
 ## 4. Rebuild and test
 
 1. Merge this configuration and rebuild the Android release from `main`.
