@@ -14,6 +14,7 @@ type ChatOptionsMenuProps = {
   onDelete: () => void;
   onNew: () => void;
   onHistory: () => void;
+  onModelSettings: () => void;
   onTools: () => void;
   onToggleCreatorMode: () => void;
 };
@@ -58,6 +59,7 @@ export function ChatOptionsMenu({
   onDelete,
   onNew,
   onHistory,
+  onModelSettings,
   onTools,
   onToggleCreatorMode,
 }: ChatOptionsMenuProps) {
@@ -91,6 +93,7 @@ export function ChatOptionsMenu({
           />
           <MenuItem label="New chat" icon="add-circle-outline" onPress={onNew} />
           <MenuItem label="Chat history" icon="time-outline" onPress={onHistory} />
+          <MenuItem label="AI model" icon="hardware-chip-outline" onPress={onModelSettings} />
           <MenuItem label="Agent tools and memory" icon="options-outline" onPress={onTools} />
           {allowCreatorMode ? (
             <MenuItem

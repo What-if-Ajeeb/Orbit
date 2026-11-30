@@ -1513,6 +1513,7 @@ export function AgentChatView({
       </View>
 
       <View
+        testID="chat-composer-wrap"
         style={[
           styles.composerWrap,
           responsive.isTablet && styles.contentWide,
@@ -1567,12 +1568,6 @@ export function AgentChatView({
             </View>
           ) : null}
 
-          {!responsive.keyboardVisible ? (
-            <Text style={styles.disclaimer}>
-              Images and text documents stay on this device · tasks stay local
-            </Text>
-          ) : null}
-
           <Composer
             value={input}
             onChangeText={setInput}
@@ -1585,7 +1580,9 @@ export function AgentChatView({
               void stopCurrentAgent();
             }}
             agentName={agent.name}
-            placeholder={isTaskDetail ? 'Reply to Orbit...' : `Message ${agent.name}`}
+            placeholder={
+              isTaskDetail || agent.id === 'master' ? 'Reply to Orbit...' : `Message ${agent.name}`
+            }
             attachments={attachments}
             onRemoveAttachment={(id) =>
               setAttachments((current) => current.filter((item) => item.id !== id))
@@ -1593,13 +1590,8 @@ export function AgentChatView({
             showAddMenu={showAddMenu}
             onAdd={openAddSheet}
             voice={voice}
-            aiReady={aiReady}
-            aiLabel={aiLabel}
-            onOpenSettings={() => router.navigate('/settings')}
             compact={isLandscape}
-            buddyName={activeBuddy ? buddyDisplayName(activeBuddy) : null}
             onBuddyCommandHint={(command) => setInput(command)}
-            showFooterHints={!responsive.keyboardVisible}
           />
         </View>
 
@@ -1665,6 +1657,10 @@ export function AgentChatView({
           onHistory={() => {
             closeChatMenu();
             openHistory();
+          }}
+          onModelSettings={() => {
+            closeChatMenu();
+            router.navigate('/settings/models');
           }}
           onTools={openAgentTools}
           onToggleCreatorMode={() => setCreatorMode((current) => !current)}
@@ -2079,13 +2075,6 @@ const makeStyles = ({ colors }: AppTheme) =>
       color: colors.accent,
       fontSize: 11,
       fontWeight: '700',
-    },
-    disclaimer: {
-      color: colors.textFaint,
-      fontSize: 11,
-      lineHeight: 14,
-      textAlign: 'center',
-      paddingBottom: 1,
     },
     pressed: {
       opacity: 0.8,
