@@ -82,6 +82,8 @@ type PendingAssistantSave = {
   artifacts: ChatMessage['artifacts'];
   meta: Parameters<ChatStore['addMessage']>[6];
   taskNotice: TaskNotice;
+  /** Replaces the interrupted row saved for this turn instead of appending. */
+  replaceAssistantMessageId?: number | null;
 };
 
 export type UseChatTurnOptions = {
@@ -117,6 +119,8 @@ export function useChatTurn({
 }: UseChatTurnOptions) {
   const [state, dispatch] = useReducer(turnReducer, initialChatTurnState);
   const abortRef = useRef<AbortController | null>(null);
+  // Render state can lag a double tap; this ref closes that gap synchronously.
+  const runningRef = useRef(false);
   const streamRef = useRef('');
   const toolEventsRef = useRef<Map<string, ToolExecutionEvent>>(new Map());
   const activeTaskIdRef = useRef<string | null>(null);
@@ -141,12 +145,26 @@ export function useChatTurn({
     []
   );
 
+  const applyMessages = useCallback(
+    (conversationId: number, messages: ChatMessage[]) => {
+      if (activeIdRef.current === conversationId) {
+        onMessagesChanged(messages);
+      }
+    },
+    [activeIdRef, onMessagesChanged]
+  );
+
   const persistMessages = useCallback(
     async (conversationId: number) => {
-      onMessagesChanged(await store.listMessages(user?.id ?? 0, conversationId, 200));
+      if (activeIdRef.current !== conversationId) {
+        return;
+      }
+
+      const messages = await store.listMessages(user?.id ?? 0, conversationId, 200);
+      applyMessages(conversationId, messages);
       await onConversationsRefreshed();
     },
-    [onConversationsRefreshed, onMessagesChanged, store, user?.id]
+    [activeIdRef, applyMessages, onConversationsRefreshed, store, user?.id]
   );
 
   /** Storage-only retry: the generated reply is never given back to the model. */
@@ -156,7 +174,20 @@ export function useChatTurn({
 
       for (let attempt = 0; attempt < attempts; attempt += 1) {
         try {
-          const saved = await store.addMessage(
+          let saved = pending.replaceAssistantMessageId == null
+            ? null
+            : await store.updateMessage(
+                pending.userId,
+                pending.conversationId,
+                pending.replaceAssistantMessageId,
+                pending.content,
+                pending.traces,
+                pending.artifacts,
+                pending.meta
+              );
+
+          // The target row may have been deleted while the retry was pending.
+          saved ??= await store.addMessage(
             pending.userId,
             pending.conversationId,
             'assistant',
@@ -165,6 +196,7 @@ export function useChatTurn({
             pending.artifacts,
             pending.meta
           );
+
           try {
             await persistMessages(pending.conversationId);
           } catch (refreshError) {
@@ -187,7 +219,7 @@ export function useChatTurn({
 
   const run = useCallback(
     async (payload: ChatTurnPayload, persistUserMessage: boolean) => {
-      if (!user || isTurnActive(state.status)) {
+      if (!user || runningRef.current || isTurnActive(state.status)) {
         return;
       }
 
@@ -201,6 +233,7 @@ export function useChatTurn({
         return;
       }
 
+      runningRef.current = true;
       const controller = new AbortController();
       const nextPayload: ChatTurnPayload = {
         ...payload,
@@ -261,7 +294,7 @@ export function useChatTurn({
         }
 
         const storedMessages = await store.listMessages(user.id, conversationId, 200);
-        onMessagesChanged(storedMessages);
+        applyMessages(conversationId, storedMessages);
 
         const history = historySourceMessages(storedMessages, nextPayload, historyMode)
           // Ask-by-name Buddy rows are chat-visible but never agent-visible.
@@ -345,12 +378,6 @@ export function useChatTurn({
           verified,
           reason: turnVerification.reason,
         };
-        dispatch({
-          type: 'succeeded',
-          taskNotice,
-          clearPayload: verified,
-        });
-
         pendingSaveRef.current = {
           userId: user.id,
           conversationId,
@@ -366,7 +393,13 @@ export function useChatTurn({
             verification: turnVerification,
           },
           taskNotice,
+          replaceAssistantMessageId: nextPayload.replaceAssistantMessageId ?? null,
         };
+
+        // Keep the turn active until its single durable write finishes. The
+        // streaming row is removed while saving so a retry cannot append twice.
+        abortRef.current = null;
+        dispatch({ type: 'saving', taskNotice });
 
         try {
           await saveAssistant(pendingSaveRef.current);
@@ -375,6 +408,11 @@ export function useChatTurn({
             releaseTaskCompletions();
             completionHoldRef.current = false;
           }
+          dispatch({
+            type: 'succeeded',
+            taskNotice,
+            clearPayload: verified,
+          });
         } catch (saveError) {
           console.warn('[chat-turn] reply kept for save-only retry', saveError);
           keepCompletionHold = true;
@@ -410,7 +448,7 @@ export function useChatTurn({
 
           if (conversationId !== null && partial) {
             try {
-              await store.addMessage(
+              const interrupted = await store.addMessage(
                 user.id,
                 conversationId,
                 'assistant',
@@ -426,6 +464,12 @@ export function useChatTurn({
                   agentVerified: false,
                 }
               );
+              if (activePayloadRef.current) {
+                activePayloadRef.current = {
+                  ...activePayloadRef.current,
+                  replaceAssistantMessageId: interrupted.id,
+                };
+              }
               await persistMessages(conversationId);
             } catch (persistError) {
               console.warn('Could not save the stopped reply.', persistError);
@@ -438,7 +482,7 @@ export function useChatTurn({
 
           if (conversationId !== null && partial) {
             try {
-              await store.addMessage(
+              const interrupted = await store.addMessage(
                 user.id,
                 conversationId,
                 'assistant',
@@ -453,6 +497,12 @@ export function useChatTurn({
                   agentVerified: false,
                 }
               );
+              if (activePayloadRef.current) {
+                activePayloadRef.current = {
+                  ...activePayloadRef.current,
+                  replaceAssistantMessageId: interrupted.id,
+                };
+              }
               await persistMessages(conversationId);
             } catch (persistError) {
               console.warn('Could not save the interrupted reply.', persistError);
@@ -469,17 +519,18 @@ export function useChatTurn({
         batcherRef.current = null;
         streamRef.current = '';
         toolEventsRef.current.clear();
+        runningRef.current = false;
       }
     },
     [
       activeIdRef,
       agent,
+      applyMessages,
       db,
       dispatch,
       flushStream,
       getTurnContext,
       onConversationCreated,
-      onMessagesChanged,
       onSettingsLoaded,
       persistMessages,
       saveAssistant,
@@ -494,10 +545,11 @@ export function useChatTurn({
   const retrySave = useCallback(async () => {
     const pending = pendingSaveRef.current;
 
-    if (!pending || isTurnActive(state.status)) {
+    if (!pending || runningRef.current || isTurnActive(state.status)) {
       return;
     }
 
+    runningRef.current = true;
     try {
       await saveAssistant(pending);
       pendingSaveRef.current = null;
@@ -512,6 +564,8 @@ export function useChatTurn({
       });
     } catch (error) {
       dispatch({ type: 'failed', failure: mapChatError(error, null) });
+    } finally {
+      runningRef.current = false;
     }
   }, [saveAssistant, state.status]);
 
@@ -542,7 +596,7 @@ export function useChatTurn({
 
   const regenerate = useCallback(
     async (payload: ChatTurnPayload) => {
-      if (isTurnActive(state.status)) {
+      if (runningRef.current || isTurnActive(state.status)) {
         return;
       }
 
@@ -571,6 +625,8 @@ export function useChatTurn({
     toolEventsRef.current.clear();
     activeTaskIdRef.current = null;
     activePayloadRef.current = null;
+    pendingSaveRef.current = null;
+    runningRef.current = false;
     dispatch({ type: 'reset' });
   }, []);
 

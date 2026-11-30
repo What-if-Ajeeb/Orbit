@@ -20,8 +20,6 @@ import { layout, radius, spacing } from '@/theme';
 const NEAR_LIMIT_CHARS = 18_000;
 const MIN_INPUT_HEIGHT = 44;
 const LINE_HEIGHT = 22;
-const VISIBLE_LINES = 6;
-const MAX_INPUT_HEIGHT = LINE_HEIGHT * VISIBLE_LINES + spacing.xs * 2;
 
 export type ComposerProps = {
   value: string;
@@ -45,6 +43,8 @@ export type ComposerProps = {
   /** Renders the small `/buddy` hint list and fills the tapped command. */
   onBuddyCommandHint?: (command: string) => void;
   showFooterHints?: boolean;
+  /** Landscape screens use a shorter input so controls stay above the keyboard. */
+  compact?: boolean;
 };
 
 export function Composer({
@@ -67,8 +67,10 @@ export function Composer({
   buddyName = null,
   onBuddyCommandHint,
   showFooterHints = true,
+  compact = false,
 }: ComposerProps) {
   const styles = useStyles(makeStyles);
+  const maxInputHeight = LINE_HEIGHT * (compact ? 3 : 6) + spacing.xs * 2;
   const [inputHeight, setInputHeight] = useState(MIN_INPUT_HEIGHT);
   const softReturnRef = useRef(false);
   const nearLimit = value.length >= NEAR_LIMIT_CHARS;
@@ -80,6 +82,18 @@ export function Composer({
         `Say ${buddyName}'s name to get its take.`,
       ]
     : [];
+
+  function handleChangeText(next: string) {
+    onChangeText(next);
+    if (next.length === 0) {
+      setInputHeight(MIN_INPUT_HEIGHT);
+    }
+  }
+
+  function handleSend() {
+    onSend();
+    setInputHeight(MIN_INPUT_HEIGHT);
+  }
 
   function handleKeyPress(event: { nativeEvent: { key: string } }) {
     // Soft keyboards report Enter here before the native newline is inserted.
@@ -157,12 +171,12 @@ export function Composer({
 
       <TextInput
         value={value}
-        onChangeText={onChangeText}
+        onChangeText={handleChangeText}
         placeholder={placeholder}
         accessibilityLabel={placeholder}
         placeholderTextColor={styles.placeholder.color}
         selectionColor={styles.selection.color}
-        style={[styles.input, { height: inputHeight }]}
+        style={[styles.input, { height: inputHeight, maxHeight: maxInputHeight }]}
         multiline
         maxLength={CHAT_DRAFT_MAX_CHARS}
         editable
@@ -170,10 +184,13 @@ export function Composer({
         submitBehavior="newline"
         textAlignVertical="top"
         onKeyPress={handleKeyPress}
-        onSubmitEditing={handleSubmit}
+        onSubmitEditing={() => {
+          handleSubmit();
+          setInputHeight(MIN_INPUT_HEIGHT);
+        }}
         onContentSizeChange={(event) => {
           const height = event.nativeEvent.contentSize.height + spacing.xs * 2;
-          setInputHeight(Math.min(Math.max(height, MIN_INPUT_HEIGHT), MAX_INPUT_HEIGHT));
+          setInputHeight(Math.min(Math.max(height, MIN_INPUT_HEIGHT), maxInputHeight));
         }}
       />
 
@@ -254,7 +271,7 @@ export function Composer({
             accessibilityRole="button"
             accessibilityLabel="Send message"
             disabled={!canSend}
-            onPress={onSend}
+            onPress={handleSend}
             style={({ pressed }) => [
               styles.roundButton,
               canSend ? styles.sendEnabled : styles.sendDisabled,
@@ -300,8 +317,10 @@ const makeStyles = ({ colors }: AppTheme) =>
       paddingTop: spacing.xs,
     },
     attachmentStrip: {
-      maxHeight: 46,
+      maxHeight: layout.iconButton,
       marginBottom: spacing.xs,
+      maxWidth: '100%',
+      minWidth: 0,
     },
     attachmentChip: {
       alignItems: 'center',
@@ -312,20 +331,24 @@ const makeStyles = ({ colors }: AppTheme) =>
       flexDirection: 'row',
       gap: spacing.xs,
       marginRight: spacing.sm,
-      maxWidth: 220,
+      maxWidth: '100%',
+      minWidth: 0,
       paddingHorizontal: spacing.md,
       paddingVertical: spacing.sm,
     },
     attachmentThumb: {
       backgroundColor: colors.surface,
-      borderRadius: 7,
-      height: 26,
-      width: 26,
+      borderRadius: radius.sm,
+      flexShrink: 0,
+      height: spacing.lg + spacing.xs,
+      width: spacing.lg + spacing.xs,
     },
     attachmentChipText: {
       color: colors.text,
+      flexShrink: 1,
       fontSize: 13,
-      maxWidth: 150,
+      maxWidth: '100%',
+      minWidth: 0,
     },
     voiceError: {
       color: colors.danger,
@@ -369,7 +392,6 @@ const makeStyles = ({ colors }: AppTheme) =>
       color: colors.text,
       fontSize: 16,
       lineHeight: LINE_HEIGHT,
-      maxHeight: MAX_INPUT_HEIGHT,
       minHeight: MIN_INPUT_HEIGHT,
       paddingBottom: spacing.xs,
       paddingHorizontal: spacing.xs,
@@ -414,7 +436,8 @@ const makeStyles = ({ colors }: AppTheme) =>
       flexDirection: 'row',
       gap: 6,
       height: layout.touchTarget,
-      maxWidth: 190,
+      maxWidth: '45%',
+      minWidth: 0,
       paddingHorizontal: spacing.sm,
     },
     modelText: {

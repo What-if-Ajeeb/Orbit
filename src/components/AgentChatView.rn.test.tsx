@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 import React from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import { Keyboard } from 'react-native';
 
 import { AgentChatView } from './AgentChatView';
 import { layout } from '@/theme';
@@ -11,6 +12,11 @@ const mockStoredMessages: Record<string, unknown>[] = [];
 const mockTabletLayout = {
   layout: {
     isTablet: false,
+    width: 390,
+    height: 844,
+    layoutWidth: 390,
+    layoutHeight: 844,
+    keyboardVisible: false,
   },
 };
 
@@ -27,6 +33,7 @@ const mockStore = {
   })),
   listMessages: jest.fn(async () => []),
   addMessage: jest.fn(async () => ({})),
+  updateMessage: jest.fn(async () => null),
   renameConversation: jest.fn(async (_userId: number, conversationId: number, title: string) => ({
     id: conversationId,
     userId: 1,
@@ -406,6 +413,31 @@ describe('AgentChatView', () => {
         return { id };
       }
     );
+    mockStore.updateMessage.mockImplementation(
+      async (
+        _userId: number,
+        _conversationId: number,
+        id: number,
+        content: string,
+        traces: unknown[] = [],
+        artifacts: unknown[] = [],
+        meta: Record<string, unknown> = {}
+      ) => {
+        const row = mockStoredMessages.find((item) => item.id === id);
+
+        if (!row) {
+          return null;
+        }
+
+        Object.assign(row, { content, traces, artifacts, ...meta });
+        return { id };
+      }
+    );
+    mockTabletLayout.layout.width = 390;
+    mockTabletLayout.layout.height = 844;
+    mockTabletLayout.layout.layoutWidth = 390;
+    mockTabletLayout.layout.layoutHeight = 844;
+    mockTabletLayout.layout.keyboardVisible = false;
     mockAgent.runAgent.mockResolvedValue({
       reply: 'Done',
       traces: [],
@@ -1098,6 +1130,78 @@ describe('AgentChatView', () => {
       { role: 'user', content: 'Original question', attachments: [] },
     ]);
     expect(mockStore.addMessage.mock.calls.filter((call) => call[2] === 'user')).toHaveLength(0);
+    expect(mockStore.updateMessage).toHaveBeenCalledWith(
+      1,
+      7,
+      2,
+      'Done',
+      [],
+      [],
+      expect.objectContaining({ agentId: 'research' })
+    );
+    await waitFor(() => expect(mockStoredMessages).toHaveLength(2));
+    expect(mockStoredMessages[1]).toMatchObject({ id: 2, content: 'Done' });
+  });
+
+  it('ignores a rapid second send instead of persisting a duplicate reply', async () => {
+    const view = await render(<AgentChatView agent={AGENT} />);
+
+    await waitFor(() => expect(view.getByLabelText('Message Research Agent')).toBeTruthy());
+    await act(async () => {
+      fireEvent.changeText(view.getByLabelText('Message Research Agent'), 'Send once');
+    });
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Send message'));
+      fireEvent.press(view.getByLabelText('Send message'));
+    });
+
+    await waitFor(() => expect(mockAgent.runAgent).toHaveBeenCalledTimes(1));
+    expect(mockStore.addMessage.mock.calls.filter((call) => call[2] === 'user')).toHaveLength(1);
+    expect(mockStore.addMessage.mock.calls.filter((call) => call[2] === 'assistant')).toHaveLength(1);
+  });
+
+  it('uses one root keyboard-avoiding layout and no extra keyboard listeners', async () => {
+    const listenerSpy = jest.spyOn(Keyboard, 'addListener');
+
+    const view = await render(<AgentChatView agent={AGENT} />);
+
+    await waitFor(() => expect(view.getByLabelText('Message Research Agent')).toBeTruthy());
+    expect(view.getByTestId('chat-keyboard-avoiding-padding')).toBeTruthy();
+    expect(
+      listenerSpy.mock.calls.filter(([event]) => event === 'keyboardDidShow')
+    ).toHaveLength(0);
+    listenerSpy.mockRestore();
+  });
+
+  it('drops the bottom reserve and disclaimer while the keyboard is visible', async () => {
+    mockTabletLayout.layout.keyboardVisible = true;
+
+    const view = await render(<AgentChatView agent={AGENT} />);
+
+    await waitFor(() => expect(view.getByLabelText('Message Research Agent')).toBeTruthy());
+    expect(view.queryByText(/Images and text documents stay on this device/)).toBeNull();
+    const composerWrap = view.getByLabelText('Message Research Agent').parent?.parent;
+    expect(composerWrap?.props.style).toEqual(
+      expect.arrayContaining([expect.objectContaining({ paddingBottom: 0 })])
+    );
+  });
+
+  it('applies compact spacing in landscape', async () => {
+    mockTabletLayout.layout.width = 844;
+    mockTabletLayout.layout.height = 390;
+    mockTabletLayout.layout.layoutWidth = 844;
+    mockTabletLayout.layout.layoutHeight = 390;
+
+    const view = await render(<AgentChatView agent={AGENT} />);
+
+    await waitFor(() => expect(view.getByLabelText('Message Research Agent')).toBeTruthy());
+    const list = view.getByTestId('chat-message-list');
+    expect(list.props.contentContainerStyle).toEqual(
+      expect.arrayContaining([expect.objectContaining({ paddingHorizontal: 16 })])
+    );
+    expect(view.getByLabelText('Message Research Agent').props.style).toEqual(
+      expect.arrayContaining([expect.objectContaining({ maxHeight: 78 })])
+    );
   });
 
   it('shows a jump-to-latest control only after scrolling away from the bottom', async () => {

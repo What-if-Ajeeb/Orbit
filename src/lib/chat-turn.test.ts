@@ -130,6 +130,28 @@ describe('turnReducer', () => {
     expect(failed.payload).toEqual(payload);
   });
 
+  it('waits in saving state before reporting a finished reply', () => {
+    const started = turnReducer(initialChatTurnState, { type: 'start', payload });
+    const streaming = turnReducer(started, { type: 'stream', text: 'Answer' });
+    const taskNotice = {
+      taskId: 'task-1',
+      status: 'completed' as const,
+      verified: false,
+      reason: 'Saved after generation.',
+    };
+
+    const saving = turnReducer(streaming, { type: 'saving', taskNotice });
+    const done = turnReducer(saving, {
+      type: 'succeeded',
+      taskNotice,
+      clearPayload: false,
+    });
+
+    expect(saving.status).toBe('saving');
+    expect(saving.streamedText).toBe('');
+    expect(done.status).toBe('done');
+  });
+
   it('keeps the original payload so retry does not create a new user message', () => {
     const started = turnReducer(initialChatTurnState, { type: 'start', payload });
     const failed = turnReducer(started, {

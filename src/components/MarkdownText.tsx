@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { useStyles, type AppTheme } from '@/context/theme';
 import { parseChatMarkdown, type ChatMarkdownSpan } from '@/lib/chat-markdown';
@@ -47,21 +47,26 @@ function Spans({ spans, styles }: { spans: ChatMarkdownSpan[]; styles: ReturnTyp
   );
 }
 
-/** Renders the safe chat Markdown model as native text. */
+/** Renders the safe chat Markdown model as bounded native text. */
 export function MarkdownText({ content, muted = false }: MarkdownTextProps) {
   const styles = useStyles(makeStyles);
   const blocks = parseChatMarkdown(content);
 
   return (
-    <View accessibilityRole="text">
+    <View accessibilityRole="text" style={styles.root}>
       {blocks.map((block, blockIndex) => {
         if (block.type === 'code') {
           return (
             <View key={blockIndex} style={styles.codeBlock}>
               {block.language ? <Text style={styles.codeLanguage}>{block.language}</Text> : null}
-              <Text style={styles.code}>
-                {block.text}
-              </Text>
+              <ScrollView
+                horizontal
+                style={styles.codeScroll}
+                contentContainerStyle={styles.codeContent}
+                showsHorizontalScrollIndicator
+              >
+                <Text style={styles.code}>{block.text}</Text>
+              </ScrollView>
             </View>
           );
         }
@@ -118,16 +123,27 @@ export function MarkdownText({ content, muted = false }: MarkdownTextProps) {
 
 const makeStyles = ({ colors }: AppTheme) =>
   StyleSheet.create({
+    root: {
+      maxWidth: '100%',
+      minWidth: 0,
+      flexShrink: 1,
+    },
     paragraph: {
       color: colors.text,
+      flexShrink: 1,
       fontSize: 16,
       lineHeight: 24,
+      maxWidth: '100%',
+      minWidth: 0,
     },
     heading: {
       color: colors.text,
+      flexShrink: 1,
       fontSize: 20,
       fontWeight: '700',
       lineHeight: 28,
+      maxWidth: '100%',
+      minWidth: 0,
       paddingTop: spacing.xs,
     },
     headingTwo: {
@@ -140,25 +156,42 @@ const makeStyles = ({ colors }: AppTheme) =>
     },
     list: {
       gap: 2,
+      maxWidth: '100%',
+      minWidth: 0,
     },
     listItem: {
       color: colors.text,
+      flexShrink: 1,
       fontSize: 16,
       lineHeight: 24,
+      maxWidth: '100%',
+      minWidth: 0,
       paddingLeft: spacing.xs,
     },
     quote: {
       borderLeftColor: colors.accent,
       borderLeftWidth: 2,
       color: colors.textMuted,
+      flexShrink: 1,
       fontSize: 15,
       lineHeight: 23,
+      maxWidth: '100%',
+      minWidth: 0,
       paddingLeft: spacing.sm,
     },
     codeBlock: {
       backgroundColor: colors.surfaceAlt,
       borderRadius: radius.sm,
       marginVertical: spacing.xs,
+      maxWidth: '100%',
+      minWidth: 0,
+      overflow: 'hidden',
+    },
+    codeScroll: {
+      maxWidth: '100%',
+    },
+    codeContent: {
+      flexGrow: 1,
       padding: spacing.sm,
     },
     codeLanguage: {

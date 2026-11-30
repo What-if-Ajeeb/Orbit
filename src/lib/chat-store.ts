@@ -1,5 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
+import { runInTransaction } from './db-transaction';
 import { rewardChatMessage } from './buddy/rewards';
 import { isArtifactType, type ArtifactRef, type ArtifactType } from './artifacts/types';
 import type { AgentTaskVerification } from './agent-runtime/types';
@@ -119,6 +120,16 @@ export type ChatStore = {
     artifacts?: ArtifactRef[],
     meta?: ChatMessageMeta
   ): Promise<ChatMessage>;
+  /** Replaces one message in place so regenerate/retry never leaves a stale copy. */
+  updateMessage(
+    userId: number,
+    conversationId: number,
+    messageId: number,
+    content: string,
+    traces?: string[],
+    artifacts?: ArtifactRef[],
+    meta?: ChatMessageMeta
+  ): Promise<ChatMessage | null>;
   deleteConversation(userId: number, conversationId: number): Promise<void>;
   clearAllChat(userId: number): Promise<void>;
 };
@@ -380,6 +391,78 @@ function cleanTitle(value: string): string {
   return value.replace(/\s+/g, ' ').trim().slice(0, 80);
 }
 
+function buildBuddyMeta(buddy: ChatBuddyMeta | undefined): ChatBuddyMeta | undefined {
+  if (!buddy) {
+    return undefined;
+  }
+
+  return {
+    source: buddy.source,
+    ...(typeof buddy.offline === 'boolean' ? { offline: buddy.offline } : {}),
+    ...(buddy.asked === true ? { asked: true } : {}),
+    ...(typeof buddy.speciesId === 'string' ? { speciesId: buddy.speciesId } : {}),
+    ...(typeof buddy.formId === 'string' ? { formId: buddy.formId } : {}),
+  };
+}
+
+function buildMessageMeta(
+  traces: string[],
+  artifacts: ArtifactRef[],
+  extra: ChatMessageMeta
+): string | null {
+  const metaPayload: ChatMessageMeta = {};
+
+  if (traces.length > 0) {
+    metaPayload.traces = traces;
+  }
+
+  if (artifacts.length > 0) {
+    metaPayload.artifacts = artifacts;
+  }
+
+  if (extra.attachments && extra.attachments.length > 0) {
+    metaPayload.attachments = extra.attachments;
+  }
+
+  if (extra.toolEvents && extra.toolEvents.length > 0) {
+    metaPayload.toolEvents = extra.toolEvents;
+  }
+
+  const buddy = buildBuddyMeta(extra.buddy);
+
+  if (buddy) {
+    metaPayload.buddy = buddy;
+  }
+
+  if (extra.agentTaskId) {
+    metaPayload.agentTaskId = extra.agentTaskId;
+  }
+
+  if (extra.agentStatus) {
+    metaPayload.agentStatus = extra.agentStatus;
+  }
+
+  if (typeof extra.agentVerified === 'boolean') {
+    metaPayload.agentVerified = extra.agentVerified;
+  }
+
+  if (extra.interrupted === true) {
+    metaPayload.interrupted = true;
+  }
+
+  if (extra.verification) {
+    metaPayload.verification = extra.verification;
+  }
+
+  const agentId = extra.agentId ?? undefined;
+
+  if (agentId) {
+    metaPayload.agentId = agentId;
+  }
+
+  return Object.keys(metaPayload).length > 0 ? JSON.stringify(metaPayload) : null;
+}
+
 /** Escapes LIKE metacharacters so user text cannot widen a search. */
 export function escapeLikePattern(value: string): string {
   return value.replace(/[\\%_]/g, (character) => `\\${character}`);
@@ -521,112 +604,131 @@ export function createSqliteChatStore(db: SQLiteDatabase): ChatStore {
       }
 
       const createdAt = Date.now();
-      const metaPayload: ChatMessageMeta = {};
-
-      if (traces.length > 0) {
-        metaPayload.traces = traces;
-      }
-
-      if (artifacts.length > 0) {
-        metaPayload.artifacts = artifacts;
-      }
-
-      if (extra.attachments && extra.attachments.length > 0) {
-        metaPayload.attachments = extra.attachments;
-      }
-
-      if (extra.toolEvents && extra.toolEvents.length > 0) {
-        metaPayload.toolEvents = extra.toolEvents;
-      }
-
-      if (extra.buddy) {
-        metaPayload.buddy = {
-          source: extra.buddy.source,
-          ...(typeof extra.buddy.offline === 'boolean' ? { offline: extra.buddy.offline } : {}),
-          ...(extra.buddy.asked === true ? { asked: true } : {}),
-          ...(typeof extra.buddy.speciesId === 'string' ? { speciesId: extra.buddy.speciesId } : {}),
-          ...(typeof extra.buddy.formId === 'string' ? { formId: extra.buddy.formId } : {}),
-        };
-      }
-
-      if (extra.agentTaskId) {
-        metaPayload.agentTaskId = extra.agentTaskId;
-      }
-
-      if (extra.agentStatus) {
-        metaPayload.agentStatus = extra.agentStatus;
-      }
-
-      if (typeof extra.agentVerified === 'boolean') {
-        metaPayload.agentVerified = extra.agentVerified;
-      }
-
-      if (extra.interrupted === true) {
-        metaPayload.interrupted = true;
-      }
-
-      if (extra.verification) {
-        metaPayload.verification = extra.verification;
-      }
-
       const agentId = extra.agentId ?? conversation.agentId;
-
-      if (agentId) {
-        metaPayload.agentId = agentId;
-      }
-
-      const meta = Object.keys(metaPayload).length > 0 ? JSON.stringify(metaPayload) : null;
-
-      const result = await db.runAsync(
-        `INSERT INTO messages (user_id, conversation_id, role, content, meta, created_at)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-        userId,
-        conversationId,
-        role,
-        content,
-        meta,
-        createdAt
-      );
-
+      const meta = buildMessageMeta(traces, artifacts, {
+        ...extra,
+        agentId: agentId ?? null,
+      });
       const nextTitle = role === 'user' ? cleanTitle(content) : '';
 
-      await db.runAsync(
-        `UPDATE conversations
-         SET title = CASE
-               WHEN title = 'New chat' AND ? <> '' THEN ?
-               ELSE title
-             END,
-             updated_at = ?
-         WHERE id = ? AND user_id = ?`,
-        nextTitle,
-        nextTitle,
-        createdAt,
-        conversationId,
-        userId
-      );
+      const result = await runInTransaction(db, async () => {
+        const inserted = await db.runAsync(
+          `INSERT INTO messages (user_id, conversation_id, role, content, meta, created_at)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+          userId,
+          conversationId,
+          role,
+          content,
+          meta,
+          createdAt
+        );
+
+        await db.runAsync(
+          `UPDATE conversations
+           SET title = CASE
+                 WHEN title = 'New chat' AND ? <> '' THEN ?
+                 ELSE title
+               END,
+               updated_at = ?
+           WHERE id = ? AND user_id = ?`,
+          nextTitle,
+          nextTitle,
+          createdAt,
+          conversationId,
+          userId
+        );
+
+        return inserted.lastInsertRowId;
+      });
 
       // Observation and progression are best effort; chat persistence above is
       // already committed and is never retried or altered by Buddy.
       if (role === 'user') {
-        const messageKey = String(result.lastInsertRowId);
+        const messageKey = String(result);
         void rewardChatMessage(db, userId, messageKey, createdAt).catch((err) => {
           console.warn('Buddy chat reward failed', err);
         });
       }
 
       return {
-        id: result.lastInsertRowId,
+        id: result,
         role,
         content,
         traces,
         artifacts,
-        attachments: metaPayload.attachments ?? [],
-        toolEvents: metaPayload.toolEvents ?? [],
-        buddy: metaPayload.buddy,
+        attachments: extra.attachments ?? [],
+        toolEvents: extra.toolEvents ?? [],
+        buddy: buildBuddyMeta(extra.buddy),
         agentId,
-        interrupted: metaPayload.interrupted === true,
+        interrupted: extra.interrupted === true,
         createdAt,
       };
+    },
+
+    async updateMessage(
+      userId,
+      conversationId,
+      messageId,
+      content,
+      traces = [],
+      artifacts = [],
+      extra: ChatMessageMeta = {}
+    ) {
+      const conversation = await getConversation(userId, conversationId);
+
+      if (!conversation) {
+        throw new Error('Conversation not found.');
+      }
+
+      const existing = await db.getFirstAsync<MessageRow>(
+        `SELECT id, role, content, meta, created_at
+         FROM messages
+         WHERE id = ? AND user_id = ? AND conversation_id = ?`,
+        messageId,
+        userId,
+        conversationId
+      );
+
+      if (!existing || existing.role !== 'assistant') {
+        return null;
+      }
+
+      const agentId = extra.agentId ?? conversation.agentId;
+      const meta = buildMessageMeta(traces, artifacts, {
+        ...extra,
+        agentId: agentId ?? null,
+      });
+
+      await runInTransaction(db, async () => {
+        await db.runAsync(
+          `UPDATE messages
+           SET content = ?, meta = ?
+           WHERE id = ? AND user_id = ? AND conversation_id = ?`,
+          content,
+          meta,
+          messageId,
+          userId,
+          conversationId
+        );
+
+        await db.runAsync(
+          `UPDATE conversations SET updated_at = ? WHERE id = ? AND user_id = ?`,
+          Date.now(),
+          conversationId,
+          userId
+        );
+      });
+
+      const updated = await db.getFirstAsync<MessageRow>(
+        `SELECT id, role, content, meta, created_at
+         FROM messages
+         WHERE id = ? AND user_id = ? AND conversation_id = ?`,
+        messageId,
+        userId,
+        conversationId
+      );
+
+      return updated ? toMessage(updated) : null;
     },
 
     async deleteConversation(userId, conversationId) {
