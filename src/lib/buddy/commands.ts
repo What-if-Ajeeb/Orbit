@@ -1,8 +1,9 @@
 /**
- * Local-only Buddy composer commands.
+ * Buddy composer commands (local unless the user asks for a Soul).
  *
  * Parsing is pure: the caller owns storage, announcements and UI. A matched
- * command is never sent to the agent or written to chat.
+ * command is never sent to the agent or written to chat. Only the explicit
+ * `soul` command may ask the narrow Buddy AI route for one short quirk.
  */
 
 export type BuddyCommandKind =
@@ -13,6 +14,7 @@ export type BuddyCommandKind =
   | 'mute'
   | 'unmute'
   | 'pet'
+  | 'soul'
   | 'unsupported';
 
 export interface BuddyCommand {
@@ -25,6 +27,7 @@ export const BUDDY_COMMAND_HINTS = [
   { command: '/buddy pet', description: 'Pet Buddy' },
   { command: '/buddy mute', description: 'Mute reactions' },
   { command: '/buddy unmute', description: 'Restore reactions' },
+  { command: '/buddy soul', description: 'Ask AI for a Buddy soul' },
 ] as const;
 
 /** All supported forms, used only for the local unsupported-command hint. */
@@ -35,6 +38,7 @@ export const BUDDY_COMMAND_LIST = [
   '/buddy mute',
   '/buddy unmute',
   '/buddy pet',
+  '/buddy soul',
 ] as const;
 
 /** Returns null for ordinary text and unrelated slash commands. */
@@ -53,5 +57,6 @@ export function parseBuddyCommand(input: string): BuddyCommand | null {
   if (argument === 'mute') return { kind: 'mute', raw };
   if (argument === 'unmute') return { kind: 'unmute', raw };
   if (argument === 'pet') return { kind: 'pet', raw };
+  if (argument === 'soul') return { kind: 'soul', raw };
   return { kind: 'unsupported', raw };
 }

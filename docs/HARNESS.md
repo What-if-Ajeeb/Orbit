@@ -143,6 +143,16 @@ and the composer footer reads “`<Name>` is here. It chimes in as you work.”,
 states: “Reactions run on your phone and use no AI. Buddy only uses your AI
 provider when you ask it something.”
 
+An explicit `/buddy soul` (or the card's **Invite a soul** button) asks the same
+narrow Buddy completion route once for a tiny quirk, capped at 80 characters.
+No chat context is sent, no chat row is written, and the result lives only in
+memory. The default remains the local template quirk; the card and share image
+show an **AI soul** badge only when the AI result was used. The card's **Share
+card** button captures just the identity preview with `react-native-view-shot`
+and opens the existing system share sheet. That image contains the Buddy's
+name, form, five identity stats, quirk and AI badge; it never includes XP, bond,
+level, chat data or permissions.
+
 Buddy idle motion and blinking use React Native's `Animated` API. All avatar
 renderers pause idle loops and blinks when the app is backgrounded; rig and Kiko
 blinks also respect Low Power Mode. Reduce Motion disables both. Cosmetic
