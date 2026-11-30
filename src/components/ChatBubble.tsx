@@ -181,7 +181,7 @@ export const ChatBubble = memo(function ChatBubble({
             hasChatMarkdown(message.content) ? (
               <MarkdownText content={message.content} />
             ) : (
-              <Text selectable style={[styles.text, isUser && styles.userText]}>
+              <Text style={[styles.text, isUser && styles.userText]}>
                 {message.content}
               </Text>
             )
