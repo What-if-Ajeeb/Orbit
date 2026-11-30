@@ -2,7 +2,7 @@ import { ConnectionError } from './types';
 
 export const API_TIMEOUT_MS = 20_000;
 export const REFRESH_MARGIN_MS = 60_000;
-export const AUTH_TIMEOUT_MS = 20_000;
+export const AUTH_TIMEOUT_MS = 120_000;
 
 /** Environment values are build-time constants; read and trim them once. */
 export function getConnectionEnv(name: string): string {
@@ -65,6 +65,23 @@ type PromptableAuthRequest<TDiscovery, TResult> = {
   makeAuthUrlAsync(discovery: TDiscovery): Promise<string>;
   promptAsync(discovery: TDiscovery, options: { url: string }): Promise<TResult>;
 };
+
+/**
+ * App-side deep link used after the HTTPS provider callback forwards the
+ * authorization response. Providers never see this URI; only the browser
+ * return path does.
+ */
+export function appOAuthRedirectUri(scheme = "orbit"): string {
+  // Prefer expo-auth-session when available so path / query match the runtime.
+  try {
+    // Lazy require avoids a hard cycle with google/slack modules in tests.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const AuthSession = require("expo-auth-session") as typeof import("expo-auth-session");
+    return AuthSession.makeRedirectUri({ scheme, path: "oauthredirect" });
+  } catch {
+    return `${scheme}://oauthredirect`;
+  }
+}
 
 /**
  * Sends the provider to its registered HTTPS callback, but asks the browser
