@@ -13,7 +13,11 @@ jest.mock('./BuddyAvatar', () => {
   const ReactModule = require('react');
   const { View } = require('react-native');
   return {
-    BuddyAvatar: () => ReactModule.createElement(View, { testID: 'profile-buddy-avatar' }),
+    BuddyAvatar: ({ heartPulse }: { heartPulse?: number }) =>
+      ReactModule.createElement(View, {
+        accessibilityLabel: `heart-pulse-${heartPulse ?? 0}`,
+        testID: 'profile-buddy-avatar',
+      }),
   };
 });
 
@@ -51,6 +55,8 @@ jest.mock('@/context/theme', () => {
 
 const { BuddyProfileCard } = require('./BuddyProfileCard') as typeof import('./BuddyProfileCard');
 
+jest.setTimeout(30000);
+
 function makeBuddy(overrides: Partial<UserBuddy> = {}): UserBuddy {
   return {
     id: 'buddy-1',
@@ -87,6 +93,19 @@ describe('BuddyProfileCard', () => {
     ).toContain('peak stat');
     expect(view.getByText(getBuddyQuirkLine(bones))).toBeTruthy();
     expect(view.queryByTestId('buddy-shiny-mark')).toBeNull();
+  });
+
+  it('forwards a pet pulse to the avatar without changing identity stats', async () => {
+    const buddy = makeBuddy();
+
+    const view = await render(
+      <BuddyProfileCard buddy={buddy} onClose={jest.fn()} petPulse={3} visible />
+    );
+
+    expect(view.getByTestId('profile-buddy-avatar').props.accessibilityLabel).toBe('heart-pulse-3');
+    for (const key of BUDDY_IDENTITY_STAT_KEYS) {
+      expect(view.getByTestId(`buddy-stat-${key}`)).toBeTruthy();
+    }
   });
 
   it('marks a shiny starter form without changing the stat source', async () => {

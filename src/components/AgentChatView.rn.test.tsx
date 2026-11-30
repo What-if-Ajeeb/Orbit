@@ -338,6 +338,23 @@ const AGENT = {
   icon: 'search',
 };
 
+const ACTIVE_BUDDY = {
+  id: 5,
+  userId: 1,
+  speciesId: 'fox',
+  nickname: 'Kiko',
+  currentFormId: 'fox_base',
+  level: 2,
+  xp: 0,
+  bond: 0,
+  isActive: true,
+  mood: 'happy',
+  unlockedForms: ['fox_base'],
+  createdAt: 1,
+  updatedAt: 1,
+  lastInteractedAt: null,
+} as any;
+
 function seedConversation(messages: Record<string, unknown>[]) {
   mockStoredMessages.length = 0;
   mockStoredMessages.push(...messages);
@@ -549,6 +566,56 @@ describe('AgentChatView', () => {
     expect(view.getByTestId('buddy-reply-header')).toBeTruthy();
     expect(view.getByTestId('buddy-reply-sprite')).toBeTruthy();
     expect(view.getByText('AI reply')).toBeTruthy();
+  });
+
+  it('handles /buddy pet locally without calling the agent or storing chat', async () => {
+    mockBuddyStore.getActiveBuddy.mockResolvedValue(ACTIVE_BUDDY);
+    seedConversation([]);
+
+    const view = await render(<AgentChatView agent={AGENT} />);
+    await waitFor(() => expect(view.getByLabelText('Message Research Agent')).toBeTruthy());
+
+    mockAgent.runAgent.mockClear();
+    mockStore.addMessage.mockClear();
+    mockAnnounce.mockClear();
+
+    await act(async () => {
+      fireEvent.changeText(view.getByLabelText('Message Research Agent'), '/buddy pet');
+    });
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Send message'));
+    });
+
+    await waitFor(() =>
+      expect(mockAnnounce).toHaveBeenCalledWith('Kiko loved that. Hearts are local only.')
+    );
+    expect(mockAgent.runAgent).not.toHaveBeenCalled();
+    expect(mockStore.addMessage).not.toHaveBeenCalled();
+    expect(require('@/lib/ai/buddy-chat').requestBuddyCompletion).not.toHaveBeenCalled();
+  });
+
+  it('handles /buddy mute locally without sending a chat message', async () => {
+    seedConversation([]);
+
+    const view = await render(<AgentChatView agent={AGENT} />);
+    await waitFor(() => expect(view.getByLabelText('Message Research Agent')).toBeTruthy());
+
+    mockAgent.runAgent.mockClear();
+    mockStore.addMessage.mockClear();
+    mockAnnounce.mockClear();
+
+    await act(async () => {
+      fireEvent.changeText(view.getByLabelText('Message Research Agent'), '/buddy mute');
+    });
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Send message'));
+    });
+
+    await waitFor(() =>
+      expect(mockAnnounce).toHaveBeenCalledWith('Buddy is muted. Reactions use no AI.')
+    );
+    expect(mockAgent.runAgent).not.toHaveBeenCalled();
+    expect(mockStore.addMessage).not.toHaveBeenCalled();
   });
 
   it('keeps Buddy rows visible but out of the agent prompt', async () => {

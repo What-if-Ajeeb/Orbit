@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { BUDDY_COMMAND_HINTS, parseBuddyCommand } from './commands';
+import {
+  BUDDY_COMMAND_HINTS,
+  BUDDY_COMMAND_LIST,
+  parseBuddyCommand,
+} from './commands';
 
 describe('parseBuddyCommand', () => {
   it('ignores plain chat and unrelated slash commands', () => {
@@ -8,22 +12,30 @@ describe('parseBuddyCommand', () => {
     expect(parseBuddyCommand('/help')).toBeNull();
   });
 
-  it('recognises the three supported commands, ignoring case and spacing', () => {
+  it('recognises every supported command, ignoring case and spacing', () => {
     expect(parseBuddyCommand('/buddy')).toMatchObject({ kind: 'open' });
+    expect(parseBuddyCommand('/BUDDY   CARD')).toMatchObject({ kind: 'card' });
     expect(parseBuddyCommand('  /BUDDY   OFF  ')).toMatchObject({ kind: 'off' });
     expect(parseBuddyCommand('/buddy on')).toMatchObject({ kind: 'on' });
+    expect(parseBuddyCommand('/buddy mute')).toMatchObject({ kind: 'mute' });
+    expect(parseBuddyCommand('/buddy unmute')).toMatchObject({ kind: 'unmute' });
+    expect(parseBuddyCommand('/buddy pet')).toMatchObject({ kind: 'pet' });
   });
 
-  it('marks other /buddy forms as local-only unsupported commands', () => {
-    expect(parseBuddyCommand('/buddy pet')).toMatchObject({ kind: 'unsupported' });
+  it('keeps unknown /buddy forms local and unsupported', () => {
     expect(parseBuddyCommand('/buddy status')).toMatchObject({ kind: 'unsupported' });
+    expect(parseBuddyCommand('/buddy pet twice')).toMatchObject({ kind: 'unsupported' });
   });
 
-  it('exposes the small slash hint list', () => {
+  it('exposes the small slash hint list and the full local command list', () => {
     expect(BUDDY_COMMAND_HINTS.map((hint) => hint.command)).toEqual([
       '/buddy',
-      '/buddy off',
-      '/buddy on',
+      '/buddy pet',
+      '/buddy mute',
+      '/buddy unmute',
     ]);
+    expect(BUDDY_COMMAND_LIST).toContain('/buddy off');
+    expect(BUDDY_COMMAND_LIST).toContain('/buddy on');
+    expect(BUDDY_COMMAND_LIST).toContain('/buddy pet');
   });
 });

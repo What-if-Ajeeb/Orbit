@@ -128,18 +128,28 @@ deterministic system fallback is discarded in favour of local Buddy copy. The
 optional chat excerpt is redacted, capped and off-switchable. There is no
 standalone Buddy chat screen.
 
-The composer also handles local `/buddy` commands: `/buddy` opens a profile
-card with five identity stats (DEBUGGING, PATIENCE, CHAOS, WISDOM and SNARK)
-computed on demand by deterministic per-buddy "bones". Each buddy has one peak
-and one dump stat, a local template quirk, and a shiny mark when its starter
-form is shiny. Bones are identity only: they are not stored and never change
-XP, bond, rewards or permissions. `/buddy off` and `/buddy on` hide or show
-agent-activity reactions. These commands never reach the agent or chat storage.
+The composer also handles local `/buddy` commands: `/buddy` (or `/buddy card`)
+opens a profile card with five identity stats (DEBUGGING, PATIENCE, CHAOS,
+WISDOM and SNARK) computed on demand by deterministic per-buddy "bones". Each
+buddy has one peak and one dump stat, a local template quirk, and a shiny mark
+when its starter form is shiny. Bones are identity only: they are not stored and
+never change XP, bond, rewards or permissions. `/buddy pet` opens the card and
+plays a local heart burst; it grants no rewards. `/buddy off` and `/buddy mute`
+hide agent-activity reactions, while `/buddy on` and `/buddy unmute` restore the
+previous reaction level. These commands never reach the agent or chat storage.
 Typing `/` shows the small command hint list,
 and the composer footer reads “`<Name>` is here. It chimes in as you work.”,
 “Reactions use no AI.” and “Say `<Name>`'s name to get its take.” Settings
 states: “Reactions run on your phone and use no AI. Buddy only uses your AI
 provider when you ask it something.”
+
+Buddy idle motion and blinking use React Native's `Animated` API. All avatar
+renderers pause idle loops and blinks when the app is backgrounded; rig and Kiko
+blinks also respect Low Power Mode. Reduce Motion disables both. Cosmetic
+customization stays limited to the accessory layer baked into each character rig
+and the small glyph badges used by the generic avatar. Hats and alternate eye
+styles are deliberately not offered: the current rigs have no overlay groups or
+art for them, so adding those would be a new asset feature, not a cosmetic flag.
 
 Artifact previews are a separate UI surface: markdown is escaped before rendering,
 HTML runs only inside the sandboxed WebView, and preview documents have no network

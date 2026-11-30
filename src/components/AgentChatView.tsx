@@ -50,7 +50,7 @@ import type { HybridTaskState } from '@/lib/hybrid-agent/types';
 import { requestBuddyCompletion } from '@/lib/ai/buddy-chat';
 import { isAiConfigured, loadAiSettings, type AiProvider, type AiSettings } from '@/lib/ai/settings';
 import { detectBuddyAsk, type BuddyAsk } from '@/lib/buddy/ask-detector';
-import { parseBuddyCommand, type BuddyCommand } from '@/lib/buddy/commands';
+import { BUDDY_COMMAND_LIST, parseBuddyCommand, type BuddyCommand } from '@/lib/buddy/commands';
 import { loadBuddyChatContextEnabled } from '@/lib/buddy/chat-settings';
 import { getForm, getSpecies } from '@/lib/buddy/species';
 import { getActiveBuddy } from '@/lib/buddy/store';
@@ -348,6 +348,7 @@ export function AgentChatView({
   >(null);
   const [buddyCardVisible, setBuddyCardVisible] = useState(false);
   const [buddyNotice, setBuddyNotice] = useState<string | null>(null);
+  const [buddyPetPulse, setBuddyPetPulse] = useState(0);
   const previousReactionModeRef = useRef<'minimal' | 'full'>('full');
 
   const refreshConversations = useCallback(async () => {
@@ -399,7 +400,9 @@ export function AgentChatView({
 
       try {
         switch (command.kind) {
-          case 'open': {
+          case 'open':
+          case 'card':
+          case 'pet': {
             const buddy = activeBuddy ?? (user ? await getActiveBuddy(db, user.id) : null);
             if (!buddy) {
               notice = 'No Buddy is active yet.';
@@ -407,28 +410,41 @@ export function AgentChatView({
             }
             setActiveBuddy(buddy);
             setBuddyCardVisible(true);
-            notice = `${buddyDisplayName(buddy)} profile opened.`;
+            if (command.kind === 'pet') {
+              setBuddyPetPulse((current) => current + 1);
+              notice = `${buddyDisplayName(buddy)} loved that. Hearts are local only.`;
+            } else {
+              notice = `${buddyDisplayName(buddy)} profile opened.`;
+            }
             break;
           }
-          case 'off': {
+          case 'off':
+          case 'mute': {
             if (buddyReactionMode !== 'off') {
               previousReactionModeRef.current = buddyReactionMode;
             }
             await setBuddyReactionMode('off');
-            notice = 'Buddy reactions are off. Reactions use no AI.';
+            notice =
+              command.kind === 'mute'
+                ? 'Buddy is muted. Reactions use no AI.'
+                : 'Buddy reactions are off. Reactions use no AI.';
             break;
           }
-          case 'on': {
+          case 'on':
+          case 'unmute': {
             const next =
               buddyReactionMode === 'off'
                 ? previousReactionModeRef.current
                 : buddyReactionMode;
             await setBuddyReactionMode(next);
-            notice = 'Buddy reactions are on.';
+            notice =
+              command.kind === 'unmute'
+                ? 'Buddy is unmuted. Reactions are on.'
+                : 'Buddy reactions are on.';
             break;
           }
           case 'unsupported': {
-            notice = 'Buddy commands: /buddy, /buddy off, /buddy on.';
+            notice = `Buddy commands: ${BUDDY_COMMAND_LIST.join(', ')}.`;
             break;
           }
         }
@@ -1659,6 +1675,7 @@ export function AgentChatView({
       <BuddyProfileCard
         buddy={activeBuddy}
         onClose={() => setBuddyCardVisible(false)}
+        petPulse={buddyPetPulse}
         visible={buddyCardVisible}
       />
     </KeyboardAvoidingView>

@@ -51,6 +51,14 @@ describe('BuddyAvatar', () => {
     expect(view.getByTestId('buddy-generic-avatar')).toBeTruthy();
   });
 
+  it('labels the generic avatar for screen readers', async () => {
+    const view = await render(<BuddyAvatar speciesId="not-a-real-species" />);
+    await act(async () => {});
+    const avatar = view.getByTestId('buddy-generic-avatar');
+    expect(avatar.props.accessibilityRole).toBe('imagebutton');
+    expect(avatar.props.accessibilityLabel).toBe('not-a-real-species buddy');
+  });
+
   it('does not render a generic placeholder for a registered rig species', async () => {
     const view = await render(<BuddyAvatar speciesId="raven" />);
     await act(async () => {});

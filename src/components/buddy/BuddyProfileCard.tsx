@@ -18,10 +18,12 @@ export type BuddyProfileCardProps = {
   visible: boolean;
   buddy: UserBuddy | null;
   onClose: () => void;
+  /** Increment to replay local petting hearts on the card avatar. */
+  petPulse?: number;
 };
 
 /** Lightweight, local-only card opened by the `/buddy` composer command. */
-export function BuddyProfileCard({ visible, buddy, onClose }: BuddyProfileCardProps) {
+export function BuddyProfileCard({ visible, buddy, onClose, petPulse = 0 }: BuddyProfileCardProps) {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
 
@@ -73,6 +75,7 @@ export function BuddyProfileCard({ visible, buddy, onClose }: BuddyProfileCardPr
             <View style={styles.hero}>
               <BuddyAvatar
                 formId={buddy.currentFormId}
+                heartPulse={petPulse}
                 interactive={false}
                 size={72}
                 speciesId={buddy.speciesId}
