@@ -15,7 +15,7 @@ import { useSession } from '@/context/auth';
 import { getBuddyCharacterProfile } from '@/lib/buddy/characters/profiles';
 import { BuddyCooldowns } from '@/lib/buddy/engine/cooldowns';
 import { resolveReaction, type ReactionDecision } from '@/lib/buddy/engine/reactionEngine';
-import { subscribeBuddyEvents } from '@/lib/buddy/events';
+import { subscribeBuddyEvents, type BuddyAgentEvent } from '@/lib/buddy/events';
 import {
   evaluateBuddyProgress,
   listBuddyReactions,
@@ -34,6 +34,8 @@ import type { UserBuddy } from '@/lib/buddy/types';
 export type BuddyReactionsSnapshot = {
   reaction: ReactionDecision | null;
   recent: BuddyReactionRecord[];
+  /** Last sanitized observations, used only by opt-in ask-by-name context. */
+  events: BuddyAgentEvent[];
   mode: BuddyReactionMode;
   dismiss: () => void;
 };
@@ -47,6 +49,7 @@ export function BuddyReactionProvider({ children }: { children: ReactNode }) {
 
   const [reaction, setReaction] = useState<ReactionDecision | null>(null);
   const [recent, setRecent] = useState<BuddyReactionRecord[]>([]);
+  const [events, setEvents] = useState<BuddyAgentEvent[]>([]);
   const [reactionMode, setReactionMode] = useState<BuddyReactionMode>('full');
 
   const buddyRef = useRef<UserBuddy | null>(null);
@@ -109,6 +112,7 @@ export function BuddyReactionProvider({ children }: { children: ReactNode }) {
       if (userId === null) {
         buddyRef.current = null;
         setRecent([]);
+        setEvents([]);
         setReaction(null);
         return;
       }
@@ -148,6 +152,9 @@ export function BuddyReactionProvider({ children }: { children: ReactNode }) {
 
     return subscribeBuddyEvents((event) => {
       if (event.userId !== userId) return;
+      if (mountedRef.current) {
+        setEvents((current) => [...current, event].slice(-10));
+      }
       const buddy = buddyRef.current;
       if (!buddy) return;
 
@@ -228,8 +235,8 @@ export function BuddyReactionProvider({ children }: { children: ReactNode }) {
   }, [db, userId, reactionMode]);
 
   const value = useMemo<BuddyReactionsSnapshot>(
-    () => ({ reaction, recent, mode: reactionMode, dismiss }),
-    [dismiss, reaction, reactionMode, recent]
+    () => ({ reaction, recent, events, mode: reactionMode, dismiss }),
+    [dismiss, events, reaction, reactionMode, recent]
   );
 
   return <BuddyReactionsContext.Provider value={value}>{children}</BuddyReactionsContext.Provider>;
@@ -238,7 +245,7 @@ export function BuddyReactionProvider({ children }: { children: ReactNode }) {
 export function useBuddyReactions(): BuddyReactionsSnapshot {
   const value = useContext(BuddyReactionsContext);
   if (!value) {
-    return { reaction: null, recent: [], mode: 'full', dismiss: () => undefined };
+    return { reaction: null, recent: [], events: [], mode: 'full', dismiss: () => undefined };
   }
   return value;
 }

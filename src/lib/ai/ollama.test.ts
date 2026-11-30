@@ -116,7 +116,8 @@ describe('native Ollama client', () => {
     const turn = await ollamaChat(
       { baseUrl: ON_DEVICE_OLLAMA_BASE_URL, model: 'qwen2.5:0.5b' },
       [{ role: 'user', content: 'Hi' }],
-      []
+      [],
+      { maxTokens: 150 }
     );
 
     const call = callsOf(fetchMock)[0];
@@ -125,6 +126,7 @@ describe('native Ollama client', () => {
       model: 'qwen2.5:0.5b',
       stream: false,
       messages: [{ role: 'user', content: 'Hi' }],
+      options: { num_predict: 150 },
     });
     expect(turn).toEqual({ text: 'Hello from Ollama.', toolCalls: [] });
   });

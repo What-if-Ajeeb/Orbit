@@ -126,6 +126,7 @@ describe('provider streaming', () => {
     const deltas: string[] = [];
     const turn = await requestCompletion(OPENAI_SETTINGS, messages, tools, {
       onTextDelta: (delta) => deltas.push(delta),
+      maxTokens: 150,
     });
 
     expect(turn.text).toBe('Checking weather');
@@ -136,6 +137,7 @@ describe('provider streaming', () => {
 
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(JSON.parse(String(init.body)).stream).toBe(true);
+    expect(JSON.parse(String(init.body)).max_tokens).toBe(150);
     expect(String(init.headers) !== 'undefined').toBe(true);
   });
 
@@ -151,6 +153,7 @@ describe('provider streaming', () => {
     const deltas: string[] = [];
     const turn = await requestCompletion(GEMINI_SETTINGS, messages, tools, {
       onTextDelta: (delta) => deltas.push(delta),
+      maxTokens: 150,
     });
 
     expect(turn.text).toBe('Sure');
@@ -158,8 +161,9 @@ describe('provider streaming', () => {
     expect(turn.toolCalls[0].name).toBe('list_tasks');
     expect(deltas).toEqual(['Sure']);
 
-    const [url] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toContain(':streamGenerateContent?alt=sse');
+    expect(JSON.parse(String(init.body)).generationConfig.maxOutputTokens).toBe(150);
   });
 
   it('honours an already-aborted signal without issuing a request', async () => {

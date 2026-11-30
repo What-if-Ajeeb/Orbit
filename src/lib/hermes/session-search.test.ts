@@ -48,4 +48,23 @@ describe('Hermes bounded session search', () => {
       'four',
     ]);
   });
+
+  it('never recalls Buddy-marked rows into agent context', async () => {
+    db = createTestDatabase();
+    const store = createSqliteChatStore(db);
+    const conversation = await store.createConversation(1, 'Search');
+
+    await store.addMessage(1, conversation.id, 'assistant', 'buddysecret answer', [], [], {
+      buddy: { source: 'ai', offline: false },
+    });
+
+    const hits = await searchHermesSession({
+      store,
+      userId: 1,
+      conversationId: conversation.id,
+      query: 'buddysecret',
+      limit: 10,
+    });
+    expect(hits).toEqual([]);
+  });
 });

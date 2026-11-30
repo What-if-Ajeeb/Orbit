@@ -119,6 +119,15 @@ facts; it never calls the AI provider, opens tools, approves actions or changes
 tasks. The dock auto-hides after eight seconds, and the Off reaction mode hides the
 sprite while leaving Buddy care screens and their rewards unchanged.
 
+Asking Buddy by name (`Kiko, ...`, `@Kiko`, `what does Kiko think?`, `ask Kiko`)
+stays in the same chat thread and never calls the agent. Those rows carry a
+`meta.buddy` marker and are excluded from agent prompts, session recall and tool
+flows. The reply uses the configured provider with tools disabled, a 150-token
+cap, a 20-second timeout, one in-flight guard and a six-per-minute limit; the
+deterministic system fallback is discarded in favour of local Buddy copy. The
+optional chat excerpt is redacted, capped and off-switchable. There is no
+standalone Buddy chat screen.
+
 Artifact previews are a separate UI surface: markdown is escaped before rendering,
 HTML runs only inside the sandboxed WebView, and preview documents have no network
 access. Manual edits and version restore happen through `ArtifactStore`; exporting

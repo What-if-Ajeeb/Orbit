@@ -332,7 +332,7 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
     console.warn('Could not load agent configuration; using safe defaults.', error);
   }
 
-  const latestUser = [...input.history].reverse().find((item) => item.role === 'user');
+  const latestUser = [...input.history].reverse().find((item) => item.role === 'user' && !item.buddy);
   const latestText = latestUser?.content.trim() ?? '';
   const idempotencyKey = latestText
     ? hashChain({
@@ -871,6 +871,7 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
               content: promptBundle.system,
             },
             ...input.history
+              .filter((item) => !item.buddy)
               .filter((item) => item.content.trim().length > 0 || (item.attachments?.length ?? 0) > 0)
               .slice(-20)
               .map((item) => {

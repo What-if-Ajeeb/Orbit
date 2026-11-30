@@ -79,6 +79,9 @@ const mockClipboard = {
   setStringAsync: jest.fn(async () => true),
 };
 const mockAnnounce = jest.fn();
+const mockBuddyStore = {
+  getActiveBuddy: jest.fn(async () => null as any),
+};
 
 const mockAttachments = {
   pickImages: jest.fn(async () => [
@@ -198,6 +201,31 @@ jest.mock('@/lib/announcements', () => ({
   announce: (message: string) => mockAnnounce(message),
 }));
 
+jest.mock('@/lib/buddy/store', () => ({
+  ...jest.requireActual('@/lib/buddy/store'),
+  getActiveBuddy: (...args: unknown[]) => (mockBuddyStore.getActiveBuddy as any)(...args),
+}));
+jest.mock('@/lib/ai/buddy-chat', () => ({
+  requestBuddyCompletion: jest.fn(async () => ({
+    text: 'Kiko thinks the plan is solid.',
+    source: 'ai',
+    offline: false,
+  })),
+}));
+jest.mock('@/lib/buddy/chat-settings', () => ({
+  loadBuddyChatContextEnabled: jest.fn(async () => true),
+}));
+jest.mock('@/context/buddy-reactions', () => ({
+  useBuddyReactions: () => ({ reaction: null, recent: [], events: [], mode: 'full', dismiss: jest.fn() }),
+}));
+jest.mock('@/components/buddy/BuddyAvatar', () => {
+  const ReactModule = require('react');
+  const { View } = require('react-native');
+  return {
+    BuddyAvatar: () => ReactModule.createElement(View, { testID: 'buddy-reply-sprite' }),
+  };
+});
+
 jest.mock('@/context/auth', () => ({
   useSession: () => ({ user: { id: 1, name: 'Tester' } }),
 }));
@@ -316,6 +344,15 @@ function seedConversation(messages: Record<string, unknown>[]) {
 describe('AgentChatView', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockBuddyStore.getActiveBuddy.mockResolvedValue(null);
+    const buddyCompletion = require('@/lib/ai/buddy-chat').requestBuddyCompletion as jest.Mock;
+    buddyCompletion.mockResolvedValue({
+      text: 'Kiko thinks the plan is solid.',
+      source: 'ai',
+      offline: false,
+    });
+    const loadContext = require('@/lib/buddy/chat-settings').loadBuddyChatContextEnabled as jest.Mock;
+    loadContext.mockResolvedValue(true);
     mockSessionStore.clear();
     mockChatBubbleProps.length = 0;
     for (const key of Object.keys(mockBottomSheetProps)) {
@@ -411,6 +448,111 @@ describe('AgentChatView', () => {
       [],
       expect.objectContaining({ agentId: 'research' })
     );
+  });
+
+  it('answers an ask-by-name Buddy in-thread without calling the agent', async () => {
+    mockBuddyStore.getActiveBuddy.mockResolvedValue({
+      id: 5,
+      userId: 1,
+      speciesId: 'fox',
+      nickname: 'Kiko',
+      currentFormId: 'fox_base',
+      level: 2,
+      xp: 0,
+      bond: 0,
+      isActive: true,
+      mood: 'happy',
+      unlockedForms: ['fox_base'],
+      createdAt: 1,
+      updatedAt: 1,
+      lastInteractedAt: null,
+    } as any);
+
+    const view = await render(<AgentChatView agent={AGENT} />);
+    await waitFor(() => expect(view.getByLabelText('Message Research Agent')).toBeTruthy());
+
+    await act(async () => {
+      fireEvent.changeText(view.getByLabelText('Message Research Agent'), 'Kiko, what do you think?');
+    });
+    await waitFor(() =>
+      expect(view.getByLabelText('Send message').props.accessibilityState.disabled).toBe(false)
+    );
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Send message'));
+    });
+
+    const buddyCompletion = require('@/lib/ai/buddy-chat').requestBuddyCompletion as jest.Mock;
+    expect(mockBuddyStore.getActiveBuddy).toHaveBeenCalled();
+    await waitFor(() => expect(buddyCompletion).toHaveBeenCalledTimes(1));
+    expect(mockAgent.runAgent).not.toHaveBeenCalled();
+    await waitFor(() => expect(view.getByText('Kiko thinks the plan is solid.')).toBeTruthy());
+
+    expect(mockStore.addMessage).toHaveBeenCalledWith(
+      1,
+      1,
+      'user',
+      'Kiko, what do you think?',
+      [],
+      [],
+      expect.objectContaining({ buddy: expect.objectContaining({ source: 'user', asked: true }) })
+    );
+    expect(mockStore.addMessage).toHaveBeenCalledWith(
+      1,
+      1,
+      'assistant',
+      'Kiko thinks the plan is solid.',
+      [],
+      [],
+      expect.objectContaining({ buddy: expect.objectContaining({ source: 'ai', offline: false }) })
+    );
+    expect(mockAnnounce).toHaveBeenCalledTimes(1);
+    expect(mockAnnounce).toHaveBeenCalledWith(expect.stringContaining('Kiko replied:'));
+    expect(view.getByTestId('buddy-reply-header')).toBeTruthy();
+    expect(view.getByTestId('buddy-reply-sprite')).toBeTruthy();
+    expect(view.getByText('AI reply')).toBeTruthy();
+  });
+
+  it('keeps Buddy rows visible but out of the agent prompt', async () => {
+    seedConversation([
+      {
+        id: 1,
+        role: 'user',
+        content: 'Kiko, what do you think?',
+        traces: [],
+        artifacts: [],
+        createdAt: 1,
+        buddy: { source: 'user', asked: true },
+      },
+      {
+        id: 2,
+        role: 'assistant',
+        content: 'Buddy says hello',
+        traces: [],
+        artifacts: [],
+        createdAt: 2,
+        buddy: { source: 'ai', offline: false },
+      },
+    ]);
+    mockStore.listMessages.mockImplementation(async () => mockStoredMessages.slice());
+
+    const view = await render(<AgentChatView agent={AGENT} />);
+    await waitFor(() => expect(view.getByText('Buddy says hello')).toBeTruthy());
+
+    await act(async () => {
+      fireEvent.changeText(view.getByLabelText('Message Research Agent'), 'Now summarize the chat');
+    });
+    await waitFor(() =>
+      expect(view.getByLabelText('Send message').props.accessibilityState.disabled).toBe(false)
+    );
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Send message'));
+    });
+
+    await waitFor(() => expect(mockAgent.runAgent).toHaveBeenCalledTimes(1));
+    const history = mockAgent.runAgent.mock.calls[0]![0].history as { content: string }[];
+    expect(history.map((item) => item.content)).not.toContain('Kiko, what do you think?');
+    expect(history.map((item) => item.content)).not.toContain('Buddy says hello');
+    expect(history[history.length - 1]?.content).toBe('Now summarize the chat');
   });
 
   it('offers retry after a failed turn and reuses the original prompt', async () => {

@@ -17,6 +17,8 @@ export type CompletionOptions = {
   onTextDelta?: (delta: string) => void;
   /** Aborts an in-flight request when the user stops generation or navigates away. */
   signal?: AbortSignal;
+  /** Optional output cap for small, bounded completions. Agent turns omit it. */
+  maxTokens?: number;
 };
 
 export type AiProviderAdapter = {
