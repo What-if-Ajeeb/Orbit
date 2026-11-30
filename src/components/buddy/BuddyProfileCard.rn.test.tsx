@@ -1,0 +1,102 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
+import React from 'react';
+import { render } from '@testing-library/react-native';
+
+import {
+  BUDDY_IDENTITY_STAT_KEYS,
+  getBuddyBones,
+  getBuddyQuirkLine,
+} from '@/lib/buddy/bones';
+import type { UserBuddy } from '@/lib/buddy/types';
+
+jest.mock('./BuddyAvatar', () => {
+  const ReactModule = require('react');
+  const { View } = require('react-native');
+  return {
+    BuddyAvatar: () => ReactModule.createElement(View, { testID: 'profile-buddy-avatar' }),
+  };
+});
+
+jest.mock('@expo/vector-icons/Ionicons', () => {
+  const ReactModule = require('react');
+  const { View } = require('react-native');
+  return {
+    __esModule: true,
+    default: () => ReactModule.createElement(View, { testID: 'profile-close-icon' }),
+  };
+});
+
+jest.mock('@/context/theme', () => {
+  const colors = {
+    background: '#fff',
+    surface: '#fff',
+    surfaceAlt: '#f5f0ea',
+    border: '#e6ded4',
+    text: '#241f1b',
+    textMuted: '#6f675f',
+    textFaint: '#a49a90',
+    accent: '#c65f2e',
+    accentSoft: '#f8ece5',
+    accentStrong: '#c65f2e',
+    success: '#2f7a4f',
+    warning: '#9A6200',
+    warningSoft: 'rgba(154, 98, 0, 0.12)',
+    onInverse: '#fff',
+  };
+  return {
+    useAppTheme: () => ({ colors, isLight: true }),
+    useStyles: (factory: (theme: { colors: typeof colors }) => unknown) => factory({ colors }),
+  };
+});
+
+const { BuddyProfileCard } = require('./BuddyProfileCard') as typeof import('./BuddyProfileCard');
+
+function makeBuddy(overrides: Partial<UserBuddy> = {}): UserBuddy {
+  return {
+    id: 'buddy-1',
+    userId: 1,
+    speciesId: 'fox',
+    nickname: null,
+    currentFormId: 'fox_base',
+    level: 3,
+    xp: 0,
+    bond: 10,
+    isActive: true,
+    mood: 'calm',
+    unlockedForms: ['fox_base'],
+    createdAt: 0,
+    updatedAt: 0,
+    lastInteractedAt: null,
+    ...overrides,
+  };
+}
+
+describe('BuddyProfileCard', () => {
+  it('shows five stats with the peak marked and a local quirk line', async () => {
+    const buddy = makeBuddy();
+    const bones = getBuddyBones(buddy.id, buddy.speciesId, 'common');
+
+    const view = await render(<BuddyProfileCard visible buddy={buddy} onClose={jest.fn()} />);
+
+    for (const key of BUDDY_IDENTITY_STAT_KEYS) {
+      expect(view.getByTestId(`buddy-stat-${key}`)).toBeTruthy();
+    }
+    expect(view.getByTestId(`buddy-stat-peak-${bones.peakStat}`)).toBeTruthy();
+    expect(
+      view.getByTestId(`buddy-stat-${bones.peakStat}`).props.accessibilityLabel
+    ).toContain('peak stat');
+    expect(view.getByText(getBuddyQuirkLine(bones))).toBeTruthy();
+    expect(view.queryByTestId('buddy-shiny-mark')).toBeNull();
+  });
+
+  it('marks a shiny starter form without changing the stat source', async () => {
+    const buddy = makeBuddy({ currentFormId: 'fox_base_shiny', unlockedForms: ['fox_base_shiny'] });
+
+    const view = await render(<BuddyProfileCard visible buddy={buddy} onClose={jest.fn()} />);
+
+    expect(view.getByTestId('buddy-shiny-mark')).toBeTruthy();
+    for (const key of BUDDY_IDENTITY_STAT_KEYS) {
+      expect(view.getByTestId(`buddy-stat-${key}`)).toBeTruthy();
+    }
+  });
+});
