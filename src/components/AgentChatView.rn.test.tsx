@@ -618,6 +618,38 @@ describe('AgentChatView', () => {
     expect(mockStore.addMessage).not.toHaveBeenCalled();
   });
 
+  it('handles /buddy soul with one explicit AI call and no chat storage', async () => {
+    mockBuddyStore.getActiveBuddy.mockResolvedValue(ACTIVE_BUDDY);
+    seedConversation([]);
+
+    const view = await render(<AgentChatView agent={AGENT} />);
+    await waitFor(() => expect(view.getByLabelText('Message Research Agent')).toBeTruthy());
+
+    mockAgent.runAgent.mockClear();
+    mockStore.addMessage.mockClear();
+    mockAnnounce.mockClear();
+    const buddyCompletion = require('@/lib/ai/buddy-chat').requestBuddyCompletion as jest.Mock;
+    buddyCompletion.mockClear();
+
+    await act(async () => {
+      fireEvent.changeText(view.getByLabelText('Message Research Agent'), '/buddy soul');
+    });
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Send message'));
+    });
+
+    await waitFor(() => expect(buddyCompletion).toHaveBeenCalledTimes(1));
+    expect(buddyCompletion).toHaveBeenCalledWith(
+      expect.objectContaining({ includeChatContext: false, contextEvents: [] })
+    );
+    await waitFor(() =>
+      expect(mockAnnounce).toHaveBeenCalledWith('Kiko has a new AI soul.')
+    );
+    expect(mockAgent.runAgent).not.toHaveBeenCalled();
+    expect(mockStore.addMessage).not.toHaveBeenCalled();
+    expect(view.getByTestId('buddy-soul-ai-badge')).toBeTruthy();
+  });
+
   it('keeps Buddy rows visible but out of the agent prompt', async () => {
     seedConversation([
       {

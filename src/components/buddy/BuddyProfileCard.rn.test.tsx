@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 import React from 'react';
-import { render } from '@testing-library/react-native';
+import { fireEvent, render, waitFor, within } from '@testing-library/react-native';
 
 import {
   BUDDY_IDENTITY_STAT_KEYS,
@@ -8,6 +8,17 @@ import {
   getBuddyQuirkLine,
 } from '@/lib/buddy/bones';
 import type { UserBuddy } from '@/lib/buddy/types';
+
+const mockCaptureRef = jest.fn(async (_ref?: unknown, _options?: unknown) => 'file://buddy-card.png');
+const mockShareBuddyCard = jest.fn(async (_uri: string, _buddy?: unknown) => undefined);
+
+jest.mock('react-native-view-shot', () => ({
+  captureRef: (ref: unknown, options: unknown) => mockCaptureRef(ref, options),
+}));
+
+jest.mock('@/lib/buddy/share', () => ({
+  shareBuddyCard: (uri: string, buddy: unknown) => mockShareBuddyCard(uri, buddy),
+}));
 
 jest.mock('./BuddyAvatar', () => {
   const ReactModule = require('react');
@@ -78,6 +89,11 @@ function makeBuddy(overrides: Partial<UserBuddy> = {}): UserBuddy {
 }
 
 describe('BuddyProfileCard', () => {
+  beforeEach(() => {
+    mockCaptureRef.mockClear();
+    mockShareBuddyCard.mockClear();
+  });
+
   it('shows five stats with the peak marked and a local quirk line', async () => {
     const buddy = makeBuddy();
     const bones = getBuddyBones(buddy.id, buddy.speciesId, 'common');
@@ -117,5 +133,57 @@ describe('BuddyProfileCard', () => {
     for (const key of BUDDY_IDENTITY_STAT_KEYS) {
       expect(view.getByTestId(`buddy-stat-${key}`)).toBeTruthy();
     }
+  });
+
+  it('shows an AI badge and text only for an explicit AI soul', async () => {
+    const buddy = makeBuddy();
+    const bones = getBuddyBones(buddy.id, buddy.speciesId, 'common');
+
+    const view = await render(
+      <BuddyProfileCard
+        buddy={buddy}
+        onClose={jest.fn()}
+        soul={{ text: 'Keeps tiny star maps in its pockets', source: 'ai', offline: false }}
+        visible
+      />
+    );
+
+    expect(view.getByTestId('buddy-soul-ai-badge')).toBeTruthy();
+    expect(view.getByText('Keeps tiny star maps in its pockets')).toBeTruthy();
+    expect(view.queryByText(getBuddyQuirkLine(bones))).toBeNull();
+    expect(view.queryByTestId('buddy-generate-soul')).toBeNull();
+  });
+
+  it('calls the explicit soul callback when the invitation button is pressed', async () => {
+    const generateSoul = jest.fn();
+    const view = await render(
+      <BuddyProfileCard
+        buddy={makeBuddy()}
+        onClose={jest.fn()}
+        onGenerateSoul={generateSoul}
+        visible
+      />
+    );
+
+    fireEvent.press(view.getByTestId('buddy-generate-soul'));
+    expect(generateSoul).toHaveBeenCalledTimes(1);
+  });
+
+  it('shares only the identity card preview', async () => {
+    const buddy = makeBuddy();
+    const notice = jest.fn();
+    const view = await render(
+      <BuddyProfileCard buddy={buddy} onClose={jest.fn()} onNotice={notice} visible />
+    );
+
+    const preview = within(view.getByTestId('buddy-share-card-preview'));
+    expect(preview.queryByText(/Level/i)).toBeNull();
+    expect(preview.queryByText(/Bond\s+\d/i)).toBeNull();
+    expect(preview.getByText('Identity only · no XP, bond or chat data')).toBeTruthy();
+
+    fireEvent.press(view.getByTestId('buddy-share-card'));
+    await waitFor(() => expect(mockCaptureRef).toHaveBeenCalledTimes(1));
+    expect(mockShareBuddyCard).toHaveBeenCalledWith('file://buddy-card.png', buddy);
+    expect(notice).toHaveBeenCalledWith('Buddy card shared.');
   });
 });

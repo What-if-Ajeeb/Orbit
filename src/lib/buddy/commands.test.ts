@@ -20,6 +20,7 @@ describe('parseBuddyCommand', () => {
     expect(parseBuddyCommand('/buddy mute')).toMatchObject({ kind: 'mute' });
     expect(parseBuddyCommand('/buddy unmute')).toMatchObject({ kind: 'unmute' });
     expect(parseBuddyCommand('/buddy pet')).toMatchObject({ kind: 'pet' });
+    expect(parseBuddyCommand('/BUDDY   SOUL')).toMatchObject({ kind: 'soul' });
   });
 
   it('keeps unknown /buddy forms local and unsupported', () => {
@@ -33,9 +34,11 @@ describe('parseBuddyCommand', () => {
       '/buddy pet',
       '/buddy mute',
       '/buddy unmute',
+      '/buddy soul',
     ]);
     expect(BUDDY_COMMAND_LIST).toContain('/buddy off');
     expect(BUDDY_COMMAND_LIST).toContain('/buddy on');
     expect(BUDDY_COMMAND_LIST).toContain('/buddy pet');
+    expect(BUDDY_COMMAND_LIST).toContain('/buddy soul');
   });
 });

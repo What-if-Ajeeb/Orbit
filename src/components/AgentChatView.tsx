@@ -52,6 +52,7 @@ import { isAiConfigured, loadAiSettings, type AiProvider, type AiSettings } from
 import { detectBuddyAsk, type BuddyAsk } from '@/lib/buddy/ask-detector';
 import { BUDDY_COMMAND_LIST, parseBuddyCommand, type BuddyCommand } from '@/lib/buddy/commands';
 import { loadBuddyChatContextEnabled } from '@/lib/buddy/chat-settings';
+import { requestBuddySoul, type BuddySoul } from '@/lib/buddy/soul';
 import { getForm, getSpecies } from '@/lib/buddy/species';
 import { getActiveBuddy } from '@/lib/buddy/store';
 import {
@@ -93,6 +94,8 @@ export type TaskDetailHeaderInfo = {
   onBack?: () => void;
   onMenu?: () => void;
 };
+
+type BuddySoulState = BuddySoul & { buddyId: string };
 
 type AgentChatViewProps = {
   agent: AgentIdentity;
@@ -349,6 +352,8 @@ export function AgentChatView({
   const [buddyCardVisible, setBuddyCardVisible] = useState(false);
   const [buddyNotice, setBuddyNotice] = useState<string | null>(null);
   const [buddyPetPulse, setBuddyPetPulse] = useState(0);
+  const [buddySoul, setBuddySoul] = useState<BuddySoulState | null>(null);
+  const [buddySoulPending, setBuddySoulPending] = useState(false);
   const previousReactionModeRef = useRef<'minimal' | 'full'>('full');
 
   const refreshConversations = useCallback(async () => {
@@ -389,6 +394,38 @@ export function AgentChatView({
   const { streamedText, toolEvents: liveToolEvents, failure, taskNotice } = turnState;
   const isGenerating = turnState.status === 'sending' || turnState.status === 'streaming';
   const actionableTaskNotice = isTaskNoticeActionable(taskNotice) ? taskNotice : null;
+
+  const generateBuddySoul = useCallback(
+    async (buddy: NonNullable<Awaited<ReturnType<typeof getActiveBuddy>>>) => {
+      setBuddySoulPending(true);
+      try {
+        const soul = await requestBuddySoul(buddy);
+        setBuddySoul({ buddyId: buddy.id, ...soul });
+        return soul;
+      } finally {
+        setBuddySoulPending(false);
+      }
+    },
+    []
+  );
+
+  const handleGenerateBuddySoul = useCallback(() => {
+    const buddy = activeBuddy;
+    if (!buddy || buddySoulPending) return;
+    void generateBuddySoul(buddy).then((soul) => {
+      const notice =
+        soul.source === 'ai'
+          ? `${buddyDisplayName(buddy)} has a new AI soul.`
+          : `${buddyDisplayName(buddy)} kept its local quirk. AI is unavailable.`;
+      setBuddyNotice(notice);
+      announce(notice);
+    });
+  }, [activeBuddy, buddySoulPending, generateBuddySoul]);
+
+  const handleBuddyCardNotice = useCallback((notice: string) => {
+    setBuddyNotice(notice);
+    announce(notice);
+  }, []);
 
   const handleBuddyCommand = useCallback(
     async (command: BuddyCommand) => {
@@ -443,6 +480,21 @@ export function AgentChatView({
                 : 'Buddy reactions are on.';
             break;
           }
+          case 'soul': {
+            const buddy = activeBuddy ?? (user ? await getActiveBuddy(db, user.id) : null);
+            if (!buddy) {
+              notice = 'No Buddy is active yet.';
+              break;
+            }
+            setActiveBuddy(buddy);
+            setBuddyCardVisible(true);
+            const soul = await generateBuddySoul(buddy);
+            notice =
+              soul.source === 'ai'
+                ? `${buddyDisplayName(buddy)} has a new AI soul.`
+                : `${buddyDisplayName(buddy)} kept its local quirk. AI is unavailable.`;
+            break;
+          }
           case 'unsupported': {
             notice = `Buddy commands: ${BUDDY_COMMAND_LIST.join(', ')}.`;
             break;
@@ -461,6 +513,7 @@ export function AgentChatView({
       cancelVoice,
       clearDraft,
       db,
+      generateBuddySoul,
       setBuddyReactionMode,
       user,
     ]
@@ -592,7 +645,7 @@ export function AgentChatView({
 
   const send = useCallback(
     async (rawText?: string) => {
-      if (isSending || buddyThinking) {
+      if (isSending || buddyThinking || buddySoulPending) {
         return;
       }
 
@@ -635,6 +688,7 @@ export function AgentChatView({
     [
       activeBuddy,
       attachments,
+      buddySoulPending,
       buddyThinking,
       cancelVoice,
       clearDraft,
@@ -1675,7 +1729,11 @@ export function AgentChatView({
       <BuddyProfileCard
         buddy={activeBuddy}
         onClose={() => setBuddyCardVisible(false)}
+        onGenerateSoul={activeBuddy ? handleGenerateBuddySoul : undefined}
+        onNotice={handleBuddyCardNotice}
         petPulse={buddyPetPulse}
+        soul={activeBuddy && buddySoul?.buddyId === activeBuddy.id ? buddySoul : null}
+        soulPending={buddySoulPending}
         visible={buddyCardVisible}
       />
     </KeyboardAvoidingView>

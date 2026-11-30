@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { type ElementRef, useCallback, useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { BuddyAvatar } from './BuddyAvatar';
@@ -10,6 +11,8 @@ import {
   getBuddyQuirkLine,
 } from '@/lib/buddy/bones';
 import { getBuddyCharacterProfile } from '@/lib/buddy/characters/profiles';
+import { shareBuddyCard } from '@/lib/buddy/share';
+import { normalizeBuddySoulText, type BuddySoul } from '@/lib/buddy/soul';
 import { getForm, getSpecies } from '@/lib/buddy/species';
 import type { UserBuddy } from '@/lib/buddy/types';
 import { layout, radius, spacing } from '@/theme';
@@ -20,12 +23,49 @@ export type BuddyProfileCardProps = {
   onClose: () => void;
   /** Increment to replay local petting hearts on the card avatar. */
   petPulse?: number;
+  /** In-memory Soul result; the local template quirk is used when absent. */
+  soul?: BuddySoul | null;
+  soulPending?: boolean;
+  onGenerateSoul?: () => void;
+  onNotice?: (notice: string) => void;
 };
 
-/** Lightweight, local-only card opened by the `/buddy` composer command. */
-export function BuddyProfileCard({ visible, buddy, onClose, petPulse = 0 }: BuddyProfileCardProps) {
+/** Lightweight Buddy card opened by `/buddy`; only Soul is an explicit AI action. */
+export function BuddyProfileCard({
+  visible,
+  buddy,
+  onClose,
+  petPulse = 0,
+  soul = null,
+  soulPending = false,
+  onGenerateSoul,
+  onNotice,
+}: BuddyProfileCardProps) {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
+  const shareRef = useRef<ElementRef<typeof View>>(null);
+  const [sharing, setSharing] = useState(false);
+
+  const handleShare = useCallback(async () => {
+    const target = shareRef.current;
+    if (!buddy || !target || sharing) return;
+    setSharing(true);
+    try {
+      // Loaded only on press so a missing native module cannot break startup.
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const viewShot = require('react-native-view-shot') as typeof import('react-native-view-shot');
+      const uri = await viewShot.captureRef(target, {
+        fileName: 'buddy-card',
+        format: 'png',
+      });
+      await shareBuddyCard(uri, buddy);
+      onNotice?.('Buddy card shared.');
+    } catch {
+      onNotice?.('Could not share the Buddy card.');
+    } finally {
+      setSharing(false);
+    }
+  }, [buddy, onNotice, sharing]);
 
   if (!visible || !buddy) {
     return null;
@@ -39,6 +79,9 @@ export function BuddyProfileCard({ visible, buddy, onClose, petPulse = 0 }: Budd
   const rarity = form?.rarity ?? 'common';
   const isShiny = rarity === 'shiny';
   const bones = getBuddyBones(buddy.id, buddy.speciesId, rarity);
+  const soulText = soul ? normalizeBuddySoulText(soul.text) : '';
+  const quirk = soulText || getBuddyQuirkLine(bones);
+  const soulIsAi = soul?.source === 'ai' && soulText.length > 0;
 
   return (
     <Modal
@@ -72,90 +115,159 @@ export function BuddyProfileCard({ visible, buddy, onClose, petPulse = 0 }: Budd
           </View>
 
           <ScrollView showsVerticalScrollIndicator={false} style={styles.scroll}>
-            <View style={styles.hero}>
-              <BuddyAvatar
-                formId={buddy.currentFormId}
-                heartPulse={petPulse}
-                interactive={false}
-                size={72}
-                speciesId={buddy.speciesId}
-                state="idle"
-              />
-              <View style={styles.heroCopy}>
-                <Text allowFontScaling maxFontSizeMultiplier={1.5} style={styles.name}>
-                  {displayName}
-                </Text>
-                {isShiny ? (
-                  <Text
-                    allowFontScaling
-                    accessibilityLabel="Shiny form"
-                    maxFontSizeMultiplier={1.5}
-                    style={styles.shiny}
-                    testID="buddy-shiny-mark"
-                  >
-                    ✦ Shiny form
-                  </Text>
-                ) : null}
-                <Text allowFontScaling maxFontSizeMultiplier={1.5} style={styles.meta}>
-                  {profile.mbti} · {profile.personalityGroup} · {profile.species}
-                </Text>
-                <Text allowFontScaling maxFontSizeMultiplier={1.5} style={styles.meta}>
-                  Level {buddy.level} · Bond {buddy.bond}%
-                </Text>
-              </View>
-            </View>
-
-            <Text allowFontScaling maxFontSizeMultiplier={1.5} style={styles.section}>
-              Identity
-            </Text>
-            <View style={styles.stats}>
-              {BUDDY_IDENTITY_STAT_KEYS.map((key) => {
-                const value = bones.stats[key];
-                const label = BUDDY_IDENTITY_STAT_LABEL_BY_KEY[key];
-                const isPeak = key === bones.peakStat;
-                return (
-                  <View
-                    accessibilityLabel={`${label}: ${value} out of 100${isPeak ? ', peak stat' : ''}`}
-                    accessibilityRole="text"
-                    key={key}
-                    style={styles.statRow}
-                    testID={`buddy-stat-${key}`}
-                  >
-                    <Text allowFontScaling maxFontSizeMultiplier={1.5} style={styles.statLabel}>
-                      {label}
-                    </Text>
-                    {isPeak ? (
-                      <Text
-                        accessibilityLabel="Peak stat"
-                        style={styles.peak}
-                        testID={`buddy-stat-peak-${key}`}
-                      >
-                        ★
-                      </Text>
-                    ) : null}
-                    <View style={styles.track}>
-                      <View
-                        style={[styles.fill, { backgroundColor: colors.accent, width: `${value}%` }]}
-                      />
-                    </View>
-                    <Text allowFontScaling maxFontSizeMultiplier={1.5} style={styles.statValue}>
-                      {value}
-                    </Text>
-                  </View>
-                );
-              })}
-            </View>
-
-            <Text
-              allowFontScaling
-              maxFontSizeMultiplier={1.5}
-              style={styles.quirk}
-              testID="buddy-quirk"
+            <View
+              collapsable={false}
+              ref={shareRef}
+              style={styles.shareCard}
+              testID="buddy-share-card-preview"
             >
-              {getBuddyQuirkLine(bones)}
+              <Text
+                allowFontScaling
+                maxFontSizeMultiplier={1.5}
+                style={styles.brand}
+              >
+                ORBIT BUDDY
+              </Text>
+              <View style={styles.hero}>
+                <BuddyAvatar
+                  formId={buddy.currentFormId}
+                  heartPulse={petPulse}
+                  interactive={false}
+                  size={72}
+                  speciesId={buddy.speciesId}
+                  state="idle"
+                />
+                <View style={styles.heroCopy}>
+                  <Text allowFontScaling maxFontSizeMultiplier={1.5} style={styles.name}>
+                    {displayName}
+                  </Text>
+                  {isShiny ? (
+                    <Text
+                      allowFontScaling
+                      accessibilityLabel="Shiny form"
+                      maxFontSizeMultiplier={1.5}
+                      style={styles.shiny}
+                      testID="buddy-shiny-mark"
+                    >
+                      ✦ Shiny form
+                    </Text>
+                  ) : null}
+                  {soulIsAi ? (
+                    <Text
+                      allowFontScaling
+                      accessibilityLabel="AI-generated soul"
+                      maxFontSizeMultiplier={1.5}
+                      style={styles.aiBadge}
+                      testID="buddy-soul-ai-badge"
+                    >
+                      AI soul
+                    </Text>
+                  ) : null}
+                  <Text allowFontScaling maxFontSizeMultiplier={1.5} style={styles.meta}>
+                    {profile.mbti} · {profile.personalityGroup} · {profile.species}
+                  </Text>
+                </View>
+              </View>
+
+              <Text allowFontScaling maxFontSizeMultiplier={1.5} style={styles.section}>
+                Identity
+              </Text>
+              <View style={styles.stats}>
+                {BUDDY_IDENTITY_STAT_KEYS.map((key) => {
+                  const value = bones.stats[key];
+                  const label = BUDDY_IDENTITY_STAT_LABEL_BY_KEY[key];
+                  const isPeak = key === bones.peakStat;
+                  return (
+                    <View
+                      accessibilityLabel={`${label}: ${value} out of 100${isPeak ? ', peak stat' : ''}`}
+                      accessibilityRole="text"
+                      key={key}
+                      style={styles.statRow}
+                      testID={`buddy-stat-${key}`}
+                    >
+                      <Text allowFontScaling maxFontSizeMultiplier={1.5} style={styles.statLabel}>
+                        {label}
+                      </Text>
+                      {isPeak ? (
+                        <Text
+                          accessibilityLabel="Peak stat"
+                          style={styles.peak}
+                          testID={`buddy-stat-peak-${key}`}
+                        >
+                          ★
+                        </Text>
+                      ) : null}
+                      <View style={styles.track}>
+                        <View
+                          style={[styles.fill, { backgroundColor: colors.accent, width: `${value}%` }]}
+                        />
+                      </View>
+                      <Text allowFontScaling maxFontSizeMultiplier={1.5} style={styles.statValue}>
+                        {value}
+                      </Text>
+                    </View>
+                  );
+                })}
+              </View>
+
+              <Text
+                allowFontScaling
+                maxFontSizeMultiplier={1.5}
+                style={styles.quirk}
+                testID="buddy-quirk"
+              >
+                {quirk}
+              </Text>
+              <Text allowFontScaling maxFontSizeMultiplier={1.5} style={styles.shareNote}>
+                Identity only · no XP, bond or chat data
+              </Text>
+            </View>
+
+            <Text allowFontScaling maxFontSizeMultiplier={1.5} style={styles.progression}>
+              Level {buddy.level} · Bond {buddy.bond}%
             </Text>
+
+            <View style={styles.actions}>
+              {onGenerateSoul ? (
+                <Pressable
+                  accessibilityLabel={soulPending ? 'Generating Buddy soul' : 'Generate Buddy soul with AI'}
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: soulPending }}
+                  disabled={soulPending}
+                  onPress={onGenerateSoul}
+                  style={({ pressed }) => [
+                    styles.actionButton,
+                    pressed && styles.pressed,
+                    soulPending && styles.disabled,
+                  ]}
+                  testID="buddy-generate-soul"
+                >
+                  <Text allowFontScaling maxFontSizeMultiplier={1.5} style={styles.actionLabel}>
+                    {soulPending ? 'Asking Buddy…' : 'Invite a soul'}
+                  </Text>
+                </Pressable>
+              ) : null}
+              <Pressable
+                accessibilityLabel={sharing ? 'Preparing Buddy card' : 'Share Buddy card'}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: sharing }}
+                disabled={sharing}
+                onPress={() => void handleShare()}
+                style={({ pressed }) => [
+                  styles.actionButton,
+                  pressed && styles.pressed,
+                  sharing && styles.disabled,
+                ]}
+                testID="buddy-share-card"
+              >
+                <Text allowFontScaling maxFontSizeMultiplier={1.5} style={styles.actionLabel}>
+                  {sharing ? 'Preparing…' : 'Share card'}
+                </Text>
+              </Pressable>
+            </View>
+
             <Text allowFontScaling maxFontSizeMultiplier={1.5} style={styles.note}>
-              {'Reactions run on your phone and use no AI. Buddy only uses your AI provider when you ask it something.'}
+              {'Stats and template quirks stay on this device. Soul uses AI only when you ask. Sharing sends only the card above.'}
             </Text>
           </ScrollView>
         </View>
@@ -208,7 +320,22 @@ const makeStyles = ({ colors }: AppTheme) =>
       width: layout.touchTarget,
     },
     pressed: { opacity: 0.7 },
+    disabled: { opacity: 0.55 },
     scroll: { maxHeight: 420 },
+    shareCard: {
+      backgroundColor: colors.surface,
+      borderColor: colors.border,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      padding: spacing.sm,
+    },
+    brand: {
+      color: colors.accent,
+      fontSize: 10,
+      fontWeight: '700',
+      letterSpacing: 1.2,
+      marginBottom: spacing.sm,
+    },
     hero: {
       alignItems: 'center',
       backgroundColor: colors.surfaceAlt,
@@ -222,6 +349,18 @@ const makeStyles = ({ colors }: AppTheme) =>
     name: { color: colors.text, fontSize: 20, fontWeight: '700' },
     meta: { color: colors.textMuted, fontSize: 12, marginTop: 3 },
     shiny: { color: colors.accent, fontSize: 12, fontWeight: '700', marginTop: 3 },
+    aiBadge: {
+      alignSelf: 'flex-start',
+      backgroundColor: colors.accentSoft,
+      borderRadius: radius.pill,
+      color: colors.accentStrong,
+      fontSize: 11,
+      fontWeight: '700',
+      marginTop: 4,
+      overflow: 'hidden',
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+    },
     section: {
       color: colors.textMuted,
       fontSize: 11,
@@ -253,6 +392,34 @@ const makeStyles = ({ colors }: AppTheme) =>
       fontSize: 13,
       fontStyle: 'italic',
       marginTop: spacing.md,
+    },
+    shareNote: {
+      color: colors.textFaint,
+      fontSize: 10,
+      marginTop: spacing.sm,
+    },
+    progression: {
+      color: colors.textMuted,
+      fontSize: 12,
+      marginTop: spacing.sm,
+    },
+    actions: {
+      flexDirection: 'row',
+      gap: spacing.sm,
+      marginTop: spacing.md,
+    },
+    actionButton: {
+      alignItems: 'center',
+      backgroundColor: colors.accentSoft,
+      borderRadius: radius.md,
+      flex: 1,
+      height: layout.touchTarget,
+      justifyContent: 'center',
+    },
+    actionLabel: {
+      color: colors.accentStrong,
+      fontSize: 12,
+      fontWeight: '700',
     },
     note: {
       color: colors.textFaint,
