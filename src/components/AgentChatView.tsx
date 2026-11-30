@@ -22,6 +22,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AddToChatSheet } from '@/components/AddToChatSheet';
 import { AgentActivityTimeline } from '@/components/AgentActivityTimeline';
+import { BuddyAvatar } from '@/components/buddy/BuddyAvatar';
+import { BuddyProfileCard } from '@/components/buddy/BuddyProfileCard';
 import { DockedBuddyCompanion } from '@/components/buddy/DockedBuddyCompanion';
 import { ChatBubble } from '@/components/ChatBubble';
 import { ChatEmptyState } from '@/components/ChatEmptyState';
@@ -35,6 +37,7 @@ import { SidebarButton } from '@/components/SidebarButton';
 import { ToolStatusList } from '@/components/ToolStatusList';
 import { TurnFailure } from '@/components/TurnFailure';
 import { useSession } from '@/context/auth';
+import { useBuddyReactions } from '@/context/buddy-reactions';
 import { useSidebar } from '@/context/sidebar';
 import { useTabletLayout } from '@/context/tablet-layout';
 import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
@@ -45,7 +48,13 @@ import { useChatTurn } from '@/hooks/useChatTurn';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { AgentTask, AgentTaskStatus } from '@/lib/agent-runtime/types';
 import type { HybridTaskState } from '@/lib/hybrid-agent/types';
+import { requestBuddyCompletion } from '@/lib/ai/buddy-chat';
 import { isAiConfigured, loadAiSettings, type AiProvider, type AiSettings } from '@/lib/ai/settings';
+import { detectBuddyAsk, type BuddyAsk } from '@/lib/buddy/ask-detector';
+import { parseBuddyCommand, type BuddyCommand } from '@/lib/buddy/commands';
+import { loadBuddyChatContextEnabled } from '@/lib/buddy/chat-settings';
+import { getForm, getSpecies } from '@/lib/buddy/species';
+import { getActiveBuddy } from '@/lib/buddy/store';
 import {
   mergeAttachments,
   pickCamera,
@@ -108,6 +117,26 @@ const PROVIDER_LABELS: Record<AiProvider, string> = {
   openrouter: 'OpenRouter',
   custom: 'Custom',
 };
+
+function buddyAddressNames(buddy: Awaited<ReturnType<typeof getActiveBuddy>>): string[] {
+  if (!buddy) return [];
+  return [
+    buddy.nickname?.trim(),
+    getForm(buddy.currentFormId)?.name,
+    getSpecies(buddy.speciesId)?.name,
+  ].filter((name): name is string => Boolean(name));
+}
+
+function buddyDisplayName(
+  buddy: NonNullable<Awaited<ReturnType<typeof getActiveBuddy>>>
+): string {
+  return (
+    buddy.nickname?.trim() ||
+    getForm(buddy.currentFormId)?.name ||
+    getSpecies(buddy.speciesId)?.name ||
+    'Buddy'
+  );
+}
 
 function describeAiMode(settings: AiSettings): string {
   if (!isAiConfigured(settings)) {
@@ -178,6 +207,34 @@ type ChatListRowProps = {
   onRegenerate: () => void;
 };
 
+function BuddyReplyHeader({ buddy }: { buddy: NonNullable<ChatMessage['buddy']> }) {
+  const styles = useStyles(makeRowStyles);
+  if (buddy.source === 'user') return null;
+
+  const online = buddy.source === 'ai';
+  return (
+    <View
+      accessibilityLabel={online ? 'Buddy AI reply' : 'Buddy offline reply'}
+      accessibilityRole="text"
+      style={styles.buddyReplyHeader}
+      testID="buddy-reply-header"
+    >
+      <View style={styles.buddySprite}>
+        <BuddyAvatar
+          formId={buddy.formId}
+          interactive={false}
+          size={28}
+          speciesId={buddy.speciesId ?? 'fox'}
+          state="idle"
+        />
+      </View>
+      <Text style={[styles.buddyBadge, online ? styles.buddyBadgeAi : styles.buddyBadgeOffline]}>
+        {online ? 'AI reply' : 'Offline reply'}
+      </Text>
+    </View>
+  );
+}
+
 const ChatListRow = memo(function ChatListRow({
   item,
   structured,
@@ -190,6 +247,7 @@ const ChatListRow = memo(function ChatListRow({
 
   return (
     <View style={styles.row}>
+      {item.message.buddy ? <BuddyReplyHeader buddy={item.message.buddy} /> : null}
       <ChatBubble message={item.message} structured={structured} task={task} />
       {item.failure ? <TurnFailure failure={item.failure} onRetry={onRetry} /> : null}
       {item.showActions && !item.streaming ? (
@@ -279,6 +337,23 @@ export function AgentChatView({
   );
   const voice = useVoiceInput(setInput);
   const { cancel: cancelVoice } = voice;
+  const {
+    events: buddyEvents,
+    mode: buddyReactionMode,
+    setReactionMode: setBuddyReactionMode,
+  } = useBuddyReactions();
+  const [buddyThinking, setBuddyThinking] = useState(false);
+  const [activeBuddy, setActiveBuddy] = useState<
+    Awaited<ReturnType<typeof getActiveBuddy>>
+  >(null);
+  const [buddyCardVisible, setBuddyCardVisible] = useState(false);
+  const [buddyNotice, setBuddyNotice] = useState<string | null>(null);
+  const previousReactionModeRef = useRef<'minimal' | 'full'>('full');
+
+  const refreshConversations = useCallback(async () => {
+    if (!user) return;
+    setConversations(await store.listConversations(user.id, 50, scopeAgentId));
+  }, [scopeAgentId, setConversations, store, user]);
 
   const turn = useChatTurn({
     db,
@@ -313,14 +388,168 @@ export function AgentChatView({
   const { streamedText, toolEvents: liveToolEvents, failure, taskNotice } = turnState;
   const actionableTaskNotice = isTaskNoticeActionable(taskNotice) ? taskNotice : null;
 
+  const handleBuddyCommand = useCallback(
+    async (command: BuddyCommand) => {
+      cancelVoice();
+      clearDraft();
+      setAttachments([]);
+
+      let notice: string | null = null;
+
+      try {
+        switch (command.kind) {
+          case 'open': {
+            const buddy = activeBuddy ?? (user ? await getActiveBuddy(db, user.id) : null);
+            if (!buddy) {
+              notice = 'No Buddy is active yet.';
+              break;
+            }
+            setActiveBuddy(buddy);
+            setBuddyCardVisible(true);
+            notice = `${buddyDisplayName(buddy)} profile opened.`;
+            break;
+          }
+          case 'off': {
+            if (buddyReactionMode !== 'off') {
+              previousReactionModeRef.current = buddyReactionMode;
+            }
+            await setBuddyReactionMode('off');
+            notice = 'Buddy reactions are off. Reactions use no AI.';
+            break;
+          }
+          case 'on': {
+            const next =
+              buddyReactionMode === 'off'
+                ? previousReactionModeRef.current
+                : buddyReactionMode;
+            await setBuddyReactionMode(next);
+            notice = 'Buddy reactions are on.';
+            break;
+          }
+          case 'unsupported': {
+            notice = 'Buddy commands: /buddy, /buddy off, /buddy on.';
+            break;
+          }
+        }
+      } catch {
+        notice = 'Could not update Buddy. Please try again.';
+      }
+
+      setBuddyNotice(notice);
+      if (notice) announce(notice);
+    },
+    [
+      activeBuddy,
+      buddyReactionMode,
+      cancelVoice,
+      clearDraft,
+      db,
+      setBuddyReactionMode,
+      user,
+    ]
+  );
+
+  const runBuddyAsk = useCallback(
+    async (
+      buddy: NonNullable<Awaited<ReturnType<typeof getActiveBuddy>>>,
+      prompt: string,
+      originalText: string
+    ) => {
+      if (!user) return;
+      setBuddyThinking(true);
+
+      try {
+        let conversationId = activeIdRef.current;
+        if (conversationId == null) {
+          const conversation = await store.createConversation(user.id, 'New chat', scopeAgentId);
+          activeIdRef.current = conversation.id;
+          setActiveId(conversation.id);
+          setConversations((current) => [conversation, ...current]);
+          conversationId = conversation.id;
+        }
+
+        await store.addMessage(
+          user.id,
+          conversationId,
+          'user',
+          originalText,
+          [],
+          [],
+          {
+            agentId: scopeAgentId,
+            buddy: { source: 'user', asked: true, speciesId: buddy.speciesId, formId: buddy.currentFormId },
+          }
+        );
+
+        const includeChatContext = await loadBuddyChatContextEnabled();
+        let lastAssistantReply: string | null = null;
+        for (let index = messages.length - 1; index >= 0; index -= 1) {
+          const candidate = messages[index];
+          if (candidate?.role === 'assistant' && !candidate.buddy) {
+            lastAssistantReply = candidate.content;
+            break;
+          }
+        }
+
+        const reply = await requestBuddyCompletion({
+          buddy,
+          message: prompt || originalText,
+          contextEvents: buddyEvents,
+          lastAssistantReply,
+          includeChatContext,
+        });
+
+        await store.addMessage(
+          user.id,
+          conversationId,
+          'assistant',
+          reply.text,
+          [],
+          [],
+          {
+            agentId: scopeAgentId,
+            buddy: {
+              source: reply.source,
+              offline: reply.offline,
+              speciesId: buddy.speciesId,
+              formId: buddy.currentFormId,
+            },
+          }
+        );
+
+        const refreshed = await store.listMessages(user.id, conversationId, 200);
+        setMessages(refreshed);
+        await refreshConversations();
+
+        announce(`${buddyDisplayName(buddy)} replied: ${reply.text}`);
+      } catch {
+        // A Buddy exchange never blocks or changes the agent. Failures are local.
+      } finally {
+        setBuddyThinking(false);
+      }
+    },
+    [
+      activeIdRef,
+      buddyEvents,
+      messages,
+      refreshConversations,
+      scopeAgentId,
+      setActiveId,
+      setConversations,
+      store,
+      user,
+    ]
+  );
+
   const rows = useMemo<ChatRow[]>(() => {
-    const lastUserIndex = lastIndexWhere(messages, (message) => message.role === 'user');
-    const lastAssistantIndex = lastIndexWhere(messages, (message) => message.role === 'assistant');
+    const lastUserIndex = lastIndexWhere(messages, (message) => message.role === 'user' && !message.buddy);
+    const lastAssistantIndex = lastIndexWhere(messages, (message) => message.role === 'assistant' && !message.buddy);
     const result: ChatRow[] = messages.map((message, index) => ({
       message,
       failure: failure?.userMessageId === message.id ? failure : null,
       showActions:
         !isSending &&
+        !message.buddy &&
         (index === lastUserIndex || index === lastAssistantIndex),
       streaming: false,
     }));
@@ -346,23 +575,60 @@ export function AgentChatView({
 
   const send = useCallback(
     async (rawText?: string) => {
-      if (isSending) {
+      if (isSending || buddyThinking) {
         return;
       }
 
-      cancelVoice();
       const text = (rawText ?? input).trim();
 
       if (!text && attachments.length === 0) {
         return;
       }
 
+      const command = parseBuddyCommand(text);
+      if (command && attachments.length === 0) {
+        await handleBuddyCommand(command);
+        return;
+      }
+
+      cancelVoice();
       const payload: ChatTurnPayload = { text, attachments: [...attachments] };
       clearDraft();
       setAttachments([]);
+
+      if (text && attachments.length === 0 && user) {
+        let ask: BuddyAsk = { matched: false, pattern: null, prompt: '' };
+        try {
+          const buddy = activeBuddy ?? (await getActiveBuddy(db, user.id));
+          if (buddy) {
+            setActiveBuddy(buddy);
+            ask = detectBuddyAsk(text, buddyAddressNames(buddy));
+          }
+          if (ask.matched && buddy) {
+            await runBuddyAsk(buddy, ask.prompt, text);
+            return;
+          }
+        } catch {
+          // A failed Buddy lookup must never prevent the agent from answering.
+        }
+      }
+
       await runTurn(payload, true);
     },
-    [attachments, cancelVoice, clearDraft, input, isSending, runTurn]
+    [
+      activeBuddy,
+      attachments,
+      buddyThinking,
+      cancelVoice,
+      clearDraft,
+      db,
+      handleBuddyCommand,
+      input,
+      isSending,
+      runBuddyAsk,
+      runTurn,
+      user,
+    ]
   );
 
   const startFromSuggestion = useCallback(
@@ -456,6 +722,15 @@ export function AgentChatView({
     announcedTurnRef.current = status;
   }, [turnState.status]);
 
+  useEffect(() => {
+    if (!buddyNotice) {
+      return;
+    }
+
+    const timer = setTimeout(() => setBuddyNotice(null), 5000);
+    return () => clearTimeout(timer);
+  }, [buddyNotice]);
+
   const historyNavKey = historyParam ? `${promptStamp ?? ''}|${historyParam}` : null;
   const historyOpen =
     historyManualOpen || (historyNavKey !== null && historyDismissedKey !== historyNavKey);
@@ -498,6 +773,12 @@ export function AgentChatView({
 
       setConversations(list);
       setMessages(currentId === null ? [] : await store.listMessages(user.id, currentId, 200));
+
+      try {
+        setActiveBuddy(await getActiveBuddy(db, user.id));
+      } catch {
+        setActiveBuddy(null);
+      }
     } catch (loadError) {
       console.warn('Could not load the agent conversation.', loadError);
       setError(
@@ -506,7 +787,7 @@ export function AgentChatView({
     } finally {
       setLoading(false);
     }
-  }, [isTaskDetail, lockedConversationId, scopeAgentId, store, user]);
+  }, [db, isTaskDetail, lockedConversationId, scopeAgentId, store, user]);
 
   useFocusEffect(
     useCallback(() => {
@@ -763,6 +1044,7 @@ export function AgentChatView({
   const canSend =
     (!isTaskDetail || activeId !== null) &&
     !isSending &&
+    !buddyThinking &&
     !agentStopped &&
     (input.trim().length > 0 || attachments.length > 0);
   const activeConversation = conversations.find((item) => item.id === activeId) ?? null;
@@ -885,11 +1167,6 @@ export function AgentChatView({
     closeAddSheet();
     router.navigate('/connections');
   }
-
-  async function refreshConversations() {
-    setConversations(await store.listConversations(activeUser.id, 50, scopeAgentId));
-  }
-
 
   async function addPicked(picker: () => Promise<PickedAttachment[]>) {
     try {
@@ -1179,6 +1456,16 @@ export function AgentChatView({
         >
           <DockedBuddyCompanion />
 
+          {buddyNotice ? (
+            <View
+              accessibilityLiveRegion="polite"
+              style={styles.buddyNotice}
+              testID="buddy-command-notice"
+            >
+              <Text style={styles.buddyNoticeText}>{buddyNotice}</Text>
+            </View>
+          ) : null}
+
           {error ? <FormError message={error} onDismiss={() => setError(null)} /> : null}
 
           {actionableTaskNotice ? (
@@ -1243,6 +1530,9 @@ export function AgentChatView({
             aiReady={aiReady}
             aiLabel={aiLabel}
             onOpenSettings={() => router.navigate('/settings')}
+            buddyName={activeBuddy ? buddyDisplayName(activeBuddy) : null}
+            onBuddyCommandHint={(command) => setInput(command)}
+            showFooterHints={!responsive.keyboardVisible}
           />
         </View>
       </KeyboardAvoidingView>
@@ -1370,14 +1660,47 @@ export function AgentChatView({
           </Pressable>
         </Modal>
       ) : null}
+
+      <BuddyProfileCard
+        buddy={activeBuddy}
+        onClose={() => setBuddyCardVisible(false)}
+        visible={buddyCardVisible}
+      />
     </View>
   );
 }
 
-const makeRowStyles = () =>
+const makeRowStyles = ({ colors }: AppTheme) =>
   StyleSheet.create({
     row: {
       gap: spacing.sm,
+    },
+    buddyReplyHeader: {
+      alignItems: 'center',
+      flexDirection: 'row',
+      gap: spacing.xs,
+    },
+    buddySprite: {
+      height: 28,
+      width: 28,
+    },
+    buddyBadge: {
+      borderRadius: radius.sm,
+      fontSize: 11,
+      fontWeight: '700',
+      letterSpacing: 0.4,
+      overflow: 'hidden',
+      paddingHorizontal: spacing.xs,
+      paddingVertical: 2,
+      textTransform: 'uppercase',
+    },
+    buddyBadgeAi: {
+      backgroundColor: colors.accentSoft,
+      color: colors.accent,
+    },
+    buddyBadgeOffline: {
+      backgroundColor: colors.surfaceAlt,
+      color: colors.textMuted,
     },
   });
 
@@ -1610,6 +1933,19 @@ const makeStyles = ({ colors }: AppTheme) =>
       backgroundColor: colors.surface,
       paddingHorizontal: spacing.sm,
       paddingVertical: spacing.xs,
+    },
+    buddyNotice: {
+      backgroundColor: colors.accentSoft,
+      borderColor: colors.accent,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      paddingHorizontal: spacing.sm,
+      paddingVertical: spacing.xs,
+    },
+    buddyNoticeText: {
+      color: colors.accent,
+      fontSize: 12,
+      lineHeight: 16,
     },
     taskCopy: {
       flex: 1,

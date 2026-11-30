@@ -183,7 +183,6 @@ export default function BuddyScreen() {
           <Text style={styles.sectionTitle}>Interact</Text>
           <View style={styles.actionsGrid}>
             {[
-              { icon: 'chatbubble-ellipses-outline', label: 'Buddy Chat', onPress: () => router.navigate(`/(app)/buddy/chat?id=${buddy.id}` as never) },
               { icon: 'mic-outline', label: 'Voice', onPress: onVoice },
               { icon: 'game-controller-outline', label: 'Play', onPress: () => void runActivity('Play', 'playing', 'happy', 'play', personality?.encouragement ?? 'That was fun!') },
               { icon: 'restaurant-outline', label: 'Feed', onPress: () => void runActivity('Feed', 'feeding', 'happy', 'feed', 'Yum! Your buddy feels cared for.') },

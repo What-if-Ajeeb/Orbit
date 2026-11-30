@@ -141,6 +141,8 @@ export type RuntimeHistoryItem = {
   role: 'user' | 'assistant';
   content: string;
   attachments?: LlmAttachment[];
+  /** Present on chat-visible Buddy rows, which must never enter an agent prompt. */
+  buddy?: { source: 'user' | 'ai' | 'local' };
 };
 
 export type RuntimeTurnInput = {

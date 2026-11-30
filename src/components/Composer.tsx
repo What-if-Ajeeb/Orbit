@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 
 import { useStyles, type AppTheme } from '@/context/theme';
+import { BUDDY_COMMAND_HINTS } from '@/lib/buddy/commands';
 import type { PickedAttachment } from '@/lib/chat-attachments';
 import { CHAT_DRAFT_MAX_CHARS } from '@/hooks/useChatDraft';
 import type { VoiceInput } from '@/lib/voice-input';
@@ -39,6 +40,11 @@ export type ComposerProps = {
   aiReady: boolean | null;
   aiLabel: string;
   onOpenSettings: () => void;
+  /** Display name used by the local Buddy footer hints. */
+  buddyName?: string | null;
+  /** Renders the small `/buddy` hint list and fills the tapped command. */
+  onBuddyCommandHint?: (command: string) => void;
+  showFooterHints?: boolean;
 };
 
 export function Composer({
@@ -58,11 +64,22 @@ export function Composer({
   aiReady,
   aiLabel,
   onOpenSettings,
+  buddyName = null,
+  onBuddyCommandHint,
+  showFooterHints = true,
 }: ComposerProps) {
   const styles = useStyles(makeStyles);
   const [inputHeight, setInputHeight] = useState(MIN_INPUT_HEIGHT);
   const softReturnRef = useRef(false);
   const nearLimit = value.length >= NEAR_LIMIT_CHARS;
+  const showCommandHints = value.trimStart().startsWith('/') && Boolean(onBuddyCommandHint);
+  const footerHints = buddyName
+    ? [
+        `${buddyName} is here. It chimes in as you work.`,
+        'Reactions use no AI.',
+        `Say ${buddyName}'s name to get its take.`,
+      ]
+    : [];
 
   function handleKeyPress(event: { nativeEvent: { key: string } }) {
     // Soft keyboards report Enter here before the native newline is inserted.
@@ -116,6 +133,27 @@ export function Composer({
       ) : null}
 
       {voice.error ? <Text style={styles.voiceError}>{voice.error}</Text> : null}
+
+      {showCommandHints ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.commandHints}
+        >
+          {BUDDY_COMMAND_HINTS.map((hint) => (
+            <Pressable
+              accessibilityLabel={`${hint.command}: ${hint.description}`}
+              accessibilityRole="button"
+              key={hint.command}
+              onPress={() => onBuddyCommandHint?.(hint.command)}
+              style={({ pressed }) => [styles.commandHint, pressed && styles.pressed]}
+            >
+              <Text style={styles.commandText}>{hint.command}</Text>
+              <Text style={styles.commandDescription}>{hint.description}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      ) : null}
 
       <TextInput
         value={value}
@@ -231,6 +269,21 @@ export function Composer({
           </Pressable>
         )}
       </View>
+
+      {showFooterHints && footerHints.length > 0 ? (
+        <View accessibilityRole="text" style={styles.footerHints} testID="buddy-footer-hints">
+          {footerHints.map((hint) => (
+            <Text
+              allowFontScaling
+              key={hint}
+              maxFontSizeMultiplier={1.5}
+              style={styles.footerHint}
+            >
+              {hint}
+            </Text>
+          ))}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -279,6 +332,38 @@ const makeStyles = ({ colors }: AppTheme) =>
       fontSize: 12,
       paddingBottom: spacing.xs,
       paddingHorizontal: spacing.xs,
+    },
+    commandHints: {
+      flexGrow: 0,
+      marginBottom: spacing.xs,
+      minHeight: layout.touchTarget,
+    },
+    commandHint: {
+      backgroundColor: colors.surfaceAlt,
+      borderRadius: radius.pill,
+      height: layout.touchTarget,
+      justifyContent: 'center',
+      marginRight: spacing.xs,
+      paddingHorizontal: spacing.sm,
+    },
+    commandText: {
+      color: colors.accent,
+      fontSize: 12,
+      fontWeight: '700',
+    },
+    commandDescription: {
+      color: colors.textFaint,
+      fontSize: 10,
+    },
+    footerHints: {
+      gap: 1,
+      paddingHorizontal: spacing.xs,
+      paddingTop: spacing.xs,
+    },
+    footerHint: {
+      color: colors.textFaint,
+      fontSize: 11,
+      lineHeight: 15,
     },
     input: {
       color: colors.text,

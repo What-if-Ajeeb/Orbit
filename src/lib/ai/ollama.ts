@@ -49,6 +49,8 @@ export type OllamaChatOptions = OllamaRequestOptions & {
   /** Defaults to true when `onTextDelta` is supplied, otherwise false. */
   stream?: boolean;
   onTextDelta?: (delta: string) => void;
+  /** Maps to Ollama's `options.num_predict` for bounded replies. */
+  maxTokens?: number;
 };
 
 export type OllamaModel = {
@@ -608,6 +610,10 @@ export async function ollamaChat(
     messages: toOllamaMessages(messages),
     stream,
   };
+
+  if (options.maxTokens !== undefined) {
+    body.options = { num_predict: options.maxTokens };
+  }
 
   if (tools.length > 0) {
     body.tools = toOllamaTools(tools);

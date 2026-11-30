@@ -31,8 +31,21 @@ export type ToolExecutionEvent = {
   policyDecision?: 'allow' | 'deny' | 'ask';
 };
 
+/**
+ * Marks rows that belong to an ask-by-name Buddy exchange. These rows are
+ * visible in chat but never enter an agent prompt, recall query, or tool flow.
+ */
+export type ChatBuddyMeta = {
+  source: 'user' | 'ai' | 'local';
+  offline?: boolean;
+  asked?: boolean;
+  speciesId?: string;
+  formId?: string;
+};
+
 export type ChatMessageMeta = {
   attachments?: ChatAttachment[];
+  buddy?: ChatBuddyMeta;
   toolEvents?: ToolExecutionEvent[];
   agentId?: string | null;
   /** Durable task status attached to the assistant reply that produced it. */
@@ -213,6 +226,24 @@ function parseMeta(meta: string | null): Record<string, unknown> {
   }
 }
 
+function parseBuddyMeta(meta: string | null): ChatBuddyMeta | undefined {
+  const value = parseMeta(meta).buddy;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+
+  const candidate = value as Record<string, unknown>;
+  if (candidate.source !== 'user' && candidate.source !== 'ai' && candidate.source !== 'local') {
+    return undefined;
+  }
+
+  return {
+    source: candidate.source,
+    ...(typeof candidate.offline === 'boolean' ? { offline: candidate.offline } : {}),
+    ...(candidate.asked === true ? { asked: true } : {}),
+    ...(typeof candidate.speciesId === 'string' ? { speciesId: candidate.speciesId } : {}),
+    ...(typeof candidate.formId === 'string' ? { formId: candidate.formId } : {}),
+  };
+}
+
 function parseAgentVerification(meta: string | null): AgentTaskVerification | null {
   const value = parseMeta(meta).verification;
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
@@ -322,6 +353,7 @@ function toMessage(row: MessageRow): ChatMessage {
     artifacts: parseArtifacts(row.meta),
     attachments: parseAttachments(row.meta),
     toolEvents: parseToolEvents(row.meta),
+    buddy: parseBuddyMeta(row.meta),
     agentId,
     agentTaskId: typeof meta.agentTaskId === 'string' ? meta.agentTaskId : null,
     agentStatus: typeof meta.agentStatus === 'string' ? meta.agentStatus : null,
@@ -507,6 +539,16 @@ export function createSqliteChatStore(db: SQLiteDatabase): ChatStore {
         metaPayload.toolEvents = extra.toolEvents;
       }
 
+      if (extra.buddy) {
+        metaPayload.buddy = {
+          source: extra.buddy.source,
+          ...(typeof extra.buddy.offline === 'boolean' ? { offline: extra.buddy.offline } : {}),
+          ...(extra.buddy.asked === true ? { asked: true } : {}),
+          ...(typeof extra.buddy.speciesId === 'string' ? { speciesId: extra.buddy.speciesId } : {}),
+          ...(typeof extra.buddy.formId === 'string' ? { formId: extra.buddy.formId } : {}),
+        };
+      }
+
       if (extra.agentTaskId) {
         metaPayload.agentTaskId = extra.agentTaskId;
       }
@@ -580,6 +622,7 @@ export function createSqliteChatStore(db: SQLiteDatabase): ChatStore {
         artifacts,
         attachments: metaPayload.attachments ?? [],
         toolEvents: metaPayload.toolEvents ?? [],
+        buddy: metaPayload.buddy,
         agentId,
         interrupted: metaPayload.interrupted === true,
         createdAt,
