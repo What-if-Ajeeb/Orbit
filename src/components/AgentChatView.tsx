@@ -9,7 +9,6 @@ import {
   Keyboard,
   KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -290,6 +289,7 @@ export function AgentChatView({
   const { user } = useSession();
   const { open: openSidebar } = useSidebar();
   const { layout: responsive } = useTabletLayout();
+  const isLandscape = responsive.layoutWidth > responsive.layoutHeight;
   const scopeAgentId = agentId ?? agent.id;
   const lockedConversationId = detail?.conversationId ?? null;
   const isTaskDetail = detail !== null;
@@ -386,6 +386,7 @@ export function AgentChatView({
     regenerate: regenerateTurn,
   } = turn;
   const { streamedText, toolEvents: liveToolEvents, failure, taskNotice } = turnState;
+  const isGenerating = turnState.status === 'sending' || turnState.status === 'streaming';
   const actionableTaskNotice = isTaskNoticeActionable(taskNotice) ? taskNotice : null;
 
   const handleBuddyCommand = useCallback(
@@ -668,6 +669,7 @@ export function AgentChatView({
       text: userMessage.content,
       attachments: (userMessage.attachments ?? []).map(toPickedAttachment),
       userMessageId: userMessage.id,
+      replaceAssistantMessageId: messages[assistantIndex].id,
     });
   }, [messages, regenerateTurn]);
 
@@ -693,14 +695,12 @@ export function AgentChatView({
   }, []);
 
   useEffect(() => {
-    const subscription = Keyboard.addListener('keyboardDidShow', () => {
-      if (atBottomRef.current) {
-        scrollRef.current?.scrollToEnd({ animated: false });
-      }
-    });
-
-    return () => subscription.remove();
-  }, []);
+    // useTabletLayout already owns the single keyboard listener. Reuse its
+    // state instead of registering another show listener here.
+    if (responsive.keyboardVisible && atBottomRef.current) {
+      scrollRef.current?.scrollToEnd({ animated: false });
+    }
+  }, [responsive.keyboardVisible]);
 
   useEffect(() => {
     const status = turnState.status;
@@ -869,14 +869,6 @@ export function AgentChatView({
     })();
   }, [conversationParam, historyParam, isTaskDetail, newParam, promptStamp, scopeAgentId, store, user]);
 
-  useEffect(() => {
-    const subscription = Keyboard.addListener('keyboardDidShow', () => {
-      scrollRef.current?.scrollToEnd({ animated: true });
-    });
-
-    return () => subscription.remove();
-  }, []);
-
   const activityUserId = user?.id ?? null;
 
   useEffect(() => {
@@ -1014,7 +1006,7 @@ export function AgentChatView({
           records={activity}
           onOpenPermissions={() => router.navigate('/permissions')}
         />
-        {isSending && !streamedText && liveToolEvents.length === 0 ? (
+        {isGenerating && !streamedText && liveToolEvents.length === 0 ? (
           <View style={styles.typing} accessibilityLiveRegion="polite">
             <ActivityIndicator size="small" color={colors.accent} />
             <Text style={styles.typingText}>{agent.name} is thinking…</Text>
@@ -1027,6 +1019,7 @@ export function AgentChatView({
       agent.name,
       colors.accent,
       failure,
+      isGenerating,
       isSending,
       liveToolEvents,
       retryMessage,
@@ -1281,12 +1274,17 @@ export function AgentChatView({
   }
 
   return (
-    <View style={styles.root}>
+    <KeyboardAvoidingView
+      testID="chat-keyboard-avoiding-padding"
+      behavior="padding"
+      style={styles.root}
+    >
       <View style={styles.flex}>
         <View
           style={[
             styles.header,
             responsive.isTablet && styles.contentWide,
+            isLandscape && styles.landscapeHeader,
             { paddingTop: insets.top + spacing.sm },
           ]}
         >
@@ -1423,6 +1421,7 @@ export function AgentChatView({
             contentContainerStyle={[
               styles.messageContent,
               responsive.isTablet && styles.contentWide,
+              isLandscape && styles.landscapeMessageContent,
             ]}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
@@ -1443,17 +1442,14 @@ export function AgentChatView({
         </View>
       </View>
 
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={styles.composerAvoiding}
+      <View
+        style={[
+          styles.composerWrap,
+          responsive.isTablet && styles.contentWide,
+          isLandscape && styles.landscapeComposer,
+          { paddingBottom: responsive.keyboardVisible ? 0 : bottomInset },
+        ]}
       >
-        <View
-          style={[
-            styles.composerWrap,
-            responsive.isTablet && styles.contentWide,
-            { paddingBottom: bottomInset },
-          ]}
-        >
           <DockedBuddyCompanion />
 
           {buddyNotice ? (
@@ -1530,12 +1526,12 @@ export function AgentChatView({
             aiReady={aiReady}
             aiLabel={aiLabel}
             onOpenSettings={() => router.navigate('/settings')}
+            compact={isLandscape}
             buddyName={activeBuddy ? buddyDisplayName(activeBuddy) : null}
             onBuddyCommandHint={(command) => setInput(command)}
             showFooterHints={!responsive.keyboardVisible}
           />
         </View>
-      </KeyboardAvoidingView>
 
       {showAddMenu ? (
         <AddToChatSheet
@@ -1660,19 +1656,21 @@ export function AgentChatView({
           </Pressable>
         </Modal>
       ) : null}
-
       <BuddyProfileCard
         buddy={activeBuddy}
         onClose={() => setBuddyCardVisible(false)}
         visible={buddyCardVisible}
       />
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
 const makeRowStyles = ({ colors }: AppTheme) =>
   StyleSheet.create({
     row: {
+      width: '100%',
+      maxWidth: '100%',
+      minWidth: 0,
       gap: spacing.sm,
     },
     buddyReplyHeader: {
@@ -1723,6 +1721,9 @@ const makeStyles = ({ colors }: AppTheme) =>
       paddingBottom: spacing.xs,
       borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: colors.border,
+    },
+    landscapeHeader: {
+      paddingBottom: 2,
     },
     headerRow: {
       flexDirection: 'row',
@@ -1840,13 +1841,22 @@ const makeStyles = ({ colors }: AppTheme) =>
     },
     listWrap: {
       flex: 1,
+      minHeight: 0,
+      minWidth: 0,
     },
     messageContent: {
+      width: '100%',
       flexGrow: 1,
       paddingHorizontal: spacing.lg,
       paddingTop: spacing.md,
       paddingBottom: spacing.lg,
       gap: spacing.lg,
+    },
+    landscapeMessageContent: {
+      paddingHorizontal: spacing.md,
+      paddingTop: spacing.sm,
+      paddingBottom: spacing.md,
+      gap: spacing.md,
     },
     jumpButton: {
       alignSelf: 'center',
@@ -1915,13 +1925,19 @@ const makeStyles = ({ colors }: AppTheme) =>
       color: colors.textMuted,
       fontSize: 14,
     },
-    composerAvoiding: {
-      backgroundColor: colors.background,
-    },
     composerWrap: {
+      width: '100%',
+      maxWidth: '100%',
+      minWidth: 0,
+      flexShrink: 0,
       paddingHorizontal: spacing.md,
       paddingTop: 4,
       gap: 4,
+    },
+    landscapeComposer: {
+      paddingHorizontal: spacing.sm,
+      paddingTop: 2,
+      gap: 2,
     },
     taskBanner: {
       flexDirection: 'row',

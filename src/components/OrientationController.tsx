@@ -2,15 +2,11 @@ import * as ScreenOrientation from 'expo-screen-orientation';
 import { useEffect } from 'react';
 import { Platform } from 'react-native';
 
-import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
-
 /**
- * Tablets may rotate freely. Phones keep the original portrait behavior even
- * though app.json no longer applies a global orientation lock.
+ * Let the device follow its own orientation. app.json already requests the
+ * default orientation; this controller only releases any stale native lock.
  */
 export function OrientationController() {
-  const { isTablet } = useResponsiveLayout();
-
   useEffect(() => {
     if (Platform.OS === 'web') {
       return;
@@ -20,24 +16,18 @@ export function OrientationController() {
 
     void (async () => {
       try {
-        if (cancelled) {
-          return;
-        }
-
-        if (isTablet) {
+        if (!cancelled) {
           await ScreenOrientation.unlockAsync();
-        } else {
-          await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);
         }
       } catch (error) {
-        console.warn('Could not apply the device orientation policy.', error);
+        console.warn('Could not release the device orientation lock.', error);
       }
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [isTablet]);
+  }, []);
 
   return null;
 }

@@ -3,7 +3,14 @@ import type { PickedAttachment } from '@/lib/chat-attachments';
 import type { ToolExecutionEvent } from '@/lib/chat';
 import type { HybridTaskState } from '@/lib/hybrid-agent/types';
 
-export type ChatTurnStatus = 'idle' | 'sending' | 'streaming' | 'done' | 'failed' | 'stopped';
+export type ChatTurnStatus =
+  | 'idle'
+  | 'sending'
+  | 'streaming'
+  | 'saving'
+  | 'done'
+  | 'failed'
+  | 'stopped';
 
 export type ChatTurnFailureKind =
   | 'offline'
@@ -23,6 +30,8 @@ export type ChatTurnPayload = {
   userMessageId?: number | null;
   /** Regeneration reuses the stored user turn and drops the reply being replaced. */
   historyMode?: ChatTurnHistoryMode;
+  /** Assistant row replaced by a regenerate or an interrupted-reply retry. */
+  replaceAssistantMessageId?: number | null;
 };
 
 export type ChatTurnFailure = {
@@ -54,6 +63,7 @@ export type ChatTurnAction =
   | { type: 'start'; payload: ChatTurnPayload }
   | { type: 'stream'; text: string }
   | { type: 'tool'; events: ToolExecutionEvent[] }
+  | { type: 'saving'; taskNotice: TaskNotice }
   | { type: 'succeeded'; taskNotice: TaskNotice; clearPayload: boolean }
   | { type: 'failed'; failure: ChatTurnFailure }
   | { type: 'stopRequested' }
@@ -71,7 +81,7 @@ export const initialChatTurnState: ChatTurnState = {
 };
 
 export function isTurnActive(status: ChatTurnStatus): boolean {
-  return status === 'sending' || status === 'streaming';
+  return status === 'sending' || status === 'streaming' || status === 'saving';
 }
 
 export function turnReducer(state: ChatTurnState, action: ChatTurnAction): ChatTurnState {
@@ -95,6 +105,13 @@ export function turnReducer(state: ChatTurnState, action: ChatTurnAction): ChatT
       return {
         ...state,
         toolEvents: action.events,
+      };
+    case 'saving':
+      return {
+        ...state,
+        status: 'saving',
+        streamedText: '',
+        taskNotice: action.taskNotice,
       };
     case 'succeeded':
       return {

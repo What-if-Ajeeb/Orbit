@@ -61,7 +61,30 @@ function makeDb() {
   });
 
   const db = {
-    getFirstAsync: vi.fn(async (_sql: string, ...params: unknown[]) => {
+    execAsync: vi.fn(async (_sql: string) => []),
+    getFirstAsync: vi.fn(async (sql: string, ...params: unknown[]) => {
+      if (sql.includes('WHERE id = ? AND user_id = ? AND conversation_id = ?')) {
+        const id = params[0] as number;
+        const userId = params[1] as number;
+        const conversationId = params[2] as number;
+        const row = messages.find(
+          (item) =>
+            item.id === id &&
+            item.user_id === userId &&
+            item.conversation_id === conversationId
+        );
+
+        return row
+          ? {
+              id: row.id,
+              role: row.role,
+              content: row.content,
+              meta: row.meta,
+              created_at: row.created_at,
+            }
+          : null;
+      }
+
       const id = params[0] as number;
       const userId = params[1] as number;
       const row = conversations.find(
@@ -158,7 +181,43 @@ function makeDb() {
         return { lastInsertRowId: id, changes: 1 };
       }
 
+      if (sql.startsWith('UPDATE messages')) {
+        const content = params[0] as string;
+        const meta = (params[1] as string | null) ?? null;
+        const id = params[2] as number;
+        const userId = params[3] as number;
+        const conversationId = params[4] as number;
+        const row = messages.find(
+          (item) =>
+            item.id === id &&
+            item.user_id === userId &&
+            item.conversation_id === conversationId
+        );
+
+        if (row) {
+          row.content = content;
+          row.meta = meta;
+        }
+
+        return { changes: row ? 1 : 0 };
+      }
+
       if (sql.startsWith('UPDATE conversations')) {
+        if (sql.includes('updated_at') && !sql.includes('CASE')) {
+          const now = params[0] as number;
+          const id = params[1] as number;
+          const userId = params[2] as number;
+          const row = conversations.find(
+            (item) => item.id === id && item.user_id === userId
+          );
+
+          if (row) {
+            row.updated_at = now;
+          }
+
+          return { changes: row ? 1 : 0 };
+        }
+
         if (sql.includes('CASE')) {
           const title = params[0] as string;
           const now = params[2] as number;
@@ -390,5 +449,30 @@ describe('SQLite chat store', () => {
     const escaped = await store.searchMessages(1, conversation.id, '100%');
     expect(escaped.map((hit) => hit.content)).toEqual(['Reminder set for 100% of the bill']);
     expect(await store.searchMessages(1, conversation.id, '')).toEqual([]);
+  });
+
+  it('replaces an assistant message in place without creating a duplicate', async () => {
+    const db = makeDb();
+    const store = createSqliteChatStore(db);
+    const conversation = await store.createConversation(1, 'New chat', 'research');
+
+    await store.addMessage(1, conversation.id, 'user', 'Question');
+    const original = await store.addMessage(1, conversation.id, 'assistant', 'First answer');
+    const replaced = await store.updateMessage(
+      1,
+      conversation.id,
+      original.id,
+      'Revised answer',
+      [],
+      [],
+      { agentId: 'research' }
+    );
+
+    expect(replaced?.id).toBe(original.id);
+    expect(replaced?.content).toBe('Revised answer');
+
+    const messages = await store.listMessages(1, conversation.id);
+    expect(messages).toHaveLength(2);
+    expect(messages[1]).toMatchObject({ id: original.id, content: 'Revised answer' });
   });
 });

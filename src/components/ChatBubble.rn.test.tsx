@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 import React from 'react';
-import { render } from '@testing-library/react-native';
+import { act, fireEvent, render } from '@testing-library/react-native';
 
 import type { AgentTask } from '@/lib/agent-runtime/types';
 import type { ChatAttachment, ChatMessage } from '@/lib/chat';
@@ -214,6 +214,42 @@ describe('ChatBubble structured output', () => {
     expect(view.getByText('photo.jpg')).toBeTruthy();
     expect(view.getByText('Image')).toBeTruthy();
     expect(hasEmptyTextChild(view.toJSON())).toBe(false);
+  });
+
+  it('keeps message rows flex-shrinkable so long replies cannot overflow horizontally', async () => {
+    const view = await render(<ChatBubble message={message()} />);
+    const wrap = view.getByText('Report ready').parent?.parent;
+
+    expect(wrap?.props.style).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ minWidth: 0, flexShrink: 1, maxWidth: '92%' }),
+      ])
+    );
+  });
+
+  it('opens an image attachment in a local full screen viewer', async () => {
+    const view = await render(
+      <ChatBubble
+        message={message({
+          role: 'user',
+          content: '',
+          attachments: [imageAttachment()],
+          artifacts: [],
+          traces: [],
+        })}
+      />
+    );
+
+    expect(view.queryByLabelText('Full screen image photo.jpg')).toBeNull();
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('View image attachment photo.jpg'));
+    });
+    expect(view.getByLabelText('Full screen image photo.jpg')).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Close image preview'));
+    });
+    expect(view.queryByLabelText('Full screen image photo.jpg')).toBeNull();
   });
 
   it('groups message text and attachments inside one bubble', async () => {

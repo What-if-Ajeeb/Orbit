@@ -3,7 +3,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { memo, useEffect, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AgentActionCard } from '@/components/actions/AgentActionCard';
 import { ToolStatusList } from '@/components/ToolStatusList';
@@ -14,7 +14,7 @@ import { artifactTypeLabel, type ArtifactRef, type ArtifactType } from '@/lib/ar
 import type { AgentTask } from '@/lib/agent-runtime/types';
 import type { ChatAttachment, ChatMessage } from '@/lib/chat';
 import { hasChatMarkdown } from '@/lib/chat-markdown';
-import { radius, spacing } from '@/theme';
+import { layout, radius, spacing } from '@/theme';
 
 import { MarkdownText } from './MarkdownText';
 
@@ -115,13 +115,20 @@ type ChatBubbleProps = {
   task?: AgentTask | null;
 };
 
-function AttachmentCard({ attachment }: { attachment: ChatAttachment }) {
+function AttachmentCard({
+  attachment,
+  onOpenImage,
+}: {
+  attachment: ChatAttachment;
+  onOpenImage: (attachment: ChatAttachment) => void;
+}) {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
+  const isImage = attachment.kind === 'image';
 
-  return (
-    <View style={styles.attachmentCard}>
-      {attachment.kind === 'image' ? (
+  const content = (
+    <>
+      {isImage ? (
         <Image resizeMode="cover" source={{ uri: attachment.uri }} style={styles.attachmentThumb} />
       ) : (
         <View style={styles.attachmentIcon}>
@@ -132,11 +139,27 @@ function AttachmentCard({ attachment }: { attachment: ChatAttachment }) {
         <Text numberOfLines={1} style={styles.attachmentName}>
           {attachment.name}
         </Text>
-        <Text style={styles.attachmentMeta}>
-          {attachment.kind === 'image' ? 'Image' : attachment.mimeType}
+        <Text numberOfLines={1} style={styles.attachmentMeta}>
+          {isImage ? 'Image' : attachment.mimeType}
         </Text>
       </View>
-    </View>
+    </>
+  );
+
+  if (!isImage) {
+    return <View style={styles.attachmentCard}>{content}</View>;
+  }
+
+  return (
+    <Pressable
+      accessibilityHint="Opens the image full screen"
+      accessibilityLabel={`View image attachment ${attachment.name}`}
+      accessibilityRole="button"
+      onPress={() => onOpenImage(attachment)}
+      style={({ pressed }) => [styles.attachmentCard, pressed && styles.attachmentPressed]}
+    >
+      {content}
+    </Pressable>
   );
 }
 
@@ -147,6 +170,7 @@ export const ChatBubble = memo(function ChatBubble({
 }: ChatBubbleProps) {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
+  const [viewingImage, setViewingImage] = useState<ChatAttachment | null>(null);
   const isUser = message.role === 'user';
   const attachments = message.attachments ?? [];
   const hasText = message.content.trim().length > 0;
@@ -189,7 +213,11 @@ export const ChatBubble = memo(function ChatBubble({
           {hasAttachments ? (
             <View style={styles.attachments}>
               {attachments.map((attachment) => (
-                <AttachmentCard key={attachment.id} attachment={attachment} />
+                <AttachmentCard
+                  key={attachment.id}
+                  attachment={attachment}
+                  onOpenImage={setViewingImage}
+                />
               ))}
             </View>
           ) : null}
@@ -252,6 +280,35 @@ export const ChatBubble = memo(function ChatBubble({
           ))}
         </View>
       ) : null}
+
+      <Modal
+        visible={viewingImage !== null}
+        transparent={false}
+        animationType="fade"
+        onRequestClose={() => setViewingImage(null)}
+      >
+        <View style={styles.viewer}>
+          <View style={styles.viewerHeader}>
+            <Pressable
+              accessibilityLabel="Close image preview"
+              accessibilityRole="button"
+              onPress={() => setViewingImage(null)}
+              style={({ pressed }) => [styles.viewerClose, pressed && styles.viewerClosePressed]}
+            >
+              <Ionicons name="close" size={20} color={colors.text} />
+            </Pressable>
+          </View>
+          {viewingImage ? (
+            <Image
+              accessibilityLabel={`Full screen image ${viewingImage.name}`}
+              accessibilityRole="image"
+              resizeMode="contain"
+              source={{ uri: viewingImage.uri }}
+              style={styles.viewerImage}
+            />
+          ) : null}
+        </View>
+      </Modal>
     </View>
   );
 });
@@ -260,6 +317,8 @@ const makeStyles = ({ colors }: AppTheme) =>
   StyleSheet.create({
   wrap: {
     maxWidth: '92%',
+    minWidth: 0,
+    flexShrink: 1,
     gap: 5,
   },
   wrapUser: {
@@ -282,7 +341,11 @@ const makeStyles = ({ colors }: AppTheme) =>
     fontWeight: '700',
     letterSpacing: 1.4,
   },
-  bubble: {},
+  bubble: {
+    maxWidth: '100%',
+    minWidth: 0,
+    flexShrink: 1,
+  },
   bubbleGroup: {
     gap: spacing.sm,
   },
@@ -298,6 +361,8 @@ const makeStyles = ({ colors }: AppTheme) =>
   },
   structuredBubble: {
     width: '100%',
+    maxWidth: '100%',
+    minWidth: 0,
     borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.border,
@@ -314,8 +379,11 @@ const makeStyles = ({ colors }: AppTheme) =>
   },
   text: {
     color: colors.text,
+    flexShrink: 1,
     fontSize: 16,
     lineHeight: 24,
+    maxWidth: '100%',
+    minWidth: 0,
   },
   interrupted: {
     color: colors.textFaint,
@@ -329,6 +397,8 @@ const makeStyles = ({ colors }: AppTheme) =>
   attachments: {
     gap: 6,
     alignSelf: 'stretch',
+    maxWidth: '100%',
+    minWidth: 0,
   },
   artifacts: {
     gap: 6,
@@ -336,27 +406,32 @@ const makeStyles = ({ colors }: AppTheme) =>
     alignSelf: 'stretch',
   },
   attachmentCard: {
-    minHeight: 48,
+    minHeight: layout.iconButton,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
+    alignSelf: 'stretch',
     backgroundColor: colors.surface,
     borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.border,
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.xs,
-    maxWidth: 320,
+    maxWidth: '100%',
+    minWidth: 0,
+  },
+  attachmentPressed: {
+    opacity: 0.75,
   },
   attachmentThumb: {
-    width: 34,
-    height: 34,
+    width: layout.iconButton,
+    height: layout.iconButton,
     borderRadius: radius.sm,
     backgroundColor: colors.surfaceAlt,
   },
   attachmentIcon: {
-    width: 34,
-    height: 34,
+    width: layout.iconButton,
+    height: layout.iconButton,
     borderRadius: radius.sm,
     backgroundColor: colors.surfaceAlt,
     alignItems: 'center',
@@ -365,6 +440,8 @@ const makeStyles = ({ colors }: AppTheme) =>
   attachmentCopy: {
     flex: 1,
     gap: 2,
+    maxWidth: '100%',
+    minWidth: 0,
   },
   attachmentName: {
     color: colors.text,
@@ -376,17 +453,18 @@ const makeStyles = ({ colors }: AppTheme) =>
     fontSize: 11,
   },
   card: {
-    minHeight: 48,
+    minHeight: layout.iconButton,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm + 2,
+    maxWidth: '100%',
+    minWidth: 0,
     backgroundColor: colors.surface,
     borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.border,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
-    maxWidth: 360,
   },
   cardPressed: {
     opacity: 0.75,
@@ -402,6 +480,8 @@ const makeStyles = ({ colors }: AppTheme) =>
   cardText: {
     flex: 1,
     gap: 2,
+    maxWidth: '100%',
+    minWidth: 0,
   },
   cardTitle: {
     color: colors.text,
@@ -444,5 +524,32 @@ const makeStyles = ({ colors }: AppTheme) =>
     flexShrink: 1,
     color: colors.textFaint,
     fontSize: 10,
+  },
+  viewer: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
+  viewerHeader: {
+    minHeight: layout.iconButton,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    paddingHorizontal: spacing.sm,
+  },
+  viewerClose: {
+    minWidth: layout.iconButton,
+    minHeight: layout.iconButton,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.pill,
+    backgroundColor: colors.surfaceAlt,
+  },
+  viewerClosePressed: {
+    opacity: 0.7,
+  },
+  viewerImage: {
+    flex: 1,
+    width: '100%',
+    minWidth: 0,
   },
   });
