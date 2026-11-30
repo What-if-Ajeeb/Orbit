@@ -31,7 +31,24 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": false,
+          "category": ["BROWSABLE", "DEFAULT"],
+          "data": [
+            {
+              "scheme": "orbit",
+              "host": "oauthredirect"
+            },
+            {
+              "scheme": "orbit",
+              "pathPrefix": "/oauthredirect"
+            }
+          ]
+        }
+      ]
     },
     "web": {
       "favicon": "./assets/app_icon_1024.png"
