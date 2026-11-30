@@ -1078,11 +1078,21 @@ describe('AgentChatView', () => {
     alertSpy.mockRestore();
   });
 
-  it('shows the configured provider and model in the composer pill', async () => {
+  it('keeps the provider out of the composer and opens model settings from chat options', async () => {
     const view = await render(<AgentChatView agent={AGENT} />);
 
-    await waitFor(() => expect(view.getByText('Ollama · local')).toBeTruthy());
-    expect(view.getByLabelText('Ollama · local. Open settings')).toBeTruthy();
+    await waitFor(() => expect(view.getByLabelText('Message Research Agent')).toBeTruthy());
+    expect(view.queryByLabelText('Ollama · local. Open settings')).toBeNull();
+    expect(view.getByText('Research Agent · Ollama · local')).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Chat options'));
+    });
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('AI model'));
+    });
+
+    expect(mockRouter.navigate).toHaveBeenCalledWith('/settings/models');
   });
 
   it('keeps the composer editable while a turn streams', async () => {
@@ -1272,17 +1282,55 @@ describe('AgentChatView', () => {
     listenerSpy.mockRestore();
   });
 
-  it('drops the bottom reserve and disclaimer while the keyboard is visible', async () => {
+  it('drops the bottom reserve while the keyboard is visible', async () => {
     mockTabletLayout.layout.keyboardVisible = true;
 
     const view = await render(<AgentChatView agent={AGENT} />);
 
     await waitFor(() => expect(view.getByLabelText('Message Research Agent')).toBeTruthy());
     expect(view.queryByText(/Images and text documents stay on this device/)).toBeNull();
-    const composerWrap = view.getByLabelText('Message Research Agent').parent?.parent;
+    const composerWrap = view.getByTestId('chat-composer-wrap');
     expect(composerWrap?.props.style).toEqual(
       expect.arrayContaining([expect.objectContaining({ paddingBottom: 0 })])
     );
+  });
+
+  it('uses the Orbit placeholder in master chat', async () => {
+    const master = { ...AGENT, id: 'master', name: 'Master Agent', role: 'master' as const };
+
+    const view = await render(<AgentChatView agent={master} />);
+
+    await waitFor(() => expect(view.getByLabelText('Reply to Orbit...')).toBeTruthy());
+    expect(view.queryByLabelText('Message Master Agent')).toBeNull();
+  });
+
+  it('grows a multiline draft up to the portrait cap and then scrolls', async () => {
+    mockTabletLayout.layout.width = 390;
+    mockTabletLayout.layout.height = 844;
+    mockTabletLayout.layout.layoutWidth = 390;
+    mockTabletLayout.layout.layoutHeight = 844;
+    mockTabletLayout.layout.keyboardVisible = false;
+
+    const view = await render(<AgentChatView agent={AGENT} />);
+    const input = view.getByLabelText('Message Research Agent');
+
+    expect(input.props.multiline).toBe(true);
+
+    await act(async () => {
+      fireEvent(input, 'contentSizeChange', { nativeEvent: { contentSize: { height: 40 } } });
+    });
+    expect(input.props.style).toEqual(
+      expect.arrayContaining([expect.objectContaining({ height: 60, maxHeight: 122 })])
+    );
+    expect(input.props.scrollEnabled).toBe(false);
+
+    await act(async () => {
+      fireEvent(input, 'contentSizeChange', { nativeEvent: { contentSize: { height: 240 } } });
+    });
+    expect(input.props.style).toEqual(
+      expect.arrayContaining([expect.objectContaining({ height: 122, maxHeight: 122 })])
+    );
+    expect(input.props.scrollEnabled).toBe(true);
   });
 
   it('applies compact spacing in landscape', async () => {

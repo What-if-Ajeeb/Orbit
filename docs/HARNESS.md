@@ -137,11 +137,11 @@ never change XP, bond, rewards or permissions. `/buddy pet` opens the card and
 plays a local heart burst; it grants no rewards. `/buddy off` and `/buddy mute`
 hide agent-activity reactions, while `/buddy on` and `/buddy unmute` restore the
 previous reaction level. These commands never reach the agent or chat storage.
-Typing `/` shows the small command hint list,
-and the composer footer reads “`<Name>` is here. It chimes in as you work.”,
-“Reactions use no AI.” and “Say `<Name>`'s name to get its take.” Settings
-states: “Reactions run on your phone and use no AI. Buddy only uses your AI
-provider when you ask it something.”
+Typing `/` shows the small command hint list. The composer stays a compact
+single bar with no permanent helper or provider text; the chat header shows the
+active provider and model, and **Chat options → AI model** opens the existing
+Settings → Models screen. Settings states: “Reactions run on your phone and use
+no AI. Buddy only uses your AI provider when you ask it something.”
 
 An explicit `/buddy soul` (or the card's **Invite a soul** button) asks the same
 narrow Buddy completion route once for a tiny quirk, capped at 80 characters.
