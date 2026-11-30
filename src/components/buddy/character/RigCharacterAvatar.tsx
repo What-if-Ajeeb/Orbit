@@ -251,15 +251,16 @@ export function RigCharacterAvatar({
 
   // Natural blink timer respects background, reduced motion, battery saver and sleep.
   useEffect(() => {
-    if (paused || reducedMotion || local === 'sleeping') return;
+    if (paused || reducedMotion || batterySaver || local === 'sleeping') return;
     let mounted = true;
-    let timeout: ReturnType<typeof setTimeout> | null = null;
+    let nextBlink: ReturnType<typeof setTimeout> | null = null;
+    let closeBlink: ReturnType<typeof setTimeout> | null = null;
     const schedule = () => {
-      timeout = setTimeout(() => {
+      nextBlink = setTimeout(() => {
         if (!mounted) return;
         setBlinkClosed(true);
         setLocal((previous) => transition(previous, { type: 'BLINK' }));
-        setTimeout(() => {
+        closeBlink = setTimeout(() => {
           if (!mounted) return;
           setBlinkClosed(false);
           setLocal((previous) => (previous === 'blink' ? 'idle' : previous));
@@ -270,9 +271,10 @@ export function RigCharacterAvatar({
     schedule();
     return () => {
       mounted = false;
-      if (timeout) clearTimeout(timeout);
+      if (nextBlink) clearTimeout(nextBlink);
+      if (closeBlink) clearTimeout(closeBlink);
     };
-  }, [local, paused, reducedMotion]);
+  }, [batterySaver, local, paused, reducedMotion]);
 
   // Talking mouth cadence; driven by the real speech start/stop callbacks in the screen.
   useEffect(() => {

@@ -136,6 +136,11 @@ export function useAppTheme(): ThemeContextValue {
   return context;
 }
 
+/** For isolated decorative components that can render in unit tests/previews. */
+export function useOptionalAppTheme(): ThemeContextValue | null {
+  return useContext(ThemeContext);
+}
+
 export type AppTheme = ThemeContextValue;
 
 /** Builds StyleSheet styles from the active palette. */

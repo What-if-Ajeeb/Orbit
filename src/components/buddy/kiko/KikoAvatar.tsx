@@ -136,17 +136,30 @@ export function KikoAvatar({ formId = 'fox_base', size = 280, state = 'idle', sp
   }, [animateAllowed, breath, ear, headTilt, stopLoops, tail]);
 
   useEffect(() => {
-    let mounted = true; let t: ReturnType<typeof setTimeout>;
-    if (paused || reducedMotion) return;
-    const blink = () => { t = setTimeout(() => {
-      if (!mounted) return;
-      setBlinkClosed(true);
-      setLocal((prev) => transition(prev, { type: 'BLINK' }));
-      setTimeout(() => { if (mounted) { setBlinkClosed(false); setLocal((prev) => (prev === 'blink' ? 'idle' : prev)); } }, 180);
-      blink();
-    }, 2600 + Math.random() * 2200); };
-    blink(); return () => { mounted = false; clearTimeout(t); };
-  }, [paused, reducedMotion]);
+    let mounted = true;
+    let nextBlink: ReturnType<typeof setTimeout> | null = null;
+    let closeBlink: ReturnType<typeof setTimeout> | null = null;
+    if (paused || reducedMotion || batterySaver) return;
+    const blink = () => {
+      nextBlink = setTimeout(() => {
+        if (!mounted) return;
+        setBlinkClosed(true);
+        setLocal((prev) => transition(prev, { type: 'BLINK' }));
+        closeBlink = setTimeout(() => {
+          if (!mounted) return;
+          setBlinkClosed(false);
+          setLocal((prev) => (prev === 'blink' ? 'idle' : prev));
+        }, 180);
+        blink();
+      }, 2600 + Math.random() * 2200);
+    };
+    blink();
+    return () => {
+      mounted = false;
+      if (nextBlink) clearTimeout(nextBlink);
+      if (closeBlink) clearTimeout(closeBlink);
+    };
+  }, [batterySaver, paused, reducedMotion]);
 
   useEffect(() => {
     if (!speaking || reducedMotion || paused) return;
@@ -238,6 +251,8 @@ export function KikoAvatar({ formId = 'fox_base', size = 280, state = 'idle', sp
   return (
     <View {...pan.panHandlers} style={{ width: size, height: size }}>
       <Pressable
+        accessibilityLabel="Kiko buddy"
+        accessibilityRole={interactive ? 'imagebutton' : 'image'}
         testID="kiko-pressable"
         disabled={!interactive}
         onPress={onPress}

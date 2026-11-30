@@ -1,8 +1,9 @@
 /* eslint-disable react-hooks/refs */
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing, Pressable, Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AccessibilityInfo, Animated, AppState, Easing, Pressable, Text, View } from 'react-native';
 import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, Stop } from 'react-native-svg';
 
+import { BuddyHearts } from './BuddyHearts';
 import { renderCharacter } from './renderer';
 import type { BuddyAccessory, BuddyAnimationState } from '@/lib/buddy/types';
 import { isTransient, transientMs } from '@/lib/buddy/engine/stateMachine';
@@ -17,6 +18,8 @@ type Props = {
   interactive?: boolean;
   /** Cosmetic-only overlay; never affects stats, permissions, or animations. */
   accessory?: BuddyAccessory;
+  /** Increment to show local petting hearts. Never stored or sent to the agent. */
+  heartPulse?: number;
 };
 
 type Palette = { fur: string; fur2: string; belly: string; ear: string; accent: string; eye: string };
@@ -50,16 +53,29 @@ const ACCESSORY_GLYPH: Record<BuddyAccessory, string> = {
   star: '★',
 };
 
-export function BuddyAvatar({ speciesId, formId, size = 220, state = 'idle', speaking = false, onStateChange, interactive = true, accessory = 'none' }: Props) {
-  const rendered = renderCharacter({ speciesId, formId, size, state, speaking, onStateChange, interactive });
+export function BuddyAvatar({ speciesId, formId, size = 220, state = 'idle', speaking = false, onStateChange, interactive = true, accessory = 'none', heartPulse = 0 }: Props) {
+  const [petPulse, setPetPulse] = useState(0);
+
+  const handleStateChange = useCallback((next: BuddyAnimationState) => {
+    if (next === 'petting') setPetPulse((current) => current + 1);
+    onStateChange?.(next);
+  }, [onStateChange]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- replay hearts when a parent starts petting
+    if (state === 'petting') setPetPulse((current) => current + 1);
+  }, [state]);
+
+  const rendered = renderCharacter({ speciesId, formId, size, state, speaking, onStateChange: handleStateChange, interactive });
   const avatar = rendered ?? (
-    <GenericBuddyAvatar speciesId={speciesId} size={size} state={state} onStateChange={onStateChange} interactive={interactive} />
+    <GenericBuddyAvatar speciesId={speciesId} size={size} state={state} onStateChange={handleStateChange} interactive={interactive} />
   );
   const glyph = ACCESSORY_GLYPH[accessory];
 
   return (
     <View style={{ width: size, height: size }}>
       {avatar}
+      <BuddyHearts trigger={heartPulse + petPulse} size={size} />
       {glyph ? (
         <View
           pointerEvents="none"
@@ -87,6 +103,7 @@ function GenericBuddyAvatar({ speciesId, size = 220, state = 'idle', onStateChan
   const [internal, setInternal] = useState<BuddyAnimationState>(state);
   const [blinkClosed, setBlinkClosed] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
+  const [paused, setPaused] = useState(AppState.currentState !== 'active');
   const anim = useRef(new Animated.Value(0)).current;
   const bounce = useRef(new Animated.Value(0)).current;
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -111,35 +128,45 @@ function GenericBuddyAvatar({ speciesId, size = 220, state = 'idle', onStateChan
   }, []);
 
   useEffect(() => {
-    if (reducedMotion) return;
+    const sub = AppState.addEventListener('change', (next) => setPaused(next !== 'active'));
+    return () => sub.remove();
+  }, []);
+
+  useEffect(() => {
+    if (paused || reducedMotion) return;
     const loop = Animated.loop(Animated.sequence([
       Animated.timing(anim, { toValue: 1, duration: 2200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
       Animated.timing(anim, { toValue: 0, duration: 2200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
     ]));
     loop.start();
     return () => loop.stop();
-  }, [anim, reducedMotion]);
+  }, [anim, paused, reducedMotion]);
 
   useEffect(() => {
-    if (reducedMotion) return;
+    if (paused || reducedMotion) return;
     let mounted = true;
-    let t: ReturnType<typeof setTimeout> | null = null;
+    let nextBlink: ReturnType<typeof setTimeout> | null = null;
+    let closeBlink: ReturnType<typeof setTimeout> | null = null;
     const schedule = () => {
-      t = setTimeout(() => {
+      nextBlink = setTimeout(() => {
         if (!mounted) return;
         setBlinkClosed(true);
-        setTimeout(() => { if (mounted) setBlinkClosed(false); }, 120);
+        closeBlink = setTimeout(() => { if (mounted) setBlinkClosed(false); }, 120);
         schedule();
       }, 2600 + Math.random() * 1800);
     };
     schedule();
-    return () => { mounted = false; if (t) clearTimeout(t); };
-  }, [reducedMotion]);
+    return () => {
+      mounted = false;
+      if (nextBlink) clearTimeout(nextBlink);
+      if (closeBlink) clearTimeout(closeBlink);
+    };
+  }, [paused, reducedMotion]);
 
   useEffect(() => {
     if (timer.current) clearTimeout(timer.current);
     if (isTransient(internal)) {
-      if (!reducedMotion) {
+      if (!paused && !reducedMotion) {
         Animated.sequence([
           Animated.timing(bounce, { toValue: -8, duration: 140, useNativeDriver: true }),
           Animated.timing(bounce, { toValue: 0, duration: 180, useNativeDriver: true }),
@@ -148,7 +175,7 @@ function GenericBuddyAvatar({ speciesId, size = 220, state = 'idle', onStateChan
       timer.current = setTimeout(() => { setInternal('idle'); onStateChange?.('idle'); }, transientMs(internal));
     }
     return () => { if (timer.current) clearTimeout(timer.current); };
-  }, [internal, bounce, onStateChange, reducedMotion]);
+  }, [internal, bounce, onStateChange, paused, reducedMotion]);
 
   // eslint-disable react-hooks/refs -- Animated interpolations are stable, created once from Animated.Value ref.
   const interp = useRef({
@@ -198,7 +225,15 @@ function GenericBuddyAvatar({ speciesId, size = 220, state = 'idle', onStateChan
   const trigger = (next: BuddyAnimationState) => { setInternal(next); onStateChange?.(next); };
 
   return (
-    <Pressable testID="buddy-generic-avatar" disabled={!interactive} onPress={() => trigger('tapped')} onLongPress={() => trigger('long-pressed')} style={{ width: size, height: size }}>
+    <Pressable
+      accessibilityLabel={`${speciesId} buddy`}
+      accessibilityRole={interactive ? 'imagebutton' : 'image'}
+      testID="buddy-generic-avatar"
+      disabled={!interactive}
+      onPress={() => trigger('tapped')}
+      onLongPress={() => trigger('long-pressed')}
+      style={{ width: size, height: size }}
+    >
       {/* eslint-disable react-hooks/refs -- stable Animated interpolation refs */}
       <Animated.View style={{ flex: 1, transform }}>
       {/* eslint-enable react-hooks/refs */}

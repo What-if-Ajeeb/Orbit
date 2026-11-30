@@ -54,6 +54,14 @@ describe('KikoAvatar', () => {
     await waitFor(() => expect(mockLoad).toHaveBeenCalledWith('fox_base_shiny'));
   });
 
+  it('labels the interactive avatar for screen readers', async () => {
+    const view = await render(<KikoAvatar />);
+    await waitFor(() => expect(view.getByTestId('kiko-pressable')).toBeTruthy());
+    const avatar = view.getByTestId('kiko-pressable');
+    expect(avatar.props.accessibilityRole).toBe('imagebutton');
+    expect(avatar.props.accessibilityLabel).toBe('Kiko buddy');
+  });
+
   it('emits tap and long press state changes', async () => {
     const onStateChange = jest.fn();
     const view = await render(<KikoAvatar onStateChange={onStateChange} />);
