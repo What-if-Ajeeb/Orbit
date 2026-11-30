@@ -184,14 +184,14 @@ describe('ChatBubble structured output', () => {
     expect(mockResultProps[0]?.task).toBe(task);
   });
 
-  it('renders safe markdown as selectable native text', async () => {
+  it('renders safe markdown without tap-to-select highlighting', async () => {
     const markdown = message({
       content: '# Heading\nUse **bold** and `code`.\n- first item\n<script>alert(1)</script>',
     });
 
     const view = await render(<ChatBubble message={markdown} />);
 
-    expect(view.getByText('Heading').props.selectable).toBe(true);
+    expect(view.getByText('Heading').props.selectable).toBeFalsy();
     expect(view.getByText('bold')).toBeTruthy();
     expect(view.getByText('code')).toBeTruthy();
     expect(view.getByText('first item')).toBeTruthy();

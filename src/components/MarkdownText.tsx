@@ -15,7 +15,7 @@ function Spans({ spans, styles }: { spans: ChatMarkdownSpan[]; styles: ReturnTyp
       {spans.map((span, index) => {
         if (span.style === 'code') {
           return (
-            <Text key={index} selectable style={styles.inlineCode}>
+            <Text key={index} style={styles.inlineCode}>
               {span.text}
             </Text>
           );
@@ -23,7 +23,7 @@ function Spans({ spans, styles }: { spans: ChatMarkdownSpan[]; styles: ReturnTyp
 
         if (span.style === 'bold') {
           return (
-            <Text key={index} selectable style={styles.bold}>
+            <Text key={index} style={styles.bold}>
               {span.text}
             </Text>
           );
@@ -31,14 +31,14 @@ function Spans({ spans, styles }: { spans: ChatMarkdownSpan[]; styles: ReturnTyp
 
         if (span.style === 'italic') {
           return (
-            <Text key={index} selectable style={styles.italic}>
+            <Text key={index} style={styles.italic}>
               {span.text}
             </Text>
           );
         }
 
         return (
-          <Text key={index} selectable>
+          <Text key={index}>
             {span.text}
           </Text>
         );
@@ -47,7 +47,7 @@ function Spans({ spans, styles }: { spans: ChatMarkdownSpan[]; styles: ReturnTyp
   );
 }
 
-/** Renders the safe chat Markdown model as selectable native text. */
+/** Renders the safe chat Markdown model as native text. */
 export function MarkdownText({ content, muted = false }: MarkdownTextProps) {
   const styles = useStyles(makeStyles);
   const blocks = parseChatMarkdown(content);
@@ -59,7 +59,7 @@ export function MarkdownText({ content, muted = false }: MarkdownTextProps) {
           return (
             <View key={blockIndex} style={styles.codeBlock}>
               {block.language ? <Text style={styles.codeLanguage}>{block.language}</Text> : null}
-              <Text selectable style={styles.code}>
+              <Text style={styles.code}>
                 {block.text}
               </Text>
             </View>
@@ -70,7 +70,7 @@ export function MarkdownText({ content, muted = false }: MarkdownTextProps) {
           return (
             <View key={blockIndex} style={styles.list}>
               {block.items.map((item, itemIndex) => (
-                <Text key={itemIndex} selectable style={[styles.listItem, muted && styles.muted]}>
+                <Text key={itemIndex} style={[styles.listItem, muted && styles.muted]}>
                   {block.ordered ? `${itemIndex + 1}. ` : '• '}
                   <Spans spans={item} styles={styles} />
                 </Text>
@@ -81,7 +81,7 @@ export function MarkdownText({ content, muted = false }: MarkdownTextProps) {
 
         if (block.type === 'quote') {
           return (
-            <Text key={blockIndex} selectable style={[styles.quote, muted && styles.muted]}>
+            <Text key={blockIndex} style={[styles.quote, muted && styles.muted]}>
               <Spans spans={block.spans} styles={styles} />
             </Text>
           );
@@ -91,7 +91,6 @@ export function MarkdownText({ content, muted = false }: MarkdownTextProps) {
           return (
             <Text
               key={blockIndex}
-              selectable
               style={[
                 styles.heading,
                 block.level === 2 && styles.headingTwo,
@@ -107,7 +106,6 @@ export function MarkdownText({ content, muted = false }: MarkdownTextProps) {
         return (
           <Text
             key={blockIndex}
-            selectable
             style={[styles.paragraph, muted && styles.muted]}
           >
             <Spans spans={block.spans} styles={styles} />
