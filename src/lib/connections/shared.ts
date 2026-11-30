@@ -2,7 +2,8 @@ import { ConnectionError } from './types';
 
 export const API_TIMEOUT_MS = 20_000;
 export const REFRESH_MARGIN_MS = 60_000;
-export const AUTH_TIMEOUT_MS = 20_000;
+/** Browser consent + HTTPS callback + deep-link return needs real wall-clock time. */
+export const AUTH_TIMEOUT_MS = 120_000;
 
 /** Environment values are build-time constants; read and trim them once. */
 export function getConnectionEnv(name: string): string {
@@ -85,6 +86,13 @@ export async function promptWithAppRedirect<TDiscovery, TResult>(
   } finally {
     request.redirectUri = providerRedirectUri;
   }
+}
+
+/** Canonical app return URL used after the HTTPS provider callback forwards. */
+export function appOAuthRedirectUri(scheme = 'orbit'): string {
+  // Prefer host form (orbit://oauthredirect) so it matches docs/oauth/callback.html
+  // and Android intent-filters that key off host=oauthredirect.
+  return `${scheme}://oauthredirect`;
 }
 
 /** Redacts bearer tokens and secret-like assignments without changing content length. */
