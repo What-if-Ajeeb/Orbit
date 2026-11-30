@@ -26,6 +26,7 @@ import { grantBuddyReward } from '@/lib/buddy/reward-ledger';
 import {
   isReactionAllowed,
   loadBuddyReactionMode,
+  saveBuddyReactionMode,
   type BuddyReactionMode,
 } from '@/lib/buddy/reaction-settings';
 import { getActiveBuddy, getUserBuddy } from '@/lib/buddy/store';
@@ -37,6 +38,8 @@ export type BuddyReactionsSnapshot = {
   /** Last sanitized observations, used only by opt-in ask-by-name context. */
   events: BuddyAgentEvent[];
   mode: BuddyReactionMode;
+  /** Updates the device preference and the live provider state together. */
+  setReactionMode: (mode: BuddyReactionMode) => Promise<BuddyReactionMode>;
   dismiss: () => void;
 };
 
@@ -50,7 +53,13 @@ export function BuddyReactionProvider({ children }: { children: ReactNode }) {
   const [reaction, setReaction] = useState<ReactionDecision | null>(null);
   const [recent, setRecent] = useState<BuddyReactionRecord[]>([]);
   const [events, setEvents] = useState<BuddyAgentEvent[]>([]);
-  const [reactionMode, setReactionMode] = useState<BuddyReactionMode>('full');
+  const [reactionMode, setReactionModeState] = useState<BuddyReactionMode>('full');
+
+  const setReactionMode = useCallback(async (mode: BuddyReactionMode) => {
+    const saved = await saveBuddyReactionMode(mode);
+    setReactionModeState(saved);
+    return saved;
+  }, []);
 
   const buddyRef = useRef<UserBuddy | null>(null);
   const cooldownRef = useRef(new BuddyCooldowns());
@@ -91,10 +100,10 @@ export function BuddyReactionProvider({ children }: { children: ReactNode }) {
 
     void loadBuddyReactionMode()
       .then((saved) => {
-        if (active) setReactionMode(saved);
+        if (active) setReactionModeState(saved);
       })
       .catch(() => {
-        if (active) setReactionMode('full');
+        if (active) setReactionModeState('full');
       });
 
     return () => {
@@ -235,8 +244,8 @@ export function BuddyReactionProvider({ children }: { children: ReactNode }) {
   }, [db, userId, reactionMode]);
 
   const value = useMemo<BuddyReactionsSnapshot>(
-    () => ({ reaction, recent, events, mode: reactionMode, dismiss }),
-    [dismiss, events, reaction, reactionMode, recent]
+    () => ({ reaction, recent, events, mode: reactionMode, setReactionMode, dismiss }),
+    [dismiss, events, reaction, reactionMode, recent, setReactionMode]
   );
 
   return <BuddyReactionsContext.Provider value={value}>{children}</BuddyReactionsContext.Provider>;
@@ -245,7 +254,14 @@ export function BuddyReactionProvider({ children }: { children: ReactNode }) {
 export function useBuddyReactions(): BuddyReactionsSnapshot {
   const value = useContext(BuddyReactionsContext);
   if (!value) {
-    return { reaction: null, recent: [], events: [], mode: 'full', dismiss: () => undefined };
+    return {
+      reaction: null,
+      recent: [],
+      events: [],
+      mode: 'full',
+      setReactionMode: (mode) => saveBuddyReactionMode(mode),
+      dismiss: () => undefined,
+    };
   }
   return value;
 }

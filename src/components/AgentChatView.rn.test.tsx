@@ -216,7 +216,14 @@ jest.mock('@/lib/buddy/chat-settings', () => ({
   loadBuddyChatContextEnabled: jest.fn(async () => true),
 }));
 jest.mock('@/context/buddy-reactions', () => ({
-  useBuddyReactions: () => ({ reaction: null, recent: [], events: [], mode: 'full', dismiss: jest.fn() }),
+  useBuddyReactions: () => ({
+    reaction: null,
+    recent: [],
+    events: [],
+    mode: 'full',
+    setReactionMode: jest.fn(async (mode: string) => mode as never),
+    dismiss: jest.fn(),
+  }),
 }));
 jest.mock('@/components/buddy/BuddyAvatar', () => {
   const ReactModule = require('react');
