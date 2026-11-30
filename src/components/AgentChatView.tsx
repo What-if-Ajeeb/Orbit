@@ -22,7 +22,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AddToChatSheet } from '@/components/AddToChatSheet';
 import { AgentActivityTimeline } from '@/components/AgentActivityTimeline';
-import { BuddyReactionStrip } from '@/components/buddy/BuddyReactionStrip';
+import { DockedBuddyCompanion } from '@/components/buddy/DockedBuddyCompanion';
 import { ChatBubble } from '@/components/ChatBubble';
 import { ChatEmptyState } from '@/components/ChatEmptyState';
 import { ChatHistoryPanel } from '@/components/ChatHistoryPanel';
@@ -1177,7 +1177,7 @@ export function AgentChatView({
             { paddingBottom: bottomInset },
           ]}
         >
-          <BuddyReactionStrip />
+          <DockedBuddyCompanion />
 
           {error ? <FormError message={error} onDismiss={() => setError(null)} /> : null}
 

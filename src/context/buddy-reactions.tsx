@@ -34,6 +34,7 @@ import type { UserBuddy } from '@/lib/buddy/types';
 export type BuddyReactionsSnapshot = {
   reaction: ReactionDecision | null;
   recent: BuddyReactionRecord[];
+  mode: BuddyReactionMode;
   dismiss: () => void;
 };
 
@@ -50,6 +51,7 @@ export function BuddyReactionProvider({ children }: { children: ReactNode }) {
 
   const buddyRef = useRef<UserBuddy | null>(null);
   const cooldownRef = useRef(new BuddyCooldowns());
+  const lastTemplateIdRef = useRef<string | null>(null);
   const reducedMotionRef = useRef(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mountedRef = useRef(true);
@@ -112,6 +114,7 @@ export function BuddyReactionProvider({ children }: { children: ReactNode }) {
       }
 
       cooldownRef.current.reset();
+      lastTemplateIdRef.current = null;
       setReaction(null);
 
       try {
@@ -156,7 +159,11 @@ export function BuddyReactionProvider({ children }: { children: ReactNode }) {
           event,
           getBuddyCharacterProfile(buddy.speciesId),
           buddy,
-          { reducedMotion: reducedMotionRef.current, appActive: true }
+          {
+            reducedMotion: reducedMotionRef.current,
+            appActive: true,
+            previousTemplateId: lastTemplateIdRef.current ?? undefined,
+          }
         );
         if (decision.presentation === 'suppressed') return;
 
@@ -174,6 +181,7 @@ export function BuddyReactionProvider({ children }: { children: ReactNode }) {
         };
 
         if (mountedRef.current) {
+          lastTemplateIdRef.current = decision.templateId;
           setReaction(decision);
           setRecent((current) => [record, ...current.filter((item) => item.eventKey !== record.eventKey)].slice(0, 30));
         }
@@ -205,13 +213,13 @@ export function BuddyReactionProvider({ children }: { children: ReactNode }) {
 
         if (timerRef.current) clearTimeout(timerRef.current);
         timerRef.current = null;
-        if (decision.durationMs > 0) {
+        if (decision.dockDurationMs > 0) {
           timerRef.current = setTimeout(() => {
             timerRef.current = null;
             if (mountedRef.current) setReaction((current) =>
               current?.eventKey === decision.eventKey ? null : current
             );
-          }, decision.durationMs);
+          }, decision.dockDurationMs);
         }
       } catch (error) {
         console.warn('Buddy reaction could not be resolved.', error);
@@ -220,8 +228,8 @@ export function BuddyReactionProvider({ children }: { children: ReactNode }) {
   }, [db, userId, reactionMode]);
 
   const value = useMemo<BuddyReactionsSnapshot>(
-    () => ({ reaction, recent, dismiss }),
-    [dismiss, reaction, recent]
+    () => ({ reaction, recent, mode: reactionMode, dismiss }),
+    [dismiss, reaction, reactionMode, recent]
   );
 
   return <BuddyReactionsContext.Provider value={value}>{children}</BuddyReactionsContext.Provider>;
@@ -230,7 +238,7 @@ export function BuddyReactionProvider({ children }: { children: ReactNode }) {
 export function useBuddyReactions(): BuddyReactionsSnapshot {
   const value = useContext(BuddyReactionsContext);
   if (!value) {
-    return { reaction: null, recent: [], dismiss: () => undefined };
+    return { reaction: null, recent: [], mode: 'full', dismiss: () => undefined };
   }
   return value;
 }
