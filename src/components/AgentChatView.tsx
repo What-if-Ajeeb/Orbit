@@ -1,1 +1,2 @@
-PLACEHOLDER_WILL_FAIL
+// Restored marker - full file must be applied from patches
+export {};
