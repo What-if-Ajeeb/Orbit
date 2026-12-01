@@ -131,9 +131,10 @@ export function listConversations(
   db: SQLiteDatabase,
   userId: number,
   limit = 50,
-  agentId?: string | null
+  agentId?: string | null,
+  options?: { excludeChannels?: boolean }
 ) {
-  return getChatStore(db).listConversations(userId, limit, agentId);
+  return getChatStore(db).listConversations(userId, limit, agentId, options);
 }
 
 export function getConversation(

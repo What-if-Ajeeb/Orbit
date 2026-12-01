@@ -1,15 +1,38 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { runInTransaction } from './db-transaction';
+import { migratePinnedPluginsToChannels } from './channels/migration';
 
 export const DATABASE_NAME = 'orbit.db';
+
+export type DbMigrationOptions = {
+  /**
+   * Injected by tests (and available to headless tooling) so migration never
+   * touches SecureStore while running a hermetic database check.
+   */
+  loadLegacyPinnedPluginIds?: () => Promise<readonly string[]>;
+  now?: () => number;
+};
+
+async function loadLegacyPinnedPluginIdsFromDevice(): Promise<readonly string[]> {
+  try {
+    const { loadPinnedPluginIds } = await import('./pinned-plugins');
+    return await loadPinnedPluginIds();
+  } catch (error) {
+    console.warn('Could not read legacy pinned plugins for migration.', error);
+    return [];
+  }
+}
 
 /**
  * Creates the local-only backend schema. Everything (accounts, sessions,
  * tasks and the agent conversation) lives in SQLite on the device.
  */
-export async function migrateDbIfNeeded(db: SQLiteDatabase): Promise<void> {
-  const DATABASE_VERSION = 21;
+export async function migrateDbIfNeeded(
+  db: SQLiteDatabase,
+  options: DbMigrationOptions = {}
+): Promise<void> {
+  const DATABASE_VERSION = 22;
 
   const result = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
   let currentDbVersion = result?.user_version ?? 0;
@@ -1393,6 +1416,75 @@ export async function migrateDbIfNeeded(db: SQLiteDatabase): Promise<void> {
     `);
 
     currentDbVersion = 21;
+  }
+
+  if (currentDbVersion === 21) {
+    // Channels are persistent, named conversations. `plugin_id` is a label and
+    // icon source only; it does not scope the agent tool registry.
+    const conversationColumns = await db.getAllAsync<{ name: string }>(
+      'PRAGMA table_info(conversations)'
+    );
+    const hasChannelId = conversationColumns.some(
+      (column) => column.name === 'channel_id'
+    );
+
+    await db.execAsync(`
+      CREATE TABLE IF NOT EXISTS channels (
+        id TEXT PRIMARY KEY NOT NULL,
+        user_id INTEGER NOT NULL,
+        name TEXT NOT NULL COLLATE NOCASE,
+        plugin_id TEXT,
+        position INTEGER NOT NULL DEFAULT 0,
+        muted INTEGER NOT NULL DEFAULT 0,
+        last_read_at INTEGER,
+        archived_at INTEGER,
+        created_at INTEGER NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+      );
+
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_channels_user_name
+        ON channels (user_id, name);
+
+      CREATE INDEX IF NOT EXISTS idx_channels_user_position
+        ON channels (user_id, archived_at, position, created_at);
+    `);
+
+    if (!hasChannelId) {
+      await db.execAsync(`
+        ALTER TABLE conversations ADD COLUMN channel_id TEXT
+          REFERENCES channels (id) ON DELETE SET NULL;
+      `);
+    }
+
+    await db.execAsync(`
+      CREATE INDEX IF NOT EXISTS idx_conversations_user_channel
+        ON conversations (user_id, channel_id);
+
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_conversations_channel_unique
+        ON conversations (channel_id)
+        WHERE channel_id IS NOT NULL;
+    `);
+
+    // Read the legacy key before the transaction starts. The key is never
+    // deleted here, so a failed migration cannot lose the old pin list.
+    const loadLegacyPins =
+      options.loadLegacyPinnedPluginIds ?? loadLegacyPinnedPluginIdsFromDevice;
+    let pinnedPluginIds: readonly string[] = [];
+
+    try {
+      pinnedPluginIds = await loadLegacyPins();
+    } catch (error) {
+      console.warn('Could not load legacy pinned plugins; channels start empty.', error);
+    }
+
+    if (pinnedPluginIds.length > 0) {
+      await migratePinnedPluginsToChannels(db, {
+        pinnedPluginIds,
+        now: options.now?.() ?? Date.now(),
+      });
+    }
+
+    currentDbVersion = 22;
   }
 
   if (currentDbVersion !== DATABASE_VERSION) {

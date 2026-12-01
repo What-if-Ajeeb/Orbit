@@ -21,6 +21,7 @@ const SCHEMA = `
     user_id INTEGER NOT NULL,
     title TEXT NOT NULL DEFAULT '',
     agent_id TEXT,
+    channel_id TEXT,
     created_at INTEGER NOT NULL DEFAULT 0,
     updated_at INTEGER NOT NULL DEFAULT 0
   );

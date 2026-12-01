@@ -83,6 +83,8 @@ export type Conversation = {
   title: string;
   messageCount: number;
   agentId: string | null;
+  /** Set when this conversation belongs to a channel. */
+  channelId: string | null;
   createdAt: number;
   updatedAt: number;
 };
@@ -96,7 +98,8 @@ export type ChatStore = {
   listConversations(
     userId: number,
     limit?: number,
-    agentId?: string | null
+    agentId?: string | null,
+    options?: { excludeChannels?: boolean }
   ): Promise<Conversation[]>;
   getConversation(userId: number, conversationId: number): Promise<Conversation | null>;
   createConversation(userId: number, title?: string, agentId?: string | null): Promise<Conversation>;
@@ -161,12 +164,13 @@ type ConversationRow = {
   title: string;
   message_count: number;
   agent_id: string | null;
+  channel_id: string | null;
   created_at: number;
   updated_at: number;
 };
 
 const CONVERSATION_SELECT = `
-  SELECT c.id, c.user_id, c.title, c.agent_id, c.created_at, c.updated_at,
+  SELECT c.id, c.user_id, c.title, c.agent_id, c.channel_id, c.created_at, c.updated_at,
     (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id) AS message_count
   FROM conversations c
 `;
@@ -398,6 +402,7 @@ function toConversation(row: ConversationRow): Conversation {
     title: row.title,
     messageCount: row.message_count,
     agentId: row.agent_id,
+    channelId: row.channel_id ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -511,14 +516,26 @@ export function createSqliteChatStore(db: SQLiteDatabase): ChatStore {
   }
 
   return {
-    async listConversations(userId, limit = 50, agentId = undefined) {
+    async listConversations(
+      userId,
+      limit = 50,
+      agentId = undefined,
+      options = {}
+    ) {
       const scoped = agentId === undefined || agentId === null;
+      const conditions = [
+        'c.user_id = ?',
+        scoped ? '' : 'c.agent_id = ?',
+        options.excludeChannels ? 'c.channel_id IS NULL' : '',
+      ].filter(Boolean);
+      const params: (number | string)[] = scoped ? [userId] : [userId, agentId];
+
       const rows = await db.getAllAsync<ConversationRow>(
         `${CONVERSATION_SELECT}
-         WHERE c.user_id = ? ${scoped ? '' : 'AND c.agent_id = ?'}
+         WHERE ${conditions.join(' AND ')}
          ORDER BY c.updated_at DESC, c.id DESC
          LIMIT ?`,
-        ...(scoped ? [userId] : [userId, agentId]),
+        ...params,
         Math.min(Math.max(limit, 1), 100)
       );
 
@@ -548,6 +565,7 @@ export function createSqliteChatStore(db: SQLiteDatabase): ChatStore {
         title: clean,
         messageCount: 0,
         agentId: cleanAgentId,
+        channelId: null,
         createdAt: now,
         updatedAt: now,
       };
