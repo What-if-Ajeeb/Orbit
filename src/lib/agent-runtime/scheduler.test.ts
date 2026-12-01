@@ -47,6 +47,8 @@ const mocks = vi.hoisted(() => {
     registerBackgroundTask: vi.fn<
       (taskName: string, options: { minimumInterval: number }) => Promise<void>
     >(async () => undefined),
+    runMonitoringBackgroundWork: vi.fn(async () => ({ ran: false })),
+    runMonitoringCatchUp: vi.fn(async () => ({ ran: false })),
   };
 });
 
@@ -78,6 +80,10 @@ vi.mock('../workflows', () => ({
   },
 }));
 vi.mock('./orchestrator', () => ({ runAgentTurn: mocks.runAgentTurn }));
+vi.mock('../monitoring/worker', () => ({
+  runMonitoringBackgroundWork: mocks.runMonitoringBackgroundWork,
+  runMonitoringCatchUp: mocks.runMonitoringCatchUp,
+}));
 
 const moduleScopeTaskDefinitions = mocks.defineTask.mock.calls.slice();
 
@@ -110,6 +116,14 @@ describe('Android agent recovery worker', () => {
       expect.any(Function),
     ]);
     expect(MIN_BACKGROUND_INTERVAL_MINUTES).toBe(15);
+  });
+
+  it('shares the one worker with monitoring catch-up', async () => {
+    const executor = moduleScopeTaskDefinitions[0]?.[1];
+    expect(executor).toBeTypeOf('function');
+
+    await expect(executor?.()).resolves.toBe(true);
+    expect(mocks.runMonitoringBackgroundWork).toHaveBeenCalledOnce();
   });
 
   it('runs a due schedule once, persists the task, and does not repeat it', async () => {
@@ -207,5 +221,6 @@ describe('Android agent recovery worker', () => {
     expect(mocks.registerBackgroundTask).toHaveBeenCalledWith(AGENT_RECOVERY_TASK_NAME, {
       minimumInterval: MIN_BACKGROUND_INTERVAL_MINUTES,
     });
+    expect(mocks.runMonitoringCatchUp).toHaveBeenCalledWith(db, 1);
   });
 });

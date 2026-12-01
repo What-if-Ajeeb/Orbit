@@ -4,6 +4,7 @@ import {
   Activity,
   Bell,
   Brain,
+  Eye,
   ChevronRight,
   CircleHelp,
   Cloud,
@@ -53,6 +54,7 @@ import {
   loadBuddyReactionMode,
   type BuddyReactionMode,
 } from '@/lib/buddy/reaction-settings';
+import { loadMonitorSettings } from '@/lib/monitoring/settings';
 import {
   getNotificationPermission,
   type NotificationPermissionState,
@@ -102,6 +104,7 @@ export default function SettingsScreen() {
   const [aiSettings, setAiSettings] = useState<AiSettings | null>(null);
   const [buddyReactionMode, setBuddyReactionMode] = useState<BuddyReactionMode>('full');
   const [permission, setPermission] = useState<NotificationPermissionState>('undetermined');
+  const [monitoringEnabled, setMonitoringEnabled] = useState(false);
   const [query, setQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
   const searchRef = useRef<TextInputInstance | null>(null);
@@ -297,6 +300,16 @@ export default function SettingsScreen() {
             value: PERMISSION_VALUES[permission],
             keywords: ['reminders', 'alerts', 'push', 'permission'],
           },
+          {
+            id: 'monitoring',
+            group: 'Activity',
+            title: 'Orbit monitoring',
+            description: 'Local morning brief, follow-up alerts and scan history.',
+            icon: Eye,
+            href: '/settings/monitoring' as Href,
+            value: monitoringEnabled ? 'On' : 'Off',
+            keywords: ['brief', 'monitor', 'alerts', 'proactive', 'quiet hours', 'scan'],
+          },
         ],
       },
       {
@@ -352,6 +365,7 @@ export default function SettingsScreen() {
       aiSettings?.artifactCdnjsAllowed,
       aiSettings?.model,
       buddyReactionMode,
+      monitoringEnabled,
       permission,
       snapshot.stats.installed,
     ]
@@ -362,16 +376,18 @@ export default function SettingsScreen() {
       let active = true;
 
       void (async () => {
-        const [nextSettings, nextPermission, nextReactionMode] = await Promise.all([
+        const [nextSettings, nextPermission, nextReactionMode, monitorSettings] = await Promise.all([
           loadAiSettings(),
           getNotificationPermission(),
           loadBuddyReactionMode(),
+          loadMonitorSettings(),
         ]);
 
         if (active) {
           setAiSettings(nextSettings);
           setPermission(nextPermission);
           setBuddyReactionMode(nextReactionMode);
+          setMonitoringEnabled(monitorSettings.enabled);
         }
       })();
 

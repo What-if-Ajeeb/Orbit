@@ -1,0 +1,55 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import { buildBriefSummary } from './ai-brief';
+import { buildBrief } from './brief';
+import { DEFAULT_MONITOR_SETTINGS } from './types';
+
+const mocks = vi.hoisted(() => ({
+  loadAiSettings: vi.fn(async () => ({})),
+  isAiConfigured: vi.fn(() => true),
+  requestCompletion: vi.fn(async () => ({ text: 'AI note' })),
+}));
+
+vi.mock('../ai/settings', () => ({
+  loadAiSettings: mocks.loadAiSettings,
+  isAiConfigured: mocks.isAiConfigured,
+}));
+vi.mock('../ai/providers', () => ({ requestCompletion: mocks.requestCompletion }));
+
+const now = new Date(2026, 0, 2, 8, 0, 0).getTime();
+const brief = buildBrief({
+  findings: [
+    {
+      fingerprint: 'tasks:1:due',
+      source: 'tasks',
+      kind: 'due',
+      itemId: '1',
+      title: 'Pay rent',
+      occurredAt: now + 60 * 60 * 1000,
+    },
+  ],
+  settings: DEFAULT_MONITOR_SETTINGS,
+  now,
+});
+
+describe('opt-in AI brief', () => {
+  it('never calls AI by default', async () => {
+    const result = await buildBriefSummary({ brief, settings: DEFAULT_MONITOR_SETTINGS });
+
+    expect(result.usedAi).toBe(false);
+    expect(result.text).toContain('Pay rent');
+    expect(mocks.requestCompletion).not.toHaveBeenCalled();
+  });
+
+  it('uses AI only when opted in and falls back on failure', async () => {
+    mocks.requestCompletion.mockResolvedValueOnce({ text: 'Just one thing today.' });
+    const optedIn = { ...DEFAULT_MONITOR_SETTINGS, aiBrief: true };
+    const first = await buildBriefSummary({ brief, settings: optedIn });
+    expect(first).toEqual({ text: 'Just one thing today.', usedAi: true });
+
+    mocks.requestCompletion.mockRejectedValueOnce(new Error('offline'));
+    const fallback = await buildBriefSummary({ brief, settings: optedIn });
+    expect(fallback.usedAi).toBe(false);
+    expect(fallback.text).toContain('Pay rent');
+  });
+});
