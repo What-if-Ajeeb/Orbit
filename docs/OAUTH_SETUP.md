@@ -51,8 +51,10 @@ Optional overrides, only when using a different hosted HTTPS callback page:
 | `EXPO_PUBLIC_SLACK_REDIRECT_URI` | Slack-registered HTTPS callback URL |
 
 These values are public client identifiers, but repository secrets keep the
-release build reproducible. The Android workflow fails a published release when
-either client ID is missing.
+release build reproducible. Missing client IDs are a warning by default: the
+app still ships and **Connect your apps** shows “Setup needed”. Set the
+repository variable `ORBIT_REQUIRE_OAUTH=true` to make a published release fail
+when either client ID is missing.
 
 ## 3. Publish the callback page
 

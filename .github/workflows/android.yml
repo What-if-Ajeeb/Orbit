@@ -55,7 +55,8 @@ jobs:
       oauth: ${{ steps.oauth.outputs.configured }}
 
     # EXPO_PUBLIC_* values are inlined into the JS bundle at build time.
-    # Secrets are optional for PR artifacts but required for published releases.
+    # Secrets are optional: without them Connect Apps shows "setup needed".
+    # Set repository variable ORBIT_REQUIRE_OAUTH=true to block such releases.
     env:
       EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID }}
       EXPO_PUBLIC_SLACK_OAUTH_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_SLACK_OAUTH_CLIENT_ID }}
@@ -176,6 +177,7 @@ jobs:
         id: oauth
         env:
           PUBLISH: ${{ steps.release.outputs.publish }}
+          STRICT_OAUTH: ${{ vars.ORBIT_REQUIRE_OAUTH }}
         run: |
           set -euo pipefail
 
@@ -190,9 +192,12 @@ jobs:
           if [ "${#missing[@]}" -gt 0 ]; then
             echo "configured=false" >> "$GITHUB_OUTPUT"
             echo "::warning::Missing OAuth secrets: ${missing[*]}. Connect your apps will show setup needed."
-            if [ "$PUBLISH" = "true" ]; then
-              echo "::error::Cannot publish a release without OAuth client IDs. See docs/OAUTH_SETUP.md."
+            if [ "$PUBLISH" = "true" ] && [ "${STRICT_OAUTH:-}" = "true" ]; then
+              echo "::error::ORBIT_REQUIRE_OAUTH=true and this release is missing OAuth client IDs. See docs/OAUTH_SETUP.md."
               exit 1
+            fi
+            if [ "$PUBLISH" = "true" ]; then
+              echo "::warning::Publishing without OAuth client IDs. Set ORBIT_REQUIRE_OAUTH=true to require them."
             fi
           else
             echo "configured=true" >> "$GITHUB_OUTPUT"
@@ -397,11 +402,15 @@ jobs:
           SIGNED: ${{ needs.build.outputs.signed }}
           OAUTH_CONFIGURED: ${{ needs.build.outputs.oauth }}
           STRICT_SIGNING: ${{ vars.ORBIT_REQUIRE_RELEASE_SIGNING }}
+          STRICT_OAUTH: ${{ vars.ORBIT_REQUIRE_OAUTH }}
         run: |
           set -euo pipefail
-          if [ "$OAUTH_CONFIGURED" != "true" ]; then
-            echo "::error::Release build is missing OAuth client IDs. Configure the secrets in docs/OAUTH_SETUP.md and rebuild."
+          if [ "$OAUTH_CONFIGURED" != "true" ] && [ "${STRICT_OAUTH:-}" = "true" ]; then
+            echo "::error::ORBIT_REQUIRE_OAUTH=true and the release build is missing OAuth client IDs. Configure the secrets in docs/OAUTH_SETUP.md and rebuild."
             exit 1
+          fi
+          if [ "$OAUTH_CONFIGURED" != "true" ]; then
+            echo "::warning::Publishing without OAuth client IDs; Connect Apps will show setup needed."
           fi
           if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$REF" != "refs/heads/main" ]; then
             echo "::error::Releases must be published from main (got $REF)"

@@ -250,6 +250,8 @@ Rules:
   version instead.
 - Signing secrets are optional; without them the release is debug-signed and
   marked as such. Set `ORBIT_REQUIRE_RELEASE_SIGNING=true` to require signed builds.
+- OAuth client IDs are optional; without them Connect Apps shows “Setup needed”.
+  Set `ORBIT_REQUIRE_OAUTH=true` to block releases that lack them.
 
 See [ANDROID_RELEASE.md](ANDROID_RELEASE.md) for signing setup and troubleshooting.
 
