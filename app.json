@@ -2,7 +2,7 @@
   "expo": {
     "name": "ORBIT",
     "slug": "orbit",
-    "version": "1.10.6",
+    "version": "1.10.7",
     "orientation": "default",
     "scheme": "orbit",
     "icon": "./assets/app_icon_1024.png",
