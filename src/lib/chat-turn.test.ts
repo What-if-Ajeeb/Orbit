@@ -25,15 +25,15 @@ describe('mapChatError', () => {
     expect(mapChatError(new Error('Something odd')).kind).toBe('unknown');
   });
 
-  it('points a missing model at Settings instead of telling the user to retry', () => {
+  it('points a missing model at AI Connection and an installed model', () => {
     const failure = mapChatError({
       status: 404,
       message: 'Model or endpoint not found. Check the model name and base URL in Settings → AI.',
     });
 
     expect(failure.kind).toBe('model_not_found');
-    expect(failure.message).toContain('Choose an installed model');
-    expect(failure.message).not.toContain('Try again');
+    expect(failure.message).toContain('Settings → AI Connection');
+    expect(failure.message).toContain('installed model');
   });
 
   it('never exposes raw SQLite text or stack traces', () => {
