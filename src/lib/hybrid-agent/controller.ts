@@ -11,6 +11,7 @@ import {
 import { userContentWithAttachmentFallback } from '../ai/attachment-content';
 import { parseArtifactToolRef } from '../ai/artifact-tools';
 import { runLocalAgent, type LocalToolExecutor } from '../ai/local-agent';
+import { hasOrbitGreeting } from '../orbit-greeting';
 import { agentToolRegistry, listAgentTools } from '../ai/tools';
 import type { LlmAttachment, LlmMessage } from '../ai/types';
 import {
@@ -388,6 +389,7 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
 
   let reply = '';
   let mode: RuntimeTurnResult['mode'] = 'system';
+  let providerFallback: RuntimeTurnResult['providerFallback'];
   let finalStatus: AgentTaskStatus = 'running';
   let finalHybridState: HybridTaskState = 'RUNNING';
   let finalVerification: AgentTaskVerification = unverified('The turn has not finished verification.');
@@ -764,6 +766,7 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
       // leaves the task in the system path.
       const deferToSystem =
         intent.decision === 'NEEDS_AI' && runtimeCalls.length === 0 && isSmallTalk(latestText);
+      const hasGreeted = hasOrbitGreeting(input.history.filter((item) => !item.buddy));
       const useAi = shouldUseAi({ intent, settings: input.settings }) && !deferToSystem;
       const useLocal =
         !useAi && (hasLocalFallback({ intent, settings: input.settings }) || deferToSystem);
@@ -772,8 +775,8 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
         if (useLocal) {
           mode = deferToSystem ? 'system' : 'local';
           const local = deferToSystem
-            ? { reply: smallTalkReply(latestText) ?? '', traces: [] as string[] }
-            : await runLocalAgent(db, userId, latestText, localExecute);
+            ? { reply: smallTalkReply(latestText, { hasGreeted }) ?? '', traces: [] as string[] }
+            : await runLocalAgent(db, userId, latestText, localExecute, hasGreeted);
           finalVerification =
             runtimeCalls.length > 0
               ? combineVerifications(runtimeCalls.map((call) => call.verification))
@@ -915,6 +918,15 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
               snapshotId: promptBundle.snapshotId,
             });
             const turn = completion.turn;
+            // An "unavailable" fallback is a provider failure, not a real
+            // answer. Only surface it when no system work actually ran.
+            providerFallback =
+              completion.usedFallback &&
+              completion.fallbackKind === 'unavailable' &&
+              turn.toolCalls.length === 0 &&
+              runtimeCalls.length === 0
+                ? { used: true, kind: 'unavailable' }
+                : undefined;
             await recordHybridEvent(db, {
               traceId: trace.traceId,
               taskId: task.id,
@@ -979,6 +991,9 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
               ? conversationalVerification()
               : combineVerifications(runtimeCalls.map((call) => call.verification));
           reply = aiText || fallbackReply(traces);
+          if (providerFallback) {
+            reply = 'The AI provider did not answer. Try again or check Settings → AI.';
+          }
           if (!finalVerification.verified && runtimeCalls.length > 0) {
             reply = `I couldn’t verify every action. ${reply}`;
           }
@@ -1114,6 +1129,7 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
     status: finalStatus,
     hybridState: finalHybridState,
     verification: finalVerification,
+    ...(providerFallback ? { providerFallback } : {}),
   };
 }
 

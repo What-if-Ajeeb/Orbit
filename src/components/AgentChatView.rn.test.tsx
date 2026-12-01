@@ -34,6 +34,7 @@ const mockStore = {
   listMessages: jest.fn(async () => []),
   addMessage: jest.fn(async () => ({})),
   updateMessage: jest.fn(async () => null),
+  setMessageFeedback: jest.fn(async () => null),
   renameConversation: jest.fn(async (_userId: number, conversationId: number, title: string) => ({
     id: conversationId,
     userId: 1,
@@ -448,6 +449,28 @@ describe('AgentChatView', () => {
 
         Object.assign(row, { content, traces, artifacts, ...meta });
         return { id };
+      }
+    );
+    mockStore.setMessageFeedback.mockImplementation(
+      async (
+        _userId: number,
+        _conversationId: number,
+        id: number,
+        feedback: 'like' | 'dislike' | null
+      ) => {
+        const row = mockStoredMessages.find((item) => item.id === id);
+
+        if (!row || row.role !== 'assistant') {
+          return null;
+        }
+
+        if (feedback) {
+          row.feedback = feedback;
+        } else {
+          delete row.feedback;
+        }
+
+        return { ...row };
       }
     );
     mockTabletLayout.layout.width = 390;
@@ -1036,6 +1059,39 @@ describe('AgentChatView', () => {
     ).toBe(true);
   });
 
+  it('shows a provider failure instead of saving the unavailable fallback text', async () => {
+    mockAgent.runAgent.mockResolvedValue({
+      reply: 'The AI provider did not answer. I can still help with local tasks.',
+      traces: [],
+      artifacts: [],
+      toolEvents: [],
+      mode: 'local',
+      providerFallback: { used: true, kind: 'unavailable' },
+    });
+
+    const view = await render(<AgentChatView agent={AGENT} />);
+
+    await waitFor(() => expect(view.getByLabelText('Message Research Agent')).toBeTruthy());
+    await act(async () => {
+      fireEvent.changeText(view.getByLabelText('Message Research Agent'), 'Hello Orbit');
+    });
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Send message'));
+    });
+
+    await waitFor(() =>
+      expect(
+        view.getByText("The AI provider couldn't be reached. Try again in a moment.")
+      ).toBeTruthy()
+    );
+    expect(
+      view.queryByText('The AI provider did not answer. I can still help with local tasks.')
+    ).toBeNull();
+
+    const assistantCalls = mockStore.addMessage.mock.calls.filter((call) => call[2] === 'assistant');
+    expect(assistantCalls).toHaveLength(0);
+  });
+
   it('keeps partial output when stopped without adding another user message', async () => {
     const alertSpy = jest
       .spyOn(require('react-native').Alert, 'alert')
@@ -1075,6 +1131,65 @@ describe('AgentChatView', () => {
       ).toBe(true)
     );
     expect(mockStore.addMessage.mock.calls.filter((call) => call[2] === 'user')).toHaveLength(1);
+    alertSpy.mockRestore();
+  });
+
+  it('replaces the interrupted row when a retried turn is stopped again', async () => {
+    const alertSpy = jest
+      .spyOn(require('react-native').Alert, 'alert')
+      .mockImplementation(() => undefined);
+    let calls = 0;
+
+    mockAgent.runAgent.mockImplementation((input: any) => {
+      calls += 1;
+
+      if (calls === 1) {
+        input.onTextDelta('First partial');
+        return Promise.reject(new Error('SQLite: database is locked'));
+      }
+
+      return new Promise((_resolve, reject) => {
+        input.onTextDelta('Second partial');
+        input.signal.addEventListener('abort', () => reject(new Error('AI request cancelled.')));
+      });
+    });
+
+    const view = await render(<AgentChatView agent={AGENT} />);
+
+    await waitFor(() => expect(view.getByLabelText('Message Research Agent')).toBeTruthy());
+    await act(async () => {
+      fireEvent.changeText(view.getByLabelText('Message Research Agent'), 'Try twice');
+    });
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Send message'));
+    });
+
+    await waitFor(() =>
+      expect(view.getByText("Couldn't save this message. Try again.")).toBeTruthy()
+    );
+    expect(
+      mockStoredMessages.filter(
+        (message) => message.role === 'assistant' && message.content === 'First partial'
+      )
+    ).toHaveLength(1);
+
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Retry failed message'));
+    });
+
+    await waitFor(() => expect(view.getByLabelText('Stop Research Agent')).toBeTruthy());
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Stop Research Agent'));
+    });
+
+    await waitFor(() =>
+      expect(
+        mockStoredMessages.filter((message) => message.role === 'assistant')
+      ).toHaveLength(1)
+    );
+    expect(
+      mockStoredMessages.find((message) => message.role === 'assistant')?.content
+    ).toBe('Second partial');
     alertSpy.mockRestore();
   });
 
@@ -1201,6 +1316,46 @@ describe('AgentChatView', () => {
     });
 
     expect(view.getByLabelText('Message Research Agent').props.value).toBe('Original question');
+  });
+
+  it('toggles like and dislike on a reply and persists the choice', async () => {
+    seedConversation([
+      { id: 1, role: 'user', content: 'Question', traces: [], artifacts: [], createdAt: 1 },
+      { id: 2, role: 'assistant', content: 'Answer', traces: [], artifacts: [], createdAt: 2 },
+    ]);
+
+    const view = await render(<AgentChatView agent={AGENT} />);
+
+    await waitFor(() => expect(view.getByLabelText('Like reply')).toBeTruthy());
+
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Like reply'));
+    });
+
+    await waitFor(() =>
+      expect(mockStore.setMessageFeedback).toHaveBeenCalledWith(1, 7, 2, 'like')
+    );
+    expect(view.getByLabelText('Remove like')).toBeTruthy();
+    expect(mockStoredMessages[1].feedback).toBe('like');
+
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Dislike reply'));
+    });
+
+    await waitFor(() =>
+      expect(mockStore.setMessageFeedback).toHaveBeenCalledWith(1, 7, 2, 'dislike')
+    );
+    expect(view.getByLabelText('Remove dislike')).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Remove dislike'));
+    });
+
+    await waitFor(() =>
+      expect(mockStore.setMessageFeedback).toHaveBeenCalledWith(1, 7, 2, null)
+    );
+    expect(view.getByLabelText('Like reply')).toBeTruthy();
+    expect(mockStoredMessages[1].feedback).toBeUndefined();
   });
 
   it('copies a message through the clipboard helper', async () => {
@@ -1522,6 +1677,7 @@ describe('AgentChatView', () => {
       toolEvents: [],
       mode: 'ai',
       status: 'needs_review',
+      taskId: 'task-123',
       verification: {
         verified: false,
         status: 'unverified',
@@ -1542,6 +1698,7 @@ describe('AgentChatView', () => {
     await waitFor(() => expect(view.getByText('Needs a decision')).toBeTruthy());
     expect(view.getByText(/Task .* needs review/)).toBeTruthy();
     expect(view.getByText('Review the proposed change.')).toBeTruthy();
+    expect(view.queryByText(/task-123/)).toBeNull();
   });
 
   it('shows the conversation title and provider subtitle in the header', async () => {

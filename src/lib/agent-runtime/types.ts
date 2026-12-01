@@ -180,6 +180,15 @@ export type RuntimeTurnResult = {
   /** Canonical hybrid state; legacy `status` is kept for compatibility. */
   hybridState?: HybridTaskState;
   verification: AgentTaskVerification;
+  /**
+   * Set when the deterministic system route produced the final reply after the
+   * configured provider failed. `unavailable` is not a real answer and must be
+   * surfaced as a provider failure instead of being saved as chat text.
+   */
+  providerFallback?: {
+    used: true;
+    kind: 'unavailable' | 'smalltalk';
+  };
 };
 
 export type RuntimeToolCall = {

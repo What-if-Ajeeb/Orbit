@@ -37,7 +37,7 @@ describe('database migration', () => {
     expect(sql).toContain('CREATE TABLE IF NOT EXISTS trash_items');
     expect(sql).toContain('CREATE TABLE IF NOT EXISTS active_operations');
     expect(sql).toContain('CREATE TABLE IF NOT EXISTS agent_actions');
-    expect(sql).toContain('PRAGMA user_version = 20');
+    expect(sql).toContain('PRAGMA user_version = 21');
     expect(sql).not.toContain('PRAGMA user_version = 15');
   });
 
@@ -52,7 +52,7 @@ describe('database migration', () => {
     expect(sql).toContain('ALTER TABLE conversations ADD COLUMN agent_id TEXT');
     expect(sql).toContain("UPDATE conversations SET agent_id = 'master'");
     expect(sql).toContain('CREATE TABLE IF NOT EXISTS agent_configs');
-    expect(sql).toContain('PRAGMA user_version = 20');
+    expect(sql).toContain('PRAGMA user_version = 21');
   });
 
   it('adds agent action cards when upgrading from v14', async () => {
@@ -64,7 +64,7 @@ describe('database migration', () => {
 
     expect(sql).toContain('CREATE TABLE IF NOT EXISTS agent_actions');
     expect(sql).toContain('CREATE INDEX IF NOT EXISTS idx_agent_actions_user_updated');
-    expect(sql).toContain('PRAGMA user_version = 20');
+    expect(sql).toContain('PRAGMA user_version = 21');
   });
 
   it('adds durable agent tables and workflow links when upgrading from v15', async () => {
@@ -84,7 +84,7 @@ describe('database migration', () => {
     expect(sql).toContain('ALTER TABLE workflow_runs ADD COLUMN agent_task_id TEXT');
     expect(sql).toContain('ALTER TABLE workflow_runs ADD COLUMN schedule_id TEXT');
     expect(sql).toContain('CREATE INDEX IF NOT EXISTS idx_workflow_runs_agent_task');
-    expect(sql).toContain('PRAGMA user_version = 20');
+    expect(sql).toContain('PRAGMA user_version = 21');
   });
 
   it('builds the complete current schema on a fresh install', async () => {
@@ -99,7 +99,7 @@ describe('database migration', () => {
     expect(sql).toContain('CREATE TABLE IF NOT EXISTS agent_tasks');
     expect(sql).toContain('CREATE TABLE IF NOT EXISTS agent_memory');
     expect(sql).toContain('CREATE INDEX IF NOT EXISTS idx_workflow_runs_agent_task');
-    expect(sql).toContain('PRAGMA user_version = 20');
+    expect(sql).toContain('PRAGMA user_version = 21');
   });
 
   it('adds hybrid agent columns and ledgers when upgrading from v16', async () => {
@@ -129,7 +129,7 @@ describe('database migration', () => {
     expect(sql).toContain('CREATE INDEX IF NOT EXISTS idx_hybrid_audit_trace_created');
     expect(sql).toContain('CREATE TABLE IF NOT EXISTS skill_evaluations');
     expect(sql).toContain('CREATE INDEX IF NOT EXISTS idx_skill_evaluations_skill_version');
-    expect(sql).toContain('PRAGMA user_version = 20');
+    expect(sql).toContain('PRAGMA user_version = 21');
   });
 
   it('skips additive ALTERs when the v17 columns are already present', async () => {
@@ -164,7 +164,7 @@ describe('database migration', () => {
     expect(sql).toContain('CREATE TABLE IF NOT EXISTS hermes_memory_writes');
     expect(sql).toContain('CREATE INDEX IF NOT EXISTS idx_hermes_memory_writes_user_state');
     expect(sql).toContain('CREATE INDEX IF NOT EXISTS idx_hermes_memory_writes_fingerprint');
-    expect(sql).toContain('PRAGMA user_version = 20');
+    expect(sql).toContain('PRAGMA user_version = 21');
   });
 
   it('adds artifact key-value storage when upgrading from v18', async () => {
@@ -180,7 +180,7 @@ describe('database migration', () => {
       'FOREIGN KEY (artifact_id) REFERENCES artifacts (id) ON DELETE CASCADE'
     );
     expect(sql).toContain('FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE');
-    expect(sql).toContain('PRAGMA user_version = 20');
+    expect(sql).toContain('PRAGMA user_version = 21');
   });
 
   it('adds Buddy companion ledger tables when upgrading from v19', async () => {
@@ -198,11 +198,32 @@ describe('database migration', () => {
     expect(sql).toContain('CREATE TABLE IF NOT EXISTS buddy_achievements');
     expect(sql).toContain('CREATE TABLE IF NOT EXISTS buddy_character_unlocks');
     expect(sql).toContain('CREATE TABLE IF NOT EXISTS buddy_customization');
-    expect(sql).toContain('PRAGMA user_version = 20');
+    expect(sql).toContain('PRAGMA user_version = 21');
+  });
+
+  it('adds the turn idempotency key when upgrading from v20', async () => {
+    const { db, executed, mocks } = migrationDb(20, ['id', 'role', 'content', 'meta']);
+
+    await migrateDbIfNeeded(db);
+
+    const sql = executed.join('\n');
+
+    expect(sql).toContain('ALTER TABLE messages ADD COLUMN turn_key TEXT');
+    expect(sql).toContain('CREATE UNIQUE INDEX IF NOT EXISTS idx_messages_turn_key');
+    expect(sql).toContain('WHERE turn_key IS NOT NULL');
+    expect(mocks.execAsync).toHaveBeenCalledWith(expect.stringContaining('PRAGMA user_version = 21'));
+  });
+
+  it('skips the turn-key ALTER when the column already exists', async () => {
+    const { db, executed } = migrationDb(20, ['id', 'role', 'content', 'meta', 'turn_key']);
+
+    await migrateDbIfNeeded(db);
+
+    expect(executed.join('\n')).not.toContain('ALTER TABLE messages ADD COLUMN turn_key');
   });
 
   it('does nothing when the schema is already current', async () => {
-    const { db, executed } = migrationDb(20);
+    const { db, executed } = migrationDb(21);
 
     await migrateDbIfNeeded(db);
 

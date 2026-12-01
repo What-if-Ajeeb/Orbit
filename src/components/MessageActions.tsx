@@ -2,28 +2,33 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Clipboard from 'expo-clipboard';
 import * as Speech from 'expo-speech';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Share, StyleSheet, View } from 'react-native';
 
 import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
 import { announce } from '@/lib/announcements';
 import type { ChatMessage } from '@/lib/chat';
-import { layout, radius, spacing } from '@/theme';
+import { radius, spacing } from '@/theme';
 
 type MessageActionsProps = {
   message: ChatMessage;
   onRegenerate?: () => void;
   onEdit?: () => void;
+  onFeedback?: (feedback: 'like' | 'dislike') => void;
 };
 
 type ActionButtonProps = {
   accessibilityLabel: string;
   icon: keyof typeof Ionicons.glyphMap;
-  label: string;
   active?: boolean;
   onPress: () => void;
 };
 
-function ActionButton({ accessibilityLabel, icon, label, active = false, onPress }: ActionButtonProps) {
+function ActionButton({
+  accessibilityLabel,
+  icon,
+  active = false,
+  onPress,
+}: ActionButtonProps) {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
 
@@ -32,18 +37,22 @@ function ActionButton({ accessibilityLabel, icon, label, active = false, onPress
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ selected: active }}
-      hitSlop={6}
+      hitSlop={8}
       onPress={onPress}
       style={({ pressed }) => [styles.button, active && styles.active, pressed && styles.pressed]}
     >
-      <Ionicons name={icon} size={15} color={active ? colors.accent : colors.textMuted} />
-      <Text style={[styles.label, active && styles.activeLabel]}>{label}</Text>
+      <Ionicons name={icon} size={16} color={active ? colors.accent : colors.textMuted} />
     </Pressable>
   );
 }
 
-/** Real actions only, attached to the latest completed user or assistant message. */
-export function MessageActions({ message, onRegenerate, onEdit }: MessageActionsProps) {
+/** Compact icon row attached to the latest completed user or assistant message. */
+export function MessageActions({
+  message,
+  onRegenerate,
+  onEdit,
+  onFeedback,
+}: MessageActionsProps) {
   const styles = useStyles(makeStyles);
   const [listening, setListening] = useState(false);
   const speakingRef = useRef(false);
@@ -106,12 +115,14 @@ export function MessageActions({ message, onRegenerate, onEdit }: MessageActions
     });
   }
 
+  const liked = message.feedback === 'like';
+  const disliked = message.feedback === 'dislike';
+
   return (
     <View style={styles.row} testID="message-actions">
       <ActionButton
         accessibilityLabel="Copy message"
         icon="copy-outline"
-        label="Copy"
         onPress={() => void copy()}
       />
 
@@ -120,21 +131,37 @@ export function MessageActions({ message, onRegenerate, onEdit }: MessageActions
           <ActionButton
             accessibilityLabel="Share message"
             icon="share-outline"
-            label="Share"
             onPress={() => void share()}
           />
+
+          {onFeedback ? (
+            <>
+              <ActionButton
+                accessibilityLabel={liked ? 'Remove like' : 'Like reply'}
+                active={liked}
+                icon={liked ? 'thumbs-up' : 'thumbs-up-outline'}
+                onPress={() => onFeedback('like')}
+              />
+              <ActionButton
+                accessibilityLabel={disliked ? 'Remove dislike' : 'Dislike reply'}
+                active={disliked}
+                icon={disliked ? 'thumbs-down' : 'thumbs-down-outline'}
+                onPress={() => onFeedback('dislike')}
+              />
+            </>
+          ) : null}
+
           <ActionButton
             accessibilityLabel={listening ? 'Stop listening' : 'Listen to message'}
-            icon={listening ? 'stop-circle-outline' : 'volume-high-outline'}
-            label={listening ? 'Stop' : 'Listen'}
             active={listening}
+            icon={listening ? 'stop-circle-outline' : 'volume-high-outline'}
             onPress={listen}
           />
+
           {onRegenerate ? (
             <ActionButton
               accessibilityLabel="Regenerate reply"
               icon="refresh-outline"
-              label="Regenerate"
               onPress={onRegenerate}
             />
           ) : null}
@@ -145,7 +172,6 @@ export function MessageActions({ message, onRegenerate, onEdit }: MessageActions
         <ActionButton
           accessibilityLabel="Edit message"
           icon="create-outline"
-          label="Edit"
           onPress={onEdit}
         />
       ) : null}
@@ -159,7 +185,7 @@ const makeStyles = ({ colors }: AppTheme) =>
       alignItems: 'center',
       flexDirection: 'row',
       flexWrap: 'wrap',
-      gap: spacing.xs,
+      gap: 6,
       paddingTop: 2,
     },
     button: {
@@ -168,23 +194,14 @@ const makeStyles = ({ colors }: AppTheme) =>
       borderColor: colors.border,
       borderRadius: radius.pill,
       borderWidth: StyleSheet.hairlineWidth,
-      flexDirection: 'row',
-      gap: 5,
+      height: 30,
       justifyContent: 'center',
-      minHeight: layout.touchTarget - 4,
-      paddingHorizontal: spacing.sm,
-    },
-    label: {
-      color: colors.textMuted,
-      fontSize: 12,
-      fontWeight: '600',
+      minWidth: 34,
+      paddingHorizontal: spacing.xs,
     },
     active: {
       backgroundColor: colors.accentSoft,
       borderColor: colors.accent,
-    },
-    activeLabel: {
-      color: colors.accent,
     },
     pressed: {
       opacity: 0.7,

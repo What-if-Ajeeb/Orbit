@@ -1,5 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
+import { ORBIT_SHORT_GREETING } from '../orbit-greeting';
+
 import { formatDue, parseTaskText } from '../dates';
 import { completeTask, createTask, listTasks } from '../tasks';
 
@@ -122,7 +124,8 @@ export async function runLocalAgent(
   db: SQLiteDatabase,
   userId: number,
   text: string,
-  execute?: LocalToolExecutor
+  execute?: LocalToolExecutor,
+  hasGreeted = false
 ): Promise<LocalAgentResult> {
   const input = text.trim();
 
@@ -132,7 +135,9 @@ export async function runLocalAgent(
 
   if (isGreeting(input)) {
     return {
-      reply: `Namaste! Main Orbit hoon — system mode me tasks aur reminders manage kar sakta hoon.\n\n${HELP_TEXT}`,
+      reply: hasGreeted
+        ? ORBIT_SHORT_GREETING
+        : `Namaste! Main Orbit hoon — system mode me tasks aur reminders manage kar sakta hoon.\n\n${HELP_TEXT}`,
       traces: [],
     };
   }

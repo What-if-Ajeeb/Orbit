@@ -16,6 +16,7 @@ import type { ChatAttachment, ChatMessage } from '@/lib/chat';
 import { hasChatMarkdown } from '@/lib/chat-markdown';
 import { layout, radius, spacing } from '@/theme';
 
+import { Brand } from './Brand';
 import { MarkdownText } from './MarkdownText';
 
 import {
@@ -192,6 +193,13 @@ export const ChatBubble = memo(function ChatBubble({
 
   return (
     <View style={[styles.wrap, isUser ? styles.wrapUser : styles.wrapAssistant]}>
+      {!isUser && !message.buddy ? (
+        <View accessibilityLabel="Orbit reply" accessibilityRole="text" style={styles.orbitHeader}>
+          <Brand size={20} />
+          <Text style={styles.orbitLabel}>ORBIT</Text>
+        </View>
+      ) : null}
+
       {hasText || hasAttachments ? (
         <View
           style={[
@@ -242,15 +250,6 @@ export const ChatBubble = memo(function ChatBubble({
 
       {structured ? (
         <ResearchSummaryCard traces={message.traces} events={toolEvents} />
-      ) : message.traces.length > 0 ? (
-        <View style={styles.traces}>
-          {message.traces.map((trace, index) => (
-            <View key={`${trace}-${index}`} style={styles.traceRow}>
-              <Ionicons name="checkmark-circle" size={12} color={colors.success} />
-              <Text style={styles.traceText}>{trace}</Text>
-            </View>
-          ))}
-        </View>
       ) : null}
 
       {structured && task ? (
@@ -263,7 +262,7 @@ export const ChatBubble = memo(function ChatBubble({
             color={message.agentVerified === true ? colors.success : colors.textFaint}
           />
           <Text numberOfLines={1} style={styles.taskText}>
-            Task {message.agentTaskId} · {taskStatus}
+            {message.agentVerified === true ? 'Task verified' : `Task ${taskStatus}`}
           </Text>
         </View>
       ) : null}
@@ -328,6 +327,18 @@ const makeStyles = ({ colors }: AppTheme) =>
   wrapAssistant: {
     alignSelf: 'flex-start',
     alignItems: 'flex-start',
+  },
+  orbitHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingLeft: 1,
+  },
+  orbitLabel: {
+    color: colors.textMuted,
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 1.4,
   },
   agentRow: {
     flexDirection: 'row',
@@ -499,19 +510,6 @@ const makeStyles = ({ colors }: AppTheme) =>
     alignSelf: 'stretch',
     gap: spacing.xs,
     paddingTop: 4,
-  },
-  traces: {
-    gap: 4,
-    paddingLeft: 2,
-  },
-  traceRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  traceText: {
-    color: colors.textMuted,
-    fontSize: 12,
   },
   taskRow: {
     flexDirection: 'row',

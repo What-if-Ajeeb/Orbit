@@ -61,15 +61,17 @@ function diagnostic(
   };
 }
 
-function deterministicTurn(messages: LlmMessage[]): LlmTurn {
+function deterministicTurn(messages: LlmMessage[]): { turn: LlmTurn; kind: SystemFallbackKind } {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index];
     if (message.role !== 'user') continue;
     const reply = smallTalkReply(message.content);
-    return { text: reply ?? FALLBACK_TEXT, toolCalls: [] };
+    return { turn: { text: reply ?? FALLBACK_TEXT, toolCalls: [] }, kind: reply ? 'smalltalk' : 'unavailable' };
   }
-  return { text: FALLBACK_TEXT, toolCalls: [] };
+  return { turn: { text: FALLBACK_TEXT, toolCalls: [] }, kind: 'unavailable' };
 }
+
+export type SystemFallbackKind = 'unavailable' | 'smalltalk';
 
 /**
  * Route-level fallback: try the one configured provider at most once, then
@@ -86,19 +88,26 @@ export async function requestCompletionWithSystemFallback(input: {
   options?: CompletionOptions;
   snapshotId?: string;
   now?: () => number;
-}): Promise<{ turn: LlmTurn; diagnostics: ProviderDiagnostic[]; usedFallback: boolean }> {
+}): Promise<{
+  turn: LlmTurn;
+  diagnostics: ProviderDiagnostic[];
+  usedFallback: boolean;
+  fallbackKind?: SystemFallbackKind;
+}> {
   const now = input.now ?? Date.now;
   const chain = buildProviderFallbackChain(input.settings);
   const primary = chain[0];
   const system = chain[chain.length - 1];
 
   if (!primary.configured) {
+    const fallback = deterministicTurn(input.messages);
     return {
-      turn: deterministicTurn(input.messages),
+      turn: fallback.turn,
       diagnostics: [
         diagnostic(primary, 'skipped', { elapsedMs: 0, snapshotId: input.snapshotId }),
       ],
       usedFallback: true,
+      fallbackKind: fallback.kind,
     };
   }
 
@@ -134,8 +143,10 @@ export async function requestCompletionWithSystemFallback(input: {
       throw error;
     }
 
+    const fallback = deterministicTurn(input.messages);
+
     return {
-      turn: deterministicTurn(input.messages),
+      turn: fallback.turn,
       diagnostics: [
         diagnostic(primary, 'failed', {
           elapsedMs: now() - started,
@@ -149,6 +160,7 @@ export async function requestCompletionWithSystemFallback(input: {
         }),
       ],
       usedFallback: true,
+      fallbackKind: fallback.kind,
     };
   }
 }

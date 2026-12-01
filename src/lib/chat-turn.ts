@@ -257,6 +257,7 @@ export function mapChatError(error: unknown, userMessageId: number | null = null
     failureKind = 'offline';
   } else if (
     (status !== null && status >= 500) ||
+    kind === 'provider_unreachable' ||
     message.includes('provider is having trouble') ||
     message.includes('unreachable') ||
     message.includes('could not reach') ||

@@ -44,6 +44,8 @@ export type ChatBuddyMeta = {
   formId?: string;
 };
 
+export type MessageFeedback = 'like' | 'dislike';
+
 export type ChatMessageMeta = {
   attachments?: ChatAttachment[];
   buddy?: ChatBuddyMeta;
@@ -56,6 +58,10 @@ export type ChatMessageMeta = {
   /** True when this reply stopped early and is not a complete answer. */
   interrupted?: boolean;
   verification?: AgentTaskVerification | null;
+  /** Idempotency key shared by the user and assistant rows of one turn. */
+  turnKey?: string;
+  /** Persisted user reaction to an assistant reply. */
+  feedback?: MessageFeedback;
   /** Legacy persistence fields kept here so meta payloads stay type-safe. */
   traces?: string[];
   artifacts?: ArtifactRef[];
@@ -129,6 +135,13 @@ export type ChatStore = {
     traces?: string[],
     artifacts?: ArtifactRef[],
     meta?: ChatMessageMeta
+  ): Promise<ChatMessage | null>;
+  /** Persists or clears one Like/Dislike reaction without rewriting the reply. */
+  setMessageFeedback(
+    userId: number,
+    conversationId: number,
+    messageId: number,
+    feedback: MessageFeedback | null
   ): Promise<ChatMessage | null>;
   deleteConversation(userId: number, conversationId: number): Promise<void>;
   clearAllChat(userId: number): Promise<void>;
@@ -371,6 +384,9 @@ function toMessage(row: MessageRow): ChatMessage {
     agentVerified: typeof meta.agentVerified === 'boolean' ? meta.agentVerified : null,
     interrupted: meta.interrupted === true,
     verification: parseAgentVerification(row.meta),
+    turnKey: typeof meta.turnKey === 'string' ? meta.turnKey : undefined,
+    feedback:
+      meta.feedback === 'like' || meta.feedback === 'dislike' ? meta.feedback : undefined,
     createdAt: row.created_at,
   };
 }
@@ -452,6 +468,14 @@ function buildMessageMeta(
 
   if (extra.verification) {
     metaPayload.verification = extra.verification;
+  }
+
+  if (extra.turnKey) {
+    metaPayload.turnKey = extra.turnKey;
+  }
+
+  if (extra.feedback === 'like' || extra.feedback === 'dislike') {
+    metaPayload.feedback = extra.feedback;
   }
 
   const agentId = extra.agentId ?? undefined;
@@ -610,18 +634,35 @@ export function createSqliteChatStore(db: SQLiteDatabase): ChatStore {
         agentId: agentId ?? null,
       });
       const nextTitle = role === 'user' ? cleanTitle(content) : '';
+      const turnKey = extra.turnKey?.trim() || null;
 
-      const result = await runInTransaction(db, async () => {
+      const saved = await runInTransaction(db, async () => {
         const inserted = await db.runAsync(
-          `INSERT INTO messages (user_id, conversation_id, role, content, meta, created_at)
-           VALUES (?, ?, ?, ?, ?, ?)`,
+          `INSERT OR IGNORE INTO messages
+             (user_id, conversation_id, role, content, meta, created_at, turn_key)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
           userId,
           conversationId,
           role,
           content,
           meta,
-          createdAt
+          createdAt,
+          turnKey
         );
+
+        // A retried save for the same turn returns the row that already won.
+        if (inserted.changes === 0 && turnKey) {
+          const existing = await db.getFirstAsync<MessageRow>(
+            `SELECT id, role, content, meta, created_at
+             FROM messages
+             WHERE user_id = ? AND conversation_id = ? AND role = ? AND turn_key = ?`,
+            userId,
+            conversationId,
+            role,
+            turnKey
+          );
+          return existing ? toMessage(existing) : null;
+        }
 
         await db.runAsync(
           `UPDATE conversations
@@ -638,31 +679,30 @@ export function createSqliteChatStore(db: SQLiteDatabase): ChatStore {
           userId
         );
 
-        return inserted.lastInsertRowId;
+        const row = await db.getFirstAsync<MessageRow>(
+          `SELECT id, role, content, meta, created_at
+           FROM messages
+           WHERE id = ?`,
+          inserted.lastInsertRowId
+        );
+
+        return row ? toMessage(row) : null;
       });
+
+      if (!saved) {
+        throw new Error('The message could not be saved.');
+      }
 
       // Observation and progression are best effort; chat persistence above is
       // already committed and is never retried or altered by Buddy.
       if (role === 'user') {
-        const messageKey = String(result);
+        const messageKey = String(saved.id);
         void rewardChatMessage(db, userId, messageKey, createdAt).catch((err) => {
           console.warn('Buddy chat reward failed', err);
         });
       }
 
-      return {
-        id: result,
-        role,
-        content,
-        traces,
-        artifacts,
-        attachments: extra.attachments ?? [],
-        toolEvents: extra.toolEvents ?? [],
-        buddy: buildBuddyMeta(extra.buddy),
-        agentId,
-        interrupted: extra.interrupted === true,
-        createdAt,
-      };
+      return saved;
     },
 
     async updateMessage(
@@ -702,10 +742,11 @@ export function createSqliteChatStore(db: SQLiteDatabase): ChatStore {
       await runInTransaction(db, async () => {
         await db.runAsync(
           `UPDATE messages
-           SET content = ?, meta = ?
+           SET content = ?, meta = ?, turn_key = ?
            WHERE id = ? AND user_id = ? AND conversation_id = ?`,
           content,
           meta,
+          extra.turnKey?.trim() || null,
           messageId,
           userId,
           conversationId
@@ -718,6 +759,48 @@ export function createSqliteChatStore(db: SQLiteDatabase): ChatStore {
           userId
         );
       });
+
+      const updated = await db.getFirstAsync<MessageRow>(
+        `SELECT id, role, content, meta, created_at
+         FROM messages
+         WHERE id = ? AND user_id = ? AND conversation_id = ?`,
+        messageId,
+        userId,
+        conversationId
+      );
+
+      return updated ? toMessage(updated) : null;
+    },
+
+    async setMessageFeedback(userId, conversationId, messageId, feedback) {
+      const existing = await db.getFirstAsync<MessageRow>(
+        `SELECT id, role, content, meta, created_at
+         FROM messages
+         WHERE id = ? AND user_id = ? AND conversation_id = ? AND role = 'assistant'`,
+        messageId,
+        userId,
+        conversationId
+      );
+
+      if (!existing) {
+        return null;
+      }
+
+      const meta = parseMeta(existing.meta);
+
+      if (feedback === 'like' || feedback === 'dislike') {
+        meta.feedback = feedback;
+      } else {
+        delete meta.feedback;
+      }
+
+      await db.runAsync(
+        `UPDATE messages SET meta = ? WHERE id = ? AND user_id = ? AND conversation_id = ?`,
+        Object.keys(meta).length > 0 ? JSON.stringify(meta) : null,
+        messageId,
+        userId,
+        conversationId
+      );
 
       const updated = await db.getFirstAsync<MessageRow>(
         `SELECT id, role, content, meta, created_at

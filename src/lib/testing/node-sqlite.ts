@@ -32,11 +32,14 @@ const SCHEMA = `
     content TEXT NOT NULL,
     meta TEXT,
     created_at INTEGER NOT NULL,
-    conversation_id INTEGER
+    conversation_id INTEGER,
+    turn_key TEXT
   );
 
   CREATE INDEX idx_messages_user_created ON messages (user_id, created_at);
   CREATE INDEX idx_messages_conversation_created ON messages (conversation_id, id);
+  CREATE UNIQUE INDEX idx_messages_turn_key ON messages (user_id, conversation_id, role, turn_key)
+    WHERE turn_key IS NOT NULL;
 
   CREATE TABLE workflows (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

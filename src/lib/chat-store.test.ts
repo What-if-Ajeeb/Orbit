@@ -24,6 +24,7 @@ type MessageRow = {
   content: string;
   meta: string | null;
   created_at: number;
+  turn_key: string | null;
 };
 
 function likeToRegExp(pattern: string): RegExp {
@@ -63,6 +64,50 @@ function makeDb() {
   const db = {
     execAsync: vi.fn(async (_sql: string) => []),
     getFirstAsync: vi.fn(async (sql: string, ...params: unknown[]) => {
+      if (sql.includes('turn_key = ?')) {
+        const [userId, conversationId, role, turnKey] = params;
+        const row = messages.find(
+          (item) =>
+            item.user_id === userId &&
+            item.conversation_id === conversationId &&
+            item.role === role &&
+            item.turn_key === turnKey
+        );
+
+        return row
+          ? {
+              id: row.id,
+              role: row.role,
+              content: row.content,
+              meta: row.meta,
+              created_at: row.created_at,
+            }
+          : null;
+      }
+
+      if (sql.includes("role = 'assistant'")) {
+        const id = params[0] as number;
+        const userId = params[1] as number;
+        const conversationId = params[2] as number;
+        const row = messages.find(
+          (item) =>
+            item.id === id &&
+            item.user_id === userId &&
+            item.conversation_id === conversationId &&
+            item.role === 'assistant'
+        );
+
+        return row
+          ? {
+              id: row.id,
+              role: row.role,
+              content: row.content,
+              meta: row.meta,
+              created_at: row.created_at,
+            }
+          : null;
+      }
+
       if (sql.includes('WHERE id = ? AND user_id = ? AND conversation_id = ?')) {
         const id = params[0] as number;
         const userId = params[1] as number;
@@ -73,6 +118,21 @@ function makeDb() {
             item.user_id === userId &&
             item.conversation_id === conversationId
         );
+
+        return row
+          ? {
+              id: row.id,
+              role: row.role,
+              content: row.content,
+              meta: row.meta,
+              created_at: row.created_at,
+            }
+          : null;
+      }
+
+      if (sql.includes('FROM messages') && sql.includes('WHERE id = ?')) {
+        const id = params[0] as number;
+        const row = messages.find((item) => item.id === id);
 
         return row
           ? {
@@ -167,7 +227,22 @@ function makeDb() {
         return { lastInsertRowId: id, changes: 1 };
       }
 
-      if (sql.startsWith('INSERT INTO messages')) {
+      if (sql.startsWith('INSERT INTO messages') || sql.startsWith('INSERT OR IGNORE INTO messages')) {
+        const turnKey = (params[6] as string | null) ?? null;
+        const existing = turnKey
+          ? messages.find(
+              (message) =>
+                message.user_id === (params[0] as number) &&
+                message.conversation_id === (params[1] as number) &&
+                message.role === (params[2] as string) &&
+                message.turn_key === turnKey
+            )
+          : undefined;
+
+        if (existing) {
+          return { lastInsertRowId: existing.id, changes: 0 };
+        }
+
         const id = nextMessageId++;
         messages.push({
           id,
@@ -177,16 +252,37 @@ function makeDb() {
           content: params[3] as string,
           meta: (params[4] as string | null) ?? null,
           created_at: params[5] as number,
+          turn_key: turnKey,
         });
         return { lastInsertRowId: id, changes: 1 };
       }
 
       if (sql.startsWith('UPDATE messages')) {
+        if (sql.includes('SET meta = ?') && !sql.includes('content = ?')) {
+          const meta = (params[0] as string | null) ?? null;
+          const id = params[1] as number;
+          const userId = params[2] as number;
+          const conversationId = params[3] as number;
+          const row = messages.find(
+            (item) =>
+              item.id === id &&
+              item.user_id === userId &&
+              item.conversation_id === conversationId
+          );
+
+          if (row) {
+            row.meta = meta;
+          }
+
+          return { changes: row ? 1 : 0 };
+        }
+
         const content = params[0] as string;
         const meta = (params[1] as string | null) ?? null;
-        const id = params[2] as number;
-        const userId = params[3] as number;
-        const conversationId = params[4] as number;
+        const turnKey = (params[2] as string | null) ?? null;
+        const id = params[3] as number;
+        const userId = params[4] as number;
+        const conversationId = params[5] as number;
         const row = messages.find(
           (item) =>
             item.id === id &&
@@ -197,6 +293,7 @@ function makeDb() {
         if (row) {
           row.content = content;
           row.meta = meta;
+          row.turn_key = turnKey;
         }
 
         return { changes: row ? 1 : 0 };
@@ -474,5 +571,61 @@ describe('SQLite chat store', () => {
     const messages = await store.listMessages(1, conversation.id);
     expect(messages).toHaveLength(2);
     expect(messages[1]).toMatchObject({ id: original.id, content: 'Revised answer' });
+  });
+
+  it('returns the existing row when a turn is saved twice', async () => {
+    const db = makeDb();
+    const store = createSqliteChatStore(db);
+    const conversation = await store.createConversation(1, 'New chat', 'research');
+
+    const first = await store.addMessage(1, conversation.id, 'assistant', 'Only once', [], [], {
+      turnKey: 'turn-1',
+    });
+    const retried = await store.addMessage(1, conversation.id, 'assistant', 'Only once', [], [], {
+      turnKey: 'turn-1',
+    });
+
+    expect(retried.id).toBe(first.id);
+    expect(await store.listMessages(1, conversation.id)).toHaveLength(1);
+  });
+
+  it('allows one user and one assistant row for the same turn key', async () => {
+    const db = makeDb();
+    const store = createSqliteChatStore(db);
+    const conversation = await store.createConversation(1, 'New chat', 'research');
+
+    await store.addMessage(1, conversation.id, 'user', 'Hello', [], [], { turnKey: 'turn-2' });
+    await store.addMessage(1, conversation.id, 'assistant', 'Hi', [], [], { turnKey: 'turn-2' });
+
+    expect(await store.listMessages(1, conversation.id)).toHaveLength(2);
+  });
+
+  it('persists and clears feedback without touching the reply', async () => {
+    const db = makeDb();
+    const store = createSqliteChatStore(db);
+    const conversation = await store.createConversation(1, 'New chat', 'research');
+    const reply = await store.addMessage(1, conversation.id, 'assistant', 'Answer');
+
+    const liked = await store.setMessageFeedback(1, conversation.id, reply.id, 'like');
+    expect(liked?.feedback).toBe('like');
+    expect(liked?.content).toBe('Answer');
+
+    const disliked = await store.setMessageFeedback(1, conversation.id, reply.id, 'dislike');
+    expect(disliked?.feedback).toBe('dislike');
+
+    const cleared = await store.setMessageFeedback(1, conversation.id, reply.id, null);
+    expect(cleared?.feedback).toBeUndefined();
+    expect((await store.listMessages(1, conversation.id))[0].feedback).toBeUndefined();
+  });
+
+  it('does not attach feedback to user messages or another conversation', async () => {
+    const db = makeDb();
+    const store = createSqliteChatStore(db);
+    const conversation = await store.createConversation(1, 'One');
+    const other = await store.createConversation(1, 'Two');
+    const userMessage = await store.addMessage(1, conversation.id, 'user', 'Question');
+
+    expect(await store.setMessageFeedback(1, conversation.id, userMessage.id, 'like')).toBeNull();
+    expect(await store.setMessageFeedback(1, other.id, userMessage.id, 'like')).toBeNull();
   });
 });
