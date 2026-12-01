@@ -160,6 +160,25 @@ describe('Hermes route-level provider fallback', () => {
     expect(result.turn.text).toContain('Namaste! Main Orbit hoon');
   });
 
+  it('uses cloud-specific fallback text for a cloud provider', async () => {
+    mocks.requestCompletion.mockRejectedValue(new AiError('The request timed out.'));
+
+    const result = await requestCompletionWithSystemFallback({
+      settings: settings({
+        provider: 'openai',
+        mode: 'cloud',
+        baseUrl: 'https://api.openai.com/v1',
+        model: 'gpt-4.1-mini',
+        apiKey: 'sk-test',
+      }),
+      messages,
+      tools: [],
+    });
+
+    expect(result.turn.text).toContain('The AI provider is unavailable right now');
+    expect(result.turn.text).not.toContain('On-device AI');
+  });
+
   it('never persists keys, URLs or prompt text in diagnostics', async () => {
     mocks.requestCompletion.mockRejectedValue(new AiError('bad request', 400));
     const secretSettings = settings({

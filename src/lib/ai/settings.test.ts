@@ -2,12 +2,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   applyConnectionMode,
+  applyProviderPreset,
   isAiConfigured,
+  isLoopbackBaseUrl,
   loadAiSettings,
   onDeviceOllamaSettings,
   PROVIDER_PRESETS,
   saveAiSettings,
   setArtifactCdnjsAllowed,
+  type AiSettings,
 } from './settings';
 
 vi.mock('react-native', () => ({ Platform: { OS: 'web' } }));
@@ -123,6 +126,107 @@ describe('AI settings', () => {
     expect(local.provider).toBe('ollama');
     expect(local.baseUrl).toBe('http://127.0.0.1:11434');
     expect(local.model).toBe('');
+  });
+
+  it('keeps a selected Ollama model when reconnecting on-device', () => {
+    expect(onDeviceOllamaSettings('orbit-fast').model).toBe('orbit-fast');
+    expect(onDeviceOllamaSettings('  ').model).toBe('');
+  });
+
+  it('requires a model for non-Ollama local servers', () => {
+    expect(
+      isAiConfigured({
+        provider: 'custom',
+        mode: 'local',
+        baseUrl: 'http://127.0.0.1:1234/v1',
+        model: '',
+        apiKey: '',
+      })
+    ).toBe(false);
+
+    expect(
+      isAiConfigured({
+        provider: 'custom',
+        mode: 'local',
+        baseUrl: 'http://127.0.0.1:1234/v1',
+        model: 'local-model',
+        apiKey: '',
+      })
+    ).toBe(true);
+  });
+
+  it('rejects plain HTTP outside loopback because Android blocks it', () => {
+    expect(isLoopbackBaseUrl('http://127.0.0.1:11434')).toBe(true);
+    expect(isLoopbackBaseUrl('http://user:pass@localhost:11434/v1')).toBe(true);
+    expect(isLoopbackBaseUrl('http://[::1]:11434')).toBe(true);
+    expect(isLoopbackBaseUrl('http://192.168.1.10:11434')).toBe(false);
+
+    expect(
+      isAiConfigured({
+        provider: 'custom',
+        mode: 'local',
+        baseUrl: 'http://192.168.1.10:1234/v1',
+        model: 'local-model',
+        apiKey: '',
+      })
+    ).toBe(false);
+
+    expect(
+      isAiConfigured({
+        provider: 'custom',
+        mode: 'local',
+        baseUrl: 'https://192.168.1.10:8443/v1',
+        model: 'local-model',
+        apiKey: '',
+      })
+    ).toBe(true);
+  });
+
+  it('preserves custom endpoint details when only the mode changes', () => {
+    const local: AiSettings = {
+      provider: 'custom',
+      mode: 'local',
+      baseUrl: 'http://127.0.0.1:1234/v1',
+      model: 'lm-studio-model',
+      apiKey: '',
+    };
+
+    expect(applyConnectionMode(local, 'cloud')).toMatchObject({
+      provider: 'custom',
+      mode: 'cloud',
+      baseUrl: 'http://127.0.0.1:1234/v1',
+      model: 'lm-studio-model',
+    });
+    expect(applyProviderPreset(local, 'custom')).toBe(local);
+  });
+
+  it('migrates retired preset defaults on load', async () => {
+    const anthropic = await saveAiSettings({
+      provider: 'anthropic',
+      mode: 'cloud',
+      baseUrl: 'https://api.anthropic.com/v1',
+      model: 'claude-3-5-sonnet-20241022',
+      apiKey: 'sk-ant-test',
+    });
+    expect(anthropic.model).toBe(PROVIDER_PRESETS.anthropic.model);
+
+    const gemini = await saveAiSettings({
+      provider: 'gemini',
+      mode: 'cloud',
+      baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+      model: 'gemini-2.5-flash',
+      apiKey: 'test-key',
+    });
+    expect(gemini.model).toBe(PROVIDER_PRESETS.gemini.model);
+
+    const huggingFace = await saveAiSettings({
+      provider: 'huggingface',
+      mode: 'cloud',
+      baseUrl: 'https://api-inference.huggingface.co/v1/',
+      model: 'deepseek-ai/DeepSeek-V4.1-Flash',
+      apiKey: 'hf_test',
+    });
+    expect(huggingFace.baseUrl).toBe(PROVIDER_PRESETS.huggingface.baseUrl);
   });
 
   it('keeps artifact CDN scripts off until explicitly enabled', async () => {
