@@ -209,6 +209,20 @@ export const ChatBubble = memo(function ChatBubble({
             hasText && hasAttachments && styles.bubbleGroup,
           ]}
         >
+          {!isUser && (message.kind === 'brief' || message.kind === 'alert') ? (
+            <View style={styles.monitorRow}>
+              <View style={styles.monitorBadge}>
+                <Text style={styles.monitorBadgeText}>
+                  {message.kind === 'brief' ? 'Morning brief' : 'Alert'}
+                </Text>
+              </View>
+              {message.aiGenerated ? (
+                <View style={styles.monitorBadgeMuted}>
+                  <Text style={styles.monitorBadgeMutedText}>AI summary</Text>
+                </View>
+              ) : null}
+            </View>
+          ) : null}
           {hasText ? (
             hasChatMarkdown(message.content) ? (
               <MarkdownText content={message.content} />
@@ -479,6 +493,34 @@ const makeStyles = ({ colors }: AppTheme) =>
   },
   cardPressed: {
     opacity: 0.75,
+  },
+  monitorRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginBottom: 8,
+  },
+  monitorBadge: {
+    borderRadius: radius.pill,
+    backgroundColor: colors.accentSoft,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  monitorBadgeText: {
+    color: colors.accent,
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  monitorBadgeMuted: {
+    borderRadius: radius.pill,
+    backgroundColor: colors.surfaceAlt,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  monitorBadgeMutedText: {
+    color: colors.textMuted,
+    fontSize: 11,
+    fontWeight: '600',
   },
   cardIcon: {
     width: 36,

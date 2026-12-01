@@ -17,6 +17,7 @@ import { useSidebar } from '@/context/sidebar';
 import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
 import { useBottomContentInset } from '@/hooks/useBottomContentInset';
 import { isAiConfigured, loadAiSettings } from '@/lib/ai/settings';
+import { loadMonitorSettings } from '@/lib/monitoring/settings';
 import { DIAGNOSTICS_PLUGIN_ID } from '@/lib/plugins/builtins';
 import { completeTask, getTaskStats, listTasks, reopenTask, type Task, type TaskStats } from '@/lib/tasks';
 import { fonts, layout, radius, spacing } from '@/theme';
@@ -95,6 +96,7 @@ export default function HomeScreen() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [stats, setStats] = useState<TaskStats | null>(null);
   const [aiReady, setAiReady] = useState(false);
+  const [monitoringEnabled, setMonitoringEnabled] = useState(true);
   const [isLoaded, setIsLoaded] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
@@ -102,15 +104,17 @@ export default function HomeScreen() {
     if (!user) return;
 
     try {
-      const [nextTasks, nextStats, settings] = await Promise.all([
+      const [nextTasks, nextStats, settings, monitorSettings] = await Promise.all([
         listTasks(db, user.id, { status: 'open', limit: 5 }),
         getTaskStats(db, user.id),
         loadAiSettings(),
+        loadMonitorSettings(),
       ]);
 
       setTasks(nextTasks);
       setStats(nextStats);
       setAiReady(isAiConfigured(settings));
+      setMonitoringEnabled(monitorSettings.enabled);
     } catch (loadError) {
       console.warn('Could not load the dashboard.', loadError);
     } finally {
@@ -268,6 +272,26 @@ export default function HomeScreen() {
             </Pressable>
           )}
         </GlassView>
+
+        {isLoaded && !monitoringEnabled ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Turn on Orbit monitoring"
+            onPress={() => router.navigate('/settings/monitoring' as Href)}
+            style={({ pressed }) => [styles.monitorCard, pressed && styles.pressed]}
+          >
+            <View style={styles.monitorIcon}>
+              <Ionicons name="scan-outline" size={18} color={colors.accent} />
+            </View>
+            <View style={styles.monitorCopy}>
+              <Text style={styles.monitorTitle}>Turn on Orbit monitoring</Text>
+              <Text style={styles.monitorBody}>
+                Get a local morning brief and quiet follow-up alerts for tasks and agent work.
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.textFaint} />
+          </Pressable>
+        ) : null}
 
         {/* Quick actions: each one maps to something the agent really does */}
         <View style={styles.quickGrid}>
@@ -499,6 +523,39 @@ const makeStyles = ({ colors }: AppTheme) =>
       flex: 1,
       color: colors.textMuted,
       fontSize: 14,
+    },
+    monitorCard: {
+      marginTop: spacing.md,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      padding: spacing.md,
+      borderRadius: radius.md,
+      backgroundColor: colors.surface,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.border,
+    },
+    monitorIcon: {
+      width: 36,
+      height: 36,
+      borderRadius: radius.sm - 2,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.accentSoft,
+    },
+    monitorCopy: {
+      flex: 1,
+      gap: 2,
+    },
+    monitorTitle: {
+      color: colors.text,
+      fontSize: 14,
+      fontWeight: '600',
+    },
+    monitorBody: {
+      color: colors.textMuted,
+      fontSize: 12,
+      lineHeight: 17,
     },
     quickGrid: {
       gap: spacing.sm,
