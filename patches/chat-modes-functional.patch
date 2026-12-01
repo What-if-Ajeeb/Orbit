@@ -1,7 +1,16 @@
-See artifacts/chat-modes-functional.patch in the agent workspace. Apply onto main AgentChatView.tsx.
-
-Summary of changes:
-- Channel chat: block New chat / History / select / delete that leave the locked thread
-- Hide New chat + History header buttons and menu items on channel
-- New chat when already empty: show clear error instead of silent no-op
-- Open chat tab: prefer last conversation with messages over blank New chat stub
+diff --git a/src/components/AgentChatView.tsx b/src/components/AgentChatView.tsx
+index 79887b4..be9f873 100644
+--- a/src/components/AgentChatView.tsx
++++ b/src/components/AgentChatView.tsx
+@@ -1048,7 +1048,10 @@ export function AgentChatView({
+         activeIdRef.current = currentId;
+         setActiveId(currentId);
+       } else if (currentId === null || !list.some((item) => item.id === currentId)) {
+-        currentId = list[0]?.id ?? null;
++        // Prefer the most recently updated chat that already has messages so
++        // opening the tab does not jump to a blank "New chat" stub.
++        const withMessages = list.find((item) => item.messageCount > 0);
++        currentId = withMessages?.id ?? list[0]?.id ?? null;
+         activeIdRef.current = currentId;
+         setActiveId(currentId);
+       }
