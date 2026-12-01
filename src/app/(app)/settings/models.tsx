@@ -15,6 +15,7 @@ import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
 import {
   listOllamaModels,
   OLLAMA_DISCOVERY_TIMEOUT_MS,
+  sameOllamaModel,
   type OllamaModel,
 } from '@/lib/ai/ollama';
 import {
@@ -190,7 +191,7 @@ export default function ModelPreferencesSettingsScreen() {
               </View>
             ) : models.length > 0 ? (
               models.map((model) => {
-                const selected = settings.model === model.name;
+                const selected = sameOllamaModel(settings.model, model.name);
                 const detail = [model.parameterSize, model.quantizationLevel]
                   .filter(Boolean)
                   .join(' · ');

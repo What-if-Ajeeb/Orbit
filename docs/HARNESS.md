@@ -314,10 +314,10 @@ plugin; adding a preset is a settings change.
 | --- | --- | --- | --- |
 | DeepSeek | `deepseek-chat` | `https://api.deepseek.com/v1` | OpenAI-compatible. |
 | OpenAI | `gpt-4.1-mini` | `https://api.openai.com/v1` | Official OpenAI API. |
-| Google Gemini | `gemini-2.5-flash` | `https://generativelanguage.googleapis.com/v1beta` | Native Gemini adapter. |
-| Anthropic | `claude-3-5-sonnet-20241022` | `https://api.anthropic.com/v1` | Via OpenAI-compatible proxy (e.g. LiteLLM). |
+| Google Gemini | `gemini-3.5-flash-lite` | `https://generativelanguage.googleapis.com/v1beta` | Native Gemini adapter. |
+| Anthropic | `claude-sonnet-5-5` | `https://api.anthropic.com/v1` | Anthropic's OpenAI-compatible layer; strict tool schemas are not guaranteed. |
 | Mistral | `mistral-large-latest` | `https://api.mistral.ai/v1` | OpenAI-compatible endpoint. |
-| Hugging Face | your model | `https://api-inference.huggingface.co/v1/` | HF Inference API. |
+| Hugging Face | your model | `https://router.huggingface.co/v1` | Inference Providers, OpenAI-compatible chat. |
 | Ollama | discovered via `/api/tags` | `http://127.0.0.1:11434` | Native on-device API; no key. |
 | OpenRouter | `openai/gpt-4.1-mini` | `https://openrouter.ai/api/v1` | One key, many models. |
 | Custom | your model | any URL | Any OpenAI-compatible endpoint. |
@@ -327,8 +327,10 @@ mode stores `mode: 'local'` and skips the API key requirement. Fresh installs po
 to `onDeviceOllamaSettings()` (`http://127.0.0.1:11434`) with an empty model: the
 Settings screen calls `GET /api/tags`, shows status and retry controls, and lets you
 pick a model that is actually installed. **Connect on-device Ollama** performs
-discovery and auto-selects the first model. Chat then uses `POST /api/chat`, with
-NDJSON streaming and a Stop button in the Chat screen.
+discovery, keeps the selected model when it is still installed (including a bare
+`name` that matches `name:latest`), and otherwise selects the first model. Chat
+then uses `POST /api/chat`, with NDJSON streaming, an inactivity timeout, and a
+Stop button in the Chat screen.
 
 Android cleartext HTTP is scoped by `plugins/withLocalhostCleartext.js` to
 `127.0.0.1` / `localhost` only; all other cleartext traffic is denied. Ollama is

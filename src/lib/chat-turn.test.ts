@@ -25,6 +25,17 @@ describe('mapChatError', () => {
     expect(mapChatError(new Error('Something odd')).kind).toBe('unknown');
   });
 
+  it('points a missing model at Settings instead of telling the user to retry', () => {
+    const failure = mapChatError({
+      status: 404,
+      message: 'Model or endpoint not found. Check the model name and base URL in Settings → AI.',
+    });
+
+    expect(failure.kind).toBe('model_not_found');
+    expect(failure.message).toContain('Choose an installed model');
+    expect(failure.message).not.toContain('Try again');
+  });
+
   it('never exposes raw SQLite text or stack traces', () => {
     const failure = mapChatError(new Error('sqlite transaction failed'));
 

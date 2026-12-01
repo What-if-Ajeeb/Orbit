@@ -359,6 +359,34 @@ function parseStreamChunk(payload: string): JsonRecord {
   }
 }
 
+/**
+ * Some providers report failures inside a 200 SSE stream instead of an HTTP
+ * error. Detect both OpenAI-style `{ error: { message } }` and Gemini-style
+ * `{ error: { code, message } }` payloads so they cannot look like an empty reply.
+ */
+function providerStreamError(chunk: JsonRecord): AiError | null {
+  const error = asRecord(chunk.error);
+
+  if (!error && typeof chunk.error !== 'string') {
+    return null;
+  }
+
+  const rawStatus =
+    typeof error?.code === 'number'
+      ? error.code
+      : typeof error?.status === 'number'
+        ? error.status
+        : null;
+  const status = rawStatus !== null && rawStatus >= 100 && rawStatus <= 599 ? rawStatus : null;
+  const detail =
+    asString(error?.message) ||
+    (typeof chunk.error === 'string' ? chunk.error : '') ||
+    asString(chunk.message) ||
+    'The AI provider returned an error.';
+
+  return new AiError(status ? friendlyError(status, detail) : detail.slice(0, 240), status);
+}
+
 function toOpenAiMessages(messages: LlmMessage[]): JsonRecord[] {
   return messages.map((message) => {
     if (message.role === 'tool') {
@@ -462,6 +490,12 @@ async function openAiCompletion(
       }
 
       const chunk = parseStreamChunk(payload);
+      const streamError = providerStreamError(chunk);
+
+      if (streamError) {
+        throw streamError;
+      }
+
       const choices = Array.isArray(chunk.choices) ? chunk.choices : [];
       const choice = asRecord(choices[0]);
       const delta = asRecord(choice?.delta) ?? asRecord(choice?.message);
@@ -742,6 +776,11 @@ async function geminiCompletion(
 
     await postSse(url, headers, body, options, (payload) => {
       const chunk = parseStreamChunk(payload);
+      const streamError = providerStreamError(chunk);
+
+      if (streamError) {
+        throw streamError;
+      }
 
       if (asString(asRecord(chunk.promptFeedback)?.blockReason)) {
         blocked = true;
@@ -863,6 +902,19 @@ export const ollamaAdapter: AiProviderAdapter = {
     }),
 };
 
+/**
+ * Built-in adapters are installed at module load, not only when the harness
+ * spine mounts. Chat must not fail with "No AI adapter is registered" just
+ * because a screen rendered before boot or the harness failed to start.
+ */
+export function registerBuiltInAiAdapters(): void {
+  for (const adapter of [openAiAdapter, geminiAdapter, ollamaAdapter]) {
+    aiProviderRegistry.register(adapter, { replace: true });
+  }
+}
+
+registerBuiltInAiAdapters();
+
 export async function requestCompletion(
   settings: AiSettings,
   messages: LlmMessage[],
@@ -874,7 +926,12 @@ export async function requestCompletion(
   }
 
   const adapterId = PROVIDER_PRESETS[settings.provider]?.adapterId ?? 'openai-compatible';
-  const adapter = aiProviderRegistry.get(adapterId);
+  let adapter = aiProviderRegistry.get(adapterId);
+
+  if (!adapter) {
+    registerBuiltInAiAdapters();
+    adapter = aiProviderRegistry.get(adapterId);
+  }
 
   if (!adapter) {
     throw new AiError(`No AI adapter is registered for “${settings.provider}”.`);

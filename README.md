@@ -78,8 +78,8 @@ Open **Settings → AI BRAIN**, pick a provider, paste a key, and tap **Test**:
 | --- | --- | --- |
 | DeepSeek | `deepseek-chat` | https://platform.deepseek.com/api-keys |
 | OpenAI | `gpt-4.1-mini` | https://platform.openai.com/api-keys |
-| Google Gemini | `gemini-2.5-flash` | https://aistudio.google.com/apikey |
-| Anthropic | `claude-3-5-sonnet-20241022` | https://console.anthropic.com/ |
+| Google Gemini | `gemini-3.5-flash-lite` | https://aistudio.google.com/apikey |
+| Anthropic | `claude-sonnet-5-5` | https://console.anthropic.com/ |
 | Mistral | `mistral-large-latest` | https://console.mistral.ai/ |
 | Hugging Face | your model | https://huggingface.co/settings/tokens |
 | Ollama | discovered at runtime | (local — no key needed) |
@@ -103,10 +103,12 @@ There is deliberately no hardcoded model. Tap **Connect on-device Ollama** in
 
 1. Call `GET /api/tags` to discover the models actually installed on the phone.
 2. Show connection status, retry controls, and a picker of discovered models.
-3. Auto-select the first installed model on one-tap connect.
+3. Keep the selected model when it is still installed (`orbit-fast` matches
+   `orbit-fast:latest`), otherwise select the first installed model.
 4. Use `POST /api/chat` for chat — `stream:false` for quick checks and
-   `stream:true` for live token output in the Chat screen. The **Stop** button
-   cancels an in-flight generation.
+   `stream:true` for live token output in the Chat screen. The streaming timeout
+   measures inactivity, so a long reply is not cut off mid-stream. The **Stop**
+   button cancels an in-flight generation.
 
 The active Ollama model receives the same system prompt as cloud providers,
 including the active Buddy/Kiko personality. Existing cloud providers and manual

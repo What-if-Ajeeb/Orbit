@@ -1,4 +1,4 @@
-import { listOllamaModels, OllamaRequestError } from './ollama';
+import { findOllamaModel, listOllamaModels, OllamaRequestError } from './ollama';
 import { saveAiSettings, type AiSettings } from './settings';
 
 /** Reachability probe — intentionally shorter than chat timeout. */
@@ -33,32 +33,40 @@ export async function resolveLocalOllamaSettings(
   } catch (error) {
     if (error instanceof OllamaRequestError) {
       if (error.code === 'cancelled') throw error;
-      throw new Error(
-        'Ollama is not reachable on this device right now. Start Ollama (or pull a model), or use system task commands. Cloud API key is optional.'
+      throw new OllamaRequestError(
+        'Ollama is not reachable on this device right now. Start Ollama (or pull a model), or use system task commands. Cloud API key is optional.',
+        'network',
+        null,
+        true
       );
     }
     throw error;
   }
 
   if (models.length === 0) {
-    throw new Error(
-      'Ollama is running but no model is installed. Run `ollama pull <model>` on this device, then try again.'
+    throw new OllamaRequestError(
+      'Ollama is running but no model is installed. Run `ollama pull <model>` on this device, then try again.',
+      'http',
+      404
     );
   }
 
   const preferred = settings.model.trim();
-  if (preferred && models.some((model) => model.name === preferred)) {
+  const installed = findOllamaModel(models, preferred);
+
+  if (installed && installed.name === preferred) {
     return settings;
   }
 
+  // Prefer the previously saved model only when it is still installed. Use the
+  // canonical `name:tag` from /api/tags so Settings and Ollama agree, then take
+  // the first available model if the saved one is gone.
   const next: AiSettings = {
     ...settings,
-    model: preferred && models.some((m) => m.name === preferred) ? preferred : models[0].name,
+    model: installed?.name ?? models[0].name,
   };
 
-  // Prefer the previously saved model only when it is still installed; otherwise
-  // take the first available and persist so Settings stays in sync.
-  if (options.persist !== false && next.model !== preferred) {
+  if (options.persist !== false) {
     try {
       await saveAiSettings(next);
     } catch (error) {

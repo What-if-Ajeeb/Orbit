@@ -7,8 +7,11 @@ import type { LlmMessage, LlmToolDefinition, LlmTurn } from '../ai/types';
 import { buildProviderFallbackChain, isProviderCancellationError, smallTalkReply } from './provider-runtime';
 import type { ProviderDiagnostic, ProviderErrorKind, ProviderRoute } from './types';
 
-const FALLBACK_TEXT =
+const LOCAL_FALLBACK_TEXT =
   'On-device AI is unavailable right now. I can still handle system tasks (add/list/complete tasks, reminders). Start Ollama on this phone for natural chat — cloud API key is optional.';
+
+const CLOUD_FALLBACK_TEXT =
+  'The AI provider is unavailable right now. I can still handle system tasks (add/list/complete tasks, reminders). Check your API key and connection in Settings → AI, then try again.';
 
 function errorStatus(error: unknown): number | undefined {
   const status = (error as { status?: unknown } | null)?.status;
@@ -61,14 +64,26 @@ function diagnostic(
   };
 }
 
-function deterministicTurn(messages: LlmMessage[]): { turn: LlmTurn; kind: SystemFallbackKind } {
+function deterministicTurn(
+  messages: LlmMessage[],
+  settings: AiSettings
+): { turn: LlmTurn; kind: SystemFallbackKind } {
+  const fallbackText =
+    settings.provider === 'ollama' || settings.mode === 'local'
+      ? LOCAL_FALLBACK_TEXT
+      : CLOUD_FALLBACK_TEXT;
+
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index];
     if (message.role !== 'user') continue;
     const reply = smallTalkReply(message.content);
-    return { turn: { text: reply ?? FALLBACK_TEXT, toolCalls: [] }, kind: reply ? 'smalltalk' : 'unavailable' };
+    return {
+      turn: { text: reply ?? fallbackText, toolCalls: [] },
+      kind: reply ? 'smalltalk' : 'unavailable',
+    };
   }
-  return { turn: { text: FALLBACK_TEXT, toolCalls: [] }, kind: 'unavailable' };
+
+  return { turn: { text: fallbackText, toolCalls: [] }, kind: 'unavailable' };
 }
 
 export type SystemFallbackKind = 'unavailable' | 'smalltalk';
@@ -100,7 +115,7 @@ export async function requestCompletionWithSystemFallback(input: {
   const system = chain[chain.length - 1];
 
   if (!primary.configured) {
-    const fallback = deterministicTurn(input.messages);
+    const fallback = deterministicTurn(input.messages, input.settings);
     return {
       turn: fallback.turn,
       diagnostics: [
@@ -143,7 +158,7 @@ export async function requestCompletionWithSystemFallback(input: {
       throw error;
     }
 
-    const fallback = deterministicTurn(input.messages);
+    const fallback = deterministicTurn(input.messages, input.settings);
 
     return {
       turn: fallback.turn,

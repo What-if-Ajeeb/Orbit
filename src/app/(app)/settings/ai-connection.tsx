@@ -30,8 +30,10 @@ import { StatusPill, type StatusTone } from '@/components/StatusPill';
 import { TextField } from '@/components/TextField';
 import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
 import {
+  findOllamaModel,
   listOllamaModels,
   OLLAMA_DISCOVERY_TIMEOUT_MS,
+  sameOllamaModel,
   type OllamaModel,
 } from '@/lib/ai/ollama';
 import { pingAi } from '@/lib/ai/providers';
@@ -40,6 +42,7 @@ import {
   applyProviderPreset,
   CLOUD_PROVIDER_ORDER,
   isAiConfigured,
+  isLoopbackBaseUrl,
   loadAiSettings,
   LOCAL_PROVIDER_ORDER,
   onDeviceOllamaSettings,
@@ -117,8 +120,7 @@ export default function AiConnectionSettingsScreen() {
           timeoutMs: OLLAMA_DISCOVERY_TIMEOUT_MS,
           retries: 1,
         });
-        const selectedModel =
-          models.find((model) => model.name === target.model)?.name ?? models[0]?.name ?? '';
+        const selectedModel = findOllamaModel(models, target.model)?.name ?? models[0]?.name ?? '';
 
         setOllamaModels(models);
         setDiscoveryStatus('success');
@@ -279,15 +281,32 @@ export default function AiConnectionSettingsScreen() {
           : preset.model;
     const model = currentSettings.model.trim() || fallbackModel;
 
-    if (!baseUrl || !model) {
-      setError(
-        'Base URL and model are both required. Choose a model in Model Preferences, then save.'
-      );
+    if (!baseUrl) {
+      setError('Base URL is required.');
+      return null;
+    }
+
+    // Ollama discovers its model from /api/tags at request time, so the user can
+    // save the URL while the server is still stopped. Other providers need an
+    // explicit model because there is nothing to discover.
+    if (currentSettings.provider !== 'ollama' && !model) {
+      setError('Choose a model in Model Preferences, then save.');
       return null;
     }
 
     if (currentSettings.mode === 'local' && !/^https?:\/\//i.test(baseUrl)) {
       setError('Local server URL must start with http:// or https://.');
+      return null;
+    }
+
+    if (
+      currentSettings.mode === 'local' &&
+      /^http:\/\//i.test(baseUrl) &&
+      !isLoopbackBaseUrl(baseUrl)
+    ) {
+      setError(
+        'Android blocks plain HTTP for network servers. Use https://, or keep Ollama at http://127.0.0.1:11434.'
+      );
       return null;
     }
 
@@ -393,7 +412,13 @@ export default function AiConnectionSettingsScreen() {
     setNotice(null);
 
     try {
-      const target = onDeviceOllamaSettings();
+      const target: AiSettings = {
+        ...onDeviceOllamaSettings(
+          currentSettings.provider === 'ollama' ? currentSettings.model : ''
+        ),
+        webSearch: currentSettings.webSearch,
+        artifactCdnjsAllowed: currentSettings.artifactCdnjsAllowed,
+      };
       const saved = await saveAiSettings(target);
       setSettings(saved);
       const result = await discoverOllamaModels(saved, true);
@@ -530,7 +555,7 @@ export default function AiConnectionSettingsScreen() {
               isOllamaLocal
                 ? 'http://127.0.0.1:11434'
                 : isLocalAi
-                  ? 'http://192.168.1.10:11434'
+                  ? 'https://192.168.1.10:8443/v1'
                   : 'https://api.openai.com/v1'
             }
             autoCapitalize="none"
@@ -538,9 +563,9 @@ export default function AiConnectionSettingsScreen() {
             keyboardType="url"
             hint={
               isOllamaLocal
-                ? 'Native Ollama API URL. The /v1 suffix is removed automatically.'
+                ? 'Native Ollama API URL on this phone. The /v1 suffix is removed automatically; a server on your network needs https://.'
                 : isLocalAi
-                  ? 'Include http:// or https://, host IP, and port.'
+                  ? 'Include https://, host IP, and port. Android blocks plain HTTP except 127.0.0.1.'
                   : undefined
             }
           />
@@ -631,7 +656,7 @@ export default function AiConnectionSettingsScreen() {
             <Text style={styles.fieldLabel}>Installed models</Text>
             <View style={styles.providerRow}>
               {ollamaModels.map((model) => {
-                const active = currentSettings.model === model.name;
+                const active = sameOllamaModel(currentSettings.model, model.name);
 
                 return (
                   <Pressable

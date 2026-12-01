@@ -56,6 +56,14 @@ const GEMINI_SETTINGS: AiSettings = {
 const messages: LlmMessage[] = [{ role: 'user', content: 'Hello' }];
 const tools: LlmToolDefinition[] = [];
 
+function jsonResponse(data: unknown, status = 200): Response {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    text: async () => JSON.stringify(data),
+  } as Response;
+}
+
 /** Minimal Response that exposes a chunked ReadableStream reader. */
 function sseResponse(events: string[], splitAt = 1): Response {
   const raw = events.map((event) => `data: ${event}\n\n`).join('');
@@ -164,6 +172,41 @@ describe('provider streaming', () => {
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toContain(':streamGenerateContent?alt=sse');
     expect(JSON.parse(String(init.body)).generationConfig.maxOutputTokens).toBe(150);
+  });
+
+  it('surfaces an OpenAI error embedded in a stream', async () => {
+    const fetchMock = vi.mocked(fetch);
+    fetchMock.mockResolvedValueOnce(
+      sseResponse(['{"error":{"message":"Insufficient credits","code":402}}'])
+    );
+
+    await expect(
+      requestCompletion(OPENAI_SETTINGS, messages, tools, { onTextDelta: () => undefined })
+    ).rejects.toThrow('Insufficient credits');
+  });
+
+  it('surfaces a Gemini error embedded in a stream', async () => {
+    const fetchMock = vi.mocked(fetch);
+    fetchMock.mockResolvedValueOnce(
+      sseResponse(['{"error":{"code":429,"message":"Quota exceeded"}}'])
+    );
+
+    await expect(
+      requestCompletion(GEMINI_SETTINGS, messages, tools, { onTextDelta: () => undefined })
+    ).rejects.toMatchObject({ status: 429 });
+  });
+
+  it('re-registers built-in adapters when the registry was cleared', async () => {
+    aiProviderRegistry.unregister('openai-compatible');
+    expect(aiProviderRegistry.get('openai-compatible')).toBeNull();
+
+    const fetchMock = vi.mocked(fetch);
+    fetchMock.mockResolvedValueOnce(jsonResponse({ choices: [{ message: { content: 'OK' } }] }));
+
+    const turn = await requestCompletion(OPENAI_SETTINGS, messages, tools);
+
+    expect(turn.text).toBe('OK');
+    expect(aiProviderRegistry.get('openai-compatible')).not.toBeNull();
   });
 
   it('honours an already-aborted signal without issuing a request', async () => {

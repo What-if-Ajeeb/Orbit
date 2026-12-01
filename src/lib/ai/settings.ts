@@ -33,14 +33,15 @@ export type AiSettings = {
 
 /**
  * Ollama running on this same device via its native HTTP API.
- * The model is intentionally empty: `/api/tags` must discover what is installed.
+ * Fresh installs leave the model empty so `/api/tags` discovers what is installed;
+ * callers may pass a model to keep the user's current choice.
  */
-export function onDeviceOllamaSettings(): AiSettings {
+export function onDeviceOllamaSettings(model = ''): AiSettings {
   return {
     provider: 'ollama',
     mode: 'local',
     baseUrl: ON_DEVICE_OLLAMA_BASE_URL,
-    model: '',
+    model: model.trim(),
     apiKey: '',
     webSearch: true,
     artifactCdnjsAllowed: false,
@@ -93,7 +94,7 @@ export const PROVIDER_PRESETS: Record<AiProvider, ProviderPreset> = {
     label: 'Google Gemini',
     shortLabel: 'Gemini',
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
-    model: 'gemini-2.5-flash',
+    model: 'gemini-3.5-flash-lite',
     keyHint: 'AIza...',
     docsUrl: 'https://aistudio.google.com/apikey',
     note: 'Free tier available. Key Google AI Studio se milegi.',
@@ -141,10 +142,10 @@ export const PROVIDER_PRESETS: Record<AiProvider, ProviderPreset> = {
     label: 'Anthropic',
     shortLabel: 'Anthropic',
     baseUrl: 'https://api.anthropic.com/v1',
-    model: 'claude-3-5-sonnet-20241022',
+    model: 'claude-sonnet-5-5',
     keyHint: 'sk-ant-...',
     docsUrl: 'https://console.anthropic.com/',
-    note: 'Claude models via OpenAI-compatible proxy (e.g. LiteLLM).',
+    note: "Claude via Anthropic's OpenAI-compatible layer. Tool arguments may not follow strict schemas.",
     requiresApiKey: true,
   },
   mistral: {
@@ -164,11 +165,11 @@ export const PROVIDER_PRESETS: Record<AiProvider, ProviderPreset> = {
     adapterId: 'openai-compatible',
     label: 'Hugging Face',
     shortLabel: 'HF',
-    baseUrl: 'https://api-inference.huggingface.co/v1/',
+    baseUrl: 'https://router.huggingface.co/v1',
     model: '',
     keyHint: 'hf_...',
-    docsUrl: 'https://huggingface.co/docs/huggingface_hub/v0.14.0/package_reference/inference_client#huggingface_hub.InferenceClient.chat_completion',
-    note: 'Hugging Face Inference API. Model naam manually दें।',
+    docsUrl: 'https://huggingface.co/docs/inference-providers/index',
+    note: 'Hugging Face Inference Providers. Enter a model id such as deepseek-ai/DeepSeek-V4.1-Flash.',
     requiresApiKey: true,
   },
 };
@@ -193,6 +194,16 @@ export const CLOUD_PROVIDER_ORDER: AiProvider[] = PROVIDER_ORDER.filter(
 export const LOCAL_PROVIDER_ORDER: AiProvider[] = ['ollama', 'custom'];
 
 const SETTINGS_KEY = 'orbit.ai.settings.v1';
+
+/** Defaults shipped by older builds; migrate them on load so saved configs keep working. */
+const LEGACY_MODELS: Partial<Record<AiProvider, string>> = {
+  anthropic: 'claude-3-5-sonnet-20241022',
+  gemini: 'gemini-2.5-flash',
+};
+
+const LEGACY_BASE_URLS: Partial<Record<AiProvider, string>> = {
+  huggingface: 'https://api-inference.huggingface.co/v1',
+};
 
 type WebStorage = {
   getItem: (key: string) => string | null;
@@ -219,15 +230,25 @@ function normalizeSettings(value: Partial<AiSettings> | null): AiSettings {
       : 'cloud';
 
   const rawBaseUrl = (value?.baseUrl ?? preset.baseUrl).trim();
-  // Migrate the old OpenAI-compatible `/v1` Ollama default to the native API.
+  const legacyBaseUrl = LEGACY_BASE_URLS[provider];
+  // Migrate the old OpenAI-compatible `/v1` Ollama default to the native API,
+  // and the retired Hugging Face Inference API host to Inference Providers.
   const baseUrl =
-    provider === 'ollama' ? normalizeOllamaBaseUrl(rawBaseUrl) || preset.baseUrl : rawBaseUrl;
+    provider === 'ollama'
+      ? normalizeOllamaBaseUrl(rawBaseUrl) || preset.baseUrl
+      : legacyBaseUrl && rawBaseUrl.replace(/\/+$/, '').toLowerCase() === legacyBaseUrl.toLowerCase()
+        ? preset.baseUrl
+        : rawBaseUrl;
+
+  const savedModel = (value?.model ?? preset.model).trim();
+  const legacyModel = LEGACY_MODELS[provider];
+  const model = legacyModel && savedModel === legacyModel ? preset.model : savedModel;
 
   return {
     provider,
     mode,
     baseUrl,
-    model: (value?.model ?? preset.model).trim(),
+    model,
     apiKey: (value?.apiKey ?? '').trim(),
     webSearch: value?.webSearch !== false,
     artifactCdnjsAllowed: value?.artifactCdnjsAllowed === true,
@@ -277,24 +298,44 @@ export async function clearAiSettings(): Promise<void> {
   await SecureStore.deleteItemAsync(SETTINGS_KEY);
 }
 
+/** True for loopback hosts where Android permits plain HTTP. */
+export function isLoopbackBaseUrl(value: string): boolean {
+  const host = /^https?:\/\/(?:[^@/?#]+@)?(\[[^\]]+\]|[^/:?#]+)/i
+    .exec(value.trim())?.[1]
+    ?.replace(/^\[|\]$/g, '')
+    .toLowerCase();
+
+  return host === '127.0.0.1' || host === 'localhost' || host === '::1';
+}
+
 /**
  * Whether Orbit may attempt a model call for this configuration.
  *
  * System-first rule: on-device Ollama only needs a reachable local URL. The
  * model name is discovered at request time from `/api/tags`, so an empty model
  * must not force the user into "API key missing" local command mode.
- * Cloud providers still require a key (and model) as before.
+ *
+ * Other local servers (LM Studio, llama.cpp, vLLM) cannot discover a model, so
+ * they need an explicit model name. Plain HTTP is only usable on loopback
+ * because the Android network security config blocks all other cleartext.
  */
 export function isAiConfigured(settings: AiSettings): boolean {
   const baseUrl = settings.baseUrl.trim();
 
-  if (!baseUrl) {
+  if (!/^https?:\/\//i.test(baseUrl)) {
     return false;
   }
 
-  if (settings.mode === 'local' || settings.provider === 'ollama') {
-    // Local path: URL alone is enough. Model may be filled by discovery.
-    return /^https?:\/\//i.test(baseUrl);
+  if (settings.provider === 'ollama') {
+    return isLoopbackBaseUrl(baseUrl) || /^https:\/\//i.test(baseUrl);
+  }
+
+  if (settings.mode === 'local') {
+    if (!settings.model.trim()) {
+      return false;
+    }
+
+    return isLoopbackBaseUrl(baseUrl) || /^https:\/\//i.test(baseUrl);
   }
 
   if (!settings.model.trim()) {
@@ -318,12 +359,22 @@ export function isOnDeviceOllama(settings: AiSettings): boolean {
 }
 
 export function applyProviderPreset(settings: AiSettings, provider: AiProvider): AiSettings {
+  // Tapping the already-active provider must not wipe a custom URL or model.
+  if (settings.provider === provider) {
+    return settings;
+  }
+
   const preset = PROVIDER_PRESETS[provider];
 
   return {
     ...settings,
     provider,
-    mode: provider === 'ollama' ? 'local' : settings.mode === 'local' && provider === 'custom' ? 'local' : 'cloud',
+    mode:
+      provider === 'ollama'
+        ? 'local'
+        : settings.mode === 'local' && provider === 'custom'
+          ? 'local'
+          : 'cloud',
     baseUrl: preset.baseUrl,
     model: preset.model,
   };
@@ -345,6 +396,12 @@ export function applyConnectionMode(
 
   if (mode === 'cloud' && provider === 'ollama') {
     provider = 'openai';
+  }
+
+  // Keep custom endpoint details when the mode changes but the provider does
+  // not. Only apply preset defaults when switching to a different provider.
+  if (provider === settings.provider) {
+    return { ...settings, mode };
   }
 
   return { ...applyProviderPreset(settings, provider), mode };

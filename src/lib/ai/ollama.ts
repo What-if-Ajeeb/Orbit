@@ -60,15 +60,52 @@ export type OllamaModel = {
   quantizationLevel?: string;
 };
 
+/**
+ * Ollama treats a bare model name as the `:latest` tag. Compare names with that
+ * rule so a saved `orbit-fast` still matches an installed `orbit-fast:latest`.
+ */
+export function sameOllamaModel(left: string, right: string): boolean {
+  const a = left.trim();
+  const b = right.trim();
+
+  if (!a || !b) {
+    return false;
+  }
+
+  if (a === b) {
+    return true;
+  }
+
+  return a.replace(/:latest$/i, '') === b.replace(/:latest$/i, '');
+}
+
+/** Prefer an exact match, then a name that differs only by the `:latest` tag. */
+export function findOllamaModel(models: OllamaModel[], requested: string): OllamaModel | null {
+  const target = requested.trim();
+
+  if (!target) {
+    return null;
+  }
+
+  return (
+    models.find((model) => model.name === target) ??
+    models.find((model) => sameOllamaModel(model.name, target)) ??
+    null
+  );
+}
+
 type OpenedResponse = {
   response: Response;
   cleanup: () => void;
+  /** Re-arms the timeout after a streamed chunk, so long replies stay alive. */
+  resetTimeout: () => void;
   getFailure: () => OllamaRequestError | null;
 };
 
 type RequestGuard = {
   controller: AbortController;
   cleanup: () => void;
+  reset: () => void;
   getFailure: () => OllamaRequestError | null;
 };
 
@@ -174,11 +211,25 @@ function createRequestGuard(timeoutMs: number, signal?: AbortSignal): RequestGua
   const controller = new AbortController();
   let timedOut = false;
   let cancelled = false;
+  let closed = false;
+  let timer: ReturnType<typeof setTimeout> | null = null;
 
-  const timer = setTimeout(() => {
-    timedOut = true;
-    controller.abort();
-  }, Math.max(1, timeoutMs));
+  const arm = () => {
+    if (closed || controller.signal.aborted) {
+      return;
+    }
+
+    if (timer) {
+      clearTimeout(timer);
+    }
+
+    timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, Math.max(1, timeoutMs));
+  };
+
+  arm();
 
   const onAbort = () => {
     cancelled = true;
@@ -195,9 +246,16 @@ function createRequestGuard(timeoutMs: number, signal?: AbortSignal): RequestGua
   return {
     controller,
     cleanup: () => {
-      clearTimeout(timer);
+      closed = true;
+
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+
       signal?.removeEventListener('abort', onAbort);
     },
+    reset: arm,
     getFailure: () => {
       if (cancelled) {
         return new OllamaRequestError('Ollama request cancelled.', 'cancelled');
@@ -284,6 +342,7 @@ async function openOllamaRequest(
       return {
         response,
         cleanup: guard.cleanup,
+        resetTimeout: guard.reset,
         getFailure: guard.getFailure,
       };
     } catch (error) {
@@ -304,12 +363,14 @@ async function openOllamaRequest(
 
 async function readJsonLines(
   response: Response,
-  onRecord: (record: JsonRecord) => void
+  onRecord: (record: JsonRecord) => void,
+  onActivity?: () => void
 ): Promise<void> {
   const body = response.body as ReadableStream<Uint8Array> | null;
 
   if (!body || typeof body.getReader !== 'function') {
     const raw = await response.text();
+    onActivity?.();
 
     for (const line of raw.split(/\r?\n/)) {
       if (line.trim()) {
@@ -338,6 +399,7 @@ async function readJsonLines(
         break;
       }
 
+      onActivity?.();
       buffer += decoder.decode(value, { stream: true });
 
       let newline = buffer.indexOf('\n');
@@ -574,26 +636,31 @@ export async function ollamaChat(
   tools: LlmToolDefinition[],
   options: OllamaChatOptions = {}
 ): Promise<LlmTurn> {
-  // Fail-fast: 2s /api/tags probe + persist discovered model (via ollama-resolve).
-  // Dynamic import avoids a static cycle with settings.ts.
+  // A saved model is authoritative. Only discover on a fresh install where the
+  // model is still empty: a transient /api/tags failure must not break a chat
+  // that already has a working model selected. Dynamic import avoids a static
+  // cycle with settings.ts.
   let model = settings.model.trim();
-  try {
-    const { resolveLocalOllamaSettings } = await import('./ollama-resolve');
-    const resolved = await resolveLocalOllamaSettings(
-      {
-        provider: 'ollama',
-        mode: 'local',
-        baseUrl: settings.baseUrl,
-        model: settings.model,
-        apiKey: '',
-      },
-      { signal: options.signal, timeoutMs: 2_000 }
-    );
-    model = resolved.model.trim() || model;
-  } catch (error) {
-    if (error instanceof OllamaRequestError) throw error;
-    const message = error instanceof Error ? error.message : 'Ollama is not reachable.';
-    throw new OllamaRequestError(message, 'network', null, true);
+
+  if (!model) {
+    try {
+      const { resolveLocalOllamaSettings } = await import('./ollama-resolve');
+      const resolved = await resolveLocalOllamaSettings(
+        {
+          provider: 'ollama',
+          mode: 'local',
+          baseUrl: settings.baseUrl,
+          model: settings.model,
+          apiKey: '',
+        },
+        { signal: options.signal, timeoutMs: 2_000 }
+      );
+      model = resolved.model.trim();
+    } catch (error) {
+      if (error instanceof OllamaRequestError) throw error;
+      const message = error instanceof Error ? error.message : 'Ollama is not reachable.';
+      throw new OllamaRequestError(message, 'network', null, true);
+    }
   }
 
   if (!model) {
@@ -635,37 +702,43 @@ export async function ollamaChat(
     let text = '';
     const accumulated = new Map<string, AccumulatedToolCall>();
 
-    await readJsonLines(opened.response, (record) => {
-      const errorMessage = asString(record.error);
+    await readJsonLines(
+      opened.response,
+      (record) => {
+        const errorMessage = asString(record.error);
 
-      if (errorMessage) {
-        throw new OllamaRequestError(
-          detailFrom(errorMessage) || 'Ollama could not complete the chat.',
-          'http',
-          null
-        );
-      }
+        if (errorMessage) {
+          throw new OllamaRequestError(
+            detailFrom(errorMessage) || 'Ollama could not complete the chat.',
+            'http',
+            null
+          );
+        }
 
-      const message = asRecord(record.message);
-      const content = asString(message?.content);
+        const message = asRecord(record.message);
+        const content = asString(message?.content);
 
-      if (content) {
-        text += content;
-        options.onTextDelta?.(content);
-      }
+        if (content) {
+          text += content;
+          options.onTextDelta?.(content);
+        }
 
-      const calls = toolCallsFromMessage(message);
-      calls.forEach((call, index) => {
-        const key = call.id || `${index}`;
-        const existing = accumulated.get(key);
+        const calls = toolCallsFromMessage(message);
+        calls.forEach((call, index) => {
+          const key = call.id || `${index}`;
+          const existing = accumulated.get(key);
 
-        accumulated.set(key, {
-          id: call.id ?? existing?.id,
-          name: call.name || existing?.name || '',
-          arguments: existing ? mergeArguments(existing.arguments, call.arguments) : call.arguments,
+          accumulated.set(key, {
+            id: call.id ?? existing?.id,
+            name: call.name || existing?.name || '',
+            arguments: existing
+              ? mergeArguments(existing.arguments, call.arguments)
+              : call.arguments,
+          });
         });
-      });
-    });
+      },
+      opened.resetTimeout
+    );
 
     return {
       text: text.trim(),

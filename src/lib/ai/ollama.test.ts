@@ -1,17 +1,20 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  findOllamaModel,
   listOllamaModels,
   normalizeOllamaBaseUrl,
   ollamaChat,
   ON_DEVICE_OLLAMA_BASE_URL,
+  sameOllamaModel,
 } from './ollama';
+import { resolveLocalOllamaSettings } from './ollama-resolve';
 
 // ollamaChat uses a dynamic import of the resolver for model discovery. In
 // unit tests the HTTP behavior under test is the chat call itself, so keep the
 // resolver deterministic and avoid pulling react-native/SecureStore into Node.
 vi.mock('./ollama-resolve', () => ({
-  resolveLocalOllamaSettings: async (settings: unknown) => settings,
+  resolveLocalOllamaSettings: vi.fn(async (settings: unknown) => settings),
 }));
 
 type FetchCall = { url: string; init?: RequestInit };
@@ -61,6 +64,24 @@ function callsOf(fetchMock: ReturnType<typeof vi.fn>): FetchCall[] {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
+});
+
+describe('Ollama model names', () => {
+  const models = [{ name: 'orbit-fast:latest' }, { name: 'qwen2.5:0.5b' }];
+
+  it('matches a bare model name to the installed :latest tag', () => {
+    expect(findOllamaModel(models, 'orbit-fast')?.name).toBe('orbit-fast:latest');
+    expect(findOllamaModel(models, 'orbit-fast:latest')?.name).toBe('orbit-fast:latest');
+    expect(findOllamaModel(models, 'qwen2.5:0.5b')?.name).toBe('qwen2.5:0.5b');
+    expect(findOllamaModel(models, 'missing')).toBeNull();
+    expect(findOllamaModel(models, '')).toBeNull();
+  });
+
+  it('does not confuse a different tag with the same family', () => {
+    expect(sameOllamaModel('orbit-fast', 'orbit-fast:latest')).toBe(true);
+    expect(sameOllamaModel('qwen2.5', 'qwen2.5:0.5b')).toBe(false);
+    expect(sameOllamaModel('', 'orbit-fast:latest')).toBe(false);
+  });
 });
 
 describe('native Ollama client', () => {
@@ -129,6 +150,52 @@ describe('native Ollama client', () => {
       options: { num_predict: 150 },
     });
     expect(turn).toEqual({ text: 'Hello from Ollama.', toolCalls: [] });
+  });
+
+  it('uses a saved model without probing /api/tags first', async () => {
+    const resolve = vi.mocked(resolveLocalOllamaSettings);
+    resolve.mockClear();
+    const fetchMock = vi.fn(async () =>
+      jsonResponse({ message: { role: 'assistant', content: 'Ready.' } })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await ollamaChat(
+      { baseUrl: ON_DEVICE_OLLAMA_BASE_URL, model: 'orbit-fast' },
+      [{ role: 'user', content: 'Hi' }],
+      []
+    );
+
+    expect(resolve).not.toHaveBeenCalled();
+    expect(callsOf(fetchMock)).toHaveLength(1);
+    expect(callsOf(fetchMock)[0].url).toBe('http://127.0.0.1:11434/api/chat');
+  });
+
+  it('discovers a model only when the saved model is empty', async () => {
+    const resolve = vi.mocked(resolveLocalOllamaSettings);
+    resolve.mockClear();
+    resolve.mockResolvedValueOnce({
+      provider: 'ollama',
+      mode: 'local',
+      baseUrl: ON_DEVICE_OLLAMA_BASE_URL,
+      model: 'orbit-fast:latest',
+      apiKey: '',
+    });
+    const fetchMock = vi.fn(async () =>
+      jsonResponse({ message: { role: 'assistant', content: 'Ready.' } })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await ollamaChat(
+      { baseUrl: ON_DEVICE_OLLAMA_BASE_URL, model: '' },
+      [{ role: 'user', content: 'Hi' }],
+      []
+    );
+
+    expect(resolve).toHaveBeenCalledOnce();
+    expect(JSON.parse(String(callsOf(fetchMock)[0].init?.body))).toMatchObject({
+      model: 'orbit-fast:latest',
+    });
   });
 
   it('streams NDJSON deltas across chunk boundaries', async () => {
