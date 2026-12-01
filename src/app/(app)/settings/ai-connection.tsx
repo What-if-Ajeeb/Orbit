@@ -281,10 +281,16 @@ export default function AiConnectionSettingsScreen() {
           : preset.model;
     const model = currentSettings.model.trim() || fallbackModel;
 
-    if (!baseUrl || !model) {
-      setError(
-        'Base URL and model are both required. Choose a model in Model Preferences, then save.'
-      );
+    if (!baseUrl) {
+      setError('Base URL is required.');
+      return null;
+    }
+
+    // Ollama discovers its model from /api/tags at request time, so the user can
+    // save the URL while the server is still stopped. Other providers need an
+    // explicit model because there is nothing to discover.
+    if (currentSettings.provider !== 'ollama' && !model) {
+      setError('Choose a model in Model Preferences, then save.');
       return null;
     }
 

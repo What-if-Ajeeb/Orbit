@@ -16,6 +16,7 @@ export type ChatTurnFailureKind =
   | 'offline'
   | 'provider_unreachable'
   | 'invalid_key'
+  | 'model_not_found'
   | 'rate_limited'
   | 'timeout'
   | 'storage'
@@ -213,6 +214,8 @@ const FRIENDLY_MESSAGES: Record<ChatTurnFailureKind, string> = {
   offline: "You're offline or the connection dropped. Check your connection and try again.",
   provider_unreachable: "The AI provider couldn't be reached. Try again in a moment.",
   invalid_key: 'The AI provider needs a valid key. Check Settings → AI.',
+  model_not_found:
+    "The selected model isn't available. Choose an installed model in Settings → AI.",
   rate_limited: "You've hit the provider's rate limit. Wait a moment and try again.",
   timeout: 'The reply took too long. Try again.',
   storage: "Couldn't save this message. Try again.",
@@ -239,6 +242,14 @@ export function mapChatError(error: unknown, userMessageId: number | null = null
     message.includes('no ai adapter')
   ) {
     failureKind = 'invalid_key';
+  } else if (
+    status === 404 ||
+    message.includes('model or endpoint not found') ||
+    message.includes('model is not available')
+  ) {
+    // Ollama answers 404 when the saved model was deleted or renamed. Retrying
+    // cannot fix that; the user must pick an installed model.
+    failureKind = 'model_not_found';
   } else if (
     status === 429 ||
     kind === 'rate_limited' ||
