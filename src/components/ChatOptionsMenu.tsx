@@ -9,6 +9,8 @@ type ChatOptionsMenuProps = {
   canManageConversation: boolean;
   allowCreatorMode: boolean;
   creatorMode: boolean;
+  /** Channel threads are single-conversation; hide multi-chat actions. */
+  allowConversationSwitching?: boolean;
   onClose: () => void;
   onRename: () => void;
   onDelete: () => void;
@@ -54,6 +56,7 @@ export function ChatOptionsMenu({
   canManageConversation,
   allowCreatorMode,
   creatorMode,
+  allowConversationSwitching = true,
   onClose,
   onRename,
   onDelete,
@@ -91,8 +94,12 @@ export function ChatOptionsMenu({
             disabled={!canManageConversation}
             onPress={onDelete}
           />
-          <MenuItem label="New chat" icon="add-circle-outline" onPress={onNew} />
-          <MenuItem label="Chat history" icon="time-outline" onPress={onHistory} />
+          {allowConversationSwitching ? (
+            <MenuItem label="New chat" icon="add-circle-outline" onPress={onNew} />
+          ) : null}
+          {allowConversationSwitching ? (
+            <MenuItem label="Chat history" icon="time-outline" onPress={onHistory} />
+          ) : null}
           <MenuItem label="AI model" icon="hardware-chip-outline" onPress={onModelSettings} />
           <MenuItem label="Agent tools and memory" icon="options-outline" onPress={onTools} />
           {allowCreatorMode ? (
