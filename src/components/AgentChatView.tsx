@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import * as Crypto from 'expo-crypto';
 import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -211,6 +212,7 @@ type ChatListRowProps = {
   onRetry: () => void;
   onEdit: (message: ChatMessage) => void;
   onRegenerate: () => void;
+  onFeedback: (message: ChatMessage, feedback: 'like' | 'dislike') => void;
   onSuggestion: (prompt: string) => void;
 };
 
@@ -249,6 +251,7 @@ const ChatListRow = memo(function ChatListRow({
   onRetry,
   onEdit,
   onRegenerate,
+  onFeedback,
   onSuggestion,
 }: ChatListRowProps) {
   const styles = useStyles(makeRowStyles);
@@ -269,6 +272,11 @@ const ChatListRow = memo(function ChatListRow({
           message={item.message}
           onEdit={item.message.role === 'user' ? () => onEdit(item.message) : undefined}
           onRegenerate={item.message.role === 'assistant' ? onRegenerate : undefined}
+          onFeedback={
+            item.message.role === 'assistant'
+              ? (feedback) => onFeedback(item.message, feedback)
+              : undefined
+          }
         />
       ) : null}
       {showFollowUps ? (
@@ -288,6 +296,7 @@ const ChatListRow = memo(function ChatListRow({
     previous.onRetry === next.onRetry &&
     previous.onEdit === next.onEdit &&
     previous.onRegenerate === next.onRegenerate &&
+    previous.onFeedback === next.onFeedback &&
     previous.onSuggestion === next.onSuggestion
   );
 });
@@ -327,6 +336,8 @@ export function AgentChatView({
   const handledNavRef = useRef<string | null>(null);
   const atBottomRef = useRef(true);
   const announcedTurnRef = useRef<string | null>(null);
+  const buddyAskRef = useRef(false);
+  const scrollFrameRef = useRef<ReturnType<typeof requestAnimationFrame> | null>(null);
   const reducedMotion = useReducedMotion();
 
   const [loading, setLoading] = useState(true);
@@ -542,10 +553,12 @@ export function AgentChatView({
       prompt: string,
       originalText: string
     ) => {
-      if (!user) return;
+      if (!user || buddyAskRef.current) return;
+      buddyAskRef.current = true;
       setBuddyThinking(true);
 
       try {
+        const turnKey = Crypto.randomUUID();
         let conversationId = activeIdRef.current;
         if (conversationId == null) {
           const conversation = await store.createConversation(user.id, 'New chat', scopeAgentId);
@@ -564,6 +577,7 @@ export function AgentChatView({
           [],
           {
             agentId: scopeAgentId,
+            turnKey,
             buddy: { source: 'user', asked: true, speciesId: buddy.speciesId, formId: buddy.currentFormId },
           }
         );
@@ -595,6 +609,7 @@ export function AgentChatView({
           [],
           {
             agentId: scopeAgentId,
+            turnKey,
             buddy: {
               source: reply.source,
               offline: reply.offline,
@@ -612,6 +627,7 @@ export function AgentChatView({
       } catch {
         // A Buddy exchange never blocks or changes the agent. Failures are local.
       } finally {
+        buddyAskRef.current = false;
         setBuddyThinking(false);
       }
     },
@@ -629,18 +645,39 @@ export function AgentChatView({
   );
 
   const rows = useMemo<ChatRow[]>(() => {
-    const lastUserIndex = lastIndexWhere(messages, (message) => message.role === 'user' && !message.buddy);
-    const lastAssistantIndex = lastIndexWhere(messages, (message) => message.role === 'assistant' && !message.buddy);
-    const recentUserPrompts = messages
+    // While regenerating, the reply being replaced is hidden so the streaming
+    // row is the only assistant answer on screen.
+    const replacingAssistantId = isSending
+      ? (turnState.payload?.replaceAssistantMessageId ?? null)
+      : null;
+    const seenIds = new Set<number>();
+    const visibleMessages = messages.filter((message) => {
+      if (message.id === replacingAssistantId || seenIds.has(message.id)) {
+        return false;
+      }
+
+      seenIds.add(message.id);
+      return true;
+    });
+
+    const lastUserIndex = lastIndexWhere(
+      visibleMessages,
+      (message) => message.role === 'user' && !message.buddy
+    );
+    const lastAssistantIndex = lastIndexWhere(
+      visibleMessages,
+      (message) => message.role === 'assistant' && !message.buddy
+    );
+    const recentUserPrompts = visibleMessages
       .filter((message) => message.role === 'user' && !message.buddy)
       .slice(-4)
       .map((message) => message.content);
     const followUps =
       lastAssistantIndex >= 0 && !isSending
-        ? suggestFollowUps(messages[lastAssistantIndex], recentUserPrompts)
+        ? suggestFollowUps(visibleMessages[lastAssistantIndex], recentUserPrompts)
         : [];
 
-    const result: ChatRow[] = messages.map((message, index) => ({
+    const result: ChatRow[] = visibleMessages.map((message, index) => ({
       message,
       failure: failure?.userMessageId === message.id ? failure : null,
       showActions:
@@ -669,7 +706,7 @@ export function AgentChatView({
     }
 
     return result;
-  }, [failure, isSending, messages, streamedText]);
+  }, [failure, isSending, messages, streamedText, turnState.payload?.replaceAssistantMessageId]);
 
   const send = useCallback(
     async (rawText?: string) => {
@@ -771,6 +808,43 @@ export function AgentChatView({
     });
   }, [messages, regenerateTurn]);
 
+  const setFeedback = useCallback(
+    async (message: ChatMessage, feedback: 'like' | 'dislike') => {
+      const conversationId = activeIdRef.current;
+
+      if (!user || conversationId === null || message.role !== 'assistant') {
+        return;
+      }
+
+      const next = message.feedback === feedback ? null : feedback;
+
+      setMessages((current) =>
+        current.map((item) =>
+          item.id === message.id ? { ...item, feedback: next ?? undefined } : item
+        )
+      );
+
+      try {
+        await store.setMessageFeedback(user.id, conversationId, message.id, next);
+        announce(
+          next === 'like'
+            ? 'Marked as helpful'
+            : next === 'dislike'
+              ? 'Marked as not helpful'
+              : 'Feedback cleared'
+        );
+      } catch {
+        setMessages((current) =>
+          current.map((item) =>
+            item.id === message.id ? { ...item, feedback: message.feedback } : item
+          )
+        );
+        announce('Could not save feedback');
+      }
+    },
+    [store, user]
+  );
+
   const scrollToLatest = useCallback(() => {
     atBottomRef.current = true;
     setAtBottom(true);
@@ -787,10 +861,28 @@ export function AgentChatView({
   }, []);
 
   const handleContentSizeChange = useCallback(() => {
-    if (atBottomRef.current) {
-      scrollRef.current?.scrollToEnd({ animated: false });
+    if (!atBottomRef.current || scrollFrameRef.current !== null) {
+      return;
     }
+
+    // Streaming emits many content-size changes per second. Coalescing them to
+    // one frame keeps the list from fighting the user's scroll.
+    scrollFrameRef.current = requestAnimationFrame(() => {
+      scrollFrameRef.current = null;
+      if (atBottomRef.current) {
+        scrollRef.current?.scrollToEnd({ animated: false });
+      }
+    });
   }, []);
+
+  useEffect(
+    () => () => {
+      if (scrollFrameRef.current !== null) {
+        cancelAnimationFrame(scrollFrameRef.current);
+      }
+    },
+    []
+  );
 
   useEffect(() => {
     // useTabletLayout already owns the single keyboard listener. Reuse its
@@ -1055,6 +1147,7 @@ export function AgentChatView({
         onRetry={retryMessage}
         onEdit={editMessage}
         onRegenerate={regenerateMessage}
+        onFeedback={setFeedback}
         onSuggestion={startFromSuggestion}
       />
     ),
@@ -1064,6 +1157,7 @@ export function AgentChatView({
       isTaskDetail,
       regenerateMessage,
       retryMessage,
+      setFeedback,
       startFromSuggestion,
     ]
   );
@@ -1112,9 +1206,12 @@ export function AgentChatView({
           records={activity}
           onOpenPermissions={() => router.navigate('/permissions')}
         />
-        {isGenerating && !streamedText && liveToolEvents.length === 0 ? (
+        {isGenerating && !streamedText ? (
           <View accessibilityLiveRegion="polite">
-            <ThinkingIndicator label="Thinking..." />
+            <ThinkingIndicator
+              label="Thinking..."
+              status={liveToolEvents[liveToolEvents.length - 1]?.summary}
+            />
           </View>
         ) : null}
       </>
@@ -1436,9 +1533,17 @@ export function AgentChatView({
                   >
                     {activeTitle}
                   </Text>
-                  <Text ellipsizeMode="tail" numberOfLines={1} style={styles.headerSubtitle}>
-                    {agent.name} · {aiLabel}
-                  </Text>
+                  <Pressable
+                    accessibilityLabel="Open AI model settings"
+                    accessibilityRole="button"
+                    hitSlop={6}
+                    onPress={() => router.navigate('/settings/models')}
+                    style={({ pressed }) => [styles.headerSubtitleButton, pressed && styles.pressed]}
+                  >
+                    <Text ellipsizeMode="tail" numberOfLines={1} style={styles.headerSubtitle}>
+                      {agent.name} · {aiLabel}
+                    </Text>
+                  </Pressable>
                 </View>
 
                 <View style={styles.headerActions}>
@@ -1573,7 +1678,9 @@ export function AgentChatView({
               <Ionicons name="alert-circle-outline" size={15} color={colors.accent} />
               <View style={styles.taskCopy}>
                 <Text style={styles.taskTitle}>
-                  Task {actionableTaskNotice.taskId} · {hybridStateLabel(actionableTaskNotice.hybridState) ?? taskStatusLabel(actionableTaskNotice.status)}
+                  Task ·{' '}
+                  {hybridStateLabel(actionableTaskNotice.hybridState) ??
+                    taskStatusLabel(actionableTaskNotice.status)}
                 </Text>
                 <Text numberOfLines={2} style={styles.taskReason}>
                   {actionableTaskNotice.reason}
@@ -1852,6 +1959,11 @@ const makeStyles = ({ colors }: AppTheme) =>
       color: colors.textFaint,
       fontSize: 11,
       textAlign: 'left',
+    },
+    headerSubtitleButton: {
+      alignSelf: 'flex-start',
+      maxWidth: '100%',
+      minWidth: 0,
     },
     detailTitleWrap: {
       flex: 1,

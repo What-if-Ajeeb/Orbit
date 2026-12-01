@@ -9,7 +9,7 @@ export const DATABASE_NAME = 'orbit.db';
  * tasks and the agent conversation) lives in SQLite on the device.
  */
 export async function migrateDbIfNeeded(db: SQLiteDatabase): Promise<void> {
-  const DATABASE_VERSION = 20;
+  const DATABASE_VERSION = 21;
 
   const result = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
   let currentDbVersion = result?.user_version ?? 0;
@@ -1374,6 +1374,25 @@ export async function migrateDbIfNeeded(db: SQLiteDatabase): Promise<void> {
     `);
 
     currentDbVersion = 20;
+  }
+
+  if (currentDbVersion === 20) {
+    // One assistant row (and one user row) per turn. A retried save can never
+    // append a second copy of the same reply.
+    const messageColumns = await db.getAllAsync<{ name: string }>('PRAGMA table_info(messages)');
+    const hasTurnKey = messageColumns.some((column) => column.name === 'turn_key');
+
+    if (!hasTurnKey) {
+      await db.execAsync('ALTER TABLE messages ADD COLUMN turn_key TEXT;');
+    }
+
+    await db.execAsync(`
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_messages_turn_key
+        ON messages (user_id, conversation_id, role, turn_key)
+        WHERE turn_key IS NOT NULL;
+    `);
+
+    currentDbVersion = 21;
   }
 
   if (currentDbVersion !== DATABASE_VERSION) {

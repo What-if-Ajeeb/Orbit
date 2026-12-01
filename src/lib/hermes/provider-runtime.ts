@@ -1,4 +1,5 @@
 import { isAiConfigured, PROVIDER_PRESETS, type AiSettings } from '../ai/settings';
+import { ORBIT_SHORT_GREETING } from '../orbit-greeting';
 
 import type { ProviderKind, ProviderRoute } from './types';
 
@@ -96,7 +97,10 @@ export function isSmallTalk(text: string): boolean {
 }
 
 /** Deterministic reply for small talk; returns null when the text is not small talk. */
-export function smallTalkReply(text: string): string | null {
+export function smallTalkReply(
+  text: string,
+  options: { hasGreeted?: boolean } = {}
+): string | null {
   const input = text.trim();
   if (!isSmallTalk(input)) return null;
 
@@ -106,5 +110,8 @@ export function smallTalkReply(text: string): string | null {
   if (/^(?:haan|theek hai|ok|okay|cool|great|nice|perfect|sounds good)\b/i.test(input)) {
     return '👍 Batao, ab kya karein?';
   }
-  return 'Namaste! Main Orbit hoon. Batao, aaj kya karna hai?';
+
+  // The full system-mode introduction belongs to the local agent's first
+  // greeting. Repeating it on every "hi" is what made the chat look duplicated.
+  return options.hasGreeted ? 'Haan, main yahin hoon. Batao, kya karna hai?' : ORBIT_SHORT_GREETING;
 }

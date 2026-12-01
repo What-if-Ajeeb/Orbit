@@ -21,6 +21,7 @@ describe('mapChatError', () => {
     expect(mapChatError({ status: 429 }).kind).toBe('rate_limited');
     expect(mapChatError({ code: 'timeout' }).kind).toBe('timeout');
     expect(mapChatError(new Error('SQLite: cannot start a transaction')).kind).toBe('storage');
+    expect(mapChatError({ kind: 'provider_unreachable' }).kind).toBe('provider_unreachable');
     expect(mapChatError(new Error('Something odd')).kind).toBe('unknown');
   });
 

@@ -15,6 +15,7 @@ export type {
   ChatRole,
   ChatStore,
   Conversation,
+  MessageFeedback,
   ToolExecutionEvent,
   ToolExecutionStatus,
 } from './chat-store';

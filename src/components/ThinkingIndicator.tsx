@@ -1,18 +1,21 @@
 import { useEffect, useMemo } from 'react';
 import { Animated, StyleSheet, Text, View } from 'react-native';
 
+import { Brand } from '@/components/Brand';
 import { useStyles, type AppTheme } from '@/context/theme';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { radius, spacing } from '@/theme';
+import { radius } from '@/theme';
 
 type ThinkingIndicatorProps = {
   label?: string;
+  /** Latest real tool/status line; never a fabricated progress value. */
+  status?: string;
 };
 
 const DOT_COUNT = 3;
 
 /** One quiet, inline busy state. No card, no spinner, no duplicate indicators. */
-export function ThinkingIndicator({ label = 'Thinking...' }: ThinkingIndicatorProps) {
+export function ThinkingIndicator({ label = 'Thinking...', status }: ThinkingIndicatorProps) {
   const styles = useStyles(makeStyles);
   const reducedMotion = useReducedMotion();
   const dots = useMemo(
@@ -46,42 +49,68 @@ export function ThinkingIndicator({ label = 'Thinking...' }: ThinkingIndicatorPr
   return (
     <View
       accessibilityLabel={label}
+      accessibilityLiveRegion="polite"
       accessibilityRole="text"
-      style={styles.row}
+      style={styles.container}
       testID="thinking-indicator"
     >
-      <View style={styles.dots}>
-        {dots.map((value, index) => (
-          <Animated.View key={index} style={[styles.dot, { opacity: value }]} />
-        ))}
+      <View style={styles.header}>
+        <Brand size={20} />
+        <Text style={styles.name}>ORBIT</Text>
+        <View style={styles.dots}>
+          {dots.map((value, index) => (
+            <Animated.View key={index} style={[styles.dot, { opacity: value }]} />
+          ))}
+        </View>
+        <Text style={styles.label}>{label}</Text>
       </View>
-      <Text style={styles.label}>{label}</Text>
+      {status ? (
+        <Text numberOfLines={2} style={styles.status}>
+          {status}
+        </Text>
+      ) : null}
     </View>
   );
 }
 
 const makeStyles = ({ colors }: AppTheme) =>
   StyleSheet.create({
-    row: {
+    container: {
+      gap: 2,
+      paddingVertical: 2,
+    },
+    header: {
       alignItems: 'center',
       flexDirection: 'row',
-      gap: spacing.sm,
-      paddingVertical: 2,
+      gap: 6,
+    },
+    name: {
+      color: colors.textMuted,
+      fontSize: 10,
+      fontWeight: '700',
+      letterSpacing: 1.4,
     },
     dots: {
       alignItems: 'center',
       flexDirection: 'row',
-      gap: 5,
+      gap: 4,
+      marginLeft: 2,
     },
     dot: {
       backgroundColor: colors.accent,
       borderRadius: radius.pill,
-      height: 6,
-      width: 6,
+      height: 5,
+      width: 5,
     },
     label: {
       color: colors.textMuted,
       fontSize: 13,
       lineHeight: 18,
+    },
+    status: {
+      color: colors.textFaint,
+      fontSize: 11,
+      lineHeight: 15,
+      paddingLeft: 26,
     },
   });

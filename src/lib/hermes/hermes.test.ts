@@ -131,6 +131,8 @@ describe('system deferral', () => {
     expect(isSmallTalk('what is the weather?')).toBe(false);
     expect(isSmallTalk('add task pay bill')).toBe(false);
     expect(smallTalkReply('hello')).toContain('Namaste');
+    expect(smallTalkReply('hello', { hasGreeted: true })).not.toContain('Namaste');
+    expect(smallTalkReply('hello', { hasGreeted: true })).toContain('kya karna hai');
     expect(smallTalkReply('add task pay bill')).toBeNull();
   });
 });

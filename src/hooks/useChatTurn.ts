@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, type MutableRefObject } from 'react';
 import type { SQLiteDatabase } from 'expo-sqlite';
+import * as Crypto from 'expo-crypto';
 
 import { runAgent, type AgentResult } from '@/lib/ai/agent';
 import { userContentWithAttachmentFallback } from '@/lib/ai/attachment-content';
@@ -11,7 +12,7 @@ import {
   releaseTaskCompletions,
 } from '@/lib/buddy/events';
 import type { AgentIdentity } from '@/lib/permissions';
-import type { ChatMessage, ChatStore, Conversation, ToolExecutionEvent } from '@/lib/chat';
+import type { ChatMessage, ChatMessageMeta, ChatStore, Conversation, ToolExecutionEvent } from '@/lib/chat';
 import { toChatAttachments, toLlmAttachments } from '@/lib/chat-attachments';
 import {
   cancelledTaskId,
@@ -235,6 +236,7 @@ export function useChatTurn({
 
       runningRef.current = true;
       const controller = new AbortController();
+      const turnKey = Crypto.randomUUID();
       const nextPayload: ChatTurnPayload = {
         ...payload,
         text,
@@ -268,6 +270,42 @@ export function useChatTurn({
       let conversationId = activeIdRef.current;
       let userMessageId: number | null = null;
 
+      // A retried turn already owns an interrupted assistant row. Update it in
+      // place so stopping again cannot append a second copy of the reply.
+      const saveInterruptedReply = async (
+        targetConversationId: number,
+        content: string,
+        meta: ChatMessageMeta
+      ) => {
+        const replaceId = activePayloadRef.current?.replaceAssistantMessageId ?? null;
+
+        if (replaceId != null) {
+          const updated = await store.updateMessage(
+            user.id,
+            targetConversationId,
+            replaceId,
+            content,
+            [],
+            [],
+            meta
+          );
+
+          if (updated) {
+            return updated;
+          }
+        }
+
+        return store.addMessage(
+          user.id,
+          targetConversationId,
+          'assistant',
+          content,
+          [],
+          [],
+          meta
+        );
+      };
+
       try {
         if (conversationId === null) {
           const created = await store.createConversation(user.id, 'New chat', scopeAgentId);
@@ -287,6 +325,7 @@ export function useChatTurn({
             {
               attachments: toChatAttachments(nextPayload.attachments),
               agentId: scopeAgentId,
+              turnKey,
             }
           );
           userMessageId = savedUserMessage.id ?? null;
@@ -359,6 +398,16 @@ export function useChatTurn({
 
         flushStream();
 
+        // A deterministic "provider unavailable" fallback is not an answer.
+        // Surface the real failure and keep the payload for Retry.
+        if (result.providerFallback?.kind === 'unavailable') {
+          dispatch({
+            type: 'failed',
+            failure: mapChatError({ kind: 'provider_unreachable' }, userMessageId),
+          });
+          return;
+        }
+
         const toolEvents =
           result.toolEvents.length > 0 ? result.toolEvents : Array.from(toolEventsRef.current.values());
         const turnStatus: AgentTaskStatus = result.status ?? 'needs_review';
@@ -391,6 +440,7 @@ export function useChatTurn({
             agentStatus: turnStatus,
             agentVerified: verified,
             verification: turnVerification,
+            turnKey,
           },
           taskNotice,
           replaceAssistantMessageId: nextPayload.replaceAssistantMessageId ?? null,
@@ -448,13 +498,9 @@ export function useChatTurn({
 
           if (conversationId !== null && partial) {
             try {
-              const interrupted = await store.addMessage(
-                user.id,
+              const interrupted = await saveInterruptedReply(
                 conversationId,
-                'assistant',
                 partial,
-                [],
-                [],
                 {
                   interrupted: true,
                   toolEvents: events,
@@ -462,6 +508,7 @@ export function useChatTurn({
                   agentTaskId: taskId,
                   agentStatus: 'cancelled',
                   agentVerified: false,
+                  turnKey,
                 }
               );
               if (activePayloadRef.current) {
@@ -482,19 +529,16 @@ export function useChatTurn({
 
           if (conversationId !== null && partial) {
             try {
-              const interrupted = await store.addMessage(
-                user.id,
+              const interrupted = await saveInterruptedReply(
                 conversationId,
-                'assistant',
                 partial,
-                [],
-                [],
                 {
                   interrupted: true,
                   toolEvents: events,
                   agentId: scopeAgentId,
                   agentStatus: 'failed',
                   agentVerified: false,
+                  turnKey,
                 }
               );
               if (activePayloadRef.current) {

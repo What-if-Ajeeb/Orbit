@@ -73,6 +73,7 @@ describe('Hermes route-level provider fallback', () => {
     expect(mocks.requestCompletion).toHaveBeenCalledOnce();
     expect(result.turn).toEqual({ text: 'Done.', toolCalls: [] });
     expect(result.usedFallback).toBe(false);
+    expect(result.fallbackKind).toBeUndefined();
     expect(deltas).toEqual(['partial']);
     expect(result.diagnostics).toEqual([
       expect.objectContaining({
@@ -95,6 +96,7 @@ describe('Hermes route-level provider fallback', () => {
 
     expect(mocks.requestCompletion).toHaveBeenCalledOnce();
     expect(result.usedFallback).toBe(true);
+    expect(result.fallbackKind).toBe('unavailable');
     expect(result.turn.toolCalls).toEqual([]);
     expect(result.turn.text).toContain('On-device AI is unavailable right now');
     expect(result.diagnostics.map((entry) => entry.outcome)).toEqual(['failed', 'fallback']);
@@ -142,6 +144,20 @@ describe('Hermes route-level provider fallback', () => {
     expect(deltas).toEqual([]);
     expect(result.usedFallback).toBe(true);
     expect(classifyProviderError(new AiError('The request timed out.'))).toBe('timeout');
+  });
+
+  it('distinguishes a deterministic small-talk fallback from an unavailable one', async () => {
+    mocks.requestCompletion.mockRejectedValue(new AiError('The request timed out.'));
+
+    const result = await requestCompletionWithSystemFallback({
+      settings: settings(),
+      messages: [{ role: 'user', content: 'hi' }],
+      tools: [],
+    });
+
+    expect(result.usedFallback).toBe(true);
+    expect(result.fallbackKind).toBe('smalltalk');
+    expect(result.turn.text).toContain('Namaste! Main Orbit hoon');
   });
 
   it('never persists keys, URLs or prompt text in diagnostics', async () => {
