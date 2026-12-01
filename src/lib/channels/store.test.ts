@@ -1,0 +1,225 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { migrateDbIfNeeded } from '@/lib/db';
+import { openTestDatabase } from '@/testing/node-sqlite';
+
+import { getChannelStore } from './store';
+import { ChannelError, MAX_CHANNELS } from './types';
+
+type TestDb = ReturnType<typeof openTestDatabase>;
+
+async function seedUser(db: TestDb, id = 1, name = 'Ajeeb') {
+  await db.runAsync(
+    `INSERT INTO users (id, name, email, password_hash, password_salt, created_at)
+     VALUES (?, ?, ?, 'hash', 'salt', ?)`,
+    id,
+    name,
+    `user${id}@example.com`,
+    Date.now()
+  );
+}
+
+async function insertAssistantMessage(
+  db: TestDb,
+  userId: number,
+  conversationId: number,
+  createdAt: number,
+  meta: string | null = null
+) {
+  await db.runAsync(
+    `INSERT INTO messages (user_id, conversation_id, role, content, meta, created_at)
+     VALUES (?, ?, 'assistant', 'Hello', ?, ?)`,
+    userId,
+    conversationId,
+    meta,
+    createdAt
+  );
+}
+
+describe('SQLite channel store', () => {
+  let db: TestDb;
+
+  beforeEach(async () => {
+    db = openTestDatabase();
+    await migrateDbIfNeeded(db, { loadLegacyPinnedPluginIds: async () => [] });
+    await seedUser(db);
+  });
+
+  afterEach(() => {
+    db.close();
+  });
+
+  it('creates channels in stable order and keeps names unique per user', async () => {
+    const store = getChannelStore(db);
+
+    const design = await store.createChannel(1, { name: '  Design  ' });
+    const research = await store.createChannel(1, { name: 'Research' });
+
+    expect(design.name).toBe('Design');
+    expect(design.position).toBe(0);
+    expect(research.position).toBe(1);
+    expect((await store.listChannels(1)).map((channel) => channel.name)).toEqual([
+      'Design',
+      'Research',
+    ]);
+
+    await expect(store.createChannel(1, { name: 'design' })).rejects.toMatchObject({
+      code: 'name-taken',
+    });
+    await expect(store.createChannel(1, { name: '   ' })).rejects.toMatchObject({
+      code: 'invalid-name',
+    });
+
+    await seedUser(db, 2, 'Other');
+    await expect(store.createChannel(2, { name: 'Design' })).resolves.toMatchObject({
+      name: 'Design',
+    });
+  });
+
+  it('renames, mutes and archives without deleting the conversation', async () => {
+    const store = getChannelStore(db);
+    const channel = await store.createChannel(1, { name: 'Design' });
+    const { conversationId } = await store.getOrCreateChannelConversation(1, channel.id);
+
+    const renamed = await store.renameChannel(1, channel.id, 'Product design');
+    expect(renamed.name).toBe('Product design');
+    expect(
+      await db.getFirstAsync<{ title: string }>(
+        'SELECT title FROM conversations WHERE id = ?',
+        conversationId
+      )
+    ).toEqual({ title: 'Product design' });
+
+    const muted = await store.setChannelMuted(1, channel.id, true);
+    expect(muted.muted).toBe(true);
+
+    await insertAssistantMessage(db, 1, conversationId, Date.now());
+    expect((await store.listChannels(1))[0].unread).toBe(false);
+
+    await store.archiveChannel(1, channel.id);
+    expect(await store.listChannels(1)).toEqual([]);
+    expect((await store.listChannels(1, { includeArchived: true }))[0]).toMatchObject({
+      id: channel.id,
+      archivedAt: expect.any(Number),
+    });
+    expect(
+      await db.getFirstAsync<{ id: number }>(
+        'SELECT id FROM conversations WHERE id = ?',
+        conversationId
+      )
+    ).toEqual({ id: conversationId });
+  });
+
+  it('reorders the flat list and clamps the target index', async () => {
+    const store = getChannelStore(db);
+    const first = await store.createChannel(1, { name: 'First' });
+    const second = await store.createChannel(1, { name: 'Second' });
+    const third = await store.createChannel(1, { name: 'Third' });
+
+    await store.moveChannel(1, third.id, 0);
+    expect((await store.listChannels(1)).map((channel) => channel.id)).toEqual([
+      third.id,
+      first.id,
+      second.id,
+    ]);
+
+    await store.moveChannel(1, third.id, 99);
+    expect((await store.listChannels(1)).map((channel) => channel.id)).toEqual([
+      first.id,
+      second.id,
+      third.id,
+    ]);
+  });
+
+  it(`enforces the ${MAX_CHANNELS}-channel limit`, async () => {
+    const store = getChannelStore(db);
+
+    for (let index = 0; index < MAX_CHANNELS; index += 1) {
+      await store.createChannel(1, { name: `Channel ${index}` });
+    }
+
+    await expect(store.createChannel(1, { name: 'One too many' })).rejects.toBeInstanceOf(
+      ChannelError
+    );
+    await expect(store.createChannel(1, { name: 'One too many' })).rejects.toMatchObject({
+      code: 'limit-reached',
+    });
+  });
+
+  it('creates exactly one persistent conversation per channel', async () => {
+    const store = getChannelStore(db);
+    const channel = await store.createChannel(1, { name: 'Design', pluginId: 'calendar' });
+
+    const first = await store.getOrCreateChannelConversation(1, channel.id);
+    const second = await store.getOrCreateChannelConversation(1, channel.id);
+
+    expect(second.conversationId).toBe(first.conversationId);
+    expect(
+      await db.getFirstAsync<{ count: number }>(
+        'SELECT COUNT(*) AS count FROM conversations WHERE channel_id = ?',
+        channel.id
+      )
+    ).toEqual({ count: 1 });
+    expect(first.channel.pluginId).toBe('calendar');
+  });
+
+  it('marks unread assistant, approval and permission items newer than last_read_at', async () => {
+    const store = getChannelStore(db);
+    const channel = await store.createChannel(1, { name: 'Design' });
+    const { conversationId } = await store.getOrCreateChannelConversation(1, channel.id);
+    const now = Date.now();
+
+    await insertAssistantMessage(db, 1, conversationId, now);
+    expect((await store.listChannels(1))[0].unread).toBe(true);
+
+    await store.markChannelRead(1, channel.id, now + 1);
+    expect((await store.listChannels(1))[0].unread).toBe(false);
+
+    await db.runAsync(
+      `INSERT INTO agent_tasks (id, user_id, conversation_id, status, created_at, updated_at)
+       VALUES ('task-1', 1, ?, 'awaiting_approval', ?, ?)`,
+      conversationId,
+      now + 2,
+      now + 2
+    );
+    expect((await store.listChannels(1))[0].unread).toBe(true);
+
+    await store.markChannelRead(1, channel.id, now + 3);
+    await db.runAsync(
+      `INSERT INTO permission_requests
+         (id, user_id, agent_id, agent_name, agent_role, category, risk, tool_name,
+          project_id, project_label, conversation_id, title, summary, actions, target,
+          reason, scope_key, allow_always, status, created_at, expires_at, metadata)
+       VALUES ('permission-1', 1, 'master', 'Orbit', 'master', 'files', 'medium', 'file_write',
+               'orbit-workspace', 'Orbit', ?, 'Write file', 'Write a file', '[]', 'notes.txt',
+               'Needs approval', 'scope', 0, 'pending', ?, ?, '{}')`,
+      conversationId,
+      now + 4,
+      now + 5
+    );
+    expect((await store.listChannels(1))[0].unread).toBe(true);
+  });
+
+  it('never marks a welcome message as unread', async () => {
+    const store = getChannelStore(db);
+    const channel = await store.createChannel(1, { name: 'Design' });
+    const { conversationId } = await store.getOrCreateChannelConversation(1, channel.id);
+
+    await insertAssistantMessage(
+      db,
+      1,
+      conversationId,
+      Date.now(),
+      JSON.stringify({ kind: 'welcome', welcome: { suggestions: ['Start'] } })
+    );
+
+    expect((await store.listChannels(1))[0].unread).toBe(false);
+  });
+
+  it('suggests a unique name instead of failing the editor', async () => {
+    const store = getChannelStore(db);
+    await store.createChannel(1, { name: 'Design' });
+
+    expect(await store.suggestChannelName(1, 'design')).toBe('design (2)');
+  });
+});
