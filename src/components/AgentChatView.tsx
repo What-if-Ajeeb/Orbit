@@ -6,6 +6,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  AppState,
   FlatList,
   Keyboard,
   KeyboardAvoidingView,
@@ -48,6 +49,7 @@ import { useBottomContentInset } from '@/hooks/useBottomContentInset';
 import { useChatDraft } from '@/hooks/useChatDraft';
 import { useChatTurn } from '@/hooks/useChatTurn';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { useChannels } from '@/context/channels';
 import type { AgentTask, AgentTaskStatus } from '@/lib/agent-runtime/types';
 import type { HybridTaskState } from '@/lib/hybrid-agent/types';
 import { requestBuddyCompletion } from '@/lib/ai/buddy-chat';
@@ -88,6 +90,7 @@ import {
 } from '@/lib/project-scopes';
 import type { ActivityRecord } from '@/lib/safety/types';
 import { useVoiceInput } from '@/lib/voice-input';
+import { WELCOME_POLICY, ensureWelcomeMessage } from '@/lib/welcome';
 import { fonts, layout, radius, spacing } from '@/theme';
 
 export type TaskDetailHeaderInfo = {
@@ -101,6 +104,13 @@ export type TaskDetailHeaderInfo = {
 
 type BuddySoulState = BuddySoul & { buddyId: string };
 
+export type ChannelChatHeader = {
+  id: string;
+  name: string;
+  conversationId: number;
+  pluginName: string | null;
+};
+
 type AgentChatViewProps = {
   agent: AgentIdentity;
   /** Conversation scope. Defaults to the agent id; master chat uses `master`. */
@@ -110,6 +120,8 @@ type AgentChatViewProps = {
   showAddMenu?: boolean;
   /** Task detail reuses the same conversation engine with a task-specific header. */
   detail?: TaskDetailHeaderInfo | null;
+  /** Channels lock one persistent conversation and use a Slack-style header. */
+  channel?: ChannelChatHeader | null;
 };
 
 const PROVIDER_LABELS: Record<AiProvider, string> = {
@@ -257,10 +269,10 @@ const ChatListRow = memo(function ChatListRow({
   const styles = useStyles(makeRowStyles);
   const showFollowUps =
     !structured &&
-    item.showActions &&
     !item.streaming &&
     item.message.role === 'assistant' &&
-    item.suggestions.length > 0;
+    item.suggestions.length > 0 &&
+    (item.message.kind === 'welcome' || item.showActions);
 
   return (
     <View style={styles.row}>
@@ -307,6 +319,7 @@ export function AgentChatView({
   allowCreatorMode = false,
   showAddMenu = false,
   detail = null,
+  channel = null,
 }: AgentChatViewProps) {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
@@ -318,9 +331,11 @@ export function AgentChatView({
   const { user } = useSession();
   const { open: openSidebar } = useSidebar();
   const { layout: responsive } = useTabletLayout();
+  const { markChannelRead } = useChannels();
   const isLandscape = responsive.layoutWidth > responsive.layoutHeight;
   const scopeAgentId = agentId ?? agent.id;
-  const lockedConversationId = detail?.conversationId ?? null;
+  const isChannelChat = channel !== null;
+  const lockedConversationId = detail?.conversationId ?? channel?.conversationId ?? null;
   const isTaskDetail = detail !== null;
   const {
     prompt,
@@ -386,8 +401,47 @@ export function AgentChatView({
 
   const refreshConversations = useCallback(async () => {
     if (!user) return;
-    setConversations(await store.listConversations(user.id, 50, scopeAgentId));
+    setConversations(
+      await store.listConversations(user.id, 50, scopeAgentId, {
+        excludeChannels: true,
+      })
+    );
   }, [scopeAgentId, setConversations, store, user]);
+
+  useEffect(() => {
+    if (!channel?.id) {
+      return;
+    }
+
+    const markRead = () => {
+      if (AppState.currentState === 'active') {
+        void markChannelRead(channel.id).catch(() => {
+          // Read markers are best effort; they should not break chat.
+        });
+      }
+    };
+
+    markRead();
+    const subscription = AppState.addEventListener('change', (next) => {
+      if (next === 'active') {
+        markRead();
+      }
+    });
+
+    return () => subscription.remove();
+  }, [channel?.id, markChannelRead]);
+
+  useEffect(() => {
+    if (!channel?.id || loading || messages.length === 0) {
+      return;
+    }
+
+    const last = messages[messages.length - 1];
+    const createdAt = last?.createdAt ?? Date.now();
+    void markChannelRead(channel.id, createdAt).catch(() => {
+      // Ignore read-marker failures; the next focus/open will retry.
+    });
+  }, [channel?.id, loading, markChannelRead, messages]);
 
   const turn = useChatTurn({
     db,
@@ -677,16 +731,25 @@ export function AgentChatView({
         ? suggestFollowUps(visibleMessages[lastAssistantIndex], recentUserPrompts)
         : [];
 
-    const result: ChatRow[] = visibleMessages.map((message, index) => ({
-      message,
-      failure: failure?.userMessageId === message.id ? failure : null,
-      showActions:
-        !isSending &&
-        !message.buddy &&
-        (index === lastUserIndex || index === lastAssistantIndex),
-      streaming: false,
-      suggestions: index === lastAssistantIndex ? followUps : [],
-    }));
+    const result: ChatRow[] = visibleMessages.map((message, index) => {
+      const welcome = message.kind === 'welcome' ? message.welcome : undefined;
+
+      return {
+        message,
+        failure: failure?.userMessageId === message.id ? failure : null,
+        showActions:
+          !welcome &&
+          !isSending &&
+          !message.buddy &&
+          (index === lastUserIndex || index === lastAssistantIndex),
+        streaming: false,
+        suggestions: welcome
+          ? welcome.starters
+          : index === lastAssistantIndex
+            ? followUps
+            : [],
+      };
+    });
 
     if (isSending && streamedText.trim()) {
       result.push({
@@ -923,7 +986,8 @@ export function AgentChatView({
 
   const historyNavKey = historyParam ? `${promptStamp ?? ''}|${historyParam}` : null;
   const historyOpen =
-    historyManualOpen || (historyNavKey !== null && historyDismissedKey !== historyNavKey);
+    !isChannelChat &&
+    (historyManualOpen || (historyNavKey !== null && historyDismissedKey !== historyNavKey));
 
   const load = useCallback(async () => {
     if (!user) {
@@ -940,14 +1004,42 @@ export function AgentChatView({
     }
 
     try {
-      const [list, settings] = await Promise.all([
-        store.listConversations(user.id, 50, scopeAgentId),
+      const [initialList, settings] = await Promise.all([
+        store.listConversations(user.id, 50, scopeAgentId, {
+          excludeChannels: true,
+        }),
         loadAiSettings(),
       ]);
+      const aiConfigured = isAiConfigured(settings);
+      let list = initialList;
 
-      setAiReady(isAiConfigured(settings));
+      setAiReady(aiConfigured);
       setAiLabel(describeAiMode(settings));
       setWebSearchEnabled(settings.webSearch !== false);
+
+      // A fresh primary chat gets one local welcome. Existing accounts already
+      // have conversations, so this never rewrites their history.
+      if (
+        !isTaskDetail &&
+        !isChannelChat &&
+        agent.role === 'master' &&
+        WELCOME_POLICY.userFirstChat &&
+        list.length === 0
+      ) {
+        try {
+          const created = await store.createConversation(user.id, 'New chat', scopeAgentId);
+          list = [created, ...list];
+          await ensureWelcomeMessage({
+            store,
+            userId: user.id,
+            conversationId: created.id,
+            trigger: 'user-first-chat',
+            aiConfigured,
+          });
+        } catch (welcomeError) {
+          console.warn('Could not create the first-chat welcome.', welcomeError);
+        }
+      }
 
       let currentId = activeIdRef.current;
 
@@ -977,7 +1069,7 @@ export function AgentChatView({
     } finally {
       setLoading(false);
     }
-  }, [db, isTaskDetail, lockedConversationId, scopeAgentId, store, user]);
+  }, [agent.role, db, isChannelChat, isTaskDetail, lockedConversationId, scopeAgentId, store, user]);
 
   useFocusEffect(
     useCallback(() => {
@@ -1043,7 +1135,9 @@ export function AgentChatView({
 
     void (async () => {
       try {
-        const list = await store.listConversations(userId, 50, scopeAgentId);
+        const list = await store.listConversations(userId, 50, scopeAgentId, {
+          excludeChannels: true,
+        });
         const empty = list.find((item) => item.messageCount === 0 && item.title === 'New chat');
         const target = empty ?? (await store.createConversation(userId, 'New chat', scopeAgentId));
 
@@ -1172,6 +1266,22 @@ export function AgentChatView({
       );
     }
 
+    if (channel) {
+      return (
+        <ChatEmptyState
+          title={`# ${channel.name}`}
+          description={
+            channel.pluginName
+              ? `${channel.pluginName} gives this channel its context. Ask anything to start the conversation.`
+              : 'This channel keeps one conversation. Ask anything to get started.'
+          }
+          iconName="chatbubbles-outline"
+          showSuggestions={false}
+          onSuggestion={startFromSuggestion}
+        />
+      );
+    }
+
     return (
       <ChatEmptyState
         title={isTaskDetail ? 'No conversation for this task yet' : `Chat with ${agent.name}`}
@@ -1188,6 +1298,7 @@ export function AgentChatView({
   }, [
     agent.description,
     agent.name,
+    channel,
     colors.accent,
     isTaskDetail,
     loading,
@@ -1423,7 +1534,9 @@ export function AgentChatView({
 
     try {
       await store.deleteConversation(activeUser.id, conversation.id);
-      const list = await store.listConversations(activeUser.id, 50, scopeAgentId);
+      const list = await store.listConversations(activeUser.id, 50, scopeAgentId, {
+        excludeChannels: true,
+      });
 
       if (conversation.id === activeIdRef.current) {
         if (list.length === 0) {
@@ -1519,6 +1632,25 @@ export function AgentChatView({
                 >
                   <Ionicons name="ellipsis-vertical" size={19} color={colors.text} />
                 </Pressable>
+              </>
+            ) : channel ? (
+              <>
+                <SidebarButton onPress={openSidebar} />
+
+                <View style={styles.headerTitleWrap}>
+                  <Text
+                    accessibilityRole="header"
+                    ellipsizeMode="tail"
+                    numberOfLines={1}
+                    style={styles.headerTitle}
+                  >
+                    <Text style={styles.channelHash}># </Text>
+                    {channel.name}
+                  </Text>
+                  <Text ellipsizeMode="tail" numberOfLines={1} style={styles.headerSubtitle}>
+                    {channel.pluginName ? `${channel.pluginName} · channel` : 'Channel'}
+                  </Text>
+                </View>
               </>
             ) : (
               <>
@@ -1954,6 +2086,10 @@ const makeStyles = ({ colors }: AppTheme) =>
       fontSize: 16,
       fontWeight: '700',
       textAlign: 'left',
+    },
+    channelHash: {
+      color: colors.accent,
+      fontWeight: '600',
     },
     headerSubtitle: {
       color: colors.textFaint,

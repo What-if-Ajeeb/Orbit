@@ -119,6 +119,7 @@ function AppLayoutContent() {
           <Stack.Screen name="agents/index" />
           <Stack.Screen name="agents/[agentId]/index" />
           <Stack.Screen name="agents/[agentId]/tools" />
+          <Stack.Screen name="channels/[channelId]" />
           <Stack.Screen name="conversations" />
           <Stack.Screen name="connections" />
           <Stack.Screen name="onboarding/connect-your-apps" />
