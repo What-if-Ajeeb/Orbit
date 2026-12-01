@@ -28,6 +28,7 @@ import {
   type TaskNotice,
 } from '@/lib/chat-turn';
 import type { AgentTaskStatus, AgentTaskVerification } from '@/lib/agent-runtime/types';
+import { expectsReplyFromReply } from '@/lib/monitoring/expects-reply';
 
 function historyAttachments(message: ChatMessage): LlmAttachment[] {
   return (message.attachments ?? []).map((attachment) => ({
@@ -441,6 +442,7 @@ export function useChatTurn({
             agentVerified: verified,
             verification: turnVerification,
             turnKey,
+            ...(expectsReplyFromReply(result.reply) ? { expectsReply: true } : {}),
           },
           taskNotice,
           replaceAssistantMessageId: nextPayload.replaceAssistantMessageId ?? null,

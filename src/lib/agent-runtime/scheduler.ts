@@ -112,7 +112,16 @@ async function executeWorkflowSchedule(
  */
 if (Platform.OS === 'android') {
   defineRecoveryTask(AGENT_RECOVERY_TASK_NAME, async () => {
-    await runDueAgentWork();
+    const results = await Promise.allSettled([
+      runDueAgentWork(),
+      (async () => {
+        const { runMonitoringBackgroundWork } = await import('../monitoring/worker');
+        await runMonitoringBackgroundWork();
+      })(),
+    ]);
+    if (results.some((result) => result.status === 'rejected')) {
+      console.warn('ORBIT background worker had a failed job.', results);
+    }
     return true;
   });
 }
@@ -387,4 +396,13 @@ export async function recoverAgentRuntimeOnStartup(
   });
   await new WorkflowStore(db).recoverStaleRuns(userId);
   await registerAgentRecoveryBackgroundTask();
+
+  // Foreground catch-up is best-effort. Monitoring stays opt-in and must never
+  // delay session startup when settings or native modules are unavailable.
+  try {
+    const { runMonitoringCatchUp } = await import('../monitoring/worker');
+    await runMonitoringCatchUp(db, userId);
+  } catch (error) {
+    console.warn('Monitoring catch-up was skipped.', error);
+  }
 }
