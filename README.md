@@ -19,7 +19,7 @@ and **expo-notifications**.
 - Tool-using agent: create, list, update, complete, and delete tasks
 - Local notifications for due dates and reminders, even when the app is closed
 - Task list with quick-add (`pay bill tomorrow 5pm`), filters, and long-press delete
-- Sidebar-first workspace with a collapsible drawer, six primary destinations, a grouped Pinned plugin tree, readable chat recents, local account switching, and a persistent New chat action
+- Sidebar-first workspace with a collapsible drawer, six primary destinations, a flat Channels list, readable chat recents, local account switching, and a persistent New chat action
 - Exactly three customizable bottom-navigation slots with reordering, local persistence, restore defaults, and fallback for destinations whose plugin is unavailable
 - Typed Agent Action Cards for email, files, git and calendar: exact target/payload preview, explicit approval, real execution results, and activity logging
 - Projects overview built from real stored conversations, tasks, artifacts, files and workflow runs — no placeholder projects
@@ -53,22 +53,22 @@ while tablets may rotate.
 
 - **Tablet portrait** keeps one workspace area and the existing overlay drawer.
 - **Landscape tablets** show a persistent left sidebar with Chats, Projects,
-  Plugins, Marketplace, Buddy, Settings, the Pinned tree, Recents, account actions
+  Plugins, Marketplace, Buddy, Settings, Channels, Recents, account actions
   and New chat. The bottom bar is hidden; the sidebar can collapse to an icon rail.
 - **Large landscape tablets** (width at least 1024) can show a collapsible,
   resizable **Context** panel with chat history, approvals and open tasks. The
   sidebar, workspace and panel scroll independently.
 
-Pin an installed plugin from the Plugins screen with the star control, or use
-**Pinned → Pin plugin** in the sidebar. Pinned shortcuts appear in two collapsible
-groups — **Everything** and **More Plugins** — with nested connector rows, an
-active-plugin highlight, drag handles for reordering and a long-press menu for
-unpinning or moving between groups. Pin membership, order and collapse state are
-persisted with the existing SecureStore/localStorage preference pattern; only
-stable plugin IDs and group IDs are stored. Labels, icons and `/plugin/<id>`
-routes are resolved from the live plugin snapshot, so pins never install or
-duplicate plugins. Sidebar collapse, Context visibility and panel width are also
-persisted locally.
+Create a channel with **New channel** in the sidebar, or add an installed plugin
+as a channel from the Plugins screen. Channels are a flat, reorderable list with
+`#` or plugin icons, unread dots, and a long-press menu for renaming, muting,
+changing the plugin label and archiving. Each channel owns one persistent
+conversation; the first open creates it lazily. Names are trimmed, 1–40
+characters, unique per user (case-insensitive), and each user can keep up to 20
+active channels. The optional plugin supplies an icon and welcome context only —
+it does not scope which tools the agent can use. Existing pinned plugins migrate
+once into channels; the old `orbit.pinned-plugins.v2` SecureStore value is kept
+read-only as the migration source.
 
 ## Connect the AI brain
 
@@ -516,14 +516,15 @@ src/
     sidebar.tsx           # app-wide drawer state
     bottom-navigation.tsx # saved/draft slot customization state
     navigation-footer.tsx # route-aware footer visibility + layout reservation
-    pinned-plugins.tsx    # persisted user-pinned plugin IDs
+    channels.tsx          # shared channel list and mutation state
     tablet-layout.tsx     # sidebar/panel state across rotations
   lib/
     agent-actions/        # typed integrations, durable store, approval/execution service
     bottom-navigation.ts  # destinations, route visibility + exactly-three resolution
     bottom-navigation-storage.ts # versioned local slot persistence
     responsive.ts         # phone/tablet breakpoint classification
-    pinned-plugins.ts     # versioned pin-ID persistence
+    pinned-plugins.ts     # deprecated pin reader used only by the v22 migration
+    channels/             # channel types, SQLite store and one-time pin migration
     tablet-layout-storage.ts # sidebar/panel preference persistence
     ai/
       agent.ts            # tool-calling loop (max 6 rounds)

@@ -87,15 +87,12 @@ Implemented behavior:
   are granted from the trusted `core` source, while sensitive tool calls still
   require fresh per-call approval. They add no second runtime, plugin store,
   agent loop, MCP transport, permission manager or database.
-- Pinned plugins are a sidebar preference, not a new plugin capability. The
-  star control in the Plugin Manager and the sidebar's **Pin plugin** action
-  store only stable plugin IDs and group IDs in the existing
-  SecureStore/localStorage preference pattern. The nested **Pinned** tree keeps
-  Everything / More Plugins membership, user order and collapsed groups across
-  restarts; drag handles and the long-press menu only change that preference.
-  The sidebar resolves names, icons and `/plugin/<id>` routes from the live
-  manifest snapshot, so a renamed or removed plugin never persists an executable
-  path and pinning never duplicates an installation.
+- Channels are a local organization layer, not a new plugin capability. The
+  sidebar's **New channel** flow stores a name, optional plugin id, order, mute
+  flag and read pointer in SQLite. The plugin id supplies an icon and welcome
+  context only; it does not scope the agent tool registry. Existing pinned
+  plugins migrate once at schema v22, and the legacy SecureStore key remains a
+  read-only migration source.
 
 The native plugins reuse existing app seams and intentionally leave
 unsupported capabilities unimplemented:

@@ -12,23 +12,38 @@ const mockReplace = jest.fn();
 const mockSwitchAccount = jest.fn(async (..._args: unknown[]) => undefined);
 const mockDb = {};
 let mockSidebarOpen = true;
-const mockPinState = {
-  groups: [
-    { id: 'everything', pluginIds: [] as string[] },
-    { id: 'more', pluginIds: [] as string[] },
-  ],
-  collapsedGroupIds: [] as string[],
+
+const mockChannelState = {
+  channels: [] as {
+    id: string;
+    userId: number;
+    name: string;
+    pluginId: string | null;
+    position: number;
+    muted: boolean;
+    lastReadAt: number | null;
+    archivedAt: number | null;
+    createdAt: number;
+    conversationId: number | null;
+    unread: boolean;
+  }[],
+  ready: true,
+  error: null as string | null,
 };
 
-const mockPinActions = {
-  togglePin: jest.fn(),
-  setPinned: jest.fn(),
-  pinPlugin: jest.fn(),
-  unpinPlugin: jest.fn(),
-  movePinnedPlugin: jest.fn(),
-  movePinnedPluginToGroup: jest.fn(),
-  setGroupExpanded: jest.fn(),
-  toggleGroup: jest.fn(),
+const mockChannelActions = {
+  refresh: jest.fn(async () => undefined),
+  createChannel: jest.fn(async (..._args: unknown[]) => ({
+    id: 'ch_new',
+    name: 'New channel',
+  })),
+  createChannelForPlugin: jest.fn(async (..._args: unknown[]) => undefined),
+  renameChannel: jest.fn(async (..._args: unknown[]) => undefined),
+  setChannelMuted: jest.fn(async (..._args: unknown[]) => undefined),
+  setChannelPlugin: jest.fn(async (..._args: unknown[]) => undefined),
+  archiveChannel: jest.fn(async (..._args: unknown[]) => undefined),
+  moveChannel: jest.fn(async (..._args: unknown[]) => undefined),
+  markChannelRead: jest.fn(async (..._args: unknown[]) => undefined),
 };
 
 const mockPluginSnapshot = {
@@ -41,14 +56,32 @@ const mockConversation = {
   userId: 1,
   title: 'Weekly email review',
   agentId: 'master',
+  channelId: null,
   messageCount: 4,
   createdAt: 1,
   updatedAt: 2,
 };
 
 const mockChatStore = {
-  listConversations: jest.fn(async () => [mockConversation]),
+  listConversations: jest.fn(async (..._args: unknown[]) => [mockConversation]),
 };
+
+function makeChannel(overrides: Partial<(typeof mockChannelState.channels)[number]>) {
+  return {
+    id: 'ch_design',
+    userId: 1,
+    name: 'Design',
+    pluginId: null,
+    position: 0,
+    muted: false,
+    lastReadAt: null,
+    archivedAt: null,
+    createdAt: 1,
+    conversationId: null,
+    unread: false,
+    ...overrides,
+  };
+}
 
 jest.mock('@expo/vector-icons/Ionicons', () => {
   const ReactModule = require('react');
@@ -116,28 +149,11 @@ jest.mock('@/context/plugins', () => ({
   usePluginSnapshot: () => mockPluginSnapshot,
 }));
 
-jest.mock('@/context/pinned-plugins', () => ({
-  usePinnedPlugins: () => {
-    const pinnedIds = mockPinState.groups.flatMap((group) => group.pluginIds);
-
-    return {
-      state: { groups: mockPinState.groups, collapsedGroupIds: mockPinState.collapsedGroupIds },
-      pinnedIds,
-      groups: mockPinState.groups,
-      collapsedGroupIds: mockPinState.collapsedGroupIds,
-      ready: true,
-      isPinned: (id: string) => pinnedIds.includes(id),
-      togglePin: (...args: unknown[]) => mockPinActions.togglePin(...args),
-      setPinned: (...args: unknown[]) => mockPinActions.setPinned(...args),
-      pinPlugin: (...args: unknown[]) => mockPinActions.pinPlugin(...args),
-      unpinPlugin: (...args: unknown[]) => mockPinActions.unpinPlugin(...args),
-      movePinnedPlugin: (...args: unknown[]) => mockPinActions.movePinnedPlugin(...args),
-      movePinnedPluginToGroup: (...args: unknown[]) =>
-        mockPinActions.movePinnedPluginToGroup(...args),
-      setGroupExpanded: (...args: unknown[]) => mockPinActions.setGroupExpanded(...args),
-      toggleGroup: (...args: unknown[]) => mockPinActions.toggleGroup(...args),
-    };
-  },
+jest.mock('@/context/channels', () => ({
+  useChannels: () => ({
+    ...mockChannelState,
+    ...mockChannelActions,
+  }),
 }));
 
 jest.mock('expo-sqlite', () => ({
@@ -160,6 +176,10 @@ jest.mock('@/lib/chat', () => ({
   getChatStore: () => mockChatStore,
 }));
 
+jest.mock('@/hooks/useReducedMotion', () => ({
+  useReducedMotion: () => false,
+}));
+
 // The drawer mounts Animated views and a scroll view; give the renderer enough
 // time on cold Jest workers without slowing down the rest of the suite.
 jest.setTimeout(30000);
@@ -172,14 +192,16 @@ describe('AppSidebar', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockSidebarOpen = true;
-    mockPinState.groups = [
-      { id: 'everything', pluginIds: [] },
-      { id: 'more', pluginIds: [] },
-    ];
-    mockPinState.collapsedGroupIds = [];
+    mockChannelState.channels = [];
+    mockChannelState.ready = true;
+    mockChannelState.error = null;
     mockPluginSnapshot.navigation = [];
     mockPluginSnapshot.summaries = [];
     mockChatStore.listConversations.mockResolvedValue([mockConversation]);
+    mockChannelActions.createChannel.mockResolvedValue({
+      id: 'ch_new',
+      name: 'New channel',
+    });
     jest.spyOn(Animated, 'timing').mockImplementation((value, config) => ({
       start: (callback?: Animated.EndCallback) => {
         value.setValue(config.toValue as number);
@@ -246,11 +268,15 @@ describe('AppSidebar', () => {
     expect(mockClose).toHaveBeenCalled();
   });
 
-  it('opens a readable recent conversation', async () => {
+  it('opens a readable recent conversation and excludes channel chats', async () => {
     const view = await render(<AppSidebar />);
 
     await waitFor(() => {
       expect(view.getByLabelText('Open chat Weekly email review')).toBeTruthy();
+    });
+
+    expect(mockChatStore.listConversations).toHaveBeenCalledWith(1, 50, undefined, {
+      excludeChannels: true,
     });
 
     fireEvent.press(view.getByLabelText('Open chat Weekly email review'));
@@ -304,105 +330,187 @@ describe('AppSidebar', () => {
     expect(view.getByLabelText('Swipe right to open navigation')).toBeTruthy();
   });
 
-  it('shows a subtle tree empty state when no plugins are pinned', async () => {
+  it('shows a channels empty state with a New channel action', async () => {
     const view = await render(<AppSidebar />);
     await act(async () => {});
 
-    expect(view.getByText('Pinned')).toBeTruthy();
-    expect(view.getByText('No pinned plugins yet.')).toBeTruthy();
-    expect(view.getByLabelText('Pin plugin')).toBeTruthy();
+    expect(view.getByText('Channels')).toBeTruthy();
+    expect(
+      view.getByText('No channels yet. Create one for a conversation you return to.')
+    ).toBeTruthy();
+    expect(view.getByLabelText('New channel')).toBeTruthy();
   });
 
-  it('opens a pinned plugin from its nested sidebar row', async () => {
-    mockPinState.groups[0].pluginIds = ['calendar'];
-    mockPluginSnapshot.summaries = [
-      {
-        manifest: {
-          pluginId: 'calendar',
-          name: 'Calendar',
-          icon: 'calendar-outline',
-        },
-        status: 'enabled',
-        legacy: false,
-      },
-    ];
+  it('opens a channel from the sidebar', async () => {
+    mockChannelState.channels = [makeChannel({})];
 
     const view = await render(<AppSidebar />);
     await act(async () => {});
 
-    fireEvent.press(view.getByLabelText('Calendar'));
+    fireEvent.press(view.getByLabelText('Design channel'));
 
-    expect(mockNavigate).toHaveBeenCalledWith('/plugin/calendar');
+    expect(mockNavigate).toHaveBeenCalledWith('/channels/ch_design');
     expect(mockClose).toHaveBeenCalled();
   });
 
-  it('collapses a pinned group from its chevron', async () => {
-    const view = await render(<AppSidebar />);
-    await act(async () => {});
-
-    fireEvent.press(view.getByLabelText('Collapse Everything group'));
-
-    expect(mockPinActions.toggleGroup).toHaveBeenCalledWith('everything');
-  });
-
-  it('expands a collapsed pinned group from its chevron', async () => {
-    mockPinState.collapsedGroupIds = ['everything'];
-
-    const view = await render(<AppSidebar />);
-    await act(async () => {});
-
-    fireEvent.press(view.getByLabelText('Expand Everything group'));
-
-    expect(mockPinActions.toggleGroup).toHaveBeenCalledWith('everything');
-  });
-
-  it('unpins a plugin from its long-press menu', async () => {
-    mockPinState.groups[0].pluginIds = ['calendar'];
-    mockPluginSnapshot.summaries = [
-      {
-        manifest: { pluginId: 'calendar', name: 'Calendar', icon: 'calendar-outline' },
-        status: 'enabled',
-        legacy: false,
-      },
-    ];
-
-    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation((title, message, buttons) => {
-      const actions = (buttons ?? []) as { text?: string; onPress?: () => void }[];
-      expect(title).toBe('Calendar');
-      expect(message).toContain('Reorder');
-      actions.find((action) => action.text === 'Unpin')?.onPress?.();
-    });
-
-    const view = await render(<AppSidebar />);
-    await act(async () => {});
-
-    fireEvent(view.getByLabelText('Calendar'), 'longPress');
-
-    expect(alertSpy).toHaveBeenCalled();
-    expect(mockPinActions.unpinPlugin).toHaveBeenCalledWith('calendar');
-  });
-
-  it('adds an installed plugin from the Pin plugin picker', async () => {
-    mockPluginSnapshot.summaries = [
-      {
-        manifest: { pluginId: 'calendar', name: 'Calendar', icon: 'calendar-outline' },
-        status: 'enabled',
-        legacy: false,
-      },
+  it('announces unread and muted channel state', async () => {
+    mockChannelState.channels = [
+      makeChannel({ id: 'ch_design', name: 'Design', unread: true }),
+      makeChannel({
+        id: 'ch_ops',
+        name: 'Ops',
+        position: 1,
+        unread: true,
+        muted: true,
+      }),
     ];
 
     const view = await render(<AppSidebar />);
     await act(async () => {});
 
-    fireEvent.press(view.getByLabelText('Pin plugin'));
+    expect(view.getByLabelText('Design channel, unread')).toBeTruthy();
+    expect(view.getByLabelText('Ops channel, unread, muted')).toBeTruthy();
+  });
+
+  it('creates a channel from the New channel sheet and opens it', async () => {
+    const view = await render(<AppSidebar />);
+    await act(async () => {});
+
+    fireEvent.press(view.getByLabelText('New channel'));
 
     await waitFor(() => {
-      expect(view.getByLabelText('Add Calendar')).toBeTruthy();
+      expect(view.getByLabelText('Channel name')).toBeTruthy();
     });
 
-    fireEvent.press(view.getByLabelText('Add Calendar'));
+    await act(async () => {
+      fireEvent.changeText(view.getByLabelText('Channel name'), 'Product design');
+    });
+    await act(async () => {
+      fireEvent.press(view.getByRole('button', { name: 'Create channel' }));
+    });
 
-    expect(mockPinActions.pinPlugin).toHaveBeenCalledWith('calendar', 'everything');
+    await waitFor(() => {
+      expect(mockChannelActions.createChannel).toHaveBeenCalledWith({
+        name: 'Product design',
+        pluginId: null,
+      });
+    });
+    expect(mockNavigate).toHaveBeenCalledWith('/channels/ch_new');
+  });
+
+  it('renames a channel from its action menu', async () => {
+    mockChannelState.channels = [makeChannel({})];
+
+    const view = await render(<AppSidebar />);
+    await act(async () => {});
+
+    fireEvent.press(view.getByLabelText('Channel options for Design'));
+
+    await waitFor(() => {
+      expect(view.getByText('Rename')).toBeTruthy();
+    });
+
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Rename'));
+    });
+
+    await waitFor(() => {
+      expect(view.getByLabelText('Channel name')).toBeTruthy();
+    });
+
+    await act(async () => {
+      fireEvent.changeText(view.getByLabelText('Channel name'), 'Product design');
+    });
+    await act(async () => {
+      fireEvent.press(view.getByRole('button', { name: 'Save name' }));
+    });
+
+    await waitFor(() => {
+      expect(mockChannelActions.renameChannel).toHaveBeenCalledWith(
+        'ch_design',
+        'Product design'
+      );
+    });
+  });
+
+  it('mutes a channel from its action menu', async () => {
+    mockChannelState.channels = [makeChannel({})];
+
+    const view = await render(<AppSidebar />);
+    await act(async () => {});
+
+    fireEvent.press(view.getByLabelText('Channel options for Design'));
+    fireEvent.press(await view.findByLabelText('Mute channel'));
+
+    await waitFor(() => {
+      expect(mockChannelActions.setChannelMuted).toHaveBeenCalledWith('ch_design', true);
+    });
+  });
+
+  it('changes the plugin label for a channel', async () => {
+    mockChannelState.channels = [makeChannel({})];
+    mockPluginSnapshot.summaries = [
+      {
+        manifest: { pluginId: 'calendar', name: 'Calendar', icon: 'calendar-outline' },
+        status: 'enabled',
+        legacy: false,
+      },
+    ];
+
+    const view = await render(<AppSidebar />);
+    await act(async () => {});
+
+    fireEvent.press(view.getByLabelText('Channel options for Design'));
+    fireEvent.press(await view.findByLabelText('Change plugin'));
+
+    fireEvent.press(await view.findByLabelText('Use Calendar'));
+
+    await waitFor(() => {
+      expect(mockChannelActions.setChannelPlugin).toHaveBeenCalledWith(
+        'ch_design',
+        'calendar'
+      );
+    });
+  });
+
+  it('moves a channel without dragging from the action menu', async () => {
+    mockChannelState.channels = [
+      makeChannel({ id: 'ch_design', name: 'Design' }),
+      makeChannel({ id: 'ch_ops', name: 'Ops', position: 1 }),
+    ];
+
+    const view = await render(<AppSidebar />);
+    await act(async () => {});
+
+    fireEvent.press(view.getByLabelText('Channel options for Design'));
+    fireEvent.press(await view.findByLabelText('Move down'));
+
+    await waitFor(() => {
+      expect(mockChannelActions.moveChannel).toHaveBeenCalledWith('ch_design', 1);
+    });
+  });
+
+  it('archives a channel after confirmation', async () => {
+    mockChannelState.channels = [makeChannel({})];
+    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation((_title, _message, buttons) => {
+      const actions = (buttons ?? []) as { text?: string; onPress?: () => void }[];
+      actions.find((action) => action.text === 'Archive')?.onPress?.();
+    });
+
+    const view = await render(<AppSidebar />);
+    await act(async () => {});
+
+    fireEvent.press(view.getByLabelText('Channel options for Design'));
+    fireEvent.press(await view.findByLabelText('Archive channel'));
+
+    expect(alertSpy).toHaveBeenCalledWith(
+      'Archive #Design?',
+      expect.stringContaining('stays in All chats'),
+      expect.any(Array)
+    );
+    await waitFor(() => {
+      expect(mockChannelActions.archiveChannel).toHaveBeenCalledWith('ch_design');
+    });
   });
 
   it('offers chat history from Recents', async () => {
@@ -422,7 +530,8 @@ describe('AppSidebar', () => {
     expect(view.queryByLabelText('Switch account')).toBeNull();
   });
 
-  it('collapses a persistent sidebar to an icon rail without losing labels', async () => {
+  it('keeps channel icons and labels in the collapsed rail', async () => {
+    mockChannelState.channels = [makeChannel({ unread: true })];
     const onCollapse = jest.fn();
     const onNavigate = jest.fn();
 
@@ -437,11 +546,12 @@ describe('AppSidebar', () => {
     await act(async () => {});
 
     fireEvent.press(view.getByLabelText('Expand sidebar'));
-    fireEvent.press(view.getByLabelText('Chats'));
+    fireEvent.press(view.getByLabelText('Design channel, unread'));
 
     expect(onCollapse).toHaveBeenCalled();
-    expect(onNavigate).toHaveBeenCalledWith('/chat');
-    expect(view.queryByText('Pinned')).toBeNull();
-    expect(view.queryByLabelText('Pin plugin')).toBeNull();
+    expect(onNavigate).toHaveBeenCalledWith('/channels/ch_design');
+    expect(view.getByLabelText('New channel')).toBeTruthy();
+    expect(view.queryByText('Channels')).toBeNull();
+    expect(view.queryByLabelText('Channel options for Design')).toBeNull();
   });
 });

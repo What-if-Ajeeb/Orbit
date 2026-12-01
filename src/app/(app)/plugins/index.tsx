@@ -19,7 +19,7 @@ import { ScreenHeader } from '@/components/ScreenHeader';
 import { SettingsSection } from '@/components/SettingsSection';
 import { SidebarButton } from '@/components/SidebarButton';
 import { StatusPill, type StatusTone } from '@/components/StatusPill';
-import { PinPluginButton } from '@/components/plugins/PinPluginButton';
+import { AddChannelButton } from '@/components/plugins/AddChannelButton';
 import { usePluginPlatform, usePluginPlatformError, usePluginSnapshot } from '@/context/plugins';
 import { useSidebar } from '@/context/sidebar';
 import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
@@ -451,7 +451,7 @@ export default function PluginsScreen() {
 
                     <View style={styles.actionColumn}>
                       {!summary.legacy && INSTALLED_STATUSES.has(summary.status) ? (
-                        <PinPluginButton
+                        <AddChannelButton
                           pluginId={pluginId}
                           label={summary.manifest.name}
                         />
