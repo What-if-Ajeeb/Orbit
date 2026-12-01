@@ -20,7 +20,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Brand } from '@/components/Brand';
-import { PinnedPluginTree } from '@/components/plugins/PinnedPluginTree';
+import { ChannelsSection } from '@/components/channels/ChannelsSection';
 import { useSession } from '@/context/auth';
 import { usePluginSnapshot } from '@/context/plugins';
 import { useSidebar } from '@/context/sidebar';
@@ -114,7 +114,7 @@ function navIcon(name: string): keyof typeof Ionicons.glyphMap {
 
 /**
  * Shared sidebar contents. The overlay drawer and the persistent tablet sidebar
- * render the same destinations, pinned plugins, recents and account footer.
+ * render the same destinations, channels, recents and account footer.
  */
 export function SidebarContent({
   variant = 'overlay',
@@ -145,7 +145,9 @@ export function SidebarContent({
 
     void (async () => {
       try {
-        const list = await getChatStore(db).listConversations(userId);
+        const list = await getChatStore(db).listConversations(userId, 50, undefined, {
+          excludeChannels: true,
+        });
 
         if (mounted) {
           setRecents(list.filter((item) => item.messageCount > 0).slice(0, RECENT_LIMIT));
@@ -264,7 +266,7 @@ export function SidebarContent({
 
         <View style={styles.divider} />
 
-        <PinnedPluginTree collapsed={collapsed} onNavigate={navigate} />
+        <ChannelsSection collapsed={collapsed} onNavigate={navigate} />
 
         {!collapsed ? (
           <>

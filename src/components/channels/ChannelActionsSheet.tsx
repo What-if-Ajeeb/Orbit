@@ -1,0 +1,251 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
+import type { Channel } from '@/lib/channels';
+import { layout, radius, spacing, typography } from '@/theme';
+
+type ChannelActionsSheetProps = {
+  channel: Channel | null;
+  pluginName?: string | null;
+  canMoveUp: boolean;
+  canMoveDown: boolean;
+  onClose: () => void;
+  onRename: () => void;
+  onToggleMute: () => void;
+  onChangePlugin: () => void;
+  onMoveUp: () => void;
+  onMoveDown: () => void;
+  onArchive: () => void;
+};
+
+type ActionRowProps = {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  detail?: string;
+  danger?: boolean;
+  onPress: () => void;
+};
+
+function ActionRow({ icon, label, detail, danger = false, onPress }: ActionRowProps) {
+  const { colors } = useAppTheme();
+  const styles = useStyles(makeStyles);
+  const tint = danger ? colors.danger : colors.text;
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={({ pressed }) => [styles.actionRow, pressed && styles.pressed]}
+    >
+      <View style={[styles.actionIcon, danger && styles.actionIconDanger]}>
+        <Ionicons name={icon} size={19} color={danger ? colors.danger : colors.textMuted} />
+      </View>
+      <View style={styles.actionText}>
+        <Text style={[styles.actionLabel, { color: tint }]}>{label}</Text>
+        {detail ? (
+          <Text numberOfLines={1} style={styles.actionDetail}>
+            {detail}
+          </Text>
+        ) : null}
+      </View>
+    </Pressable>
+  );
+}
+
+/** Long-press menu for a channel. Mirrors Slack's channel management actions. */
+export function ChannelActionsSheet({
+  channel,
+  pluginName,
+  canMoveUp,
+  canMoveDown,
+  onClose,
+  onRename,
+  onToggleMute,
+  onChangePlugin,
+  onMoveUp,
+  onMoveDown,
+  onArchive,
+}: ChannelActionsSheetProps) {
+  const { colors } = useAppTheme();
+  const styles = useStyles(makeStyles);
+  const insets = useSafeAreaInsets();
+  const reducedMotion = useReducedMotion();
+
+  if (!channel) {
+    return null;
+  }
+
+  return (
+    <Modal
+      visible
+      transparent
+      animationType={reducedMotion ? 'none' : 'fade'}
+      onRequestClose={onClose}
+      accessibilityViewIsModal
+    >
+      <View style={styles.overlay}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Close channel actions"
+          onPress={onClose}
+          style={StyleSheet.absoluteFill}
+        />
+        <View style={[styles.card, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
+          <View style={styles.grabber} />
+          <View style={styles.header}>
+            <View style={styles.hash}>
+              <Text style={styles.hashText}>#</Text>
+            </View>
+            <View style={styles.headerText}>
+              <Text accessibilityRole="header" numberOfLines={1} style={styles.title}>
+                {channel.name}
+              </Text>
+              <Text numberOfLines={1} style={styles.subtitle}>
+                {pluginName ? `${pluginName} channel` : 'Plain channel'}
+              </Text>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close channel actions"
+              hitSlop={8}
+              onPress={onClose}
+              style={({ pressed }) => [styles.close, pressed && styles.pressed]}
+            >
+              <Ionicons name="close" size={19} color={colors.textMuted} />
+            </Pressable>
+          </View>
+
+          <ActionRow icon="pencil-outline" label="Rename" onPress={onRename} />
+          <ActionRow
+            icon={channel.muted ? 'notifications-outline' : 'notifications-off-outline'}
+            label={channel.muted ? 'Unmute channel' : 'Mute channel'}
+            detail={channel.muted ? 'Show unread dots again' : 'Hide unread dots'}
+            onPress={onToggleMute}
+          />
+          <ActionRow
+            icon="extension-puzzle-outline"
+            label="Change plugin"
+            detail={pluginName ?? 'No plugin'}
+            onPress={onChangePlugin}
+          />
+          {canMoveUp ? (
+            <ActionRow icon="arrow-up-outline" label="Move up" onPress={onMoveUp} />
+          ) : null}
+          {canMoveDown ? (
+            <ActionRow icon="arrow-down-outline" label="Move down" onPress={onMoveDown} />
+          ) : null}
+          <ActionRow
+            icon="archive-outline"
+            label="Archive channel"
+            detail="Keeps the conversation in All chats"
+            danger
+            onPress={onArchive}
+          />
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+const makeStyles = ({ colors }: AppTheme) =>
+  StyleSheet.create({
+    overlay: {
+      flex: 1,
+      justifyContent: 'flex-end',
+      backgroundColor: 'rgba(0, 0, 0, 0.55)',
+    },
+    card: {
+      backgroundColor: colors.background,
+      borderTopLeftRadius: radius.xl,
+      borderTopRightRadius: radius.xl,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderBottomWidth: 0,
+      borderColor: colors.border,
+      paddingTop: spacing.xs,
+      paddingHorizontal: spacing.md,
+      gap: 2,
+    },
+    grabber: {
+      alignSelf: 'center',
+      width: 36,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: colors.border,
+      marginBottom: spacing.xs,
+    },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      paddingVertical: spacing.sm,
+      paddingHorizontal: spacing.xs,
+      marginBottom: spacing.xs,
+    },
+    hash: {
+      width: layout.iconButton,
+      height: layout.iconButton,
+      borderRadius: radius.md,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.accentSoft,
+    },
+    hashText: {
+      color: colors.accent,
+      ...typography.section,
+    },
+    headerText: {
+      flex: 1,
+      gap: 1,
+    },
+    title: {
+      color: colors.text,
+      ...typography.section,
+    },
+    subtitle: {
+      color: colors.textMuted,
+      ...typography.caption,
+    },
+    close: {
+      width: layout.iconButton,
+      height: layout.iconButton,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    actionRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm + 2,
+      minHeight: layout.touchTarget,
+      paddingHorizontal: spacing.xs,
+      borderRadius: radius.md,
+    },
+    actionIcon: {
+      width: 36,
+      height: 36,
+      borderRadius: radius.sm,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.surface,
+    },
+    actionIconDanger: {
+      backgroundColor: colors.dangerSoft,
+    },
+    actionText: {
+      flex: 1,
+      gap: 1,
+    },
+    actionLabel: {
+      ...typography.body,
+    },
+    actionDetail: {
+      color: colors.textFaint,
+      ...typography.caption,
+    },
+    pressed: {
+      opacity: 0.72,
+    },
+  });

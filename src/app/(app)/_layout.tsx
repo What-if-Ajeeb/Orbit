@@ -11,8 +11,8 @@ import { PluginApprovalHost } from '@/components/plugins/PluginApprovalHost';
 import { TabletShell } from '@/components/TabletShell';
 import { BuddyReactionProvider } from '@/context/buddy-reactions';
 import { BottomNavigationProvider } from '@/context/bottom-navigation';
+import { ChannelsProvider } from '@/context/channels';
 import { NavigationFooterProvider, useNavigationFooter } from '@/context/navigation-footer';
-import { PinnedPluginsProvider } from '@/context/pinned-plugins';
 import { SidebarProvider } from '@/context/sidebar';
 import { PluginPlatformProvider } from '@/context/plugins';
 import { TabletLayoutProvider, useTabletLayout } from '@/context/tablet-layout';
@@ -170,7 +170,7 @@ export default function AppLayout() {
     <PluginPlatformProvider>
       <BottomNavigationProvider>
         <SidebarProvider>
-          <PinnedPluginsProvider>
+          <ChannelsProvider>
             <TabletLayoutProvider>
               <NavigationFooterProvider>
                 <BuddyReactionProvider>
@@ -178,7 +178,7 @@ export default function AppLayout() {
                 </BuddyReactionProvider>
               </NavigationFooterProvider>
             </TabletLayoutProvider>
-          </PinnedPluginsProvider>
+          </ChannelsProvider>
         </SidebarProvider>
       </BottomNavigationProvider>
     </PluginPlatformProvider>
