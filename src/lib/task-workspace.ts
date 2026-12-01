@@ -135,7 +135,7 @@ export type TaskVisibilitySignals = {
 
 /** Plain chat turns are conversations, not user-visible agent tasks. */
 export function isUserVisibleTask(
-  task: AgentTask,
+  task: Pick<AgentTask, 'kind' | 'status'>,
   signals: TaskVisibilitySignals = {}
 ): boolean {
   if (task.kind !== 'turn') return true;

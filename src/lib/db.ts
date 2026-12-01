@@ -32,7 +32,7 @@ export async function migrateDbIfNeeded(
   db: SQLiteDatabase,
   options: DbMigrationOptions = {}
 ): Promise<void> {
-  const DATABASE_VERSION = 22;
+  const DATABASE_VERSION = 23;
 
   const result = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
   let currentDbVersion = result?.user_version ?? 0;
@@ -1485,6 +1485,52 @@ export async function migrateDbIfNeeded(
     }
 
     currentDbVersion = 22;
+  }
+
+  if (currentDbVersion === 22) {
+    // Local-first monitoring. Findings are deduped by fingerprint; run history
+    // is capped at 50 rows per user; the brief log enforces one brief per day.
+    // Monitoring is fully opt-in and its data writes use runInTransaction.
+    await db.execAsync(`
+      CREATE TABLE IF NOT EXISTS monitor_items (
+        fingerprint TEXT PRIMARY KEY NOT NULL,
+        user_id INTEGER NOT NULL,
+        source TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        first_seen_at INTEGER NOT NULL,
+        last_alerted_at INTEGER,
+        snoozed_until INTEGER,
+        resolved_at INTEGER,
+        FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_monitor_items_user_state
+        ON monitor_items (user_id, resolved_at, first_seen_at);
+
+      CREATE TABLE IF NOT EXISTS monitor_runs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL,
+        started_at INTEGER NOT NULL,
+        finished_at INTEGER,
+        sources_json TEXT NOT NULL,
+        found_count INTEGER NOT NULL DEFAULT 0,
+        error TEXT,
+        FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_monitor_runs_user_started
+        ON monitor_runs (user_id, started_at DESC);
+
+      CREATE TABLE IF NOT EXISTS brief_log (
+        user_id INTEGER NOT NULL,
+        local_date TEXT NOT NULL,
+        message_id INTEGER NOT NULL,
+        PRIMARY KEY (user_id, local_date),
+        FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+      );
+    `);
+
+    currentDbVersion = 23;
   }
 
   if (currentDbVersion !== DATABASE_VERSION) {

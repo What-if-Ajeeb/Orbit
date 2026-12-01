@@ -56,8 +56,12 @@ export type ChatWelcomeMeta = {
 
 export type ChatMessageMeta = {
   /** Marks a locally generated row that must never reach the agent prompt. */
-  kind?: 'welcome';
+  kind?: 'welcome' | 'brief' | 'alert';
   welcome?: ChatWelcomeMeta;
+  /** Set by local monitoring rows that are waiting for a user reply. */
+  expectsReply?: boolean;
+  /** Shows the AI badge on an opt-in AI-generated brief. */
+  aiGenerated?: boolean;
   attachments?: ChatAttachment[];
   buddy?: ChatBuddyMeta;
   toolEvents?: ToolExecutionEvent[];
@@ -429,8 +433,13 @@ function toMessage(row: MessageRow): ChatMessage {
     turnKey: typeof meta.turnKey === 'string' ? meta.turnKey : undefined,
     feedback:
       meta.feedback === 'like' || meta.feedback === 'dislike' ? meta.feedback : undefined,
-    kind: meta.kind === 'welcome' ? 'welcome' : undefined,
+    kind:
+      meta.kind === 'welcome' || meta.kind === 'brief' || meta.kind === 'alert'
+        ? meta.kind
+        : undefined,
     welcome: parseWelcomeMeta(row.meta),
+    expectsReply: meta.expectsReply === true,
+    aiGenerated: meta.aiGenerated === true,
     createdAt: row.created_at,
   };
 }
@@ -532,6 +541,16 @@ function buildMessageMeta(
         .filter(Boolean)
         .slice(0, 3),
     };
+  } else if (extra.kind === 'brief' || extra.kind === 'alert') {
+    metaPayload.kind = extra.kind;
+  }
+
+  if (extra.expectsReply === true) {
+    metaPayload.expectsReply = true;
+  }
+
+  if (extra.aiGenerated === true) {
+    metaPayload.aiGenerated = true;
   }
 
   const agentId = extra.agentId ?? undefined;
