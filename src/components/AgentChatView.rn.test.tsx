@@ -1080,9 +1080,7 @@ describe('AgentChatView', () => {
     });
 
     await waitFor(() =>
-      expect(
-        view.getByText("The AI provider couldn't be reached. Try again in a moment.")
-      ).toBeTruthy()
+      expect(view.getByText(/AI could not be reached/)).toBeTruthy()
     );
     expect(
       view.queryByText('The AI provider did not answer. I can still help with local tasks.')

@@ -8,10 +8,10 @@ import { buildProviderFallbackChain, isProviderCancellationError, smallTalkReply
 import type { ProviderDiagnostic, ProviderErrorKind, ProviderRoute } from './types';
 
 const LOCAL_FALLBACK_TEXT =
-  'On-device AI is unavailable right now. I can still handle system tasks (add/list/complete tasks, reminders). Start Ollama on this phone for natural chat — cloud API key is optional.';
+  'On-device AI is unavailable right now. I can still handle system tasks (add/list/complete tasks, reminders). Start Ollama on this phone and pull a model, or open Settings → AI Connection and add a cloud API key.';
 
 const CLOUD_FALLBACK_TEXT =
-  'The AI provider is unavailable right now. I can still handle system tasks (add/list/complete tasks, reminders). Check your API key and connection in Settings → AI, then try again.';
+  'The AI provider is unavailable right now. I can still handle system tasks (add/list/complete tasks, reminders). Open Settings → AI Connection, confirm the API key, tap Test connection, then try again.';
 
 function errorStatus(error: unknown): number | undefined {
   const status = (error as { status?: unknown } | null)?.status;
@@ -36,7 +36,7 @@ export function classifyProviderError(error: unknown): ProviderErrorKind {
   if (status === 404) return 'not_found';
   if (status === 400) return 'invalid_request';
   if (status !== undefined && status >= 500) return 'server';
-  if (/could not reach|network|fetch failed|not reachable/i.test(message)) return 'network';
+  if (/could not reach|network|fetch failed|not reachable|ollama is not reachable|no model is installed/i.test(message)) return 'network';
   return 'unknown';
 }
 
@@ -148,8 +148,6 @@ export async function requestCompletionWithSystemFallback(input: {
       usedFallback: false,
     };
   } catch (error) {
-    // A user stop or budget/control-flow error must keep the existing
-    // cancellation path; only provider failures can become system work.
     if (
       input.options?.signal?.aborted ||
       error instanceof BudgetExceededError ||

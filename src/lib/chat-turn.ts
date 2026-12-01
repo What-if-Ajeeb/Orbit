@@ -212,14 +212,16 @@ function looksOffline(error: unknown): boolean {
 
 const FRIENDLY_MESSAGES: Record<ChatTurnFailureKind, string> = {
   offline: "You're offline or the connection dropped. Check your connection and try again.",
-  provider_unreachable: "The AI provider couldn't be reached. Try again in a moment.",
-  invalid_key: 'The AI provider needs a valid key. Check Settings → AI.',
+  provider_unreachable:
+    'AI could not be reached. Start Ollama on this phone, or open Settings → AI Connection and add a cloud API key (DeepSeek, OpenAI, etc.).',
+  invalid_key:
+    'AI needs a valid API key. Open Settings → AI Connection, choose a cloud provider, paste the key, Save, then Test connection.',
   model_not_found:
-    "The selected model isn't available. Choose an installed model in Settings → AI.",
+    "The selected model isn't available. Open Settings → AI Connection, pick an installed model (or pull one in Ollama), then try again.",
   rate_limited: "You've hit the provider's rate limit. Wait a moment and try again.",
-  timeout: 'The reply took too long. Try again.',
+  timeout: 'The reply took too long. Try a shorter message, or check Ollama/cloud status in Settings → AI Connection.',
   storage: "Couldn't save this message. Try again.",
-  unknown: 'Something went wrong while getting this reply. Try again.',
+  unknown: 'Something went wrong while getting this reply. Check Settings → AI Connection, then try again.',
 };
 
 /** Maps errors to calm, actionable text. Raw SQLite/stack text never reaches the UI. */
@@ -247,8 +249,6 @@ export function mapChatError(error: unknown, userMessageId: number | null = null
     message.includes('model or endpoint not found') ||
     message.includes('model is not available')
   ) {
-    // Ollama answers 404 when the saved model was deleted or renamed. Retrying
-    // cannot fix that; the user must pick an installed model.
     failureKind = 'model_not_found';
   } else if (
     status === 429 ||
@@ -277,9 +277,20 @@ export function mapChatError(error: unknown, userMessageId: number | null = null
     failureKind = 'provider_unreachable';
   }
 
+  const explicit = errorText(error).trim();
+  const messageForUser =
+    explicit &&
+    explicit.length >= 24 &&
+    explicit.length <= 280 &&
+    (failureKind === 'provider_unreachable' ||
+      failureKind === 'invalid_key' ||
+      failureKind === 'model_not_found')
+      ? explicit
+      : FRIENDLY_MESSAGES[failureKind];
+
   return {
     kind: failureKind,
-    message: FRIENDLY_MESSAGES[failureKind],
+    message: messageForUser,
     ...(failureKind === 'storage' ? {} : { details: sanitizeDetails(error) }),
     userMessageId,
   };
