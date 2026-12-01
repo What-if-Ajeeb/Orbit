@@ -14,10 +14,12 @@ export type {
   ChatMessageMeta,
   ChatRole,
   ChatStore,
+  ChatWelcomeMeta,
   Conversation,
   MessageFeedback,
   ToolExecutionEvent,
   ToolExecutionStatus,
+  WelcomeTrigger,
 } from './chat-store';
 export type { ArtifactRef } from './artifacts/types';
 export { createSqliteChatStore, escapeLikePattern } from './chat-store';

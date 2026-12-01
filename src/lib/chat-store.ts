@@ -46,7 +46,18 @@ export type ChatBuddyMeta = {
 
 export type MessageFeedback = 'like' | 'dislike';
 
+export type WelcomeTrigger = 'channel-first-open' | 'user-first-chat';
+
+/** Local starter context for the one-time welcome assistant message. */
+export type ChatWelcomeMeta = {
+  trigger: WelcomeTrigger;
+  starters: string[];
+};
+
 export type ChatMessageMeta = {
+  /** Marks a locally generated row that must never reach the agent prompt. */
+  kind?: 'welcome';
+  welcome?: ChatWelcomeMeta;
   attachments?: ChatAttachment[];
   buddy?: ChatBuddyMeta;
   toolEvents?: ToolExecutionEvent[];
@@ -272,6 +283,33 @@ function parseBuddyMeta(meta: string | null): ChatBuddyMeta | undefined {
   };
 }
 
+function parseWelcomeMeta(meta: string | null): ChatWelcomeMeta | undefined {
+  const value = parseMeta(meta).welcome;
+
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return undefined;
+  }
+
+  const candidate = value as Record<string, unknown>;
+  const trigger =
+    candidate.trigger === 'channel-first-open' || candidate.trigger === 'user-first-chat'
+      ? candidate.trigger
+      : null;
+  const starters = Array.isArray(candidate.starters)
+    ? candidate.starters
+        .filter((starter): starter is string => typeof starter === 'string')
+        .map((starter) => starter.trim())
+        .filter(Boolean)
+        .slice(0, 3)
+    : [];
+
+  if (!trigger || starters.length !== 3) {
+    return undefined;
+  }
+
+  return { trigger, starters };
+}
+
 function parseAgentVerification(meta: string | null): AgentTaskVerification | null {
   const value = parseMeta(meta).verification;
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
@@ -391,6 +429,8 @@ function toMessage(row: MessageRow): ChatMessage {
     turnKey: typeof meta.turnKey === 'string' ? meta.turnKey : undefined,
     feedback:
       meta.feedback === 'like' || meta.feedback === 'dislike' ? meta.feedback : undefined,
+    kind: meta.kind === 'welcome' ? 'welcome' : undefined,
+    welcome: parseWelcomeMeta(row.meta),
     createdAt: row.created_at,
   };
 }
@@ -481,6 +521,17 @@ function buildMessageMeta(
 
   if (extra.feedback === 'like' || extra.feedback === 'dislike') {
     metaPayload.feedback = extra.feedback;
+  }
+
+  if (extra.kind === 'welcome' && extra.welcome) {
+    metaPayload.kind = 'welcome';
+    metaPayload.welcome = {
+      trigger: extra.welcome.trigger,
+      starters: extra.welcome.starters
+        .map((starter) => starter.trim())
+        .filter(Boolean)
+        .slice(0, 3),
+    };
   }
 
   const agentId = extra.agentId ?? undefined;

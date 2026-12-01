@@ -29,6 +29,10 @@ import type { AgentIdentity } from '@/lib/permissions';
 import { radius, spacing } from '@/theme';
 
 function conversationHref(conversation: Conversation): Href {
+  if (conversation.channelId) {
+    return `/channels/${encodeURIComponent(conversation.channelId)}` as Href;
+  }
+
   const agentId = conversation.agentId ?? 'master';
 
   return `/agents/${encodeURIComponent(agentId)}?c=${conversation.id}&t=${Date.now()}` as Href;
@@ -212,6 +216,7 @@ export default function ConversationsScreen() {
             {filtered.map((conversation) => {
               const agentId = conversation.agentId ?? 'master';
               const identity = agents[agentId];
+              const isChannel = conversation.channelId !== null;
 
               return (
                 <GlassView
@@ -222,18 +227,24 @@ export default function ConversationsScreen() {
                 >
                   <View style={styles.cardTop}>
                     <View style={styles.iconWrap}>
-                      <Ionicons
-                        name={(identity?.icon as keyof typeof Ionicons.glyphMap) ?? 'chatbubble-outline'}
-                        size={20}
-                        color={colors.accent}
-                      />
+                      {isChannel ? (
+                        <Text style={styles.channelHash}>#</Text>
+                      ) : (
+                        <Ionicons
+                          name={(identity?.icon as keyof typeof Ionicons.glyphMap) ?? 'chatbubble-outline'}
+                          size={20}
+                          color={colors.accent}
+                        />
+                      )}
                     </View>
                     <View style={styles.cardCopy}>
                       <Text style={styles.title} numberOfLines={1}>
                         {conversation.title}
                       </Text>
                       <Text style={styles.meta} numberOfLines={1}>
-                        {identity?.name ?? agentId}
+                        {isChannel
+                          ? `${identity?.name ?? agentId} · Channel`
+                          : identity?.name ?? agentId}
                       </Text>
                     </View>
                     <Pressable
@@ -308,6 +319,11 @@ const makeStyles = ({ colors }: AppTheme) =>
       backgroundColor: colors.accentSoft,
       alignItems: 'center',
       justifyContent: 'center',
+    },
+    channelHash: {
+      color: colors.accent,
+      fontSize: 20,
+      fontWeight: '700',
     },
     cardCopy: {
       flex: 1,

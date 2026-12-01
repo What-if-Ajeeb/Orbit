@@ -336,8 +336,8 @@ export function useChatTurn({
         applyMessages(conversationId, storedMessages);
 
         const history = historySourceMessages(storedMessages, nextPayload, historyMode)
-          // Ask-by-name Buddy rows are chat-visible but never agent-visible.
-          .filter((message) => !message.buddy)
+          // Locally generated rows are chat-visible but never agent-visible.
+          .filter((message) => !message.buddy && message.kind !== 'welcome')
           .filter(
             (message) => message.content.trim().length > 0 || (message.attachments?.length ?? 0) > 0
           )
