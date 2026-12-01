@@ -1,0 +1,7 @@
+See artifacts/chat-modes-functional.patch in the agent workspace. Apply onto main AgentChatView.tsx.
+
+Summary of changes:
+- Channel chat: block New chat / History / select / delete that leave the locked thread
+- Hide New chat + History header buttons and menu items on channel
+- New chat when already empty: show clear error instead of silent no-op
+- Open chat tab: prefer last conversation with messages over blank New chat stub
