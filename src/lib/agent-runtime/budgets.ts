@@ -10,6 +10,19 @@ export const DEFAULT_BUDGET: Required<AgentBudget> = {
   maxCostUnits: 100,
 };
 
+/** Fraction of a budget at which the agent is told to wrap up. */
+export const BUDGET_WRAP_UP_RATIO = 0.8;
+
+/**
+ * Injected exactly once when a turn approaches any budget ceiling. The goal is
+ * a verified final answer from work already done, not a hard failure at the
+ * limit. Hermes uses the same 80% notice with one grace call.
+ */
+export const BUDGET_WRAP_UP_NOTICE =
+  'Budget check: this turn is close to its tool, time, or token limit. ' +
+  'Produce the best final answer now from the work already completed. ' +
+  'Do not start new tool work; clearly state anything that could not be verified.';
+
 export class BudgetExceededError extends Error {
   constructor(message: string) {
     super(message);
@@ -50,6 +63,7 @@ export type BudgetUsage = {
 export class BudgetTracker {
   readonly limits: Required<AgentBudget>;
   readonly usage: BudgetUsage;
+  private wrapUpInjected = false;
 
   constructor(limits: Required<AgentBudget>, now: number = Date.now()) {
     this.limits = limits;
@@ -65,9 +79,42 @@ export class BudgetTracker {
   }
 
   assertActive(now: number = Date.now()): void {
+    // Once the wrap-up has been requested, the next model call is the single
+    // grace call. It must be allowed to finish so the agent can report what it
+    // completed instead of losing the turn at the first hard ceiling.
+    if (this.wrapUpInjected) return;
     if (now - this.usage.startedAt >= this.limits.maxWallMs) {
       throw new BudgetExceededError('The task exceeded its wall-clock budget.');
     }
+  }
+
+  /**
+   * True once any tracked dimension reaches the wrap-up ratio. This is a pure
+   * read; callers that need one-shot behaviour use `consumeWrapUp()`.
+   */
+  isWrapUpDue(now: number = Date.now()): boolean {
+    const reached = (used: number, limit: number): boolean =>
+      limit > 0 && used >= limit * BUDGET_WRAP_UP_RATIO;
+    const elapsed = now - this.usage.startedAt;
+
+    return (
+      reached(elapsed, this.limits.maxWallMs) ||
+      reached(this.usage.toolCalls, this.limits.maxToolCalls) ||
+      reached(this.usage.tokensIn, this.limits.maxTokensIn) ||
+      reached(this.usage.tokensOut, this.limits.maxTokensOut) ||
+      reached(this.usage.costUnits, this.limits.maxCostUnits)
+    );
+  }
+
+  /**
+   * Returns true at most once per turn, and only when a wrap-up is due. The
+   * caller can then force a final text answer (tools disabled) instead of
+   * letting the next hard assert throw away useful work.
+   */
+  consumeWrapUp(now: number = Date.now()): boolean {
+    if (this.wrapUpInjected || !this.isWrapUpDue(now)) return false;
+    this.wrapUpInjected = true;
+    return true;
   }
 
   consumeToolCall(now: number = Date.now()): void {
@@ -82,6 +129,7 @@ export class BudgetTracker {
     this.assertActive(now);
     this.usage.tokensIn += Math.max(0, Math.ceil(tokensIn));
     this.usage.tokensOut += Math.max(0, Math.ceil(tokensOut));
+    if (this.wrapUpInjected) return;
     if (this.usage.tokensIn > this.limits.maxTokensIn) {
       throw new BudgetExceededError('The task exceeded its input-token budget.');
     }

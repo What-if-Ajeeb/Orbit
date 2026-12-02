@@ -27,6 +27,7 @@ import { EventStore } from '../events';
 import {
   buildHermesPromptBundle,
   buildToolsets,
+  compactHistory,
   isProviderCancellationError,
   isSmallTalk,
   requestCompletionWithSystemFallback,
@@ -51,11 +52,18 @@ import {
 import type { SkillManifest } from '../skills/manifest';
 import { TelemetryStore } from '../telemetry';
 
-import { BudgetExceededError, BudgetTracker, resolveBudget } from '../agent-runtime/budgets';
+import {
+  BUDGET_WRAP_UP_NOTICE,
+  BudgetExceededError,
+  BudgetTracker,
+  resolveBudget,
+} from '../agent-runtime/budgets';
 import { hashChain } from '../agent-runtime/hash';
 import {
+  beginAgentTaskAttempt,
   claimAgentTask,
   createAgentTask,
+  finishAgentTaskAttempt,
   recordAgentTaskAttempt,
   updateAgentTaskStatus,
 } from '../agent-runtime/task-manager';
@@ -490,6 +498,33 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
       }
     }
 
+    // Persist-before-execute: record the intent before dispatch so a process
+    // death during the side effect leaves a durable "running" attempt. The
+    // write is best-effort; it must never block a user-approved action.
+    const attemptNumber = runtimeCalls.length + 1;
+    const attemptStartedAt = Date.now();
+    let attemptId: string | null = null;
+    try {
+      const attempt = await beginAgentTaskAttempt(db, {
+        taskId: task.id,
+        attempt: attemptNumber,
+        toolName: call.toolName,
+        startedAt: attemptStartedAt,
+        traceId: trace.traceId,
+        stepId,
+        metadata: {
+          hybridState: runtimeState.value,
+          risk: risk.decision,
+          policyVersion,
+          subagent: agent.id !== MASTER_AGENT.id,
+          phase: 'dispatch',
+        },
+      });
+      attemptId = attempt.id;
+    } catch (error) {
+      console.warn('Could not persist the tool attempt before execution.', error);
+    }
+
     let result: Awaited<ReturnType<typeof dispatchCapabilityCall>>;
     try {
       result = await dispatchCapabilityCall(
@@ -515,6 +550,20 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
         }
       );
     } catch (error) {
+      if (attemptId) {
+        await finishAgentTaskAttempt(db, {
+          attemptId,
+          status: 'failed',
+          finishedAt: Date.now(),
+          durationMs: Date.now() - attemptStartedAt,
+          error: error instanceof Error ? error.message : 'Tool execution failed.',
+          metadata: {
+            hybridState: runtimeState.value,
+            policyVersion,
+            phase: 'dispatch_error',
+          },
+        }).catch(() => undefined);
+      }
       if (approvalId && binding) {
         const state = await resolveApprovalWait({
           db,
@@ -574,26 +623,44 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
     } = result;
     runtimeCalls.push(runtimeCall);
 
-    await recordAgentTaskAttempt(db, {
-      taskId: task.id,
-      attempt: runtimeCalls.length,
-      toolName: runtimeCall.toolName,
-      status: runtimeCall.success ? 'success' : 'failed',
-      startedAt: Date.now() - runtimeCall.durationMs,
+    const attemptPatch = {
+      status: (runtimeCall.success ? 'success' : 'failed') as 'success' | 'failed',
       finishedAt: Date.now(),
       durationMs: runtimeCall.durationMs,
       errorCode: runtimeCall.errorCode ?? null,
       error: runtimeCall.error ?? null,
       verification: runtimeCall.verification,
-      traceId: trace.traceId,
-      stepId,
       metadata: {
         hybridState: runtimeState.value,
         policy: runtimeCall.policyDecision ?? null,
         policyVersion,
         subagent: agent.id !== MASTER_AGENT.id,
       },
-    });
+    };
+    if (attemptId) {
+      const finished = await finishAgentTaskAttempt(db, { attemptId, ...attemptPatch });
+      if (!finished) {
+        await recordAgentTaskAttempt(db, {
+          taskId: task.id,
+          attempt: attemptNumber,
+          toolName: runtimeCall.toolName,
+          startedAt: attemptStartedAt,
+          traceId: trace.traceId,
+          stepId,
+          ...attemptPatch,
+        });
+      }
+    } else {
+      await recordAgentTaskAttempt(db, {
+        taskId: task.id,
+        attempt: attemptNumber,
+        toolName: runtimeCall.toolName,
+        startedAt: attemptStartedAt,
+        traceId: trace.traceId,
+        stepId,
+        ...attemptPatch,
+      });
+    }
 
     await recordHybridEvent(db, {
       traceId: trace.traceId,
@@ -868,36 +935,73 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
             },
           });
 
+          const visibleHistory = input.history
+            .filter((item) => !item.buddy)
+            .filter(
+              (item) => item.content.trim().length > 0 || (item.attachments?.length ?? 0) > 0
+            );
+          const compaction = compactHistory(visibleHistory);
+          if (compaction.compacted) {
+            await recordHybridEvent(db, {
+              traceId: trace.traceId,
+              taskId: task.id,
+              userId,
+              source: 'controller',
+              type: 'context.compacted',
+              payload: {
+                charsBefore: compaction.charsBefore,
+                charsAfter: compaction.charsAfter,
+                droppedMessages: compaction.droppedMessages,
+                keepRecent: 10,
+              },
+            });
+          }
+
           const messages: LlmMessage[] = [
             {
               role: 'system',
               content: promptBundle.system,
             },
-            ...input.history
-              .filter((item) => !item.buddy)
-              .filter((item) => item.content.trim().length > 0 || (item.attachments?.length ?? 0) > 0)
-              .slice(-20)
-              .map((item) => {
-                if (item.role !== 'user') {
-                  return { role: 'assistant' as const, content: item.content } as LlmMessage;
-                }
+            ...compaction.messages.slice(-20).map((item) => {
+              if (item.role !== 'user') {
+                return { role: 'assistant' as const, content: item.content } as LlmMessage;
+              }
 
-                const attachments =
-                  item.attachments && item.attachments.length > 0
-                    ? (item.attachments as LlmAttachment[])
-                    : [];
-                return {
-                  role: 'user' as const,
-                  content: userContentWithAttachmentFallback(item.content, attachments),
-                  ...(attachments.length > 0 ? { attachments } : {}),
-                } as LlmMessage;
-              }),
+              const attachments =
+                item.attachments && item.attachments.length > 0
+                  ? (item.attachments as LlmAttachment[])
+                  : [];
+              return {
+                role: 'user' as const,
+                content: userContentWithAttachmentFallback(item.content, attachments),
+                ...(attachments.length > 0 ? { attachments } : {}),
+              } as LlmMessage;
+            }),
           ];
 
           let aiText = '';
           for (let round = 0; round < MAX_HYBRID_AI_ROUNDS; round += 1) {
-            tracker.assertActive();
             if (input.signal?.aborted) throw new Error('AI request cancelled.');
+
+            // Hermes-style budget wrap-up: at 80% of any ceiling, force one
+            // final text answer with tools disabled instead of letting the next
+            // hard assert discard the work already completed. The wrap-up is
+            // checked before the hard assertion so the grace call still runs if
+            // the previous round crossed the ceiling.
+            const wrapUp = tracker.consumeWrapUp();
+            if (!wrapUp) tracker.assertActive();
+            if (wrapUp) {
+              messages.push({ role: 'user', content: BUDGET_WRAP_UP_NOTICE });
+              await recordHybridEvent(db, {
+                traceId: trace.traceId,
+                taskId: task.id,
+                userId,
+                source: 'controller',
+                type: 'budget.wrap_up',
+                payload: { round, usage: tracker.snapshot() },
+              });
+            }
+
             await emit('step_started', { round, traceId: trace.traceId });
 
             const requestTokens = messages.reduce(
@@ -910,7 +1014,7 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
             const completion = await requestCompletionWithSystemFallback({
               settings: input.settings,
               messages,
-              tools: toolDefinitions,
+              tools: wrapUp ? [] : toolDefinitions,
               options: {
                 ...(input.onTextDelta ? { onTextDelta: input.onTextDelta } : {}),
                 ...(input.signal ? { signal: input.signal } : {}),
@@ -944,6 +1048,11 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
             tracker.consumeTokens(0, outputTokens);
             aiText = turn.text ?? '';
             await emit('ai_response', { tokensOut: outputTokens, replyLength: aiText.length });
+
+            if (wrapUp) {
+              await emit('step_ended', { round, toolCalls: 0, wrapUp: true });
+              break;
+            }
 
             if (turn.toolCalls.length === 0) {
               await emit('step_ended', { round, toolCalls: 0 });
