@@ -1,5 +1,7 @@
 import { Platform } from 'react-native';
 
+import type { QuietHours } from './types';
+
 export const MONITOR_NOTIFICATION_CHANNEL_ID = 'orbit-monitor';
 export const MONITOR_BRIEF_NOTIFICATION_ID = 'orbit-monitor-brief';
 
@@ -24,6 +26,32 @@ export function isBriefDueAt(now: number, briefTime: string): boolean {
   const current = date.getHours() * 60 + date.getMinutes();
   const target = Number(match[1]) * 60 + Number(match[2]);
   return current >= target;
+}
+
+function clockMinutes(value: string): number {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(value.trim());
+  return match ? Number(match[1]) * 60 + Number(match[2]) : -1;
+}
+
+/**
+ * Quiet hours suppress delivery, so a brief notification that would fire inside
+ * the quiet window moves to the end of that window instead. The brief itself is
+ * still generated at the chosen time.
+ */
+export function briefNotificationTime(
+  briefTime: string,
+  quietHours?: QuietHours
+): string {
+  if (!quietHours?.enabled) return briefTime;
+
+  const start = clockMinutes(quietHours.start);
+  const end = clockMinutes(quietHours.end);
+  const target = clockMinutes(briefTime);
+  if (start < 0 || end < 0 || target < 0 || start === end) return briefTime;
+
+  const inQuietWindow =
+    start < end ? target >= start && target < end : target >= start || target < end;
+  return inQuietWindow ? quietHours.end : briefTime;
 }
 
 async function hasPermission(Notifications: NotificationsModule): Promise<boolean> {
@@ -56,11 +84,15 @@ async function ensureChannel(Notifications: NotificationsModule): Promise<void> 
 }
 
 /** Replaces yesterday's scheduled brief with one trigger at the chosen local time. */
-export async function scheduleDailyBriefNotification(briefTime: string): Promise<boolean> {
+export async function scheduleDailyBriefNotification(
+  briefTime: string,
+  quietHours?: QuietHours
+): Promise<boolean> {
   const Notifications = await getNotifications();
   if (!Notifications || !(await hasPermission(Notifications))) return false;
 
-  const match = /^(\d{1,2}):(\d{2})$/.exec(briefTime.trim());
+  const notificationTime = briefNotificationTime(briefTime, quietHours);
+  const match = /^(\d{1,2}):(\d{2})$/.exec(notificationTime.trim());
   if (!match) return false;
 
   try {
@@ -71,7 +103,7 @@ export async function scheduleDailyBriefNotification(briefTime: string): Promise
         content: {
           title: 'Orbit morning brief',
           body: 'Open Orbit to see what needs your attention.',
-          data: { kind: 'monitor-brief' },
+          data: { kind: 'monitor-brief', url: '/tasks?tab=pulse' },
         },
         trigger: {
           type: Notifications.SchedulableTriggerInputTypes.DAILY,
@@ -114,7 +146,11 @@ export async function presentMonitorAlert(input: {
         content: {
           title: input.title,
           body: input.body,
-          data: { kind: 'monitor-alert', fingerprint: input.fingerprint },
+          data: {
+            kind: 'monitor-alert',
+            fingerprint: input.fingerprint,
+            url: '/tasks?tab=pulse',
+          },
         },
         trigger: {
           type: Notifications.SchedulableTriggerInputTypes.DATE,

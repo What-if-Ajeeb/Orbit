@@ -18,6 +18,9 @@ describe('monitoring log formatting', () => {
   it('renders relative times and safe run source lists', () => {
     expect(formatRelativeTime(NOW - 30 * 60_000, NOW)).toBe('30 min ago');
     expect(formatRelativeTime(NOW - 26 * 60 * 60_000, NOW)).toBe('yesterday');
+    expect(formatRelativeTime(NOW + 30 * 60_000, NOW)).toBe('in 30 min');
+    expect(formatRelativeTime(NOW + 2 * 60 * 60_000, NOW)).toBe('in 2 h');
+    expect(formatRelativeTime(NOW + 26 * 60 * 60_000, NOW)).toBe('tomorrow');
 
     const row = toMonitorRunRow({
       startedAt: NOW,

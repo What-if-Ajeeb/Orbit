@@ -1,60 +1,91 @@
 import {
   attentionReason,
   findingFingerprint,
+  findingPriority,
   isGoneQuiet,
   localDayKey,
 } from './rules';
-import type { MonitorFinding, MonitorItemState, MonitorSettings } from './types';
+import type {
+  BriefGroup,
+  BriefItem,
+  MonitorFinding,
+  MonitorItemState,
+  MonitorSettings,
+} from './types';
 
-export type BriefGroup = 'action_required' | 'gone_quiet' | 'watching';
-
-export type BriefItem = {
-  group: BriefGroup;
-  fingerprint: string;
-  title: string;
-  source: MonitorFinding['source'];
-  deepLink?: string;
-};
+export type {
+  BriefGroup,
+  BriefItem,
+} from './types';
 
 export type DailyBrief = {
   localDate: string;
   title: string;
+  generatedAt: number;
   lines: string[];
   items: BriefItem[];
   actionRequired: BriefItem[];
+  today: BriefItem[];
   goneQuiet: BriefItem[];
+  inbox: BriefItem[];
   watching: BriefItem[];
 };
 
+const GROUP_ORDER: readonly BriefGroup[] = [
+  'action_required',
+  'today',
+  'gone_quiet',
+  'inbox',
+  'watching',
+];
+
 const GROUP_LABEL: Record<BriefGroup, string> = {
   action_required: 'Needs action',
+  today: 'Today',
   gone_quiet: 'Gone quiet',
+  inbox: 'Inbox',
   watching: 'Watching',
 };
 
+const SOURCE_LABEL: Record<MonitorFinding['source'], string> = {
+  tasks: 'Task',
+  agent: 'Agent',
+  chats: 'Chat',
+  calendar: 'Calendar',
+  gmail: 'Gmail',
+};
+
 function labelFor(finding: MonitorFinding): string {
-  const prefix =
-    finding.source === 'tasks'
-      ? 'Task'
-      : finding.source === 'agent'
-        ? 'Agent'
-        : 'Chat';
-  return `${prefix}: ${finding.title.trim() || 'Untitled'}`;
+  return `${SOURCE_LABEL[finding.source]}: ${finding.title.trim() || 'Untitled'}`;
+}
+
+function groupFor(finding: MonitorFinding, settings: MonitorSettings, now: number): BriefGroup {
+  if (finding.kind === 'event') return 'today';
+  if (finding.kind === 'unread') return 'inbox';
+
+  const reason = attentionReason(finding, settings, now);
+  if (reason === 'action_required') return 'action_required';
+  if (reason === 'gone_quiet' || isGoneQuiet(finding, settings, now)) return 'gone_quiet';
+  return 'watching';
 }
 
 function toItem(finding: MonitorFinding, group: BriefGroup): BriefItem {
   return {
     group,
-    fingerprint: finding.fingerprint || findingFingerprint(finding.source, finding.itemId, finding.kind),
+    fingerprint:
+      finding.fingerprint || findingFingerprint(finding.source, finding.itemId, finding.kind),
     title: labelFor(finding),
     source: finding.source,
+    occurredAt: finding.occurredAt,
+    ...(finding.detail ? { detail: finding.detail } : {}),
+    ...(finding.sourceRef ? { sourceRef: finding.sourceRef } : {}),
     ...(finding.deepLink ? { deepLink: finding.deepLink } : {}),
   };
 }
 
 /**
- * Pure deterministic brief. Titles come from local task/chat metadata only;
- * assistant message bodies never enter the brief or its notification.
+ * Pure deterministic brief. Titles come from local metadata or from the
+ * provider's own subject/summary; message bodies never enter the brief.
  */
 export function buildBrief(input: {
   findings: readonly MonitorFinding[];
@@ -73,31 +104,19 @@ export function buildBrief(input: {
   }
 
   const ranked = Array.from(unique.values()).sort((a, b) => {
-    const aReason = attentionReason(a, settings, now);
-    const bReason = attentionReason(b, settings, now);
-    const weight = (reason: typeof aReason): number =>
-      reason === 'action_required' ? 0 : reason === 'gone_quiet' ? 1 : 2;
-    if (weight(aReason) !== weight(bReason)) return weight(aReason) - weight(bReason);
+    const aPriority = findingPriority(a, now);
+    const bPriority = findingPriority(b, now);
+    if (aPriority !== bPriority) return bPriority - aPriority;
     if (a.occurredAt !== b.occurredAt) return a.occurredAt - b.occurredAt;
     return a.fingerprint.localeCompare(b.fingerprint);
   });
 
-  const items = ranked.map((finding) => {
-    const reason = attentionReason(finding, settings, now);
-    if (reason === 'action_required') return toItem(finding, 'action_required');
-    if (reason === 'gone_quiet' || isGoneQuiet(finding, settings, now)) {
-      return toItem(finding, 'gone_quiet');
-    }
-    return toItem(finding, 'watching');
-  });
-
-  const actionRequired = items.filter((item) => item.group === 'action_required');
-  const goneQuiet = items.filter((item) => item.group === 'gone_quiet');
-  const watching = items.filter((item) => item.group === 'watching');
+  const items = ranked.map((finding) => toItem(finding, groupFor(finding, settings, now)));
+  const grouped = (group: BriefGroup) => items.filter((item) => item.group === group);
   const lines: string[] = [];
 
-  for (const group of ['action_required', 'gone_quiet', 'watching'] as const) {
-    const groupItems = items.filter((item) => item.group === group);
+  for (const group of GROUP_ORDER) {
+    const groupItems = grouped(group);
     if (groupItems.length === 0) continue;
     lines.push(`${GROUP_LABEL[group]} (${groupItems.length})`);
     lines.push(...groupItems.map((item) => `- ${item.title}`));
@@ -108,16 +127,28 @@ export function buildBrief(input: {
   return {
     localDate: localDayKey(now),
     title: 'Orbit morning brief',
+    generatedAt: now,
     lines,
     items,
-    actionRequired,
-    goneQuiet,
-    watching,
+    actionRequired: grouped('action_required'),
+    today: grouped('today'),
+    goneQuiet: grouped('gone_quiet'),
+    inbox: grouped('inbox'),
+    watching: grouped('watching'),
   };
 }
 
+/** Deterministic, verified text. AI content is never folded into this string. */
 export function formatBriefMessage(brief: DailyBrief): string {
-  return [brief.title, ...brief.lines].join('\n');
+  const sourceCount = new Set(brief.items.map((item) => item.source)).size;
+  const header =
+    brief.items.length === 0
+      ? brief.title
+      : `${brief.title}\n${brief.items.length} item${
+          brief.items.length === 1 ? '' : 's'
+        } from ${sourceCount} verified source${sourceCount === 1 ? '' : 's'}`;
+
+  return [header, ...brief.lines].join('\n');
 }
 
 export function formatAlertMessage(

@@ -1,5 +1,5 @@
 import { useFocusEffect, useRouter } from 'expo-router';
-import { Bell, Clock3, Moon, PauseCircle, PlayCircle, ScanEye, ShieldCheck } from 'lucide-react-native';
+import { Bell, Clock3, Link2, Moon, PauseCircle, PlayCircle, ScanEye, ShieldCheck } from 'lucide-react-native';
 import { useCallback, useMemo, useState } from 'react';
 import { Platform, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
@@ -16,8 +16,14 @@ import {
   scheduleDailyBriefNotification,
 } from '@/lib/monitoring/notifications';
 import { loadMonitorSettings, saveMonitorSettings } from '@/lib/monitoring/settings';
+import { getMonitorStore } from '@/lib/monitoring/store';
 import { runMonitoringWork } from '@/lib/monitoring/worker';
-import { DEFAULT_MONITOR_SETTINGS, type MonitorSettings, type MonitorSource } from '@/lib/monitoring/types';
+import {
+  DEFAULT_MONITOR_SETTINGS,
+  type MonitorSettings,
+  type MonitorSource,
+  type MonitorSourceStatus,
+} from '@/lib/monitoring/types';
 import { radius, spacing, typography } from '@/theme';
 
 const INTERVALS: MonitorSettings['intervalHours'][] = [2, 4, 6, 12];
@@ -36,6 +42,7 @@ function SourceRow({
   source,
   label,
   description,
+  status,
   settings,
   saving,
   onChange,
@@ -43,17 +50,27 @@ function SourceRow({
   source: MonitorSource;
   label: string;
   description: string;
+  status?: MonitorSourceStatus;
   settings: MonitorSettings;
   saving: boolean;
   onChange: (next: MonitorSettings) => void;
 }) {
   const { colors } = useAppTheme();
   const enabled = settings.sources[source];
+  const external = source === 'calendar' || source === 'gmail';
+  const statusNote =
+    external && status
+      ? status.state === 'ready'
+        ? 'Connected, read-only.'
+        : status.detail ?? 'Connection status unavailable.'
+      : null;
+  const fullDescription = statusNote ? `${description} ${statusNote}` : description;
+
   return (
     <SettingsRow
       icon={ScanEye}
       title={label}
-      description={description}
+      description={fullDescription}
       value={enabled ? 'On' : 'Off'}
       role="switch"
       checked={enabled}
@@ -82,6 +99,7 @@ export default function MonitoringSettingsScreen() {
   const router = useRouter();
   const { user } = useSession();
   const [settings, setSettings] = useState<MonitorSettings>(DEFAULT_MONITOR_SETTINGS);
+  const [sourceStatuses, setSourceStatuses] = useState<MonitorSourceStatus[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -100,10 +118,16 @@ export default function MonitoringSettingsScreen() {
     useCallback(() => {
       let active = true;
       setNow(Date.now());
-      void loadMonitorSettings()
-        .then((next) => {
+      void Promise.all([
+        loadMonitorSettings(),
+        user
+          ? getMonitorStore(db).listSourceStatuses(user.id)
+          : Promise.resolve<MonitorSourceStatus[]>([]),
+      ])
+        .then(([next, statuses]) => {
           if (!active) return;
           setSettings(next);
+          setSourceStatuses(statuses);
           setBriefTime(next.briefTime);
           setQuietStart(next.quietHours.start);
           setQuietEnd(next.quietHours.end);
@@ -120,7 +144,7 @@ export default function MonitoringSettingsScreen() {
       return () => {
         active = false;
       };
-    }, [])
+    }, [db, user])
   );
 
   const persist = useCallback(
@@ -131,9 +155,10 @@ export default function MonitoringSettingsScreen() {
       try {
         const saved = await saveMonitorSettings(next);
         setSettings(saved);
-        if (saved.enabled) {
+        const isPaused = saved.pausedUntil != null && saved.pausedUntil > Date.now();
+        if (saved.enabled && !isPaused) {
           await requestMonitorNotificationPermission();
-          await scheduleDailyBriefNotification(saved.briefTime);
+          await scheduleDailyBriefNotification(saved.briefTime, saved.quietHours);
         } else {
           await cancelDailyBriefNotification();
         }
@@ -189,18 +214,18 @@ export default function MonitoringSettingsScreen() {
   return (
     <SettingsScreen
       title="Orbit monitoring"
-      subtitle="Local, read-only checks for tasks, agent work and unanswered questions. Nothing leaves this device unless you opt into AI brief summaries."
+      subtitle="Opt-in, read-only checks for tasks, agent work, chats and the Google sources you connect. Briefs are stored on this device."
     >
       <SettingsFeedback error={error} notice={notice} onDismissError={() => setError(null)} />
 
       <SettingsGroup
         title="Monitoring"
-        footer="When off, Orbit does not scan, schedule alerts, or send morning briefs."
+        footer="When off, Orbit does not scan, schedule alerts, or send morning briefs. External sources stay off even when monitoring is on."
       >
         <SettingsRow
           icon={Bell}
           title="Enable monitoring"
-          description="Run local scans and deliver a daily morning brief."
+          description="Run scans and deliver a daily morning brief."
           value={settings.enabled ? 'On' : 'Off'}
           role="switch"
           checked={settings.enabled}
@@ -235,11 +260,11 @@ export default function MonitoringSettingsScreen() {
         />
       </SettingsGroup>
 
-      <SettingsGroup title="Schedule" footer="The brief is delivered at the first available run after your chosen local time.">
+      <SettingsGroup title="Schedule" footer="The brief is delivered at the first available run after your chosen local time. Background checks use Android WorkManager and may be delayed by the OS; on other platforms they run when you open Orbit.">
         <SettingsRow
           icon={Clock3}
           title="Scan interval"
-          description="How often Orbit checks local sources in the background."
+          description="How often Orbit checks the sources you turn on."
           value={intervalLabel}
           showChevron={false}
           disabled={saving}
@@ -265,7 +290,7 @@ export default function MonitoringSettingsScreen() {
         </View>
       </SettingsGroup>
 
-      <SettingsGroup title="Quiet hours" footer="During quiet hours, scans can run but alerts wait.">
+      <SettingsGroup title="Quiet hours" footer="Scans and brief generation can continue, but alerts and brief delivery wait until quiet hours end.">
         <SettingsRow
           icon={Moon}
           title="Quiet hours"
@@ -305,13 +330,40 @@ export default function MonitoringSettingsScreen() {
         </View>
       </SettingsGroup>
 
-      <SettingsGroup title="Sources" footer="Per-source switches are respected only when monitoring is enabled.">
+      <SettingsGroup
+        title="Sources"
+        footer="Only sources you turn on are read. Google access is read-only and stays off until you enable it here."
+      >
         <SourceRow source="tasks" label="Tasks" description="Due and overdue open tasks in the next 24 hours." settings={settings} saving={saving} onChange={update} />
         <SourceRow source="agent" label="Agent tasks" description="Waiting, blocked or failed agent work." settings={settings} saving={saving} onChange={update} />
         <SourceRow source="chats" label="Chats" description="Orbit questions that explicitly asked for a reply." settings={settings} saving={saving} onChange={update} />
+        <SourceRow
+          source="calendar"
+          label="Google Calendar"
+          description="Events in the next 24 hours. Read-only."
+          status={sourceStatuses.find((status) => status.source === 'calendar')}
+          settings={settings}
+          saving={saving}
+          onChange={update}
+        />
+        <SourceRow
+          source="gmail"
+          label="Gmail"
+          description="Unread primary mail from the last 7 days. Read-only metadata only."
+          status={sourceStatuses.find((status) => status.source === 'gmail')}
+          settings={settings}
+          saving={saving}
+          onChange={update}
+        />
+        <SettingsRow
+          icon={Link2}
+          title="Google connections"
+          description="Connect or reconnect Calendar and Gmail access."
+          onPress={() => router.push('/connections' as never)}
+        />
       </SettingsGroup>
 
-      <SettingsGroup title="Limits and thresholds" footer="AI summary is opt-in. The deterministic brief is always used as fallback.">
+      <SettingsGroup title="Limits and thresholds" footer="The verified brief is always deterministic. AI adds a separate note and never replaces verified text.">
         <View style={styles.fieldRow}>
           <Text style={styles.fieldLabel}>Daily alert cap</Text>
           <TextInput value={dailyCap} onChangeText={setDailyCap} onBlur={saveTimes} keyboardType="number-pad" style={styles.input} accessibilityLabel="Daily alert cap" />
@@ -326,8 +378,8 @@ export default function MonitoringSettingsScreen() {
         </View>
         <SettingsRow
           icon={ShieldCheck}
-          title="AI brief summary"
-          description="Optional. Uses your configured AI provider to rewrite the deterministic brief."
+          title="AI brief note"
+          description="Optional. Adds a short model-written note, labelled unverified, beside the deterministic brief."
           value={settings.aiBrief ? 'On' : 'Off'}
           role="switch"
           checked={settings.aiBrief}
@@ -341,7 +393,7 @@ export default function MonitoringSettingsScreen() {
                 trackColor={{ false: colors.surfaceAlt, true: colors.accentSoft }}
                 thumbColor={settings.aiBrief ? colors.accent : colors.textFaint}
                 ios_backgroundColor={colors.surfaceAlt}
-                accessibilityLabel="AI brief summary"
+                accessibilityLabel="AI brief note"
               />
             </View>
           }
@@ -358,7 +410,7 @@ export default function MonitoringSettingsScreen() {
         <SettingsRow
           icon={PlayCircle}
           title="Run scan now"
-          description="Run one local scan for the current user."
+          description="Run one scan for the current user. Quiet hours still suppress delivery."
           showChevron={false}
           disabled={saving || !user}
           onPress={() => {
@@ -366,9 +418,16 @@ export default function MonitoringSettingsScreen() {
             setSaving(true);
             setError(null);
             setNotice(null);
-            void runMonitoringWork({ db, userId: user.id, now: Date.now(), foreground: true })
-              .then((result) => {
+            void runMonitoringWork({
+              db,
+              userId: user.id,
+              now: Date.now(),
+              foreground: true,
+              force: true,
+            })
+              .then(async (result) => {
                 setNotice(result.ran ? `Scan complete. ${result.findings} item(s) found.` : `Scan skipped: ${result.skipReason ?? 'no work'}.`);
+                setSourceStatuses(await getMonitorStore(db).listSourceStatuses(user.id));
               })
               .catch((runError) => {
                 console.warn('Monitoring scan failed.', runError);

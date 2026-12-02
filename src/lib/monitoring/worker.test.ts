@@ -29,7 +29,7 @@ const mocks = vi.hoisted(() => ({
     quietHours: { enabled: true, start: '22:00', end: '07:00' },
     dailyAlertCap: 5,
     thresholds: { approvalHours: 6, questionHours: 24 },
-    sources: { tasks: true, agent: true, chats: true },
+    sources: { tasks: true, agent: true, chats: true, calendar: false, gmail: false },
     aiBrief: false,
     pausedUntil: null,
   })),
@@ -37,6 +37,12 @@ const mocks = vi.hoisted(() => ({
   scan: vi.fn(async () => ({
     findings: [] as MonitorFinding[],
     scannedSources: [] as string[],
+    statuses: [] as {
+      source: MonitorFinding['source'];
+      state: 'ready';
+      detail: string | null;
+      checkedAt: number;
+    }[],
     errors: [] as string[],
   })),
   deliver: vi.fn(async () => ({ id: 77 })),
@@ -44,7 +50,7 @@ const mocks = vi.hoisted(() => ({
   requestPermission: vi.fn(async () => true),
   cancelNotification: vi.fn(async () => undefined),
   presentAlert: vi.fn(async () => true),
-  summary: vi.fn(async () => ({ text: 'Local brief', usedAi: false })),
+  summary: vi.fn(async () => ({ text: '', usedAi: false })),
 }));
 
 vi.mock('react-native', () => ({ Platform: { OS: 'web' } }));
@@ -84,10 +90,13 @@ describe('monitoring worker', () => {
     mocks.scan.mockImplementation(async () => ({
       findings: [finding],
       scannedSources: ['tasks'],
+      statuses: [
+        { source: 'tasks', state: 'ready', detail: 'Checked 1 local item.', checkedAt: NOW },
+      ],
       errors: [],
     }));
     mocks.deliver.mockImplementation(async () => ({ id: 78 + mocks.deliver.mock.calls.length }));
-    mocks.summary.mockImplementation(async () => ({ text: 'Local brief', usedAi: false }));
+    mocks.summary.mockImplementation(async () => ({ text: '', usedAi: false }));
     mocks.power = null;
 
     db = openTestDatabase();
@@ -121,6 +130,7 @@ describe('monitoring worker', () => {
     expect(result).toMatchObject({
       ran: true,
       alerts: 1,
+      briefGenerated: true,
       briefDelivered: true,
       findings: 1,
       scannedSources: ['tasks'],
@@ -128,13 +138,16 @@ describe('monitoring worker', () => {
     });
     expect(mocks.deliver).toHaveBeenCalledTimes(2);
     expect(mocks.presentAlert).toHaveBeenCalledTimes(1);
-    expect(mocks.scheduleNotification).toHaveBeenCalledWith('08:00');
+    expect(mocks.scheduleNotification).toHaveBeenCalledWith('08:00', expect.objectContaining({ enabled: true }));
     expect(await db.getFirstAsync<{ count: number }>('SELECT COUNT(*) AS count FROM monitor_runs')).toEqual({
       count: 1,
     });
     expect(await db.getFirstAsync<{ message_id: number }>('SELECT message_id FROM brief_log')).toEqual({
       message_id: expect.any(Number),
     });
+    expect(
+      await db.getFirstAsync<{ count: number }>('SELECT COUNT(*) AS count FROM monitor_briefs')
+    ).toEqual({ count: 1 });
     expect(
       await db.getFirstAsync<{ last_alerted_at: number | null }>(
         'SELECT last_alerted_at FROM monitor_items WHERE fingerprint = ?',
@@ -143,21 +156,34 @@ describe('monitoring worker', () => {
     ).toEqual({ last_alerted_at: NOW });
   });
 
-  it('skips optional work on low battery and during quiet hours', async () => {
+  it('skips remote work on low battery but still forms a quiet-hours brief', async () => {
     mocks.loadSettings.mockResolvedValueOnce({ ...DEFAULT_MONITOR_SETTINGS, enabled: true });
     mocks.power = { batteryLevel: 0.1, batteryState: 1, lowPowerMode: false };
     const batteryResult = await runMonitoringWork({ db, now: NOW });
     expect(batteryResult.skipReason).toBe('battery');
+    expect(mocks.scan).not.toHaveBeenCalled();
 
     mocks.power = null;
-    mocks.loadSettings.mockResolvedValueOnce({
+    mocks.loadSettings.mockResolvedValue({
       ...DEFAULT_MONITOR_SETTINGS,
       enabled: true,
       quietHours: { enabled: true, start: '07:00', end: '09:00' },
     });
     const quietResult = await runMonitoringWork({ db, now: NOW });
-    expect(quietResult.skipReason).toBe('quiet-hours');
-    expect(mocks.scan).not.toHaveBeenCalled();
+
+    expect(quietResult).toMatchObject({
+      ran: true,
+      briefGenerated: true,
+      briefDelivered: false,
+      alerts: 0,
+    });
+    expect(mocks.scan).toHaveBeenCalledTimes(1);
+    expect(mocks.deliver).not.toHaveBeenCalled();
+
+    // The stored brief is delivered by the first run after quiet hours.
+    const later = await runMonitoringWork({ db, now: NOW + 61 * 60 * 1000 });
+    expect(later.briefDelivered).toBe(true);
+    expect(mocks.deliver).toHaveBeenCalledTimes(1);
   });
 
   it('does not rescan or rewrite the brief inside the same interval', async () => {
@@ -173,8 +199,23 @@ describe('monitoring worker', () => {
     });
   });
 
-  it('uses the AI summary only when opted in', async () => {
-    mocks.summary.mockResolvedValueOnce({ text: 'AI brief', usedAi: true });
+  it('honors an explicit forced scan inside the interval', async () => {
+    mocks.loadSettings.mockImplementation(async () => ({ ...DEFAULT_MONITOR_SETTINGS, enabled: true }));
+    await runMonitoringWork({ db, now: NOW });
+
+    const forced = await runMonitoringWork({
+      db,
+      now: NOW + 60 * 60 * 1000,
+      foreground: true,
+      force: true,
+    });
+
+    expect(forced.ran).toBe(true);
+    expect(mocks.scan).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the verified brief and labels the AI note separately', async () => {
+    mocks.summary.mockResolvedValueOnce({ text: 'Just one thing today.', usedAi: true });
     mocks.loadSettings.mockResolvedValueOnce({
       ...DEFAULT_MONITOR_SETTINGS,
       enabled: true,
@@ -185,7 +226,15 @@ describe('monitoring worker', () => {
 
     expect(mocks.summary).toHaveBeenCalled();
     expect(mocks.deliver).toHaveBeenCalledWith(
-      expect.objectContaining({ content: 'AI brief', aiGenerated: true })
+      expect.objectContaining({
+        content: expect.stringContaining('- Task: Pay rent'),
+        aiGenerated: true,
+      })
+    );
+    expect(mocks.deliver).toHaveBeenCalledWith(
+      expect.objectContaining({
+        content: expect.stringContaining('AI note (not verified)\nJust one thing today.'),
+      })
     );
   });
 });

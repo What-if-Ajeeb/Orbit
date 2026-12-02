@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { migrateDbIfNeeded } from '@/lib/db';
 import { openTestDatabase } from '@/testing/node-sqlite';
@@ -7,6 +7,16 @@ import { scanMonitorSources } from './sources';
 import { DEFAULT_MONITOR_SETTINGS, type MonitorFinding } from './types';
 
 type TestDb = ReturnType<typeof openTestDatabase>;
+
+const externalMocks = vi.hoisted(() => ({
+  scanGmailSource: vi.fn(),
+  scanCalendarSource: vi.fn(),
+}));
+
+vi.mock('./external-sources', () => ({
+  scanGmailSource: externalMocks.scanGmailSource,
+  scanCalendarSource: externalMocks.scanCalendarSource,
+}));
 
 const NOW = new Date(2026, 0, 2, 12, 0, 0).getTime();
 const H = 60 * 60 * 1000;
@@ -212,16 +222,74 @@ describe('monitoring local sources', () => {
     });
   });
 
+  it('does not treat a disconnected provider as successfully scanned', async () => {
+    externalMocks.scanGmailSource.mockResolvedValueOnce({
+      findings: [],
+      status: {
+        source: 'gmail',
+        state: 'disconnected',
+        detail: 'Connect Gmail in Connections to monitor it.',
+        checkedAt: NOW,
+      },
+    });
+
+    const result = await scanMonitorSources({
+      db,
+      userId: 1,
+      settings: {
+        ...ENABLED_SETTINGS,
+        sources: { ...ENABLED_SETTINGS.sources, gmail: true },
+      },
+      now: NOW,
+    });
+
+    expect(result.scannedSources).not.toContain('gmail');
+    expect(result.findings).toEqual([]);
+    expect(result.statuses).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ source: 'gmail', state: 'disconnected' }),
+      ])
+    );
+  });
+
+  it('does not resolve existing items after a partial provider read', async () => {
+    externalMocks.scanGmailSource.mockResolvedValueOnce({
+      findings: [],
+      complete: false,
+      status: {
+        source: 'gmail',
+        state: 'ready',
+        detail: 'Connected; some messages could not be checked.',
+        checkedAt: NOW,
+      },
+    });
+
+    const result = await scanMonitorSources({
+      db,
+      userId: 1,
+      settings: {
+        ...ENABLED_SETTINGS,
+        sources: { ...ENABLED_SETTINGS.sources, gmail: true },
+      },
+      now: NOW,
+    });
+
+    expect(result.statuses).toEqual(
+      expect.arrayContaining([expect.objectContaining({ source: 'gmail', state: 'ready' })])
+    );
+    expect(result.scannedSources).not.toContain('gmail');
+  });
+
   it('skips disabled sources without touching them', async () => {
     await insertTask(db, 1, 'Due soon', NOW + H);
 
     const result = await scanMonitorSources({
       db,
       userId: 1,
-      settings: { ...DEFAULT_MONITOR_SETTINGS, sources: { tasks: false, agent: false, chats: false } },
+      settings: { ...DEFAULT_MONITOR_SETTINGS, sources: { tasks: false, agent: false, chats: false, calendar: false, gmail: false } },
       now: NOW,
     });
 
-    expect(result).toEqual({ findings: [], scannedSources: [], errors: [] });
+    expect(result).toEqual({ findings: [], scannedSources: [], statuses: [], errors: [] });
   });
 });

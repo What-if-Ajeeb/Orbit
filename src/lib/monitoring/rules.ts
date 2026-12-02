@@ -9,6 +9,18 @@ const HOUR_MS = 60 * 60 * 1000;
 const RE_ALERT_MS = 24 * HOUR_MS;
 const ACTION_WINDOW_MS = 24 * HOUR_MS;
 
+const KIND_PRIORITY: Record<MonitorFinding['kind'], number> = {
+  overdue: 100,
+  approval: 95,
+  blocked: 90,
+  needs_input: 85,
+  failed: 70,
+  due: 65,
+  event: 55,
+  unread: 45,
+  unanswered: 40,
+};
+
 /** Stable identity for dedupe across scans and restarts. */
 export function findingFingerprint(
   source: MonitorFinding['source'],
@@ -16,6 +28,24 @@ export function findingFingerprint(
   kind: MonitorFinding['kind']
 ): string {
   return `${source}:${itemId}:${kind}`;
+}
+
+/**
+ * Deterministic ranking. Calendar items gain weight as their start time
+ * approaches so an event in the next hour outranks a distant one.
+ */
+export function findingPriority(finding: MonitorFinding, now = Date.now()): number {
+  if (typeof finding.priority === 'number' && Number.isFinite(finding.priority)) {
+    return finding.priority;
+  }
+
+  const base = KIND_PRIORITY[finding.kind] ?? 0;
+  if (finding.kind !== 'event') return base;
+
+  const minutes = Math.round((finding.occurredAt - now) / 60_000);
+  if (minutes >= 0 && minutes <= 60) return 92;
+  if (minutes > 60 && minutes <= 6 * 60) return 80;
+  return base;
 }
 
 function minutesFromClock(value: string): number {
@@ -72,6 +102,13 @@ export function attentionReason(
     }
     case 'failed':
       return finding.hasTools ? 'action_required' : null;
+    case 'event': {
+      const remaining = finding.occurredAt - now;
+      return remaining >= 0 && remaining <= 2 * HOUR_MS ? 'action_required' : null;
+    }
+    case 'unread':
+      // Unread mail belongs in the brief, not in a push-alert loop.
+      return null;
     case 'unanswered': {
       const approvalHours = Math.max(0, settings.thresholds.approvalHours);
       const questionHours = Math.max(0, settings.thresholds.questionHours);

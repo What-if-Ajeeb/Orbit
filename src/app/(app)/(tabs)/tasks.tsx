@@ -1,6 +1,6 @@
 import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useFocusEffect, useRouter, type Href } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -9,11 +9,13 @@ import {
   Platform,
   Pressable,
   RefreshControl,
+  ScrollView,
   SectionList,
   StyleSheet,
   Text,
   TextInput,
   View,
+  type ScrollViewInstance,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -26,6 +28,7 @@ import { Skeleton } from '@/components/Skeleton';
 import { TaskItem } from '@/components/TaskItem';
 import { TaskDetail } from '@/components/tasks/TaskDetail';
 import { TaskGroupSection } from '@/components/tasks/TaskGroupSection';
+import { TaskPulse } from '@/components/tasks/TaskPulse';
 import { TaskWorkspaceControls } from '@/components/tasks/TaskWorkspaceControls';
 import { useSession } from '@/context/auth';
 import { useSidebar } from '@/context/sidebar';
@@ -50,6 +53,7 @@ import {
   buildTaskGroups,
   filterPersonalTasks,
   getTaskWorkspaceState,
+  isTaskWorkspaceTab,
   isUserVisibleTask,
   updateTaskWorkspaceState,
   type TaskGroup,
@@ -78,12 +82,10 @@ export default function TasksScreen() {
   const { layout } = useTabletLayout();
 
   const [initial] = useState(() => getTaskWorkspaceState());
-  const [tab, setTab] = useState<TaskWorkspaceTab>(initial.tab);
+  const [tabState, setTabState] = useState<TaskWorkspaceTab>(initial.tab);
   const [sort, setSort] = useState<TaskSortMode>(initial.sort);
   const [query, setQuery] = useState(initial.query);
   const [searchOpen, setSearchOpen] = useState(initial.query.length > 0);
-  const [resolvedExpanded, setResolvedExpanded] = useState(initial.resolvedExpanded);
-  const [personalResolvedExpanded, setPersonalResolvedExpanded] = useState(initial.resolvedExpanded);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(initial.selectedTaskId);
   const [agentTasks, setAgentTasks] = useState<AgentTask[]>([]);
   const [personalTasks, setPersonalTasks] = useState<Task[]>([]);
@@ -92,9 +94,12 @@ export default function TasksScreen() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const params = useLocalSearchParams<{ tab?: string }>();
+  const tab: TaskWorkspaceTab = isTaskWorkspaceTab(params.tab) ? params.tab : tabState;
 
   const activeListRef = useRef<SectionList<AgentTask, AgentSection>>(null);
-  const personalListRef = useRef<SectionList<Task, PersonalSection>>(null);
+  const upNextListRef = useRef<SectionList<Task, PersonalSection>>(null);
+  const resolvedListRef = useRef<ScrollViewInstance>(null);
 
   const showSplit = layout.isTablet || (Platform.OS === 'web' && layout.width >= 900);
 
@@ -141,22 +146,22 @@ export default function TasksScreen() {
   );
 
   useEffect(() => {
-    updateTaskWorkspaceState({ tab, sort, query, resolvedExpanded, selectedTaskId });
-  }, [query, resolvedExpanded, selectedTaskId, sort, tab]);
+    updateTaskWorkspaceState({ tab, sort, query, selectedTaskId });
+  }, [query, selectedTaskId, sort, tab]);
 
   useFocusEffect(
     useCallback(() => {
       const offset = getTaskWorkspaceState().scroll[tab];
       const frame = requestAnimationFrame(() => {
-        const scrollTo = (list: { getScrollResponder: () => { scrollTo: (options: { y: number; animated: boolean }) => void } | null | undefined } | null) => {
-          list?.getScrollResponder()?.scrollTo({ y: offset, animated: false });
-        };
+        if (tab === 'pulse') return;
 
-        if (tab === 'active') {
-          scrollTo(activeListRef.current);
-        } else {
-          scrollTo(personalListRef.current);
+        if (tab === 'resolved') {
+          resolvedListRef.current?.scrollTo({ y: offset, animated: false });
+          return;
         }
+
+        const list = tab === 'active' ? activeListRef.current : upNextListRef.current;
+        list?.getScrollResponder()?.scrollTo({ y: offset, animated: false });
       });
 
       return () => cancelAnimationFrame(frame);
@@ -171,34 +176,47 @@ export default function TasksScreen() {
   const activeSections = useMemo<AgentSection[]>(
     () =>
       groups
-        .filter((group) => group.count > 0)
+        .filter((group) => group.id !== 'resolved' && group.count > 0)
         .map((group) => ({ ...group, data: group.tasks })),
     [groups]
   );
 
-  const personalSections = useMemo<PersonalSection[]>(() => {
-    const open = filterPersonalTasks(
-      personalTasks.filter((task) => task.status === 'open'),
-      query,
-      sort
-    );
-    const done = filterPersonalTasks(
-      personalTasks.filter((task) => task.status === 'done'),
-      query,
-      sort
-    );
+  const resolvedAgentGroup = useMemo(
+    () => groups.find((group) => group.id === 'resolved') ?? null,
+    [groups]
+  );
 
-    return [
-      { title: 'Up next', data: open },
-      { title: 'Resolved', data: done, collapsible: true },
-    ].filter((section) => section.data.length > 0 || section.title === 'Up next');
-  }, [personalTasks, query, sort]);
+  const upNextTasks = useMemo(
+    () =>
+      filterPersonalTasks(
+        personalTasks.filter((task) => task.status === 'open'),
+        query,
+        sort
+      ),
+    [personalTasks, query, sort]
+  );
+
+  const resolvedPersonalTasks = useMemo(
+    () =>
+      filterPersonalTasks(
+        personalTasks.filter((task) => task.status === 'done'),
+        query,
+        sort
+      ),
+    [personalTasks, query, sort]
+  );
+
+  const upNextSections = useMemo<PersonalSection[]>(
+    () => [{ title: 'Up next', data: upNextTasks }],
+    [upNextTasks]
+  );
 
   const activeCount = groups
     .filter((group) => group.id !== 'resolved')
     .reduce((total, group) => total + group.count, 0);
-  const resolvedCount = groups.find((group) => group.id === 'resolved')?.count ?? 0;
-  const totalCount = tab === 'active' ? agentTasks.length : personalTasks.length;
+  const resolvedAgentCount = resolvedAgentGroup?.count ?? 0;
+  const openPersonalCount = personalTasks.filter((task) => task.status === 'open').length;
+  const donePersonalCount = personalTasks.filter((task) => task.status === 'done').length;
 
   if (!user) {
     return null;
@@ -207,8 +225,11 @@ export default function TasksScreen() {
   const activeUser = user;
 
   function selectTab(next: TaskWorkspaceTab) {
-    setTab(next);
+    setTabState(next);
     updateTaskWorkspaceState({ tab: next });
+    if (isTaskWorkspaceTab(params.tab)) {
+      router.setParams({ tab: '' });
+    }
   }
 
   function cycleSort() {
@@ -229,12 +250,8 @@ export default function TasksScreen() {
   }
 
   function handleScroll(y: number) {
-    updateTaskWorkspaceState({
-      scroll: {
-        active: tab === 'active' ? y : getTaskWorkspaceState().scroll.active,
-        'up-next': tab === 'up-next' ? y : getTaskWorkspaceState().scroll['up-next'],
-      },
-    });
+    if (tab === 'pulse') return;
+    updateTaskWorkspaceState({ scroll: { [tab]: y } });
   }
 
   function openTask(task: AgentTask) {
@@ -350,8 +367,12 @@ export default function TasksScreen() {
 
       <Text style={styles.summary}>
         {tab === 'active'
-          ? `${activeCount} active · ${resolvedCount} resolved`
-          : `${totalCount} ${totalCount === 1 ? 'task' : 'tasks'}`}
+          ? `${activeCount} active · ${resolvedAgentCount} resolved`
+          : tab === 'up-next'
+            ? `${openPersonalCount} open ${openPersonalCount === 1 ? 'task' : 'tasks'}`
+            : tab === 'pulse'
+              ? 'Proactive monitoring and your morning brief'
+              : `${resolvedAgentCount + donePersonalCount} resolved`}
       </Text>
 
       {error ? (
@@ -402,7 +423,6 @@ export default function TasksScreen() {
 
   const listContentStyle = [styles.listContent, { paddingBottom: bottomInset }];
 
-  // Rows are rendered by the section component so its collapse state stays in one place.
   const activeList = (
     <SectionList
       ref={activeListRef}
@@ -417,13 +437,9 @@ export default function TasksScreen() {
       renderSectionHeader={({ section }) => (
         <TaskGroupSection
           group={section}
-          expanded={section.collapsible ? resolvedExpanded : true}
+          expanded
           selectedTaskId={showSplit ? selectedTaskId : null}
-          onToggle={() => {
-            const next = !resolvedExpanded;
-            setResolvedExpanded(next);
-            updateTaskWorkspaceState({ resolvedExpanded: next });
-          }}
+          onToggle={() => undefined}
           onOpenTask={openTask}
         />
       )}
@@ -439,17 +455,21 @@ export default function TasksScreen() {
           <EmptyState
             icon="checkmark-done-circle-outline"
             title="Nothing here yet"
-            message={query ? 'No agent tasks match your search.' : 'Agent work will appear here as Orbit runs tasks.'}
+            message={
+              query
+                ? 'No agent tasks match your search.'
+                : 'Agent work will appear here as Orbit runs tasks.'
+            }
           />
         )
       }
     />
   );
 
-  const personalList = (
+  const upNextList = (
     <SectionList
-      ref={personalListRef}
-      sections={personalSections}
+      ref={upNextListRef}
+      sections={upNextSections}
       keyExtractor={(item) => String(item.id)}
       contentContainerStyle={listContentStyle}
       keyboardShouldPersistTaps="handled"
@@ -457,40 +477,14 @@ export default function TasksScreen() {
       refreshControl={refreshControl}
       onScroll={(event) => handleScroll(event.nativeEvent.contentOffset.y)}
       scrollEventThrottle={100}
-      renderSectionHeader={({ section }) =>
-        section.collapsible ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Resolved, ${section.data.length} tasks. ${
-              personalResolvedExpanded ? 'Collapse' : 'Expand'
-            }`}
-            accessibilityState={{ expanded: personalResolvedExpanded }}
-            onPress={() => {
-              const next = !personalResolvedExpanded;
-              setPersonalResolvedExpanded(next);
-              updateTaskWorkspaceState({ resolvedExpanded: next });
-            }}
-            style={({ pressed }) => [styles.personalSectionHeader, pressed && styles.pressed]}
-          >
-            <Text accessibilityRole="header" style={styles.sectionTitle}>
-              Resolved
-            </Text>
-            <View style={styles.count}>
-              <Text style={styles.countText}>{section.data.length}</Text>
-            </View>
-            <Text style={styles.chevron}>{personalResolvedExpanded ? '⌄' : '›'}</Text>
-          </Pressable>
-        ) : (
-          <Text accessibilityRole="header" style={[styles.sectionTitle, styles.sectionHeaderSpacing]}>
-            {section.title}
-          </Text>
-        )
-      }
-      renderItem={({ item, section }) =>
-        section.collapsible && !personalResolvedExpanded ? null : (
-          <TaskItem task={item} onToggle={toggleTask} onLongPress={confirmDelete} />
-        )
-      }
+      renderSectionHeader={({ section }) => (
+        <Text accessibilityRole="header" style={[styles.sectionTitle, styles.sectionHeaderSpacing]}>
+          {section.title}
+        </Text>
+      )}
+      renderItem={({ item }) => (
+        <TaskItem task={item} onToggle={toggleTask} onLongPress={confirmDelete} />
+      )}
       ListEmptyComponent={
         !isLoaded ? (
           <View style={styles.skeletonList}>
@@ -501,21 +495,96 @@ export default function TasksScreen() {
           <EmptyState
             icon="checkmark-done-circle-outline"
             title={query ? 'No matching tasks' : 'All clear'}
-            message={query ? 'Try a different search.' : 'Add a task above, or ask Orbit to create one.'}
+            message={
+              query
+                ? 'Try a different search.'
+                : 'Add a task above, or ask Orbit to create one.'
+            }
           />
         )
       }
       ListFooterComponent={
-        personalTasks.length > 0 ? (
+        upNextTasks.length > 0 ? (
           <Text style={styles.footerHint}>Long-press a task to delete it.</Text>
         ) : undefined
       }
     />
   );
 
-  const list = tab === 'active' ? activeList : personalList;
+  const resolvedVisibleCount =
+    (resolvedAgentGroup?.tasks.length ?? 0) + resolvedPersonalTasks.length;
 
-  if (showSplit) {
+  const resolvedList = (
+    <ScrollView
+      ref={resolvedListRef}
+      contentContainerStyle={listContentStyle}
+      keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
+      refreshControl={refreshControl}
+      onScroll={(event) => handleScroll(event.nativeEvent.contentOffset.y)}
+      scrollEventThrottle={100}
+    >
+      {!isLoaded ? (
+        <View style={styles.skeletonList}>
+          <Skeleton height={64} radius={radius.md} />
+          <Skeleton height={64} radius={radius.md} />
+        </View>
+      ) : (
+        <>
+          {resolvedAgentGroup && resolvedAgentGroup.tasks.length > 0 ? (
+            <TaskGroupSection
+              group={{ ...resolvedAgentGroup, collapsible: false }}
+              expanded
+              selectedTaskId={showSplit ? selectedTaskId : null}
+              onToggle={() => undefined}
+              onOpenTask={openTask}
+            />
+          ) : null}
+
+          {resolvedPersonalTasks.length > 0 ? (
+            <View style={styles.resolvedPersonal}>
+              <Text accessibilityRole="header" style={styles.sectionTitle}>
+                Personal
+              </Text>
+              {resolvedPersonalTasks.map((task) => (
+                <TaskItem
+                  key={task.id}
+                  task={task}
+                  onToggle={toggleTask}
+                  onLongPress={confirmDelete}
+                />
+              ))}
+            </View>
+          ) : null}
+
+          {resolvedVisibleCount === 0 ? (
+            <EmptyState
+              icon="checkmark-done-circle-outline"
+              title={query ? 'No matching resolved tasks' : 'Nothing resolved yet'}
+              message={
+                query
+                  ? 'Try a different search.'
+                  : 'Finished personal and agent tasks will be kept here.'
+              }
+            />
+          ) : null}
+        </>
+      )}
+    </ScrollView>
+  );
+
+  const pulse = <TaskPulse db={db} userId={activeUser.id} bottomInset={bottomInset} />;
+
+  const list =
+    tab === 'active'
+      ? activeList
+      : tab === 'up-next'
+        ? upNextList
+        : tab === 'pulse'
+          ? pulse
+          : resolvedList;
+
+  if (showSplit && tab !== 'pulse') {
     return (
       <View style={styles.root}>
         <GlassBackdrop />
@@ -653,32 +722,8 @@ const makeStyles = ({ colors }: AppTheme) =>
       paddingHorizontal: spacing.xs,
       paddingVertical: 8,
     },
-    personalSectionHeader: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
-      minHeight: 34,
-      paddingHorizontal: spacing.xs,
-    },
-    count: {
-      minWidth: 22,
-      borderRadius: 11,
-      backgroundColor: colors.surfaceAlt,
-      paddingHorizontal: 6,
-      paddingVertical: 2,
-      alignItems: 'center',
-    },
-    countText: {
-      color: colors.textMuted,
-      fontSize: 11,
-      fontWeight: '700',
-    },
-    chevron: {
-      color: colors.textFaint,
-      fontSize: 19,
-      lineHeight: 18,
-      minWidth: 18,
-      textAlign: 'center',
+    resolvedPersonal: {
+      gap: 6,
     },
     footerHint: {
       color: colors.textFaint,

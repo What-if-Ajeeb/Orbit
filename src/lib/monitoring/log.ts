@@ -23,7 +23,21 @@ export function formatLocalClock(value: number): string {
 }
 
 export function formatRelativeTime(value: number, now: number): string {
-  const minutes = Math.max(0, Math.round((now - value) / 60_000));
+  const delta = now - value;
+
+  if (delta < 0) {
+    const minutes = Math.max(0, Math.round(-delta / 60_000));
+    if (minutes < 1) return 'just now';
+    if (minutes < 60) return `in ${minutes} min`;
+
+    const hours = Math.round(minutes / 60);
+    if (hours < 24) return `in ${hours} h`;
+
+    const days = Math.round(hours / 24);
+    return days === 1 ? 'tomorrow' : `in ${days} days`;
+  }
+
+  const minutes = Math.round(delta / 60_000);
   if (minutes < 1) return 'just now';
   if (minutes < 60) return `${minutes} min ago`;
 
@@ -38,7 +52,7 @@ function safeSourcesJson(value: string): string[] {
   try {
     const parsed: unknown = JSON.parse(value);
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter((item): item is string => typeof item === 'string').slice(0, 3);
+    return parsed.filter((item): item is string => typeof item === 'string').slice(0, 5);
   } catch {
     return [];
   }

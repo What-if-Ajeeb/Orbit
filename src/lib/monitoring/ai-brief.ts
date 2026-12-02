@@ -3,20 +3,24 @@ import { formatBriefMessage, type DailyBrief } from './brief';
 import type { MonitorSettings } from './types';
 
 export type BriefSummary = {
+  /** Suggestion only; empty when AI is off or unavailable. */
   text: string;
   usedAi: boolean;
 };
 
 /**
- * Opt-in only. The deterministic brief is always the fallback, so a missing
- * key, offline phone or provider failure never blocks the morning brief.
+ * Opt-in only. AI never replaces the deterministic brief: it returns a short
+ * note that is stored and rendered separately from the verified item list.
+ * A missing key, offline phone or provider failure yields no note at all.
  */
 export async function buildBriefSummary(input: {
   brief: DailyBrief;
   settings: MonitorSettings;
 }): Promise<BriefSummary> {
-  const deterministic = formatBriefMessage(input.brief);
-  if (!input.settings.aiBrief) return { text: deterministic, usedAi: false };
+  if (!input.settings.aiBrief) return { text: '', usedAi: false };
+  if (input.brief.items.length === 0) return { text: '', usedAi: false };
+
+  const verified = formatBriefMessage(input.brief);
 
   try {
     const [{ loadAiSettings, isAiConfigured }, { requestCompletion }] = await Promise.all([
@@ -24,7 +28,7 @@ export async function buildBriefSummary(input: {
       import('../ai/providers'),
     ]);
     const aiSettings: AiSettings = await loadAiSettings();
-    if (!isAiConfigured(aiSettings)) return { text: deterministic, usedAi: false };
+    if (!isAiConfigured(aiSettings)) return { text: '', usedAi: false };
 
     const turn = await requestCompletion(
       aiSettings,
@@ -32,18 +36,18 @@ export async function buildBriefSummary(input: {
         {
           role: 'system',
           content:
-            'Rewrite this local Orbit monitoring list as a short, calm morning note. Keep every item, add no facts, and never claim an action was taken.',
+            'Write at most two calm sentences that point to the most important item in this verified Orbit monitoring list. Use only the items listed. Do not add facts, deadlines, people or statuses that are not present. Do not claim any action was taken. This note is a suggestion, not a verified summary.',
         },
-        { role: 'user', content: deterministic },
+        { role: 'user', content: verified },
       ],
       [],
-      { maxTokens: 160 }
+      { maxTokens: 120 }
     );
 
     const text = turn.text?.trim();
-    return text ? { text, usedAi: true } : { text: deterministic, usedAi: false };
+    return text ? { text, usedAi: true } : { text: '', usedAi: false };
   } catch (error) {
-    console.warn('AI brief failed; using the deterministic brief.', error);
-    return { text: deterministic, usedAi: false };
+    console.warn('AI brief note failed; the verified brief is unchanged.', error);
+    return { text: '', usedAi: false };
   }
 }

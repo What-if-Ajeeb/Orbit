@@ -1,8 +1,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import type { TaskSortMode, TaskWorkspaceTab } from '@/lib/task-workspace';
+import {
+  TASK_WORKSPACE_TABS,
+  type TaskSortMode,
+  type TaskWorkspaceTab,
+} from '@/lib/task-workspace';
 import { radius, spacing } from '@/theme';
 
 type Props = {
@@ -28,17 +32,19 @@ export function TaskWorkspaceControls({
 }: Props) {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
+  const isTaskTab = tab !== 'pulse';
 
   return (
     <View style={styles.wrap}>
       <View style={styles.row}>
-        <View style={styles.tabs} accessibilityRole="tablist">
-          {(
-            [
-              { id: 'active', label: 'Active' },
-              { id: 'up-next', label: 'Up next' },
-            ] as const
-          ).map((item) => {
+        <ScrollView
+          horizontal
+          accessibilityRole="tablist"
+          contentContainerStyle={styles.tabs}
+          showsHorizontalScrollIndicator={false}
+          style={styles.tabsScroll}
+        >
+          {TASK_WORKSPACE_TABS.map((item) => {
             const selected = tab === item.id;
 
             return (
@@ -47,42 +53,54 @@ export function TaskWorkspaceControls({
                 accessibilityRole="tab"
                 accessibilityState={{ selected }}
                 onPress={() => onSelectTab(item.id)}
-                style={({ pressed }) => [styles.tab, selected && styles.tabSelected, pressed && styles.pressed]}
+                style={({ pressed }) => [
+                  styles.tab,
+                  selected && styles.tabSelected,
+                  pressed && styles.pressed,
+                ]}
               >
-                <Text style={[styles.tabText, selected && styles.tabTextSelected]}>{item.label}</Text>
+                <Text style={[styles.tabText, selected && styles.tabTextSelected]}>
+                  {item.label}
+                </Text>
               </Pressable>
             );
           })}
-        </View>
+        </ScrollView>
 
-        <View style={styles.actions}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Sort tasks: ${sort}. Change sort order`}
-            hitSlop={8}
-            onPress={onCycleSort}
-            style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
-          >
-            <Ionicons name="swap-vertical-outline" size={19} color={colors.textMuted} />
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={searchOpen ? 'Close task search' : 'Search tasks'}
-            accessibilityState={{ expanded: searchOpen }}
-            hitSlop={8}
-            onPress={onToggleSearch}
-            style={({ pressed }) => [
-              styles.iconButton,
-              searchOpen && styles.iconButtonActive,
-              pressed && styles.pressed,
-            ]}
-          >
-            <Ionicons name={searchOpen ? 'close-outline' : 'search-outline'} size={19} color={colors.textMuted} />
-          </Pressable>
-        </View>
+        {isTaskTab ? (
+          <View style={styles.actions}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Sort tasks: ${sort}. Change sort order`}
+              hitSlop={8}
+              onPress={onCycleSort}
+              style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
+            >
+              <Ionicons name="swap-vertical-outline" size={19} color={colors.textMuted} />
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={searchOpen ? 'Close task search' : 'Search tasks'}
+              accessibilityState={{ expanded: searchOpen }}
+              hitSlop={8}
+              onPress={onToggleSearch}
+              style={({ pressed }) => [
+                styles.iconButton,
+                searchOpen && styles.iconButtonActive,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Ionicons
+                name={searchOpen ? 'close-outline' : 'search-outline'}
+                size={19}
+                color={colors.textMuted}
+              />
+            </Pressable>
+          </View>
+        ) : null}
       </View>
 
-      {searchOpen ? (
+      {isTaskTab && searchOpen ? (
         <View style={styles.searchRow}>
           <Ionicons name="search-outline" size={16} color={colors.textFaint} />
           <TextInput
@@ -113,16 +131,20 @@ const makeStyles = ({ colors }: AppTheme) =>
       justifyContent: 'space-between',
       gap: spacing.sm,
     },
+    tabsScroll: {
+      flexGrow: 0,
+      flexShrink: 1,
+    },
     tabs: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 4,
+      gap: 3,
       backgroundColor: colors.surfaceAlt,
       borderRadius: radius.pill,
       padding: 3,
     },
     tab: {
-      paddingHorizontal: spacing.md,
+      paddingHorizontal: 11,
       paddingVertical: 8,
       borderRadius: radius.pill,
     },
@@ -136,7 +158,7 @@ const makeStyles = ({ colors }: AppTheme) =>
     },
     tabText: {
       color: colors.textMuted,
-      fontSize: 13,
+      fontSize: 12.5,
       fontWeight: '600',
     },
     tabTextSelected: {

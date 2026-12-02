@@ -9,7 +9,7 @@ import {
 
 const SETTINGS_KEY = 'orbit.monitoring.settings.v1';
 const INTERVALS: ReadonlySet<MonitorSettings['intervalHours']> = new Set([2, 4, 6, 12]);
-const SOURCES: readonly MonitorSource[] = ['tasks', 'agent', 'chats'];
+const SOURCES: readonly MonitorSource[] = ['tasks', 'agent', 'chats', 'calendar', 'gmail'];
 
 type WebStorage = {
   getItem: (key: string) => string | null;
@@ -38,7 +38,7 @@ export function normalizeMonitorSettings(value: unknown): MonitorSettings {
   const raw = (value && typeof value === 'object' ? value : {}) as Partial<MonitorSettings>;
   const quiet = raw.quietHours ?? DEFAULT_MONITOR_SETTINGS.quietHours;
   const thresholds = raw.thresholds ?? DEFAULT_MONITOR_SETTINGS.thresholds;
-  const sources = raw.sources ?? DEFAULT_MONITOR_SETTINGS.sources;
+  const sources = { ...DEFAULT_MONITOR_SETTINGS.sources, ...(raw.sources ?? {}) };
 
   return {
     enabled: raw.enabled === true,
