@@ -72,6 +72,18 @@ export function statusLabel(status: AgentTaskStatus): string {
   return STATUS_LABEL[status] ?? 'Working';
 }
 
+/**
+ * Agent work stops at review. Only a person can move a ready task to completed,
+ * and only a person can reopen something the agent already resolved.
+ */
+export function canUserCompleteTask(status: AgentTaskStatus): boolean {
+  return status === 'needs_review';
+}
+
+export function canUserReopenTask(status: AgentTaskStatus): boolean {
+  return status === 'completed' || status === 'failed' || status === 'cancelled';
+}
+
 export function toneForStatus(status: AgentTaskStatus): TaskTone {
   return TASK_GROUP_META[groupForStatus(status)].tone;
 }

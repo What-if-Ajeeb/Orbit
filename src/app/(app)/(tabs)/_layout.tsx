@@ -22,6 +22,7 @@ export default function TabLayout() {
       <Tabs.Screen name="chat" />
       <Tabs.Screen name="buddy" />
       <Tabs.Screen name="tasks" />
+      <Tabs.Screen name="make" />
       <Tabs.Screen name="workflows" />
       <Tabs.Screen name="artifacts" />
       <Tabs.Screen name="settings" />

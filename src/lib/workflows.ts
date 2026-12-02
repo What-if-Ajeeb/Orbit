@@ -3,6 +3,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { runAgent } from './ai/agent';
 import { loadAiSettings } from './ai/settings';
 import { getChatStore } from './chat';
+import { notifyTaskReadyForReview } from './notifications';
 import { MASTER_AGENT } from './permissions';
 import {
   claimAgentTask,
@@ -455,8 +456,9 @@ export async function runWorkflow(
       agentVerified: result.verification.verified,
       verification: result.verification,
     });
-    await updateAgentTaskStatus(db, task.id, completed ? 'completed' : 'needs_review', {
-      phase: completed ? 'done' : 'verify',
+    // The run can succeed, but the deliverable only closes when the user says so.
+    await updateAgentTaskStatus(db, task.id, 'needs_review', {
+      phase: 'verify',
       result: { reply: result.reply, childTaskId: result.taskId },
       verification: result.verification,
       error: completed ? null : summary,
@@ -465,6 +467,10 @@ export async function runWorkflow(
       leaseUntil: null,
     });
     await store.finishRun(runId, completed ? 'success' : 'failed', summary, result.traces);
+
+    if (completed) {
+      void notifyTaskReadyForReview({ id: task.id, title: workflow.name });
+    }
   } catch (runError) {
     const message = runError instanceof Error ? runError.message : 'The workflow failed.';
 

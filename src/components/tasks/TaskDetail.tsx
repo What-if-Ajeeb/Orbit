@@ -1,18 +1,31 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 
-import { AgentChatView, type TaskDetailHeaderInfo } from '@/components/AgentChatView';
+import {
+  AgentChatView,
+  type TaskDetailAction,
+  type TaskDetailHeaderInfo,
+} from '@/components/AgentChatView';
 import { useSession } from '@/context/auth';
 import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import { getAgentTask } from '@/lib/agent-runtime/task-manager';
+import { getAgentTask, updateAgentTaskStatus } from '@/lib/agent-runtime/task-manager';
 import type { AgentTask } from '@/lib/agent-runtime/types';
 import { MASTER_AGENT, getAgentIdentity, listDynamicAgents } from '@/lib/permissions/agents';
 import type { AgentIdentity } from '@/lib/permissions/types';
 import {
   TASK_GROUP_META,
+  canUserCompleteTask,
+  canUserReopenTask,
   groupForStatus,
   statusLabel,
 } from '@/lib/task-workspace';
@@ -22,9 +35,16 @@ type Props = {
   taskId: string;
   onBack?: () => void;
   embedded?: boolean;
+  /** Lets the inline tablet list refresh after a user finalizes a task. */
+  onTaskUpdated?: (task: AgentTask) => void;
 };
 
-export function TaskDetail({ taskId, onBack, embedded = false }: Props) {
+export function TaskDetail({
+  taskId,
+  onBack,
+  embedded = false,
+  onTaskUpdated,
+}: Props) {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
   const db = useSQLiteContext();
@@ -33,6 +53,7 @@ export function TaskDetail({ taskId, onBack, embedded = false }: Props) {
   const [task, setTask] = useState<AgentTask | null>(null);
   const [agent, setAgent] = useState<AgentIdentity>(MASTER_AGENT);
   const [loading, setLoading] = useState(true);
+  const [updating, setUpdating] = useState(false);
 
   useEffect(() => {
     if (!user) {
@@ -79,6 +100,48 @@ export function TaskDetail({ taskId, onBack, embedded = false }: Props) {
     };
   }, [db, taskId, user]);
 
+  const setTaskStatus = useCallback(
+    async (status: 'completed' | 'needs_review') => {
+      if (!task || updating) {
+        return;
+      }
+
+      setUpdating(true);
+
+      try {
+        const now = Date.now();
+
+        await updateAgentTaskStatus(db, task.id, status, {
+          phase: status === 'completed' ? 'done' : 'verify',
+          finishedAt: status === 'completed' ? now : null,
+          nextRunAt: null,
+          leaseOwner: null,
+          leaseUntil: null,
+          ...(status === 'needs_review' ? { error: null } : {}),
+        });
+
+        const updated = await getAgentTask(db, task.id);
+
+        if (!updated) {
+          throw new Error('The task could not be read back.');
+        }
+
+        setTask(updated);
+        onTaskUpdated?.(updated);
+      } catch (updateError) {
+        Alert.alert(
+          'Could not update task',
+          updateError instanceof Error
+            ? updateError.message
+            : 'Please try again.'
+        );
+      } finally {
+        setUpdating(false);
+      }
+    },
+    [db, onTaskUpdated, task, updating]
+  );
+
   const detail = useMemo<TaskDetailHeaderInfo | null>(() => {
     if (!task) {
       return null;
@@ -86,6 +149,32 @@ export function TaskDetail({ taskId, onBack, embedded = false }: Props) {
 
     const groupLabel = TASK_GROUP_META[groupForStatus(task.status)].title;
     const stateLabel = statusLabel(task.status);
+    const actions: TaskDetailAction[] = [];
+
+    if (canUserCompleteTask(task.status)) {
+      actions.push({
+        id: 'complete',
+        label: 'Mark complete',
+        icon: 'checkmark-circle-outline',
+        tone: 'success',
+        disabled: updating,
+        onPress: () => {
+          void setTaskStatus('completed');
+        },
+      });
+    }
+
+    if (canUserReopenTask(task.status)) {
+      actions.push({
+        id: 'reopen',
+        label: 'Reopen for review',
+        icon: 'refresh-outline',
+        disabled: updating,
+        onPress: () => {
+          void setTaskStatus('needs_review');
+        },
+      });
+    }
 
     return {
       title: task.title,
@@ -93,8 +182,9 @@ export function TaskDetail({ taskId, onBack, embedded = false }: Props) {
       conversationId: task.conversationId,
       task,
       onBack,
+      actions,
     };
-  }, [onBack, task]);
+  }, [onBack, setTaskStatus, task, updating]);
 
   if (loading) {
     return (

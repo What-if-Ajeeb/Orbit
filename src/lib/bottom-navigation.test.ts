@@ -91,6 +91,7 @@ describe('bottom navigation footer visibility', () => {
   it.each([
     '/',
     '/tasks',
+    '/make',
     '/workflows',
     '/marketplace',
     '/projects',
