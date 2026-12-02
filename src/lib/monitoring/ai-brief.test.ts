@@ -36,12 +36,11 @@ describe('opt-in AI brief', () => {
   it('never calls AI by default', async () => {
     const result = await buildBriefSummary({ brief, settings: DEFAULT_MONITOR_SETTINGS });
 
-    expect(result.usedAi).toBe(false);
-    expect(result.text).toContain('Pay rent');
+    expect(result).toEqual({ usedAi: false, text: '' });
     expect(mocks.requestCompletion).not.toHaveBeenCalled();
   });
 
-  it('uses AI only when opted in and falls back on failure', async () => {
+  it('uses AI only when opted in and falls back to no note on failure', async () => {
     mocks.requestCompletion.mockResolvedValueOnce({ text: 'Just one thing today.' });
     const optedIn = { ...DEFAULT_MONITOR_SETTINGS, aiBrief: true };
     const first = await buildBriefSummary({ brief, settings: optedIn });
@@ -50,6 +49,6 @@ describe('opt-in AI brief', () => {
     mocks.requestCompletion.mockRejectedValueOnce(new Error('offline'));
     const fallback = await buildBriefSummary({ brief, settings: optedIn });
     expect(fallback.usedAi).toBe(false);
-    expect(fallback.text).toContain('Pay rent');
+    expect(fallback.text).toBe('');
   });
 });

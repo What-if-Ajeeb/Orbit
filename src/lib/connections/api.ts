@@ -148,6 +148,54 @@ export async function gmailSearch(
   };
 }
 
+export type GmailMessageMeta = {
+  id: string;
+  threadId: string;
+  subject: string;
+  from: string;
+  to: string;
+  date: string;
+  internalDate: number | null;
+  labelIds: string[];
+};
+
+/**
+ * Metadata-only message read used by monitoring. It never requests or returns
+ * the message body, and the token stays inside the connections module.
+ */
+export async function gmailMessageMeta(
+  userId: number,
+  messageId: string,
+  signal?: AbortSignal | null
+): Promise<GmailMessageMeta> {
+  const id = requireString(messageId, 'messageId', 200).replace(/[^\w-]/g, '');
+  const data = await googleApiJson<JsonRecord>(
+    userId,
+    'gmail',
+    `https://gmail.googleapis.com/gmail/v1/users/me/messages/${encodeURIComponent(
+      id
+    )}?format=metadata&metadataHeaders=Subject&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Date`,
+    {},
+    signal
+  );
+  const payload = asRecord(data.payload);
+  const headers = payload?.headers;
+  const internal = Number(data.internalDate);
+
+  return {
+    id: typeof data.id === 'string' ? data.id : id,
+    threadId: typeof data.threadId === 'string' ? data.threadId : id,
+    subject: headerValue(headers, 'subject'),
+    from: headerValue(headers, 'from'),
+    to: headerValue(headers, 'to'),
+    date: headerValue(headers, 'date'),
+    internalDate: Number.isFinite(internal) && internal > 0 ? internal : null,
+    labelIds: Array.isArray(data.labelIds)
+      ? data.labelIds.filter((label): label is string => typeof label === 'string').slice(0, 20)
+      : [],
+  };
+}
+
 export async function gmailRead(
   userId: number,
   args: Record<string, unknown>,
@@ -271,11 +319,14 @@ export async function calendarSearch(
     events: items.slice(0, 25).map((item) => {
       const record = asRecord(item);
       const start = asRecord(record?.start);
+      const end = asRecord(record?.end);
       return {
         id: record?.id,
         summary: record?.summary,
         start: start?.dateTime ?? start?.date,
+        end: end?.dateTime ?? end?.date,
         location: record?.location,
+        htmlLink: record?.htmlLink,
       };
     }),
     nextPageToken: typeof data.nextPageToken === 'string' ? data.nextPageToken : null,

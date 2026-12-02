@@ -2,9 +2,15 @@ import * as SQLite from 'expo-sqlite';
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { DATABASE_NAME } from '../db';
-import { buildBriefSummary } from './ai-brief';
+import {
+  composeBriefMessage,
+  generateBriefRecord,
+  scanAndSyncMonitor,
+  statesFromRows,
+  toMonitorFinding,
+} from './brief-service';
 import { readMonitorPowerState, shouldSkipForBattery } from './battery';
-import { buildBrief, formatAlertMessage } from './brief';
+import { formatAlertMessage } from './brief';
 import { deliverMonitorMessage } from './delivery';
 import {
   cancelDailyBriefNotification,
@@ -13,9 +19,8 @@ import {
   requestMonitorNotificationPermission,
   scheduleDailyBriefNotification,
 } from './notifications';
-import { localDayKey, selectAlerts, isWithinQuietHours } from './rules';
+import { isWithinQuietHours, localDayKey, selectAlerts } from './rules';
 import { loadMonitorSettings } from './settings';
-import { scanMonitorSources } from './sources';
 import { getMonitorStore } from './store';
 import type { MonitorFinding, MonitorSettings } from './types';
 
@@ -36,6 +41,7 @@ export type MonitoringWorkResult = {
   scannedSources: string[];
   findings: number;
   alerts: number;
+  briefGenerated: boolean;
   briefDelivered: boolean;
   error: string | null;
 };
@@ -47,6 +53,7 @@ const skipped = (reason: MonitoringSkipReason): MonitoringWorkResult => ({
   scannedSources: [],
   findings: 0,
   alerts: 0,
+  briefGenerated: false,
   briefDelivered: false,
   error: null,
 });
@@ -61,31 +68,6 @@ async function listUserIds(db: SQLiteDatabase, userId?: number): Promise<number[
   return rows.map((row) => row.id).filter((id) => Number.isInteger(id) && id > 0);
 }
 
-function briefTimeWithinQuietHours(settings: MonitorSettings): boolean {
-  const match = /^(\d{1,2}):(\d{2})$/.exec(settings.briefTime.trim());
-  if (!match) return false;
-
-  const date = new Date();
-  date.setHours(Number(match[1]), Number(match[2]), 0, 0);
-  return isWithinQuietHours(date.getTime(), settings.quietHours);
-}
-
-function toFinding(row: {
-  fingerprint: string;
-  source: MonitorFinding['source'];
-  kind: MonitorFinding['kind'];
-  first_seen_at: number;
-}): MonitorFinding {
-  return {
-    fingerprint: row.fingerprint,
-    source: row.source,
-    kind: row.kind,
-    itemId: row.fingerprint.split(':').slice(1, -1).join(':'),
-    title: 'Open item',
-    occurredAt: row.first_seen_at,
-  };
-}
-
 async function runForUser(input: {
   db: SQLiteDatabase;
   userId: number;
@@ -97,50 +79,36 @@ async function runForUser(input: {
   scannedSources: string[];
   findings: number;
   alerts: number;
+  briefGenerated: boolean;
   briefDelivered: boolean;
   error: string | null;
 }> {
   const { db, userId, settings, now, scanDue, briefDue } = input;
   const store = getMonitorStore(db);
-  const startedAt = now;
+  const quiet = isWithinQuietHours(now, settings.quietHours);
   let findings: MonitorFinding[] = [];
   let scannedSources: string[] = [];
   let scanError: string | null = null;
+  let alerts = 0;
+  let statuses = await store.listSourceStatuses(userId);
 
-  try {
-    if (scanDue) {
-      const scan = await scanMonitorSources({ db, userId, settings, now });
-      findings = scan.findings;
-      scannedSources = scan.scannedSources;
-      scanError = scan.errors.length > 0 ? scan.errors.join('; ') : null;
-      await store.syncFindings(userId, findings, now);
-    } else {
-      const open = await store.listOpenItems(userId);
-      findings = open.map(toFinding);
-    }
+  if (scanDue) {
+    const snapshot = await scanAndSyncMonitor({ db, userId, settings, now });
+    findings = snapshot.scanFindings;
+    scannedSources = snapshot.scannedSources;
+    statuses = snapshot.statuses;
+    scanError = snapshot.errors.length > 0 ? snapshot.errors.join('; ') : null;
 
-    const states = Object.fromEntries(
-      (await store.listOpenItems(userId)).map((item) => [
-        item.fingerprint,
-        {
-          firstSeenAt: item.first_seen_at,
-          lastAlertedAt: item.last_alerted_at,
-          snoozedUntil: item.snoozed_until,
-          resolvedAt: item.resolved_at,
-        },
-      ])
-    );
-    const alertsToday = await store.countAlertsToday(userId, now);
-    const muted = await store.listMutedChannelIds(userId);
-    const decisions = scanDue
-      ? selectAlerts({
-          findings,
-          states,
-          context: { now, settings, alertsToday, mutedChannelIds: muted },
-        })
-      : [];
+    const [alertsToday, muted] = await Promise.all([
+      store.countAlertsToday(userId, now),
+      store.listMutedChannelIds(userId),
+    ]);
+    const decisions = selectAlerts({
+      findings: snapshot.scanFindings,
+      states: snapshot.states,
+      context: { now, settings, alertsToday, mutedChannelIds: muted },
+    });
 
-    let alerts = 0;
     for (const decision of decisions) {
       if (!decision.alert) continue;
       try {
@@ -160,73 +128,86 @@ async function runForUser(input: {
           title: 'Orbit alert',
           body,
         });
-        await store.markAlerted(decision.finding.fingerprint, now);
+        await store.markAlerted(userId, decision.finding.fingerprint, now);
         alerts += 1;
       } catch (error) {
         console.warn('Could not deliver one monitoring alert.', error);
       }
     }
+  }
 
-    let briefDelivered = false;
-    if (briefDue) {
-      const brief = buildBrief({ findings, states, settings, now });
-      const summary = await buildBriefSummary({ brief, settings });
+  const localDate = localDayKey(now);
+  let brief = scanDue || briefDue ? await store.getBriefForDate(userId, localDate) : null;
+  let briefGenerated = false;
+  let briefDelivered = false;
+
+  if (briefDue && !brief) {
+    const openRows = (await store.listOpenItems(userId)).filter(
+      (item) => settings.sources[item.source] && item.resolvedAt == null
+    );
+    const openFindings = openRows.map(toMonitorFinding);
+    const generated = await generateBriefRecord({
+      db,
+      userId,
+      settings,
+      now,
+      trigger: 'scheduled',
+      findings: openFindings,
+      states: statesFromRows(openRows),
+      statuses,
+    });
+    brief = generated.stored;
+    briefGenerated = true;
+  }
+
+  // A brief generated during quiet hours is stored immediately and delivered
+  // by the first later run, so the morning brief never becomes lost work.
+  if (briefDue && brief && brief.messageId == null && !quiet) {
+    try {
       const message = await deliverMonitorMessage({
         db,
         userId,
-        content: summary.text,
+        content: composeBriefMessage(brief),
         kind: 'brief',
         now,
-        aiGenerated: summary.usedAi,
+        aiGenerated: brief.aiSummary != null,
       });
-      await store.recordBrief({
+      await store.markBriefDelivered({
         userId,
         localDate: brief.localDate,
         messageId: message.id,
       });
       briefDelivered = true;
+    } catch (error) {
+      console.warn('Could not deliver the morning brief.', error);
     }
-
-    if (scanDue) {
-      await store.recordScan({
-        userId,
-        startedAt,
-        finishedAt: Date.now(),
-        sources: scannedSources,
-        foundCount: findings.length,
-        error: scanError,
-      });
-    }
-
-    return { scannedSources, findings: findings.length, alerts, briefDelivered, error: scanError };
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'monitoring scan failed';
-    if (scanDue) {
-      await store
-        .recordScan({
-          userId,
-          startedAt,
-          finishedAt: Date.now(),
-          sources: scannedSources,
-          foundCount: findings.length,
-          error: message,
-        })
-        .catch(() => undefined);
-    }
-    return { scannedSources, findings: findings.length, alerts: 0, briefDelivered: false, error: message };
   }
+
+  return {
+    scannedSources,
+    findings: findings.length,
+    alerts,
+    briefGenerated,
+    briefDelivered,
+    error: scanError,
+  };
 }
 
 /**
  * One shared local scan used by foreground catch-up and the existing Android
- * recovery worker. It never calls the agent or the network by default.
+ * recovery worker. Remote reads happen only for connected sources the user
+ * opted into; a failure is recorded and never blocks the rest of the run.
  */
-export async function runMonitoringWork(input: {
-  db?: SQLiteDatabase;
-  userId?: number;
-  now?: number;
-  foreground?: boolean;
-} = {}): Promise<MonitoringWorkResult> {
+export async function runMonitoringWork(
+  input: {
+    db?: SQLiteDatabase;
+    userId?: number;
+    now?: number;
+    foreground?: boolean;
+    /** Explicit user action: ignore the normal scan interval. */
+    force?: boolean;
+  } = {}
+): Promise<MonitoringWorkResult> {
   const ownsDb = !input.db;
   const db = input.db ?? (await SQLite.openDatabaseAsync(DATABASE_NAME));
   const now = input.now ?? Date.now();
@@ -238,7 +219,6 @@ export async function runMonitoringWork(input: {
       return skipped('disabled');
     }
     if (settings.pausedUntil != null && now < settings.pausedUntil) return skipped('paused');
-    if (isWithinQuietHours(now, settings.quietHours)) return skipped('quiet-hours');
 
     const power = await readMonitorPowerState();
     if (power && shouldSkipForBattery(power)) return skipped('battery');
@@ -246,7 +226,7 @@ export async function runMonitoringWork(input: {
     if (input.foreground) {
       await requestMonitorNotificationPermission();
     }
-    await scheduleDailyBriefNotification(settings.briefTime);
+    await scheduleDailyBriefNotification(settings.briefTime, settings.quietHours);
 
     const userIds = await listUserIds(db, input.userId);
     if (userIds.length === 0) return skipped('no-users');
@@ -256,19 +236,19 @@ export async function runMonitoringWork(input: {
 
     for (const userId of userIds) {
       const store = getMonitorStore(db);
-      const [lastRun, hasBrief] = await Promise.all([
+      const [lastRun, storedBrief] = await Promise.all([
         store.listRuns(userId, 1),
-        store.hasBriefForDate(userId, localDate),
+        store.getBriefForDate(userId, localDate),
       ]);
       const intervalMs = settings.intervalHours * HOUR_MS;
       const scanDue =
-        lastRun.length === 0 || now - (lastRun[0].startedAt ?? 0) >= intervalMs;
-      const briefDue =
-        isBriefDueAt(now, settings.briefTime) &&
-        !hasBrief &&
-        !briefTimeWithinQuietHours(settings);
+        input.force === true ||
+        lastRun.length === 0 ||
+        now - (lastRun[0].startedAt ?? 0) >= intervalMs;
+      const briefDue = isBriefDueAt(now, settings.briefTime);
+      const pendingDelivery = briefDue && storedBrief != null && storedBrief.messageId == null;
 
-      if (!scanDue && !briefDue) {
+      if (!scanDue && !pendingDelivery) {
         results.push(skipped('too-soon'));
         continue;
       }
@@ -288,6 +268,7 @@ export async function runMonitoringWork(input: {
         scannedSources: result.scannedSources,
         findings: result.findings,
         alerts: result.alerts,
+        briefGenerated: result.briefGenerated,
         briefDelivered: result.briefDelivered,
         error: result.error,
       });
@@ -295,11 +276,14 @@ export async function runMonitoringWork(input: {
 
     return {
       ran: results.some((result) => result.ran),
-      skipReason: results.every((result) => result.skipReason === 'too-soon') ? 'too-soon' : null,
+      skipReason: results.every((result) => result.skipReason === 'too-soon')
+        ? 'too-soon'
+        : null,
       users: userIds.length,
       scannedSources: results.flatMap((result) => result.scannedSources),
       findings: results.reduce((sum, result) => sum + result.findings, 0),
       alerts: results.reduce((sum, result) => sum + result.alerts, 0),
+      briefGenerated: results.some((result) => result.briefGenerated),
       briefDelivered: results.some((result) => result.briefDelivered),
       error: results.find((result) => result.error != null)?.error ?? null,
     };

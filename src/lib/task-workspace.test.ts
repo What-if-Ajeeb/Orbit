@@ -8,6 +8,7 @@ import {
   filterPersonalTasks,
   getTaskWorkspaceState,
   groupForStatus,
+  isTaskWorkspaceTab,
   isUserVisibleTask,
   resetTaskWorkspaceState,
   statusLabel,
@@ -66,6 +67,17 @@ function personal(id: number, overrides: Partial<Task> = {}): Task {
     ...overrides,
   };
 }
+
+describe('workspace tab links', () => {
+  it('accepts only real workspace tabs', () => {
+    expect(isTaskWorkspaceTab('active')).toBe(true);
+    expect(isTaskWorkspaceTab('up-next')).toBe(true);
+    expect(isTaskWorkspaceTab('pulse')).toBe(true);
+    expect(isTaskWorkspaceTab('resolved')).toBe(true);
+    expect(isTaskWorkspaceTab('email')).toBe(false);
+    expect(isTaskWorkspaceTab(undefined)).toBe(false);
+  });
+});
 
 describe('user-visible agent tasks', () => {
   it('hides plain chat turns even when they completed', () => {
@@ -181,14 +193,13 @@ describe('task workspace grouping', () => {
 });
 
 describe('task workspace navigation memory', () => {
-  it('preserves tab, filters, collapse and scroll across detail navigation', () => {
+  it('preserves tab, filters and scroll across detail navigation', () => {
     resetTaskWorkspaceState();
 
     updateTaskWorkspaceState({
       tab: 'up-next',
       sort: 'title',
       query: 'passport',
-      resolvedExpanded: true,
       scroll: { 'up-next': 240 },
       selectedTaskId: 'task-9',
     });
@@ -198,7 +209,6 @@ describe('task workspace navigation memory', () => {
     expect(restored.tab).toBe('up-next');
     expect(restored.sort).toBe('title');
     expect(restored.query).toBe('passport');
-    expect(restored.resolvedExpanded).toBe(true);
     expect(restored.scroll['up-next']).toBe(240);
     expect(restored.scroll.active).toBe(0);
     expect(restored.selectedTaskId).toBe('task-9');

@@ -11,12 +11,28 @@ import { useSession } from '@/context/auth';
 import { useStyles, type AppTheme } from '@/context/theme';
 import { formatRelativeTime, toMonitorRunRow } from '@/lib/monitoring/log';
 import { getMonitorStore } from '@/lib/monitoring/store';
+import type { MonitorSource, MonitorSourceStatus } from '@/lib/monitoring/types';
 import { spacing, typography } from '@/theme';
 
 type OpenItemRow = {
   fingerprint: string;
   title: string;
   detail: string;
+};
+
+const SOURCE_LABEL: Record<MonitorSource, string> = {
+  tasks: 'Tasks',
+  agent: 'Agent tasks',
+  chats: 'Chats',
+  calendar: 'Google Calendar',
+  gmail: 'Gmail',
+};
+
+const SOURCE_STATE_LABEL: Record<MonitorSourceStatus['state'], string> = {
+  ready: 'Ready',
+  disconnected: 'Not connected',
+  unavailable: 'Unavailable',
+  error: 'Error',
 };
 
 export default function MonitoringLogScreen() {
@@ -27,6 +43,7 @@ export default function MonitoringLogScreen() {
   const [runs, setRuns] = useState<{ id: number; startedAt: number; foundCount: number; sources: readonly string[]; error: string | null }[]>([]);
   const [now, setNow] = useState(() => Date.now());
   const [openItems, setOpenItems] = useState<OpenItemRow[]>([]);
+  const [statuses, setStatuses] = useState<MonitorSourceStatus[]>([]);
 
   useFocusEffect(
     useCallback(() => {
@@ -36,9 +53,10 @@ export default function MonitoringLogScreen() {
         setLoading(true);
         try {
           const store = getMonitorStore(db);
-          const [nextRuns, items] = await Promise.all([
+          const [nextRuns, items, nextStatuses] = await Promise.all([
             store.listRuns(user.id, 20),
             store.listOpenItems(user.id),
+            store.listSourceStatuses(user.id),
           ]);
           if (!active) return;
           const currentNow = Date.now();
@@ -60,50 +78,16 @@ export default function MonitoringLogScreen() {
               };
             })
           );
-          const resolved = await Promise.all(
-            items.slice(0, 20).map(async (item) => {
-              let title = 'Monitoring item';
-              try {
-                if (item.source === 'tasks') {
-                  const id = Number(item.fingerprint.split(':')[1]);
-                  const row = await db.getFirstAsync<{ title: string }>(
-                    'SELECT title FROM tasks WHERE id = ? AND user_id = ?',
-                    id,
-                    user.id
-                  );
-                  if (row?.title) title = row.title;
-                } else if (item.source === 'agent') {
-                  const taskId = item.fingerprint.split(':')[1];
-                  const row = await db.getFirstAsync<{ title: string }>(
-                    'SELECT title FROM agent_tasks WHERE id = ? AND user_id = ?',
-                    taskId,
-                    user.id
-                  );
-                  if (row?.title) title = row.title;
-                } else if (item.source === 'chats') {
-                  const messageId = Number(item.fingerprint.split(':')[1]);
-                  const row = await db.getFirstAsync<{ title: string }>(
-                    `SELECT c.title
-                     FROM messages m
-                     JOIN conversations c ON c.id = m.conversation_id
-                     WHERE m.id = ? AND m.user_id = ?`,
-                    messageId,
-                    user.id
-                  );
-                  if (row?.title) title = row.title;
-                }
-              } catch {
-                // Keep the generic title when a local lookup fails.
-              }
-
-              return {
-                fingerprint: item.fingerprint,
-                title,
-                detail: `${item.source} · ${formatRelativeTime(item.first_seen_at, currentNow)}`,
-              } satisfies OpenItemRow;
-            })
-          );
+          const resolved = items.slice(0, 20).map((item) => ({
+            fingerprint: item.fingerprint,
+            title: item.title || 'Monitoring item',
+            detail: `${item.source} · ${formatRelativeTime(
+              item.lastSeenAt ?? item.firstSeenAt,
+              currentNow
+            )}`,
+          }));
           setOpenItems(resolved);
+          setStatuses(nextStatuses);
         } finally {
           if (active) setLoading(false);
         }
@@ -114,12 +98,12 @@ export default function MonitoringLogScreen() {
     }, [db, user])
   );
 
-  const hasContent = runs.length > 0 || openItems.length > 0;
+  const hasContent = runs.length > 0 || openItems.length > 0 || statuses.length > 0;
 
   return (
     <SettingsScreen
       title="Monitoring log"
-      subtitle="Local scan history and currently open monitoring items."
+      subtitle="Scan history, source health and currently open monitoring items."
       loading={loading}
     >
       {!hasContent ? (
@@ -127,9 +111,30 @@ export default function MonitoringLogScreen() {
           <Inbox size={24} color={styles.emptyIcon.color} strokeWidth={2} />
           <Text style={styles.emptyTitle}>No monitoring activity yet</Text>
           <Text style={styles.emptyText}>
-            Turn on Orbit monitoring and run a scan to see local results here.
+            Turn on Orbit monitoring and run a scan to see verified results here.
           </Text>
         </View>
+      ) : null}
+
+      {statuses.length > 0 ? (
+        <SettingsGroup title="Source health" footer="Statuses are recorded after every scan. Failed sources keep their existing items.">
+          {statuses.map((status) => (
+            <SettingsRow
+              key={status.source}
+              icon={AlertCircle}
+              title={SOURCE_LABEL[status.source] ?? status.source}
+              description={
+                status.detail
+                  ? `${SOURCE_STATE_LABEL[status.state]} · ${status.detail}`
+                  : `${SOURCE_STATE_LABEL[status.state]} · checked ${formatRelativeTime(
+                      status.checkedAt,
+                      now
+                    )}`
+              }
+              showChevron={false}
+            />
+          ))}
+        </SettingsGroup>
       ) : null}
 
       {openItems.length > 0 ? (

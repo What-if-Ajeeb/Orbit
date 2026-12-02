@@ -2,8 +2,14 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import type { AgentTaskKind, AgentTaskStatus } from '../agent-runtime/types';
 import { isUserVisibleTask } from '../task-workspace';
-import { findingFingerprint } from './rules';
-import type { MonitorFinding, MonitorSettings, MonitorSource } from './types';
+import { findingFingerprint, findingPriority } from './rules';
+import type {
+  MonitorFinding,
+  MonitorSettings,
+  MonitorSource,
+  MonitorSourceState,
+  MonitorSourceStatus,
+} from './types';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -32,13 +38,49 @@ type ChatRow = {
   created_at: number;
 };
 
+export type SourceScan = {
+  findings: MonitorFinding[];
+  status: MonitorSourceStatus;
+  /**
+   * False when the provider returned an incomplete result. The caller must not
+   * resolve previously known items for this source in that case.
+   */
+  complete?: boolean;
+};
+
 export type ScanResult = {
   findings: MonitorFinding[];
   scannedSources: MonitorSource[];
+  statuses: MonitorSourceStatus[];
   errors: string[];
 };
 
-export const MONITOR_SOURCES: readonly MonitorSource[] = ['tasks', 'agent', 'chats'];
+export const MONITOR_SOURCES: readonly MonitorSource[] = [
+  'tasks',
+  'agent',
+  'chats',
+  'calendar',
+  'gmail',
+];
+
+function safeMessage(error: unknown): string {
+  const message =
+    error instanceof Error && error.message.trim() ? error.message.trim() : 'Source scan failed.';
+  return message.length > 240 ? `${message.slice(0, 240)}…` : message;
+}
+
+function ready(source: MonitorSource, now: number, detail: string): MonitorSourceStatus {
+  return { source, state: 'ready', detail, checkedAt: now };
+}
+
+function failed(
+  source: MonitorSource,
+  now: number,
+  state: MonitorSourceState,
+  detail: string
+): MonitorSourceStatus {
+  return { source, state, detail, checkedAt: now };
+}
 
 async function scanTasks(
   db: SQLiteDatabase,
@@ -65,6 +107,7 @@ async function scanTasks(
       itemId: String(row.id),
       title: row.title,
       occurredAt: row.attention_at,
+      priority: kind === 'overdue' ? 100 : 65,
       deepLink: `/task/${row.id}`,
     };
   });
@@ -134,10 +177,7 @@ async function scanAgentTasks(
  * Only a last assistant row explicitly marked `expectsReply` counts. Plain
  * chat turns, welcome/brief/alert rows and replied threads are ignored.
  */
-async function scanChats(
-  db: SQLiteDatabase,
-  userId: number
-): Promise<MonitorFinding[]> {
+async function scanChats(db: SQLiteDatabase, userId: number): Promise<MonitorFinding[]> {
   const rows = await db.getAllAsync<ChatRow>(
     `SELECT c.id AS conversation_id, c.title, c.channel_id,
             m.id AS message_id, m.created_at
@@ -176,8 +216,42 @@ async function scanChats(
 }
 
 /**
- * Local, read-only scan. A failing source is reported but never aborts the
- * others or the app; the caller records the error in monitor_runs.
+ * Remote scanners are loaded lazily so the local-only path never imports the
+ * OAuth/network stack, and so a source that is off performs no work at all.
+ */
+async function scanRemoteSource(
+  source: 'calendar' | 'gmail',
+  userId: number,
+  now: number
+): Promise<SourceScan> {
+  const remote = await import('./external-sources');
+  return source === 'gmail'
+    ? remote.scanGmailSource(userId, now)
+    : remote.scanCalendarSource(userId, now);
+}
+
+function localSourceScan(
+  source: MonitorSource,
+  findings: MonitorFinding[],
+  now: number
+): SourceScan {
+  const count = findings.length;
+  return {
+    findings: findings.map((finding) => ({
+      ...finding,
+      priority: finding.priority ?? findingPriority(finding, now),
+    })),
+    status: ready(
+      source,
+      now,
+      count === 0 ? 'Checked; nothing needs attention.' : `Checked ${count} local item${count === 1 ? '' : 's'}.`
+    ),
+  };
+}
+
+/**
+ * Read-only scan. A failing source is reported but never aborts the others or
+ * the app; the caller records the error and the per-source status.
  */
 export async function scanMonitorSources(input: {
   db: SQLiteDatabase;
@@ -188,9 +262,10 @@ export async function scanMonitorSources(input: {
   const { db, userId, settings, now } = input;
   const findings: MonitorFinding[] = [];
   const scannedSources: MonitorSource[] = [];
+  const statuses: MonitorSourceStatus[] = [];
   const errors: string[] = [];
 
-  const scanners: Record<MonitorSource, () => Promise<MonitorFinding[]>> = {
+  const localScanners: Record<'tasks' | 'agent' | 'chats', () => Promise<MonitorFinding[]>> = {
     tasks: () => scanTasks(db, userId, now),
     agent: () => scanAgentTasks(db, userId, now),
     chats: () => scanChats(db, userId),
@@ -200,14 +275,28 @@ export async function scanMonitorSources(input: {
     if (!settings.enabled || !settings.sources[source]) continue;
 
     try {
-      findings.push(...(await scanners[source]()));
-      scannedSources.push(source);
+      if (source === 'calendar' || source === 'gmail') {
+        const result = await scanRemoteSource(source, userId, now);
+        findings.push(...result.findings);
+        statuses.push(result.status);
+        // A disconnected, failed or incomplete provider was not fully read.
+        // Keeping it out of scannedSources stops the sync from resolving
+        // existing items that simply were not returned this run.
+        if (result.status.state === 'ready' && result.complete !== false) {
+          scannedSources.push(source);
+        }
+      } else {
+        const result = localSourceScan(source, await localScanners[source](), now);
+        findings.push(...result.findings);
+        statuses.push(result.status);
+        scannedSources.push(source);
+      }
     } catch (error) {
-      errors.push(
-        `${source}: ${error instanceof Error ? error.message : 'source scan failed'}`
-      );
+      const detail = safeMessage(error);
+      errors.push(`${source}: ${detail}`);
+      statuses.push(failed(source, now, 'error', detail));
     }
   }
 
-  return { findings, scannedSources, errors };
+  return { findings, scannedSources, statuses, errors };
 }

@@ -9,6 +9,10 @@ import { resetTaskWorkspaceState } from '@/lib/task-workspace';
 jest.setTimeout(30_000);
 
 const mockPush = jest.fn();
+let mockParams: Record<string, string> = {};
+const mockSetParams = jest.fn((next: Record<string, string>) => {
+  mockParams = { ...mockParams, ...next };
+});
 const mockListAgentTasks = jest.fn();
 const mockListAgentTaskAttemptTaskIds = jest.fn(
   async () => new Set(['t-review', 't-approval', 't-running', 't-done'])
@@ -58,7 +62,8 @@ jest.mock('expo-router', () => {
     useFocusEffect: (callback: () => void | (() => void)) => {
       ReactModule.useEffect(callback, []);
     },
-    useRouter: () => ({ push: mockPush, back: jest.fn() }),
+    useLocalSearchParams: () => mockParams,
+    useRouter: () => ({ push: mockPush, back: jest.fn(), setParams: mockSetParams }),
   };
 });
 
@@ -152,6 +157,12 @@ jest.mock('@/components/TaskItem', () => {
   };
 });
 jest.mock('@/components/tasks/TaskDetail', () => ({ TaskDetail: () => null }));
+jest.mock('@/components/tasks/TaskPulse', () => {
+  const ReactModule = require('react');
+  const { Text } = require('react-native');
+
+  return { TaskPulse: () => ReactModule.createElement(Text, null, 'PULSE_MOCK') };
+});
 
 const TasksScreen = require('@/app/(app)/(tabs)/tasks').default as () => React.ReactElement;
 
@@ -169,6 +180,7 @@ async function renderScreen() {
 describe('task workspace screen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockParams = {};
     resetTaskWorkspaceState();
     mockListAgentTasks.mockResolvedValue([
       task('t-review', 'Draft Q3 report', 'needs_review', 400),
@@ -179,27 +191,65 @@ describe('task workspace screen', () => {
     mockListTasks.mockResolvedValue([]);
   });
 
-  it('renders tab controls and grouped real agent tasks', async () => {
+  it('renders four tab controls and grouped real agent tasks', async () => {
     const view = await renderScreen();
 
     expect(view.getByRole('tab', { name: 'Active' }).props.accessibilityState.selected).toBe(true);
+    expect(view.getByRole('tab', { name: 'Up next' })).toBeTruthy();
+    expect(view.getByRole('tab', { name: 'Pulse' })).toBeTruthy();
+    expect(view.getByRole('tab', { name: 'Resolved' })).toBeTruthy();
     expect(view.getByText('Draft Q3 report')).toBeTruthy();
     expect(view.getByText('Send invoice')).toBeTruthy();
     expect(view.getByText('Sync notes')).toBeTruthy();
-    expect(view.getByLabelText('Resolved, 1 task. Expand')).toBeTruthy();
     expect(view.queryByText('Old cleanup')).toBeNull();
   });
 
-  it('collapses and expands resolved tasks with their real count', async () => {
+  it('moves resolved agent work into its own tab', async () => {
     const view = await renderScreen();
 
     expect(view.queryByText('Old cleanup')).toBeNull();
 
-    fireEvent.press(view.getByLabelText('Resolved, 1 task. Expand'));
-    await waitFor(() => expect(view.getByText('Old cleanup')).toBeTruthy());
+    fireEvent.press(view.getByRole('tab', { name: 'Resolved' }));
 
-    fireEvent.press(view.getByLabelText('Resolved, 1 task. Collapse'));
-    await waitFor(() => expect(view.queryByText('Old cleanup')).toBeNull());
+    await waitFor(() => expect(view.getByText('Old cleanup')).toBeTruthy());
+    expect(view.queryByText('Draft Q3 report')).toBeNull();
+  });
+
+  it('shows the Pulse tab without task sort or search controls', async () => {
+    const view = await renderScreen();
+
+    expect(view.queryByText('PULSE_MOCK')).toBeNull();
+    fireEvent.press(view.getByRole('tab', { name: 'Pulse' }));
+
+    await waitFor(() => expect(view.getByText('PULSE_MOCK')).toBeTruthy());
+    expect(view.queryByLabelText('Search tasks')).toBeNull();
+  });
+
+  it('opens Pulse directly from a brief notification link', async () => {
+    mockParams = { tab: 'pulse' };
+
+    const view = await renderScreen();
+
+    await waitFor(() =>
+      expect(view.getByRole('tab', { name: 'Pulse' }).props.accessibilityState.selected).toBe(
+        true
+      )
+    );
+    expect(view.getByText('PULSE_MOCK')).toBeTruthy();
+    expect(mockSetParams).not.toHaveBeenCalled();
+
+    await act(async () => {
+      fireEvent.press(view.getByRole('tab', { name: 'Active' }));
+    });
+
+    await view.rerender(<TasksScreen />);
+
+    await waitFor(() =>
+      expect(view.getByRole('tab', { name: 'Active' }).props.accessibilityState.selected).toBe(
+        true
+      )
+    );
+    expect(mockSetParams).toHaveBeenCalledWith({ tab: '' });
   });
 
   it('opens a dedicated detail route without a floating add button on Active', async () => {

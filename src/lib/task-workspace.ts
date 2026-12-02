@@ -1,7 +1,18 @@
 import type { AgentTask, AgentTaskStatus } from './agent-runtime/types';
 import type { Task } from './tasks';
 
-export type TaskWorkspaceTab = 'active' | 'up-next';
+export type TaskWorkspaceTab = 'active' | 'up-next' | 'pulse' | 'resolved';
+
+export const TASK_WORKSPACE_TABS: readonly { id: TaskWorkspaceTab; label: string }[] = [
+  { id: 'active', label: 'Active' },
+  { id: 'up-next', label: 'Up next' },
+  { id: 'pulse', label: 'Pulse' },
+  { id: 'resolved', label: 'Resolved' },
+];
+
+export function isTaskWorkspaceTab(value: unknown): value is TaskWorkspaceTab {
+  return TASK_WORKSPACE_TABS.some((tab) => tab.id === value);
+}
 export type TaskSortMode = 'recent' | 'title' | 'priority';
 export type TaskGroupId = 'ready-for-review' | 'needs-input' | 'working' | 'resolved';
 export type TaskTone = 'success' | 'warning' | 'blue' | 'neutral';
@@ -205,7 +216,6 @@ type TaskWorkspaceMemoryState = {
   tab: TaskWorkspaceTab;
   sort: TaskSortMode;
   query: string;
-  resolvedExpanded: boolean;
   scroll: Record<TaskWorkspaceTab, number>;
   selectedTaskId: string | null;
 };
@@ -214,8 +224,7 @@ const DEFAULT_MEMORY: TaskWorkspaceMemoryState = {
   tab: 'active',
   sort: 'recent',
   query: '',
-  resolvedExpanded: false,
-  scroll: { active: 0, 'up-next': 0 },
+  scroll: { active: 0, 'up-next': 0, pulse: 0, resolved: 0 },
   selectedTaskId: null,
 };
 

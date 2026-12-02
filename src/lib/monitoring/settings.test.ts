@@ -52,6 +52,8 @@ describe('monitoring settings', () => {
       start: '22:00',
       end: '07:00',
     });
+    expect(DEFAULT_MONITOR_SETTINGS.sources.calendar).toBe(false);
+    expect(DEFAULT_MONITOR_SETTINGS.sources.gmail).toBe(false);
   });
 
   it('round-trips opt-in values through the settings JSON key', async () => {
@@ -62,7 +64,7 @@ describe('monitoring settings', () => {
       briefTime: '07:30',
       dailyAlertCap: 3,
       thresholds: { approvalHours: 8, questionHours: 36 },
-      sources: { tasks: true, agent: false, chats: true },
+      sources: { tasks: true, agent: false, chats: true, calendar: true, gmail: false },
       aiBrief: true,
       pausedUntil: 1234,
     };
@@ -93,7 +95,7 @@ describe('monitoring settings', () => {
       quietHours: { enabled: false, start: '22:00', end: '07:00' },
       dailyAlertCap: 1,
       thresholds: { approvalHours: 1, questionHours: 168 },
-      sources: { tasks: true, agent: true, chats: true },
+      sources: { tasks: true, agent: true, chats: true, calendar: false, gmail: false },
       aiBrief: false,
       pausedUntil: null,
     });

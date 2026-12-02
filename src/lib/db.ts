@@ -32,7 +32,7 @@ export async function migrateDbIfNeeded(
   db: SQLiteDatabase,
   options: DbMigrationOptions = {}
 ): Promise<void> {
-  const DATABASE_VERSION = 23;
+  const DATABASE_VERSION = 24;
 
   const result = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
   let currentDbVersion = result?.user_version ?? 0;
@@ -1531,6 +1531,78 @@ export async function migrateDbIfNeeded(
     `);
 
     currentDbVersion = 23;
+  }
+
+  if (currentDbVersion === 23) {
+    // Richer monitoring pipeline: per-user item identity, verified source
+    // metadata for Pulse, per-source health, and a stored daily brief with an
+    // explicitly separate AI note. Existing monitor rows are preserved.
+    await db.execAsync(`
+      CREATE TABLE IF NOT EXISTS monitor_items_next (
+        fingerprint TEXT NOT NULL,
+        user_id INTEGER NOT NULL,
+        source TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        title TEXT,
+        detail TEXT,
+        source_ref TEXT,
+        occurred_at INTEGER,
+        first_seen_at INTEGER NOT NULL,
+        last_seen_at INTEGER,
+        last_alerted_at INTEGER,
+        snoozed_until INTEGER,
+        resolved_at INTEGER,
+        deep_link TEXT,
+        priority INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (user_id, fingerprint),
+        FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+      );
+
+      INSERT OR REPLACE INTO monitor_items_next
+        (fingerprint, user_id, source, kind, title, detail, source_ref,
+         occurred_at, first_seen_at, last_seen_at, last_alerted_at,
+         snoozed_until, resolved_at, deep_link, priority)
+      SELECT fingerprint, user_id, source, kind, NULL, NULL, NULL,
+             first_seen_at, first_seen_at, first_seen_at, last_alerted_at,
+             snoozed_until, resolved_at, NULL, 0
+      FROM monitor_items;
+
+      DROP TABLE monitor_items;
+      ALTER TABLE monitor_items_next RENAME TO monitor_items;
+
+      CREATE INDEX IF NOT EXISTS idx_monitor_items_user_state
+        ON monitor_items (user_id, resolved_at, occurred_at);
+
+      CREATE TABLE IF NOT EXISTS monitor_source_status (
+        user_id INTEGER NOT NULL,
+        source TEXT NOT NULL,
+        state TEXT NOT NULL,
+        detail TEXT,
+        checked_at INTEGER NOT NULL,
+        PRIMARY KEY (user_id, source),
+        FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+      );
+
+      CREATE TABLE IF NOT EXISTS monitor_briefs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL,
+        local_date TEXT NOT NULL,
+        generated_at INTEGER NOT NULL,
+        trigger TEXT NOT NULL,
+        verified_text TEXT NOT NULL,
+        ai_summary TEXT,
+        items_json TEXT NOT NULL,
+        source_status_json TEXT NOT NULL,
+        message_id INTEGER,
+        UNIQUE (user_id, local_date),
+        FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_monitor_briefs_user_generated
+        ON monitor_briefs (user_id, generated_at DESC);
+    `);
+
+    currentDbVersion = 24;
   }
 
   if (currentDbVersion !== DATABASE_VERSION) {
