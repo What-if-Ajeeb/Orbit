@@ -80,6 +80,9 @@ vi.mock('../workflows', () => ({
   },
 }));
 vi.mock('./orchestrator', () => ({ runAgentTurn: mocks.runAgentTurn }));
+vi.mock('../notifications', () => ({
+  notifyTaskReadyForReview: vi.fn(async () => true),
+}));
 vi.mock('../monitoring/worker', () => ({
   runMonitoringBackgroundWork: mocks.runMonitoringBackgroundWork,
   runMonitoringCatchUp: mocks.runMonitoringCatchUp,
@@ -154,7 +157,8 @@ describe('Android agent recovery worker', () => {
     expect(saved?.lease_owner).toBeNull();
 
     const task = await getAgentTask(db, saved!.task_id!);
-    expect(task?.status).toBe('completed');
+    expect(task?.status).toBe('needs_review');
+    expect(task?.phase).toBe('verify');
     expect(task?.result?.taskId).toBe('child-1');
 
     const second = await runDueAgentWork(db);

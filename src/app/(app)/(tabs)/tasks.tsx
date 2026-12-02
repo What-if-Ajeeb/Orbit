@@ -596,6 +596,9 @@ export default function TasksScreen() {
                 key={selectedTaskId}
                 taskId={selectedTaskId}
                 embedded
+                onTaskUpdated={() => {
+                  void load();
+                }}
                 onBack={() => {
                   setSelectedTaskId(null);
                   updateTaskWorkspaceState({ selectedTaskId: null });

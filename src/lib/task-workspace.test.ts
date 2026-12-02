@@ -4,6 +4,8 @@ import type { AgentTask, AgentTaskStatus } from './agent-runtime/types';
 import {
   TASK_GROUP_ORDER,
   buildTaskGroups,
+  canUserCompleteTask,
+  canUserReopenTask,
   describeAgentTask,
   filterPersonalTasks,
   getTaskWorkspaceState,
@@ -104,6 +106,24 @@ describe('user-visible agent tasks', () => {
   it('keeps non-turn tasks by default', () => {
     expect(isUserVisibleTask(task('workflow', 'completed', { kind: 'workflow' }))).toBe(true);
     expect(isUserVisibleTask(task('scheduled', 'queued', { kind: 'scheduled' }))).toBe(true);
+  });
+});
+
+describe('task completion authority', () => {
+  it('lets the user complete only work that reached review', () => {
+    expect(canUserCompleteTask('needs_review')).toBe(true);
+    expect(canUserCompleteTask('running')).toBe(false);
+    expect(canUserCompleteTask('awaiting_approval')).toBe(false);
+    expect(canUserCompleteTask('completed')).toBe(false);
+    expect(canUserCompleteTask('cancelled')).toBe(false);
+  });
+
+  it('lets the user reopen resolved work', () => {
+    expect(canUserReopenTask('completed')).toBe(true);
+    expect(canUserReopenTask('failed')).toBe(true);
+    expect(canUserReopenTask('cancelled')).toBe(true);
+    expect(canUserReopenTask('needs_review')).toBe(false);
+    expect(canUserReopenTask('running')).toBe(false);
   });
 });
 

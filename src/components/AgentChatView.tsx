@@ -2,7 +2,15 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Crypto from 'expo-crypto';
 import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -93,6 +101,15 @@ import { useVoiceInput } from '@/lib/voice-input';
 import { WELCOME_POLICY, ensureWelcomeMessage } from '@/lib/welcome';
 import { fonts, layout, radius, spacing } from '@/theme';
 
+export type TaskDetailAction = {
+  id: string;
+  label: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  tone?: 'default' | 'success' | 'danger';
+  disabled?: boolean;
+  onPress: () => void;
+};
+
 export type TaskDetailHeaderInfo = {
   title: string;
   status: string;
@@ -100,6 +117,8 @@ export type TaskDetailHeaderInfo = {
   task?: AgentTask | null;
   onBack?: () => void;
   onMenu?: () => void;
+  /** User-owned finalization actions, rendered in the task menu. */
+  actions?: readonly TaskDetailAction[];
 };
 
 type BuddySoulState = BuddySoul & { buddyId: string };
@@ -122,6 +141,8 @@ type AgentChatViewProps = {
   detail?: TaskDetailHeaderInfo | null;
   /** Channels lock one persistent conversation and use a Slack-style header. */
   channel?: ChannelChatHeader | null;
+  /** Chats and channels render the topic switcher under the header row. */
+  headerAccessory?: ReactNode;
 };
 
 const PROVIDER_LABELS: Record<AiProvider, string> = {
@@ -320,6 +341,7 @@ export function AgentChatView({
   showAddMenu = false,
   detail = null,
   channel = null,
+  headerAccessory = null,
 }: AgentChatViewProps) {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
@@ -1722,6 +1744,10 @@ export function AgentChatView({
             )}
           </View>
 
+          {headerAccessory ? (
+            <View style={styles.headerAccessory}>{headerAccessory}</View>
+          ) : null}
+
           {aiReady === false ? (
             <Pressable
               accessibilityRole="button"
@@ -1964,6 +1990,45 @@ export function AgentChatView({
             onPress={() => setDetailMenuVisible(false)}
           >
             <View style={styles.menuCard}>
+              {detail.actions?.map((action) => {
+                const tone = action.tone ?? 'default';
+                const color =
+                  tone === 'success'
+                    ? colors.success
+                    : tone === 'danger'
+                      ? colors.danger
+                      : colors.text;
+
+                return (
+                  <Pressable
+                    key={action.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={action.label}
+                    accessibilityState={{ disabled: action.disabled }}
+                    disabled={action.disabled}
+                    onPress={() => {
+                      setDetailMenuVisible(false);
+                      action.onPress();
+                    }}
+                    style={({ pressed }) => [
+                      styles.menuItem,
+                      pressed && styles.pressed,
+                      action.disabled && styles.menuItemDisabled,
+                    ]}
+                  >
+                    <Ionicons name={action.icon} size={18} color={color} />
+                    <Text
+                      style={[
+                        styles.menuText,
+                        tone === 'success' && { color: colors.success },
+                        tone === 'danger' && { color: colors.danger },
+                      ]}
+                    >
+                      {action.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
               {lockedConversationId !== null ? (
                 <Pressable
                   accessibilityRole="button"
@@ -2073,6 +2138,9 @@ const makeStyles = ({ colors }: AppTheme) =>
       alignItems: 'center',
       gap: spacing.xs,
     },
+    headerAccessory: {
+      marginTop: 2,
+    },
     headerTitleWrap: {
       flex: 1,
       minWidth: 0,
@@ -2144,6 +2212,9 @@ const makeStyles = ({ colors }: AppTheme) =>
     menuText: {
       color: colors.text,
       fontSize: 14,
+    },
+    menuItemDisabled: {
+      opacity: 0.5,
     },
     headerActions: {
       flexDirection: 'row',

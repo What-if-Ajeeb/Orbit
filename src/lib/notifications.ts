@@ -205,6 +205,49 @@ export async function scheduleTaskReminder(task: Task): Promise<string | null> {
   }
 }
 
+/**
+ * Signals that agent work reached review without prompting for permission.
+ * The notification is only a nudge: the task stays in `needs_review` until the
+ * user opens it and marks it complete.
+ */
+export async function notifyTaskReadyForReview(task: {
+  id: string;
+  title: string;
+}): Promise<boolean> {
+  const Notifications = await getNotifications();
+
+  if (!Notifications) {
+    return false;
+  }
+
+  try {
+    const permission = await Notifications.getPermissionsAsync();
+
+    if (!permission.granted) {
+      return false;
+    }
+
+    await ensureChannel(Notifications);
+    await Notifications.scheduleNotificationAsync({
+      content: {
+        title: 'Ready for review',
+        body: task.title,
+        sound: 'default',
+        data: {
+          taskId: task.id,
+          url: `/task/${encodeURIComponent(task.id)}`,
+        },
+      },
+      trigger: null,
+    });
+
+    return true;
+  } catch (error) {
+    console.warn('Could not send the review notification.', error);
+    return false;
+  }
+}
+
 export async function cancelTaskReminder(notificationId: string | null): Promise<void> {
   if (!notificationId) {
     return;

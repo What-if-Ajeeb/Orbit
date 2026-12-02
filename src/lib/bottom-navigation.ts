@@ -35,10 +35,10 @@ export type BottomNavSlot = {
 export const BUILT_IN_NAV_DESTINATIONS: BottomNavDestination[] = [
   {
     id: 'chat',
-    label: 'Chat',
+    label: 'Chats',
     icon: 'chatbubbles-outline',
     href: '/chat',
-    description: 'Agent conversations',
+    description: 'Conversations and topic channels',
     source: 'builtin',
   },
   {
@@ -53,8 +53,8 @@ export const BUILT_IN_NAV_DESTINATIONS: BottomNavDestination[] = [
     id: 'make',
     label: 'Make',
     icon: 'flash-outline',
-    href: '/workflows',
-    description: 'Agent workflows',
+    href: '/make',
+    description: 'Editable deliverables and templates',
     source: 'builtin',
   },
   {
@@ -225,6 +225,7 @@ export function unavailableNavIds(
 export const BOTTOM_NAV_VISIBLE_ROUTES: ReadonlySet<string> = new Set([
   '/',
   '/tasks',
+  '/make',
   '/workflows',
   '/marketplace',
   '/projects',

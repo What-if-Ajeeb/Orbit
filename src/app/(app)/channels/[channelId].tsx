@@ -8,6 +8,7 @@ import { AgentChatView } from '@/components/AgentChatView';
 import { EmptyState } from '@/components/EmptyState';
 import { GlassBackdrop } from '@/components/GlassBackdrop';
 import { SidebarButton } from '@/components/SidebarButton';
+import { ChatChannelsBar } from '@/components/chat/ChatChannelsBar';
 import { useChannelPlugins } from '@/components/channels/useChannelPlugins';
 import { useSession } from '@/context/auth';
 import { useChannels } from '@/context/channels';
@@ -150,6 +151,7 @@ export default function ChannelScreen() {
           conversationId: state.conversationId,
           pluginName,
         }}
+        headerAccessory={<ChatChannelsBar activeChannelId={state.channel.id} />}
       />
     );
   }

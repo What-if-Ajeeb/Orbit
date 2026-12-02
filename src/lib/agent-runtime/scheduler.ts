@@ -11,6 +11,7 @@ import {
   recordDeliveryEvent,
 } from '../hermes/delivery-telemetry';
 import { parseScheduledBundleIds } from '../hermes/scheduled-bundles';
+import { notifyTaskReadyForReview } from '../notifications';
 import { MASTER_AGENT } from '../permissions/agents';
 import type { AgentIdentity } from '../permissions/types';
 import { recoverHybridAgentTasks } from '../hybrid-agent/recovery';
@@ -272,8 +273,9 @@ async function executeSchedule(
       durationMs: Date.now() - startedAt,
       ...(completed ? {} : { errorKind: 'unknown' as const }),
     });
-    await updateAgentTaskStatus(db, task.id, completed ? 'completed' : 'needs_review', {
-      phase: completed ? 'done' : 'verify',
+    // Verified work still stops at review. Completing it is the user's call.
+    await updateAgentTaskStatus(db, task.id, 'needs_review', {
+      phase: 'verify',
       result: { reply: result.reply, taskId: result.taskId },
       verification: result.verification,
       error: completed ? null : 'The scheduled run did not return verified completion.',
@@ -281,6 +283,13 @@ async function executeSchedule(
       leaseOwner: null,
       leaseUntil: null,
     });
+
+    if (completed) {
+      void notifyTaskReadyForReview({
+        id: task.id,
+        title: schedule.title || task.title,
+      });
+    }
 
     await completeAgentTaskSchedule(db, schedule.id, {
       completedAt: Date.now(),
