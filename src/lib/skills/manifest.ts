@@ -319,3 +319,83 @@ export function findSkillTool(
   }
   return null;
 }
+
+export type SkillManifestWarningCode =
+  | 'auto_load'
+  | 'duplicate_capability'
+  | 'id_prefix'
+  | 'large_manifest'
+  | 'long_description'
+  | 'many_capabilities'
+  | 'many_steps';
+
+export type SkillManifestWarning = {
+  code: SkillManifestWarningCode;
+  message: string;
+};
+
+/**
+ * Advisory checks in the spirit of Hermes' skill linter. They never block a
+ * manifest; the proposal UI shows them so a human can decide whether the skill
+ * is too large or too eager to auto-load. No check executes anything.
+ */
+export function lintSkillManifest(manifest: SkillManifest): SkillManifestWarning[] {
+  const warnings: SkillManifestWarning[] = [];
+
+  if (!manifest.id.startsWith('skill_')) {
+    warnings.push({
+      code: 'id_prefix',
+      message: 'Skill ids should start with "skill_" so the declarative namespace stays unambiguous.',
+    });
+  }
+  if (manifest.autoLoad) {
+    warnings.push({
+      code: 'auto_load',
+      message: 'Auto-loaded skills consume prompt space every turn; prefer explicit activation.',
+    });
+  }
+  if (manifest.capabilities.length > 12) {
+    warnings.push({
+      code: 'many_capabilities',
+      message: `This skill declares ${manifest.capabilities.length} capabilities; split it into smaller skills above 12.`,
+    });
+  }
+  if (manifest.description.length > 400) {
+    warnings.push({
+      code: 'long_description',
+      message: 'The skill description is longer than 400 characters; keep the index entry short.',
+    });
+  }
+  if (JSON.stringify(manifest).length > 16_000) {
+    warnings.push({
+      code: 'large_manifest',
+      message: 'The manifest is larger than 16 KB; move reference material out of the executable contract.',
+    });
+  }
+
+  const seen = new Set<string>();
+  for (const capability of manifest.capabilities) {
+    if (seen.has(capability.name)) {
+      warnings.push({
+        code: 'duplicate_capability',
+        message: `Capability "${capability.name}" is declared more than once.`,
+      });
+    }
+    seen.add(capability.name);
+
+    if (capability.steps.length > 6) {
+      warnings.push({
+        code: 'many_steps',
+        message: `Capability "${capability.name}" has ${capability.steps.length} steps; keep workflows under 6 steps.`,
+      });
+    }
+    if (capability.description.length > 400) {
+      warnings.push({
+        code: 'long_description',
+        message: `Capability "${capability.name}" has a description longer than 400 characters.`,
+      });
+    }
+  }
+
+  return warnings;
+}

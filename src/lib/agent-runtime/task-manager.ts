@@ -833,6 +833,94 @@ export async function recordAgentTaskAttempt(
   return rowToAttempt(row);
 }
 
+/**
+ * Persists the intent to run a tool before any side effect happens. Hermes
+ * records the assistant tool-call row before dispatch for the same reason:
+ * Android can kill the process mid-call, and a durable "running" attempt is the
+ * only evidence that an external action may have started.
+ */
+export async function beginAgentTaskAttempt(
+  db: SQLiteDatabase,
+  input: {
+    taskId: string;
+    attempt: number;
+    toolName: string;
+    startedAt?: number;
+    metadata?: Record<string, unknown>;
+    traceId?: string;
+    stepId?: string;
+  }
+): Promise<AgentTaskAttempt> {
+  await ensureHybridSchema(db);
+  const id = newAgentTaskId('attempt');
+  const startedAt = input.startedAt ?? Date.now();
+
+  await db.runAsync(
+    `INSERT INTO agent_task_attempts (
+      id, task_id, attempt, tool_name, status, started_at, finished_at, duration_ms,
+      error_code, error, verification, metadata, trace_id, step_id
+    ) VALUES (?, ?, ?, ?, 'running', ?, NULL, 0, NULL, NULL, NULL, ?, ?, ?)`,
+    id,
+    input.taskId,
+    input.attempt,
+    input.toolName,
+    startedAt,
+    stableJson(input.metadata ?? {}),
+    input.traceId ?? null,
+    input.stepId ?? null
+  );
+
+  const row = (await db.getFirstAsync(
+    `SELECT ${ATTEMPT_COLUMNS} FROM agent_task_attempts WHERE id = ?`,
+    id
+  )) as AttemptRow | null;
+
+  if (!row) throw new Error('The task attempt could not be read back.');
+  return rowToAttempt(row);
+}
+
+/** Closes a previously persisted attempt with its verified outcome. */
+export async function finishAgentTaskAttempt(
+  db: SQLiteDatabase,
+  input: {
+    attemptId: string;
+    status: AgentTaskAttempt['status'];
+    finishedAt?: number;
+    durationMs?: number;
+    errorCode?: string | null;
+    error?: string | null;
+    verification?: AgentTaskVerification | null;
+    metadata?: Record<string, unknown>;
+  }
+): Promise<AgentTaskAttempt | null> {
+  await ensureHybridSchema(db);
+  const finishedAt = input.finishedAt ?? Date.now();
+
+  const result = await db.runAsync(
+    `UPDATE agent_task_attempts
+     SET status = ?, finished_at = ?, duration_ms = ?, error_code = ?, error = ?,
+         verification = ?, metadata = ?
+     WHERE id = ?`,
+    input.status,
+    finishedAt,
+    input.durationMs ?? 0,
+    input.errorCode ?? null,
+    input.error ?? null,
+    input.verification ? stableJson(input.verification) : null,
+    stableJson(input.metadata ?? {}),
+    input.attemptId
+  );
+
+  if (result.changes === 0) return null;
+
+  const row = (await db.getFirstAsync(
+    `SELECT ${ATTEMPT_COLUMNS} FROM agent_task_attempts WHERE id = ?`,
+    input.attemptId
+  )) as AttemptRow | null;
+
+  return row ? rowToAttempt(row) : null;
+}
+
 export async function createAgentTaskSchedule(
   db: SQLiteDatabase,
   input: {

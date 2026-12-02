@@ -6,6 +6,7 @@ export * from './skill-catalog';
 export * from './toolsets';
 export * from './memory-budget';
 export * from './memory-write-store';
+export * from './context-compression';
 export * from './session-search';
 export * from './skill-bundles';
 export * from './scheduled-bundles';
