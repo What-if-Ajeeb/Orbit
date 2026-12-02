@@ -10,6 +10,8 @@ import type { AgentIdentity } from '../permissions/types';
 import { COMPUTER_EXECUTE_TOOL } from '../permissions/computer-tool';
 import { AGENT_ACTION_PROPOSE_TOOL } from './agent-action-tools';
 import { MEMORY_TOOLS } from '../memory/tools';
+import { SKILL_PROPOSE_TOOL } from '../skills/propose-tool';
+import { DELEGATE_TASK_TOOL } from '../subagents/delegate-tool';
 import '../connections/tools';
 import { buildDemandTools } from '../plugins/demand-tools';
 
@@ -21,6 +23,8 @@ for (const tool of [
   ...FILE_SAFETY_TOOLS,
   COMPUTER_EXECUTE_TOOL,
   AGENT_ACTION_PROPOSE_TOOL,
+  SKILL_PROPOSE_TOOL,
+  DELEGATE_TASK_TOOL,
   ...MEMORY_TOOLS,
   ...buildDemandTools(),
 ]) {

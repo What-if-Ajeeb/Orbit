@@ -27,13 +27,14 @@ from `OrbitSession`. The Harness screen reads live state directly from
 `orbit-agent` marker — future consumers can intercept via Cordis waterfall
 events instead of the legacy snapshot API.
 
-**Phase 3 — Layers/profiles stubs.** `packages/orbit/dsh-app` (app bundle,
-`dsh.bundle.patch` → `cordis.patch.yml` mounting Orbit's five spine plugins),
-plus profile stubs `packages/orbit/bhutu-web-app`, `packages/orbit/bhutu-headless`,
-`packages/orbit/bhutu-sdk-app` (`dsh.profile.bundles: ["@orbit/bhutu-app"]`). Root
-`package.json` gained `"workspaces": ["packages/**/*"]`; `npm install` linked
-them. `OrbitApp` (`bhutu-app/src/index.ts`) is the standalone plugin factory that
-mounts the five plugins; the in-app boot still mounts them directly today.
+**Phase 3 — Layers/profiles stubs.** `packages/orbit/bhutu-app` (app bundle,
+`cordis.patch.yml` mounting Orbit's five spine plugins), plus profile stubs
+`packages/orbit/bhutu-web-app`, `packages/orbit/bhutu-headless`,
+`packages/orbit/bhutu-sdk-app` (`dsh.profile.bundles: ["@orbit/bhutu-app"]`).
+Root `package.json` gained `"workspaces": ["packages/**/*"]`; `npm install`
+linked them. The standalone plugin factory lives in `bhutu-app`; the in-app
+boot still mounts the five plugins directly today. There is no
+`packages/orbit/dsh-app` in this tree.
 
 ## What is a plugin?
 

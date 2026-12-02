@@ -4,6 +4,7 @@ import {
   builtinSkillManifests,
   declarativeToolDefinitions,
   findSkillTool,
+  lintSkillManifest,
   parseSkillManifest,
   SKILL_MANIFEST_VERSION,
   WEB_SEARCH_SKILL_ID,
@@ -101,6 +102,28 @@ describe('declarative skill manifests', () => {
     expect(() => parseSkillManifest(withoutSteps)).toThrow(/at least one tool step/);
     expect(() => parseSkillManifest({ ...validManifest, schemaVersion: 2 })).toThrow(
       /Unsupported skill manifest version/
+    );
+  });
+
+  it('reports advisory linter warnings without blocking the manifest', () => {
+    const warnings = lintSkillManifest(
+      parseSkillManifest({
+        ...validManifest,
+        id: 'agent_weekly_review',
+        autoLoad: true,
+        capabilities: [
+          {
+            name: 'lookup',
+            description: 'Look something up.',
+            inputSchema: { type: 'object', properties: { query: { type: 'string' } } },
+            steps: Array.from({ length: 7 }, () => ({ tool: 'web_search' })),
+          },
+        ],
+      })
+    );
+
+    expect(warnings.map((warning) => warning.code)).toEqual(
+      expect.arrayContaining(['id_prefix', 'auto_load', 'many_steps'])
     );
   });
 });

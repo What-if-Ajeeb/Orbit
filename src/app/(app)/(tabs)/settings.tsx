@@ -155,6 +155,15 @@ export default function SettingsScreen() {
             keywords: ['remember', 'context', 'agent', 'notes'],
           },
           {
+            id: 'skills',
+            group: 'General',
+            title: 'Skills',
+            description: 'Review workflows the agent proposed before they can run.',
+            icon: Sparkles,
+            href: '/settings/skills' as Href,
+            keywords: ['skill', 'proposal', 'workflow', 'approval', 'agent'],
+          },
+          {
             id: 'buddy-reactions',
             group: 'General',
             title: 'Buddy Reactions',
