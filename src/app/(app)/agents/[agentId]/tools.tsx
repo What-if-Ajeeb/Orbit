@@ -4,6 +4,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -238,7 +239,7 @@ export default function AgentToolsScreen() {
   }
 
   return (
-    <View style={styles.root}>
+    <KeyboardAvoidingView behavior="padding" style={styles.root}>
       <GlassBackdrop />
       <ScrollView
         contentContainerStyle={[
@@ -392,7 +393,7 @@ export default function AgentToolsScreen() {
           pass through the approval flow at execution time.
         </Text>
       </ScrollView>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
