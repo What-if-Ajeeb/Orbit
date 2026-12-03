@@ -3,17 +3,18 @@ import {
   Briefcase,
   CalendarDays,
   CheckCircle2,
+  FileText,
   Flag,
   KeyRound,
   ListChecks,
   Lock,
+  MessageSquare,
+  Search,
   Send,
-  Share2,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
   Target,
-  Wrench,
   type LucideIcon,
 } from 'lucide-react-native';
 import { StyleSheet, Text, View, type ViewStyle } from 'react-native';
@@ -172,50 +173,65 @@ export function ProactivePreview() {
 
 const ACTIONS: { title: string; description: string; icon: LucideIcon }[] = [
   {
+    title: 'Provide an instruction',
+    description: 'Explain the task or desired outcome.',
+    icon: MessageSquare,
+  },
+  {
     title: 'Plan the work',
-    description: 'Break the goal into clear, ordered steps.',
+    description: 'Identify the steps required.',
     icon: ListChecks,
   },
   {
-    title: 'Use the right tools',
-    description: 'Pick the tools each step actually needs.',
-    icon: Wrench,
+    title: 'Gather information',
+    description: 'Access relevant data through connected tools and plugins.',
+    icon: Search,
   },
   {
-    title: 'Do the task',
-    description: 'Run the work and check the result.',
+    title: 'Prepare the result',
+    description: 'Create a summary, report or other requested output.',
+    icon: FileText,
+  },
+  {
+    title: 'Review the outcome',
+    description: 'Verify the information and approve consequential actions when required.',
     icon: CheckCircle2,
-  },
-  {
-    title: 'Share the result',
-    description: 'Hand back a finished, usable output.',
-    icon: Share2,
   },
 ];
 
-/** A quiet four-step timeline that explains the agent loop. */
+/** A quiet five-step timeline that explains the agent loop. */
 export function ActionPlanPreview() {
+  const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
 
   return (
-    <View style={styles.planCard}>
-      <View style={styles.planLine} />
-      {ACTIONS.map((action, index) => (
-        <View
-          key={action.title}
-          style={[
-            styles.planRow,
-            index < ACTIONS.length - 1 && styles.planRowDivider,
-          ]}
-        >
-          <FeaturePreviewCard
-            accent
-            description={action.description}
-            icon={action.icon}
-            title={action.title}
-          />
-        </View>
-      ))}
+    <View style={styles.actionPreview}>
+      <View style={styles.planCard}>
+        <View style={styles.planLine} />
+        {ACTIONS.map((action, index) => (
+          <View
+            key={action.title}
+            style={[
+              styles.planRow,
+              index < ACTIONS.length - 1 && styles.planRowDivider,
+            ]}
+          >
+            <FeaturePreviewCard
+              accent
+              description={action.description}
+              icon={action.icon}
+              title={action.title}
+            />
+          </View>
+        ))}
+      </View>
+
+      <View style={styles.captionRow}>
+        <Lock size={12} color={colors.textFaint} strokeWidth={2} />
+        <Text style={styles.caption}>
+          ORBIT operates in a local-based environment, allowing delegated tasks to continue in the background.
+        </Text>
+      </View>
     </View>
   );
 }
@@ -438,6 +454,11 @@ const makeStyles = ({ colors }: AppTheme) =>
       fontSize: 11,
       lineHeight: 16,
       textAlign: 'center',
+    },
+    actionPreview: {
+      alignSelf: 'center',
+      maxWidth: 380,
+      width: '100%',
     },
     planCard: {
       ...elevation.card,

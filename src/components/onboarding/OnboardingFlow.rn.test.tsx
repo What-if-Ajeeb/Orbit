@@ -90,10 +90,13 @@ jest.mock('lucide-react-native', () => {
     CalendarDays: Icon,
     CheckCircle2: Icon,
     ChevronLeft: Icon,
+    FileText: Icon,
     Flag: Icon,
     KeyRound: Icon,
     ListChecks: Icon,
     Lock: Icon,
+    MessageSquare: Icon,
+    Search: Icon,
     Send: Icon,
     Share2: Icon,
     ShieldCheck: Icon,
@@ -144,6 +147,33 @@ describe('OnboardingFlow', () => {
 
     expect(view.getByText('Your AI partner for everyday work')).toBeTruthy();
     expect(view.queryByText('Back')).toBeNull();
+  });
+
+  it('shows the five-step action plan and local environment note', async () => {
+    const view = await renderFlow();
+    await act(async () => {});
+
+    for (let index = 0; index < 3; index += 1) {
+      await act(async () => {
+        fireEvent.press(
+          view.getByRole('button', {
+            name: index === 0 ? 'Get Started' : 'Next',
+          })
+        );
+      });
+    }
+
+    expect(view.getByText('Turn ideas into action')).toBeTruthy();
+    expect(view.getByText('Provide an instruction')).toBeTruthy();
+    expect(view.getByText('Plan the work')).toBeTruthy();
+    expect(view.getByText('Gather information')).toBeTruthy();
+    expect(view.getByText('Prepare the result')).toBeTruthy();
+    expect(view.getByText('Review the outcome')).toBeTruthy();
+    expect(
+      view.getByText(
+        'ORBIT operates in a local-based environment, allowing delegated tasks to continue in the background.'
+      )
+    ).toBeTruthy();
   });
 
   it('completes on page six and sends a signed-out user to account creation', async () => {

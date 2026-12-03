@@ -46,7 +46,7 @@ export function ProactivePage() {
 export function ActionPage() {
   return (
     <OnboardingPage
-      description="From simple to multi-step work, ORBIT can plan, use the right tools and get things done for you."
+      description="Describe the outcome you need in everyday language. ORBIT uses connected tools and plugins, plus the information you authorise, to work through the assignment."
       eyebrow="Action"
       title="Turn ideas into action"
       visual={<ActionPlanPreview />}
