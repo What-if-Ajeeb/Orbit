@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useSidebar } from '@/context/sidebar';
 import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import { layout, radius, spacing, typography } from '@/theme';
+import { fonts, layout, radius, spacing } from '@/theme';
 
 type SettingsHeaderProps = {
   title: string;
@@ -96,9 +96,10 @@ const makeStyles = ({ colors }: AppTheme) =>
       flex: 1,
       textAlign: 'center',
       color: colors.text,
-      ...typography.body,
-      fontSize: 17,
+      fontFamily: fonts.serif,
+      fontSize: 19,
       fontWeight: '600',
+      letterSpacing: -0.1,
     },
     pressed: {
       backgroundColor: colors.surfaceAlt,

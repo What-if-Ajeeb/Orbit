@@ -1730,6 +1730,7 @@ export function AgentChatView({
                     {activeTitle}
                   </Text>
                   <Pressable
+                    accessibilityHint="Opens AI model settings"
                     accessibilityLabel="Open AI model settings"
                     accessibilityRole="button"
                     hitSlop={6}
@@ -1739,6 +1740,7 @@ export function AgentChatView({
                     <Text ellipsizeMode="tail" numberOfLines={1} style={styles.headerSubtitle}>
                       {agent.name} · {aiLabel}
                     </Text>
+                    <Ionicons name="chevron-down" size={11} color={colors.textFaint} />
                   </Pressable>
                 </View>
 
@@ -2186,8 +2188,10 @@ const makeStyles = ({ colors }: AppTheme) =>
     headerTitle: {
       color: colors.text,
       flexShrink: 1,
-      fontSize: 16,
-      fontWeight: '700',
+      fontFamily: fonts.serif,
+      fontSize: 18,
+      fontWeight: '600',
+      letterSpacing: -0.2,
       textAlign: 'left',
     },
     channelHash: {
@@ -2200,6 +2204,9 @@ const makeStyles = ({ colors }: AppTheme) =>
       textAlign: 'left',
     },
     headerSubtitleButton: {
+      alignItems: 'center',
+      flexDirection: 'row',
+      gap: 3,
       alignSelf: 'flex-start',
       maxWidth: '100%',
       minWidth: 0,

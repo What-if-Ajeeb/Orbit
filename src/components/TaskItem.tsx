@@ -156,7 +156,7 @@ const makeStyles = ({ colors, glass }: AppTheme) =>
     height: 26,
     borderRadius: 13,
     borderWidth: 1.5,
-    borderColor: colors.borderFocus,
+    borderColor: colors.textFaint,
     alignItems: 'center',
     justifyContent: 'center',
   },

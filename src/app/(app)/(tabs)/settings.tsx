@@ -545,6 +545,7 @@ export default function SettingsScreen() {
                   <Text style={styles.avatarText}>{initialsFor(user.name)}</Text>
                 </View>
                 <View style={styles.profileCopy}>
+                  <Text style={styles.profileEyebrow}>LOCAL ACCOUNT</Text>
                   <Text numberOfLines={1} style={styles.profileName}>
                     {user.name}
                   </Text>
@@ -682,6 +683,8 @@ const makeStyles = ({ colors }: AppTheme) =>
       alignItems: 'center',
       justifyContent: 'center',
       backgroundColor: colors.accentSoft,
+      borderWidth: 1,
+      borderColor: colors.border,
     },
     avatarText: {
       color: colors.accent,
@@ -691,12 +694,20 @@ const makeStyles = ({ colors }: AppTheme) =>
     },
     profileCopy: {
       flex: 1,
-      gap: 2,
+      gap: 1,
+    },
+    profileEyebrow: {
+      color: colors.textFaint,
+      fontSize: 9,
+      fontWeight: '700',
+      letterSpacing: 1.5,
     },
     profileName: {
       color: colors.text,
-      ...typography.body,
+      fontFamily: fonts.serif,
+      fontSize: 17,
       fontWeight: '600',
+      letterSpacing: -0.1,
     },
     profileEmail: {
       color: colors.textMuted,
@@ -704,15 +715,16 @@ const makeStyles = ({ colors }: AppTheme) =>
     },
     localBadge: {
       borderRadius: radius.pill,
-      backgroundColor: colors.surfaceAlt,
+      backgroundColor: colors.accentSoft,
       paddingHorizontal: spacing.sm,
       paddingVertical: 3,
     },
     localBadgeText: {
-      color: colors.textMuted,
+      color: colors.accent,
       ...typography.caption,
       fontSize: 11,
-      fontWeight: '600',
+      fontWeight: '700',
+      letterSpacing: 0.2,
     },
     chevron: {
       color: colors.textFaint,
