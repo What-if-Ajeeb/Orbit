@@ -1,8 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { useEntrance } from '@/hooks/useMotion';
 import { layout, radius, spacing, typography } from '@/theme';
 
 type FormMessageProps = {
@@ -16,13 +17,18 @@ type FormMessageProps = {
 export function FormError({ message, action, onDismiss }: FormMessageProps) {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
+  const entrance = useEntrance({ offsetY: -4, duration: 160 });
 
   if (!message) {
     return null;
   }
 
   return (
-    <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.banner}>
+    <Animated.View
+      accessibilityRole="alert"
+      accessibilityLiveRegion="polite"
+      style={[styles.banner, entrance]}
+    >
       <Ionicons name="alert-circle" size={18} color={colors.danger} style={styles.icon} />
       <Text style={styles.text}>{message}</Text>
       {action ? <View style={styles.action}>{action}</View> : null}
@@ -37,7 +43,7 @@ export function FormError({ message, action, onDismiss }: FormMessageProps) {
           <Ionicons name="close" size={18} color={colors.danger} />
         </Pressable>
       ) : null}
-    </View>
+    </Animated.View>
   );
 }
 

@@ -1,11 +1,14 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter, type Href } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Animated, Pressable, ScrollView, StyleSheet, Text } from 'react-native';
 
 import { ChannelEditorSheet } from '@/components/channels/ChannelEditorSheet';
 import { useChannels } from '@/context/channels';
 import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { useEntrance, usePressScale, usePulse } from '@/hooks/useMotion';
+import type { Channel } from '@/lib/channels';
+import { haptic } from '@/lib/haptics';
 import { radius, spacing } from '@/theme';
 
 type ChatChannelsBarProps = {
@@ -15,6 +18,48 @@ type ChatChannelsBarProps = {
 
 function channelHref(channelId: string): Href {
   return `/channels/${encodeURIComponent(channelId)}` as Href;
+}
+
+function ChannelChip({
+  channel,
+  active,
+  onPress,
+}: {
+  channel: Channel;
+  active: boolean;
+  onPress: () => void;
+}) {
+  const styles = useStyles(makeStyles);
+  const press = usePressScale(0.96);
+  const unread = channel.unread && !channel.muted;
+  const unreadPulse = usePulse(unread, 0.45, 1, 1200);
+
+  return (
+    <Animated.View style={press.animatedStyle}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${channel.name} channel${unread ? ', unread' : ''}`}
+        accessibilityState={{ selected: active }}
+        hitSlop={4}
+        onPress={onPress}
+        onPressIn={press.onPressIn}
+        onPressOut={press.onPressOut}
+        style={[styles.chip, active && styles.chipActive]}
+      >
+        <Text style={[styles.hash, active && styles.hashActive]}>#</Text>
+        <Text numberOfLines={1} style={[styles.chipLabel, active && styles.chipLabelActive]}>
+          {channel.name}
+        </Text>
+        {unread ? (
+          <Animated.View
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            style={[styles.unreadDot, { opacity: unreadPulse }]}
+          />
+        ) : null}
+      </Pressable>
+    </Animated.View>
+  );
 }
 
 /**
@@ -28,80 +73,77 @@ export function ChatChannelsBar({ activeChannelId = null }: ChatChannelsBarProps
   const router = useRouter();
   const { channels, createChannel } = useChannels();
   const [creating, setCreating] = useState(false);
+  const entrance = useEntrance({ offsetY: -4, duration: 200 });
+  const mainPress = usePressScale(0.96);
+  const addPress = usePressScale(0.92);
+
+  function openChannel(channelId: string) {
+    haptic('selection');
+    router.navigate(channelHref(channelId));
+  }
 
   return (
-    <View style={styles.root}>
+    <Animated.View style={[styles.root, entrance]}>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.row}
       >
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Main chat"
-          accessibilityState={{ selected: activeChannelId === null }}
-          onPress={() => router.navigate('/chat' as Href)}
-          style={({ pressed }) => [
-            styles.chip,
-            activeChannelId === null && styles.chipActive,
-            pressed && styles.pressed,
-          ]}
-        >
-          <Ionicons
-            name="chatbubbles-outline"
-            size={15}
-            color={activeChannelId === null ? colors.accent : colors.textMuted}
-          />
-          <Text
-            style={[
-              styles.chipLabel,
-              activeChannelId === null && styles.chipLabelActive,
-            ]}
+        <Animated.View style={mainPress.animatedStyle}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Main chat"
+            accessibilityState={{ selected: activeChannelId === null }}
+            hitSlop={4}
+            onPress={() => {
+              if (activeChannelId !== null) {
+                haptic('selection');
+              }
+
+              router.navigate('/chat' as Href);
+            }}
+            onPressIn={mainPress.onPressIn}
+            onPressOut={mainPress.onPressOut}
+            style={[styles.chip, activeChannelId === null && styles.chipActive]}
           >
-            Main
-          </Text>
-        </Pressable>
-
-        {channels.map((channel) => {
-          const active = channel.id === activeChannelId;
-
-          return (
-            <Pressable
-              key={channel.id}
-              accessibilityRole="button"
-              accessibilityLabel={`${channel.name} channel${
-                channel.unread && !channel.muted ? ', unread' : ''
-              }`}
-              accessibilityState={{ selected: active }}
-              onPress={() => router.navigate(channelHref(channel.id))}
-              style={({ pressed }) => [
-                styles.chip,
-                active && styles.chipActive,
-                pressed && styles.pressed,
+            <Ionicons
+              name="chatbubbles-outline"
+              size={15}
+              color={activeChannelId === null ? colors.accent : colors.textMuted}
+            />
+            <Text
+              style={[
+                styles.chipLabel,
+                activeChannelId === null && styles.chipLabelActive,
               ]}
             >
-              <Text style={[styles.hash, active && styles.hashActive]}>#</Text>
-              <Text
-                numberOfLines={1}
-                style={[styles.chipLabel, active && styles.chipLabelActive]}
-              >
-                {channel.name}
-              </Text>
-              {channel.unread && !channel.muted ? (
-                <View accessibilityElementsHidden style={styles.unreadDot} />
-              ) : null}
-            </Pressable>
-          );
-        })}
+              Main
+            </Text>
+          </Pressable>
+        </Animated.View>
 
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="New channel"
-          onPress={() => setCreating(true)}
-          style={({ pressed }) => [styles.addChip, pressed && styles.pressed]}
-        >
-          <Ionicons name="add" size={17} color={colors.accent} />
-        </Pressable>
+        {channels.map((channel) => (
+          <ChannelChip
+            key={channel.id}
+            channel={channel}
+            active={channel.id === activeChannelId}
+            onPress={() => openChannel(channel.id)}
+          />
+        ))}
+
+        <Animated.View style={addPress.animatedStyle}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="New channel"
+            hitSlop={4}
+            onPress={() => setCreating(true)}
+            onPressIn={addPress.onPressIn}
+            onPressOut={addPress.onPressOut}
+            style={styles.addChip}
+          >
+            <Ionicons name="add" size={17} color={colors.accent} />
+          </Pressable>
+        </Animated.View>
       </ScrollView>
 
       {creating ? (
@@ -114,11 +156,12 @@ export function ChatChannelsBar({ activeChannelId = null }: ChatChannelsBarProps
           onSubmit={async ({ name, pluginId }) => {
             const created = await createChannel({ name, pluginId });
             setCreating(false);
+            haptic('success');
             router.navigate(channelHref(created.id));
           }}
         />
       ) : null}
-    </View>
+    </Animated.View>
   );
 }
 
@@ -133,7 +176,7 @@ const makeStyles = ({ colors }: AppTheme) =>
       paddingBottom: 2,
     },
     chip: {
-      minHeight: 38,
+      minHeight: 40,
       maxWidth: 190,
       flexDirection: 'row',
       alignItems: 'center',
@@ -172,8 +215,8 @@ const makeStyles = ({ colors }: AppTheme) =>
       marginLeft: 1,
     },
     addChip: {
-      width: 38,
-      height: 38,
+      width: 40,
+      height: 40,
       alignItems: 'center',
       justifyContent: 'center',
       borderRadius: radius.pill,

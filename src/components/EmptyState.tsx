@@ -1,8 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { StyleSheet, Text, View } from 'react-native';
+import { Animated, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/Button';
 import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { useEntrance } from '@/hooks/useMotion';
 import { fonts, layout, spacing, typography } from '@/theme';
 
 type EmptyStateProps = {
@@ -17,9 +18,10 @@ type EmptyStateProps = {
 export function EmptyState({ icon, title, message, actionLabel, onAction }: EmptyStateProps) {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
+  const entrance = useEntrance({ offsetY: 10, duration: 240 });
 
   return (
-    <View style={styles.wrap}>
+    <Animated.View style={[styles.wrap, entrance]}>
       <View style={styles.iconWrap}>
         <Ionicons name={icon} size={30} color={colors.accent} />
       </View>
@@ -30,7 +32,7 @@ export function EmptyState({ icon, title, message, actionLabel, onAction }: Empt
       {actionLabel && onAction ? (
         <Button label={actionLabel} onPress={onAction} variant="secondary" style={styles.action} />
       ) : null}
-    </View>
+    </Animated.View>
   );
 }
 

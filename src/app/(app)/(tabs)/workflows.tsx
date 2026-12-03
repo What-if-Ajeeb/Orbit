@@ -7,6 +7,7 @@ import {
   Alert,
   KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -28,7 +29,10 @@ import { useSession } from '@/context/auth';
 import { useSidebar } from '@/context/sidebar';
 import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
 import { useBottomContentInset } from '@/hooks/useBottomContentInset';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { isAiConfigured, loadAiSettings } from '@/lib/ai/settings';
+import { haptic } from '@/lib/haptics';
+import { animateNextLayout } from '@/lib/layout-animation';
 import {
   WORKFLOW_INSTRUCTION_MAX,
   WORKFLOW_NAME_MAX,
@@ -39,7 +43,7 @@ import {
   type Workflow,
   type WorkflowRun,
 } from '@/lib/workflows';
-import { fonts, radius, spacing } from '@/theme';
+import { fonts, layout, radius, spacing } from '@/theme';
 
 type Tab = 'workflows' | 'runs';
 
@@ -81,6 +85,7 @@ export default function WorkflowsScreen() {
   const bottomInset = useBottomContentInset();
   const { user } = useSession();
   const { open: openSidebar } = useSidebar();
+  const reducedMotion = useReducedMotion();
 
   const [tab, setTab] = useState<Tab>('workflows');
   const [workflows, setWorkflows] = useState<Workflow[]>([]);
@@ -162,6 +167,12 @@ export default function WorkflowsScreen() {
       }
 
       setSheetOpen(false);
+      haptic('success');
+
+      if (!reducedMotion) {
+        animateNextLayout();
+      }
+
       await load();
     } catch (saveError) {
       console.warn('Could not save the workflow.', saveError);
@@ -184,6 +195,12 @@ export default function WorkflowsScreen() {
             void (async () => {
               try {
                 await new WorkflowStore(db).remove(activeUser.id, workflow.id);
+                haptic('warning');
+
+                if (!reducedMotion) {
+                  animateNextLayout();
+                }
+
                 await load();
               } catch (deleteError) {
                 console.warn('Could not delete the workflow.', deleteError);
@@ -201,11 +218,18 @@ export default function WorkflowsScreen() {
 
     setError(null);
     setRunningId(workflow.id);
+    haptic('light');
 
     try {
       const finished = await runWorkflow(db, activeUser, workflow);
 
+      haptic('success');
       await load();
+
+      if (!reducedMotion) {
+        animateNextLayout();
+      }
+
       setTab('runs');
       setExpandedRunId(finished.id);
     } catch (runError) {
@@ -408,8 +432,22 @@ export default function WorkflowsScreen() {
                 key={option}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: active }}
-                onPress={() => setTab(option)}
-                style={[styles.tab, active && styles.tabActive]}
+                onPress={() => {
+                  if (!active) {
+                    haptic('selection');
+
+                    if (!reducedMotion) {
+                      animateNextLayout();
+                    }
+                  }
+
+                  setTab(option);
+                }}
+                style={({ pressed }) => [
+                  styles.tab,
+                  active && styles.tabActive,
+                  pressed && styles.tabPressed,
+                ]}
               >
                 <Text style={[styles.tabText, active && styles.tabTextActive]}>
                   {option === 'workflows' ? `My workflows (${workflows.length})` : `Runs (${runs.length})`}
@@ -484,7 +522,10 @@ export default function WorkflowsScreen() {
         animationType="slide"
         onRequestClose={() => setSheetOpen(false)}
       >
-        <KeyboardAvoidingView behavior="padding" style={styles.sheetRoot}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={styles.sheetRoot}
+        >
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Close"
@@ -534,7 +575,10 @@ const makeStyles = ({ colors }: AppTheme) =>
       flex: 1,
     },
     content: {
-      paddingHorizontal: spacing.md,
+      width: '100%',
+      maxWidth: layout.contentMaxWidth,
+      alignSelf: 'center',
+      paddingHorizontal: layout.gutter,
       gap: spacing.md,
     },
     block: {
@@ -570,6 +614,9 @@ const makeStyles = ({ colors }: AppTheme) =>
     },
     tabActive: {
       backgroundColor: colors.surfaceAlt,
+    },
+    tabPressed: {
+      opacity: 0.72,
     },
     tabText: {
       color: colors.textMuted,

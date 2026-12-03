@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Animated, Easing, type DimensionValue, type StyleProp, type ViewStyle } from 'react-native';
 
 import { useAppTheme } from '@/context/theme';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { radius as radii } from '@/theme';
 
 type SkeletonProps = {
@@ -14,9 +15,15 @@ type SkeletonProps = {
 /** Pulsing placeholder shown while data loads, so layouts don't jump. */
 export function Skeleton({ width = '100%', height = 16, radius = radii.sm, style }: SkeletonProps) {
   const { colors } = useAppTheme();
+  const reducedMotion = useReducedMotion();
   const [pulse] = useState(() => new Animated.Value(0.45));
 
   useEffect(() => {
+    if (reducedMotion) {
+      pulse.setValue(0.65);
+      return;
+    }
+
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(pulse, {
@@ -37,7 +44,7 @@ export function Skeleton({ width = '100%', height = 16, radius = radii.sm, style
     loop.start();
 
     return () => loop.stop();
-  }, [pulse]);
+  }, [pulse, reducedMotion]);
 
   return (
     <Animated.View

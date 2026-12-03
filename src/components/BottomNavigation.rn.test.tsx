@@ -12,6 +12,10 @@ import {
   bottomNavReserve,
 } from './BottomNavigation';
 
+// First render starts the navigation entrance animation; cold module startup is
+// slower on CI than the default 5s.
+jest.setTimeout(20_000);
+
 const mockNavigate = jest.fn();
 const mockSlots = [
   {

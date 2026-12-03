@@ -188,7 +188,7 @@ export function TaskDetail({
 
   if (loading) {
     return (
-      <View accessibilityRole="progressbar" style={styles.centered}>
+      <View accessibilityLiveRegion="polite" style={styles.centered}>
         <ActivityIndicator color={colors.accent} />
         <Text style={styles.emptyText}>Loading task…</Text>
       </View>

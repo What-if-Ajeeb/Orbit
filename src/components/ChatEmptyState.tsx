@@ -1,7 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { useEntrance, usePressScale } from '@/hooks/useMotion';
 import { fonts, layout, radius, spacing, typography } from '@/theme';
 
 const STARTER_SUGGESTIONS = [
@@ -19,6 +20,39 @@ type ChatEmptyStateProps = {
   onSuggestion: (prompt: string) => void;
 };
 
+function SuggestionRow({
+  prompt,
+  index,
+  onPress,
+}: {
+  prompt: string;
+  index: number;
+  onPress: () => void;
+}) {
+  const { colors } = useAppTheme();
+  const styles = useStyles(makeStyles);
+  const entrance = useEntrance({ delay: 90 + Math.min(index, 5) * 36, offsetY: 6 });
+  const press = usePressScale(0.98);
+
+  return (
+    <Animated.View style={entrance}>
+      <Animated.View style={press.animatedStyle}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Suggestion: ${prompt}`}
+          onPress={onPress}
+          onPressIn={press.onPressIn}
+          onPressOut={press.onPressOut}
+          style={({ pressed }) => [styles.suggestion, pressed && styles.pressed]}
+        >
+          <Text style={styles.suggestionText}>{prompt}</Text>
+          <Ionicons name="arrow-forward" size={15} color={colors.textFaint} />
+        </Pressable>
+      </Animated.View>
+    </Animated.View>
+  );
+}
+
 /** Calm starting point for a conversation with a small set of tappable prompts. */
 export function ChatEmptyState({
   title,
@@ -29,32 +63,31 @@ export function ChatEmptyState({
 }: ChatEmptyStateProps) {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
+  const headerEntrance = useEntrance({ offsetY: 6, duration: 240 });
 
   return (
     <View style={styles.container}>
-      <View style={styles.icon}>
-        <Ionicons name={iconName} size={28} color={colors.accent} />
-      </View>
+      <Animated.View style={[styles.intro, headerEntrance]}>
+        <View style={styles.icon}>
+          <Ionicons name={iconName} size={28} color={colors.accent} />
+        </View>
 
-      <Text accessibilityRole="header" style={styles.title}>
-        {title}
-      </Text>
-      <Text style={styles.description}>{description}</Text>
+        <Text accessibilityRole="header" style={styles.title}>
+          {title}
+        </Text>
+        <Text style={styles.description}>{description}</Text>
+      </Animated.View>
 
       {showSuggestions ? (
         <View style={styles.suggestions}>
           <Text style={styles.suggestionsLabel}>Try asking</Text>
-          {STARTER_SUGGESTIONS.map((prompt) => (
-            <Pressable
+          {STARTER_SUGGESTIONS.map((prompt, index) => (
+            <SuggestionRow
               key={prompt}
-              accessibilityRole="button"
-              accessibilityLabel={`Suggestion: ${prompt}`}
+              prompt={prompt}
+              index={index}
               onPress={() => onSuggestion(prompt)}
-              style={({ pressed }) => [styles.suggestion, pressed && styles.pressed]}
-            >
-              <Text style={styles.suggestionText}>{prompt}</Text>
-              <Ionicons name="arrow-forward" size={15} color={colors.textFaint} />
-            </Pressable>
+            />
           ))}
         </View>
       ) : null}
@@ -68,6 +101,10 @@ const makeStyles = ({ colors }: AppTheme) =>
       alignItems: 'center',
       gap: spacing.sm,
       paddingVertical: spacing.xl,
+    },
+    intro: {
+      alignItems: 'center',
+      gap: spacing.sm,
     },
     icon: {
       alignItems: 'center',

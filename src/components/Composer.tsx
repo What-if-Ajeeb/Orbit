@@ -1,6 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
+  Animated,
   Image,
   Pressable,
   ScrollView,
@@ -10,10 +11,12 @@ import {
   View,
 } from 'react-native';
 
-import { useStyles, type AppTheme } from '@/context/theme';
+import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { usePressScale, usePulse } from '@/hooks/useMotion';
 import { BUDDY_COMMAND_HINTS } from '@/lib/buddy/commands';
 import type { PickedAttachment } from '@/lib/chat-attachments';
 import { CHAT_DRAFT_MAX_CHARS } from '@/hooks/useChatDraft';
+import { haptic } from '@/lib/haptics';
 import type { VoiceInput } from '@/lib/voice-input';
 import { layout, radius, spacing } from '@/theme';
 
@@ -59,15 +62,31 @@ export function Composer({
   onBuddyCommandHint,
   compact = false,
 }: ComposerProps) {
+  const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
   const maxInputHeight = LINE_HEIGHT * (compact ? 3 : 5) + spacing.xs * 2;
   const [inputHeight, setInputHeight] = useState<number>(MIN_INPUT_HEIGHT);
+  const [focused, setFocused] = useState(false);
   const softReturnRef = useRef(false);
+  const sendPress = usePressScale(0.9);
+  const micPress = usePressScale(0.9);
+  const listeningPulse = usePulse(voice.listening, 0.18, 0.55, 900);
+  const [sendReady] = useState(() => new Animated.Value(canSend ? 1 : 0));
   const nearLimit = value.length >= NEAR_LIMIT_CHARS;
   const showCommandHints = value.trimStart().startsWith('/') && Boolean(onBuddyCommandHint);
 
+  useEffect(() => {
+    Animated.spring(sendReady, {
+      toValue: canSend ? 1 : 0,
+      speed: 20,
+      bounciness: 7,
+      useNativeDriver: true,
+    }).start();
+  }, [canSend, sendReady]);
+
   function submit() {
     if (canSend) {
+      haptic('light');
       onSend();
       setInputHeight(MIN_INPUT_HEIGHT);
     }
@@ -98,7 +117,7 @@ export function Composer({
   }
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, focused && styles.containerFocused]}>
       {attachments.length > 0 ? (
         <ScrollView
           horizontal
@@ -198,6 +217,8 @@ export function Composer({
           submitBehavior="newline"
           scrollEnabled={inputHeight >= maxInputHeight}
           textAlignVertical="top"
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
           onKeyPress={handleKeyPress}
           onSubmitEditing={handleSubmit}
           onContentSizeChange={(event) => {
@@ -207,58 +228,103 @@ export function Composer({
         />
 
         {voice.available !== false ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={voice.listening ? 'Stop voice input' : 'Voice input'}
-            onPress={() => {
-              if (voice.listening) {
-                voice.stop();
-              } else {
-                void voice.start(value);
-              }
-            }}
-            style={({ pressed }) => [
-              styles.iconButton,
-              voice.listening && styles.listeningButton,
-              pressed && styles.pressed,
-            ]}
-          >
-            <Ionicons
-              name={voice.listening ? 'mic' : 'mic-outline'}
-              size={20}
-              color={voice.listening ? styles.iconAccent.color : styles.iconMuted.color}
-            />
-          </Pressable>
+          <Animated.View style={micPress.animatedStyle}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={voice.listening ? 'Stop voice input' : 'Voice input'}
+              onPress={() => {
+                haptic('selection');
+
+                if (voice.listening) {
+                  voice.stop();
+                } else {
+                  void voice.start(value);
+                }
+              }}
+              onPressIn={micPress.onPressIn}
+              onPressOut={micPress.onPressOut}
+              style={[styles.iconButton, voice.listening && styles.listeningButton]}
+            >
+              {voice.listening ? (
+                <Animated.View
+                  pointerEvents="none"
+                  style={[
+                    styles.listeningHalo,
+                    {
+                      opacity: listeningPulse,
+                      transform: [
+                        {
+                          scale: listeningPulse.interpolate({
+                            inputRange: [0.18, 0.55],
+                            outputRange: [1, 1.35],
+                          }),
+                        },
+                      ],
+                    },
+                  ]}
+                />
+              ) : null}
+              <Ionicons
+                name={voice.listening ? 'mic' : 'mic-outline'}
+                size={20}
+                color={voice.listening ? colors.accent : styles.iconMuted.color}
+              />
+            </Pressable>
+          </Animated.View>
         ) : null}
 
         {isSending ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Stop ${agentName}`}
-            onPress={onStop}
-            style={({ pressed }) => [styles.iconButton, styles.stopButton, pressed && styles.pressed]}
-          >
-            <Ionicons name="square" size={14} color={styles.iconMuted.color} />
-          </Pressable>
+          <Animated.View style={sendPress.animatedStyle}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Stop ${agentName}`}
+              onPress={() => {
+                haptic('light');
+                onStop();
+              }}
+              onPressIn={sendPress.onPressIn}
+              onPressOut={sendPress.onPressOut}
+              style={[styles.iconButton, styles.stopButton]}
+            >
+              <Ionicons name="square" size={14} color={styles.iconMuted.color} />
+            </Pressable>
+          </Animated.View>
         ) : (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Send message"
-            accessibilityState={{ disabled: !canSend }}
-            disabled={!canSend}
-            onPress={submit}
-            style={({ pressed }) => [
-              styles.iconButton,
-              canSend ? styles.sendEnabled : styles.sendDisabled,
-              pressed && canSend && styles.pressed,
-            ]}
-          >
-            <Ionicons
-              name="arrow-up"
-              size={20}
-              color={canSend ? styles.iconOnInverse.color : styles.iconFaint.color}
-            />
-          </Pressable>
+          <Animated.View style={sendPress.animatedStyle}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Send message"
+              accessibilityState={{ disabled: !canSend }}
+              disabled={!canSend}
+              onPress={submit}
+              onPressIn={sendPress.onPressIn}
+              onPressOut={sendPress.onPressOut}
+              style={[styles.iconButton, canSend ? styles.sendEnabled : styles.sendDisabled]}
+            >
+              <Animated.View
+                style={{
+                  opacity: sendReady.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [0.65, 1],
+                  }),
+                  transform: [
+                    {
+                      scale: sendReady.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [0.88, 1],
+                      }),
+                    },
+                  ],
+                }}
+              >
+                <Ionicons
+                  name="arrow-up"
+                  size={20}
+                  color={canSend ? styles.iconOnInverse.color : styles.iconFaint.color}
+                />
+              </Animated.View>
+            </Pressable>
+          </Animated.View>
         )}
       </View>
 
@@ -285,6 +351,9 @@ const makeStyles = ({ colors }: AppTheme) =>
       borderWidth: 1,
       paddingHorizontal: spacing.xs,
       paddingVertical: spacing.xs,
+    },
+    containerFocused: {
+      borderColor: colors.accent,
     },
     attachmentStrip: {
       maxHeight: layout.iconButton,
@@ -383,6 +452,15 @@ const makeStyles = ({ colors }: AppTheme) =>
       width: layout.touchTarget,
     },
     listeningButton: {
+      backgroundColor: colors.accentSoft,
+    },
+    listeningHalo: {
+      position: 'absolute',
+      top: 4,
+      right: 4,
+      bottom: 4,
+      left: 4,
+      borderRadius: radius.pill,
       backgroundColor: colors.accentSoft,
     },
     stopButton: {
