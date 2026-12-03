@@ -8,6 +8,7 @@ import {
   ChevronRight,
   CircleHelp,
   Cloud,
+  Compass,
   Cpu,
   Database,
   History,
@@ -123,6 +124,15 @@ export default function SettingsScreen() {
             icon: Palette,
             href: '/settings/appearance' as Href,
             keywords: ['theme', 'dark', 'light', 'system', 'colors'],
+          },
+          {
+            id: 'product-tour',
+            group: 'General',
+            title: 'Product Tour',
+            description: 'Replay the six-step introduction to ORBIT.',
+            icon: Compass,
+            href: '/welcome?replay=1' as Href,
+            keywords: ['onboarding', 'tour', 'welcome', 'intro', 'walkthrough', 'guide'],
           },
           {
             id: 'ai-connection',
