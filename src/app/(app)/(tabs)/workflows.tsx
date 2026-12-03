@@ -7,7 +7,6 @@ import {
   Alert,
   KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -523,7 +522,7 @@ export default function WorkflowsScreen() {
         onRequestClose={() => setSheetOpen(false)}
       >
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          behavior="padding"
           style={styles.sheetRoot}
         >
           <Pressable

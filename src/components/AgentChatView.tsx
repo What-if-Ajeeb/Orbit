@@ -1643,7 +1643,7 @@ export function AgentChatView({
   return (
     <KeyboardAvoidingView
       testID="chat-keyboard-avoiding-padding"
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior="padding"
       style={styles.root}
     >
       <View style={styles.flex}>
@@ -1832,7 +1832,7 @@ export function AgentChatView({
               isLandscape && styles.landscapeMessageContent,
             ]}
             keyboardShouldPersistTaps="handled"
-            keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+            keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'none'}
             showsVerticalScrollIndicator={false}
             onScroll={handleScroll}
             scrollEventThrottle={16}
