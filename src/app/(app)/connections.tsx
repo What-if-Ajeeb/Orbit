@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect, type Href } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import {
+  KeyboardAvoidingView,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -263,7 +264,7 @@ export default function ConnectionsScreen() {
   const needsSetup = states.some((state) => state.status === 'not_configured');
 
   return (
-    <View style={styles.root}>
+    <KeyboardAvoidingView behavior="padding" style={styles.root}>
       <GlassBackdrop />
       <ScrollView
         contentContainerStyle={[
@@ -452,7 +453,7 @@ export default function ConnectionsScreen() {
           </View>
         </View>
       </ScrollView>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 

@@ -14,11 +14,13 @@ import {
 import {
   ActivityIndicator,
   Alert,
+  Animated,
   AppState,
   FlatList,
   Keyboard,
   KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -56,6 +58,7 @@ import { announce } from '@/lib/announcements';
 import { useBottomContentInset } from '@/hooks/useBottomContentInset';
 import { useChatDraft } from '@/hooks/useChatDraft';
 import { useChatTurn } from '@/hooks/useChatTurn';
+import { useEntrance, usePressScale } from '@/hooks/useMotion';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useChannels } from '@/context/channels';
 import type { AgentTask, AgentTaskStatus } from '@/lib/agent-runtime/types';
@@ -242,6 +245,8 @@ type ChatListRowProps = {
   item: ChatRow;
   structured: boolean;
   task: AgentTask | null;
+  /** Captured on mount so later row updates never cut an arrival animation. */
+  animateIn?: boolean;
   onRetry: () => void;
   onEdit: (message: ChatMessage) => void;
   onRegenerate: () => void;
@@ -281,6 +286,7 @@ const ChatListRow = memo(function ChatListRow({
   item,
   structured,
   task,
+  animateIn = false,
   onRetry,
   onEdit,
   onRegenerate,
@@ -288,6 +294,8 @@ const ChatListRow = memo(function ChatListRow({
   onSuggestion,
 }: ChatListRowProps) {
   const styles = useStyles(makeRowStyles);
+  const [animateOnMount] = useState(animateIn);
+  const entrance = useEntrance({ enabled: animateOnMount, offsetY: 6, duration: 180 });
   const showFollowUps =
     !structured &&
     !item.streaming &&
@@ -296,7 +304,7 @@ const ChatListRow = memo(function ChatListRow({
     (item.message.kind === 'welcome' || item.showActions);
 
   return (
-    <View style={styles.row}>
+    <Animated.View style={[styles.row, entrance]}>
       {item.message.buddy ? <BuddyReplyHeader buddy={item.message.buddy} /> : null}
       <ChatBubble message={item.message} structured={structured} task={task} />
       {item.failure ? <TurnFailure failure={item.failure} onRetry={onRetry} /> : null}
@@ -315,7 +323,7 @@ const ChatListRow = memo(function ChatListRow({
       {showFollowUps ? (
         <FollowUpSuggestions suggestions={item.suggestions} onSuggestion={onSuggestion} />
       ) : null}
-    </View>
+    </Animated.View>
   );
 }, (previous, next) => {
   return (
@@ -324,6 +332,7 @@ const ChatListRow = memo(function ChatListRow({
     previous.item.showActions === next.item.showActions &&
     previous.item.streaming === next.item.streaming &&
     previous.item.suggestions === next.item.suggestions &&
+    previous.animateIn === next.animateIn &&
     previous.structured === next.structured &&
     previous.task === next.task &&
     previous.onRetry === next.onRetry &&
@@ -333,6 +342,29 @@ const ChatListRow = memo(function ChatListRow({
     previous.onSuggestion === next.onSuggestion
   );
 });
+
+function JumpToLatest({ onPress }: { onPress: () => void }) {
+  const styles = useStyles(makeStyles);
+  const entrance = useEntrance({ offsetY: 4, duration: 140 });
+  const press = usePressScale(0.96);
+
+  return (
+    <Animated.View style={[styles.jumpButton, entrance]}>
+      <Animated.View style={press.animatedStyle}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Jump to latest"
+          onPress={onPress}
+          onPressIn={press.onPressIn}
+          onPressOut={press.onPressOut}
+          style={styles.jumpInner}
+        >
+          <Text style={styles.jumpText}>Jump to latest ↓</Text>
+        </Pressable>
+      </Animated.View>
+    </Animated.View>
+  );
+}
 
 export function AgentChatView({
   agent,
@@ -371,6 +403,7 @@ export function AgentChatView({
   const activeIdRef = useRef<number | null>(null);
   const handledPromptRef = useRef<string | null>(null);
   const handledNavRef = useRef<string | null>(null);
+  const [mountedAt] = useState(() => Date.now());
   const atBottomRef = useRef(true);
   const announcedTurnRef = useRef<string | null>(null);
   const buddyAskRef = useRef(false);
@@ -1255,22 +1288,31 @@ export function AgentChatView({
   );
 
   const renderChatRow = useCallback(
-    ({ item }: ListRenderItemInfo<ChatRow>) => (
-      <ChatListRow
-        item={item}
-        structured={isTaskDetail}
-        task={detail?.task ?? null}
-        onRetry={retryMessage}
-        onEdit={editMessage}
-        onRegenerate={regenerateMessage}
-        onFeedback={setFeedback}
-        onSuggestion={startFromSuggestion}
-      />
-    ),
+    ({ item }: ListRenderItemInfo<ChatRow>) => {
+      const isNew =
+        !reducedMotion &&
+        (item.streaming || item.message.createdAt >= mountedAt);
+
+      return (
+        <ChatListRow
+          item={item}
+          structured={isTaskDetail}
+          task={detail?.task ?? null}
+          animateIn={isNew}
+          onRetry={retryMessage}
+          onEdit={editMessage}
+          onRegenerate={regenerateMessage}
+          onFeedback={setFeedback}
+          onSuggestion={startFromSuggestion}
+        />
+      );
+    },
     [
       detail?.task,
       editMessage,
       isTaskDetail,
+      mountedAt,
+      reducedMotion,
       regenerateMessage,
       retryMessage,
       setFeedback,
@@ -1688,6 +1730,7 @@ export function AgentChatView({
                     {activeTitle}
                   </Text>
                   <Pressable
+                    accessibilityHint="Opens AI model settings"
                     accessibilityLabel="Open AI model settings"
                     accessibilityRole="button"
                     hitSlop={6}
@@ -1697,6 +1740,7 @@ export function AgentChatView({
                     <Text ellipsizeMode="tail" numberOfLines={1} style={styles.headerSubtitle}>
                       {agent.name} · {aiLabel}
                     </Text>
+                    <Ionicons name="chevron-down" size={11} color={colors.textFaint} />
                   </Pressable>
                 </View>
 
@@ -1790,21 +1834,13 @@ export function AgentChatView({
               isLandscape && styles.landscapeMessageContent,
             ]}
             keyboardShouldPersistTaps="handled"
+            keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'none'}
             showsVerticalScrollIndicator={false}
             onScroll={handleScroll}
             scrollEventThrottle={16}
             onContentSizeChange={handleContentSizeChange}
           />
-          {!atBottom && rows.length > 0 ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Jump to latest"
-              onPress={scrollToLatest}
-              style={({ pressed }) => [styles.jumpButton, pressed && styles.pressed]}
-            >
-              <Text style={styles.jumpText}>Jump to latest ↓</Text>
-            </Pressable>
-          ) : null}
+          {!atBottom && rows.length > 0 ? <JumpToLatest onPress={scrollToLatest} /> : null}
         </View>
       </View>
 
@@ -1983,12 +2019,13 @@ export function AgentChatView({
           animationType="fade"
           onRequestClose={() => setDetailMenuVisible(false)}
         >
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Close task options"
-            style={styles.menuBackdrop}
-            onPress={() => setDetailMenuVisible(false)}
-          >
+          <View style={styles.menuBackdrop}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close task options"
+              style={StyleSheet.absoluteFill}
+              onPress={() => setDetailMenuVisible(false)}
+            />
             <View style={styles.menuCard}>
               {detail.actions?.map((action) => {
                 const tone = action.tone ?? 'default';
@@ -2056,7 +2093,7 @@ export function AgentChatView({
                 <Text style={styles.menuText}>Close</Text>
               </Pressable>
             </View>
-          </Pressable>
+          </View>
         </Modal>
       ) : null}
       <BuddyProfileCard
@@ -2151,8 +2188,10 @@ const makeStyles = ({ colors }: AppTheme) =>
     headerTitle: {
       color: colors.text,
       flexShrink: 1,
-      fontSize: 16,
-      fontWeight: '700',
+      fontFamily: fonts.serif,
+      fontSize: 18,
+      fontWeight: '600',
+      letterSpacing: -0.2,
       textAlign: 'left',
     },
     channelHash: {
@@ -2165,6 +2204,9 @@ const makeStyles = ({ colors }: AppTheme) =>
       textAlign: 'left',
     },
     headerSubtitleButton: {
+      alignItems: 'center',
+      flexDirection: 'row',
+      gap: 3,
       alignSelf: 'flex-start',
       maxWidth: '100%',
       minWidth: 0,
@@ -2289,10 +2331,12 @@ const makeStyles = ({ colors }: AppTheme) =>
       borderRadius: radius.pill,
       borderWidth: 1,
       bottom: spacing.md,
-      minHeight: layout.touchTarget,
-      paddingHorizontal: spacing.md,
-      justifyContent: 'center',
       position: 'absolute',
+    },
+    jumpInner: {
+      minHeight: layout.touchTarget,
+      justifyContent: 'center',
+      paddingHorizontal: spacing.md,
     },
     jumpText: {
       color: colors.accent,

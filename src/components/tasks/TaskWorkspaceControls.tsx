@@ -1,7 +1,18 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import {
+  Animated,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 
 import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { useEntrance, usePressScale } from '@/hooks/useMotion';
+import { haptic } from '@/lib/haptics';
 import {
   TASK_WORKSPACE_TABS,
   type TaskSortMode,
@@ -20,6 +31,86 @@ type Props = {
   onQueryChange: (value: string) => void;
 };
 
+type TabItem = (typeof TASK_WORKSPACE_TABS)[number];
+
+function TaskTab({
+  item,
+  selected,
+  onPress,
+}: {
+  item: TabItem;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  const styles = useStyles(makeStyles);
+  const [progress] = useState(() => new Animated.Value(selected ? 1 : 0));
+  const press = usePressScale(0.95);
+
+  useEffect(() => {
+    Animated.timing(progress, {
+      toValue: selected ? 1 : 0,
+      duration: 180,
+      useNativeDriver: true,
+    }).start();
+  }, [progress, selected]);
+
+  return (
+    <Pressable
+      accessibilityRole="tab"
+      accessibilityState={{ selected }}
+      hitSlop={3}
+      onPress={() => {
+        if (!selected) {
+          haptic('selection');
+        }
+
+        onPress();
+      }}
+      onPressIn={press.onPressIn}
+      onPressOut={press.onPressOut}
+    >
+      <Animated.View style={[styles.tab, press.animatedStyle]}>
+        <Animated.View
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, styles.tabBackground, { opacity: progress }]}
+        />
+        <Text style={[styles.tabText, selected && styles.tabTextSelected]}>{item.label}</Text>
+      </Animated.View>
+    </Pressable>
+  );
+}
+
+function SearchField({
+  query,
+  onChange,
+}: {
+  query: string;
+  onChange: (value: string) => void;
+}) {
+  const { colors } = useAppTheme();
+  const styles = useStyles(makeStyles);
+  const entrance = useEntrance({ offsetY: -4, duration: 160 });
+
+  return (
+    <Animated.View style={[styles.searchRow, entrance]}>
+      <Ionicons name="search-outline" size={16} color={colors.textFaint} />
+      <TextInput
+        value={query}
+        onChangeText={onChange}
+        placeholder="Search tasks"
+        accessibilityLabel="Search tasks"
+        placeholderTextColor={colors.textFaint}
+        selectionColor={colors.accent}
+        style={styles.searchInput}
+        autoCorrect={false}
+        autoFocus
+        returnKeyType="search"
+        maxLength={120}
+      />
+    </Animated.View>
+  );
+}
+
 export function TaskWorkspaceControls({
   tab,
   sort,
@@ -33,6 +124,8 @@ export function TaskWorkspaceControls({
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
   const isTaskTab = tab !== 'pulse';
+  const sortPress = usePressScale(0.92);
+  const searchPress = usePressScale(0.92);
 
   return (
     <View style={styles.wrap}>
@@ -44,78 +137,57 @@ export function TaskWorkspaceControls({
           showsHorizontalScrollIndicator={false}
           style={styles.tabsScroll}
         >
-          {TASK_WORKSPACE_TABS.map((item) => {
-            const selected = tab === item.id;
-
-            return (
-              <Pressable
-                key={item.id}
-                accessibilityRole="tab"
-                accessibilityState={{ selected }}
-                onPress={() => onSelectTab(item.id)}
-                style={({ pressed }) => [
-                  styles.tab,
-                  selected && styles.tabSelected,
-                  pressed && styles.pressed,
-                ]}
-              >
-                <Text style={[styles.tabText, selected && styles.tabTextSelected]}>
-                  {item.label}
-                </Text>
-              </Pressable>
-            );
-          })}
+          {TASK_WORKSPACE_TABS.map((item) => (
+            <TaskTab
+              key={item.id}
+              item={item}
+              selected={tab === item.id}
+              onPress={() => onSelectTab(item.id)}
+            />
+          ))}
         </ScrollView>
 
         {isTaskTab ? (
           <View style={styles.actions}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Sort tasks: ${sort}. Change sort order`}
-              hitSlop={8}
-              onPress={onCycleSort}
-              style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
-            >
-              <Ionicons name="swap-vertical-outline" size={19} color={colors.textMuted} />
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={searchOpen ? 'Close task search' : 'Search tasks'}
-              accessibilityState={{ expanded: searchOpen }}
-              hitSlop={8}
-              onPress={onToggleSearch}
-              style={({ pressed }) => [
-                styles.iconButton,
-                searchOpen && styles.iconButtonActive,
-                pressed && styles.pressed,
-              ]}
-            >
-              <Ionicons
-                name={searchOpen ? 'close-outline' : 'search-outline'}
-                size={19}
-                color={colors.textMuted}
-              />
-            </Pressable>
+            <Animated.View style={sortPress.animatedStyle}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Sort tasks: ${sort}. Change sort order`}
+                hitSlop={8}
+                onPress={() => {
+                  haptic('selection');
+                  onCycleSort();
+                }}
+                onPressIn={sortPress.onPressIn}
+                onPressOut={sortPress.onPressOut}
+                style={styles.iconButton}
+              >
+                <Ionicons name="swap-vertical-outline" size={19} color={colors.textMuted} />
+              </Pressable>
+            </Animated.View>
+            <Animated.View style={searchPress.animatedStyle}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={searchOpen ? 'Close task search' : 'Search tasks'}
+                accessibilityState={{ expanded: searchOpen }}
+                hitSlop={8}
+                onPress={onToggleSearch}
+                onPressIn={searchPress.onPressIn}
+                onPressOut={searchPress.onPressOut}
+                style={[styles.iconButton, searchOpen && styles.iconButtonActive]}
+              >
+                <Ionicons
+                  name={searchOpen ? 'close-outline' : 'search-outline'}
+                  size={19}
+                  color={searchOpen ? colors.accent : colors.textMuted}
+                />
+              </Pressable>
+            </Animated.View>
           </View>
         ) : null}
       </View>
 
-      {isTaskTab && searchOpen ? (
-        <View style={styles.searchRow}>
-          <Ionicons name="search-outline" size={16} color={colors.textFaint} />
-          <TextInput
-            value={query}
-            onChangeText={onQueryChange}
-            placeholder="Search tasks"
-            accessibilityLabel="Search tasks"
-            placeholderTextColor={colors.textFaint}
-            selectionColor={colors.accent}
-            style={styles.searchInput}
-            autoCorrect={false}
-            maxLength={120}
-          />
-        </View>
-      ) : null}
+      {isTaskTab && searchOpen ? <SearchField query={query} onChange={onQueryChange} /> : null}
     </View>
   );
 }
@@ -144,17 +216,18 @@ const makeStyles = ({ colors }: AppTheme) =>
       padding: 3,
     },
     tab: {
+      minHeight: 38,
+      justifyContent: 'center',
       paddingHorizontal: 11,
       paddingVertical: 8,
       borderRadius: radius.pill,
+      overflow: 'hidden',
     },
-    tabSelected: {
-      backgroundColor: colors.surface,
+    tabBackground: {
+      borderRadius: radius.pill,
       borderWidth: 1,
       borderColor: colors.border,
-    },
-    pressed: {
-      opacity: 0.7,
+      backgroundColor: colors.surface,
     },
     tabText: {
       color: colors.textMuted,
@@ -198,5 +271,6 @@ const makeStyles = ({ colors }: AppTheme) =>
       flex: 1,
       color: colors.text,
       fontSize: 14,
+      minHeight: 40,
     },
   });

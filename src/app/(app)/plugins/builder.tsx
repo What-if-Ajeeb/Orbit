@@ -4,6 +4,7 @@ import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -284,7 +285,7 @@ export default function PluginBuilderScreen() {
   }
 
   return (
-    <View style={styles.root}>
+    <KeyboardAvoidingView behavior="padding" style={styles.root}>
       <GlassBackdrop />
       <ScrollView
         contentContainerStyle={[
@@ -398,7 +399,7 @@ export default function PluginBuilderScreen() {
           {formatRelative(draft.updatedAt)}
         </Text>
       </ScrollView>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 

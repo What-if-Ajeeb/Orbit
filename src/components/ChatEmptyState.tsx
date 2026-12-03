@@ -1,8 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import { fonts, layout, radius, spacing, typography } from '@/theme';
+import { useEntrance, usePressScale } from '@/hooks/useMotion';
+import { fonts, radius, spacing, typography } from '@/theme';
 
 const STARTER_SUGGESTIONS = [
   'Explain a concept in simple terms',
@@ -19,6 +20,46 @@ type ChatEmptyStateProps = {
   onSuggestion: (prompt: string) => void;
 };
 
+function SuggestionRow({
+  prompt,
+  index,
+  last,
+  onPress,
+}: {
+  prompt: string;
+  index: number;
+  last: boolean;
+  onPress: () => void;
+}) {
+  const { colors } = useAppTheme();
+  const styles = useStyles(makeStyles);
+  const entrance = useEntrance({ delay: 90 + Math.min(index, 5) * 36, offsetY: 6 });
+  const press = usePressScale(0.98);
+
+  return (
+    <Animated.View style={entrance}>
+      <Animated.View style={press.animatedStyle}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Suggestion: ${prompt}`}
+          onPress={onPress}
+          onPressIn={press.onPressIn}
+          onPressOut={press.onPressOut}
+          style={({ pressed }) => [
+            styles.suggestion,
+            !last && styles.suggestionDivider,
+            pressed && styles.suggestionPressed,
+          ]}
+        >
+          <Text style={styles.suggestionIndex}>{String(index + 1).padStart(2, '0')}</Text>
+          <Text style={styles.suggestionText}>{prompt}</Text>
+          <Ionicons name="arrow-forward" size={15} color={colors.textFaint} />
+        </Pressable>
+      </Animated.View>
+    </Animated.View>
+  );
+}
+
 /** Calm starting point for a conversation with a small set of tappable prompts. */
 export function ChatEmptyState({
   title,
@@ -29,33 +70,44 @@ export function ChatEmptyState({
 }: ChatEmptyStateProps) {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
+  const headerEntrance = useEntrance({ offsetY: 6, duration: 240 });
 
   return (
     <View style={styles.container}>
-      <View style={styles.icon}>
-        <Ionicons name={iconName} size={28} color={colors.accent} />
-      </View>
+      <Animated.View style={[styles.intro, headerEntrance]}>
+        <View
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={styles.iconRing}
+        >
+          <View style={styles.icon}>
+            <Ionicons name={iconName} size={26} color={colors.accent} />
+          </View>
+        </View>
 
-      <Text accessibilityRole="header" style={styles.title}>
-        {title}
-      </Text>
-      <Text style={styles.description}>{description}</Text>
+        <Text style={styles.eyebrow}>NEW CONVERSATION</Text>
+
+        <Text accessibilityRole="header" style={styles.title}>
+          {title}
+        </Text>
+        <Text style={styles.description}>{description}</Text>
+      </Animated.View>
 
       {showSuggestions ? (
         <View style={styles.suggestions}>
-          <Text style={styles.suggestionsLabel}>Try asking</Text>
-          {STARTER_SUGGESTIONS.map((prompt) => (
-            <Pressable
-              key={prompt}
-              accessibilityRole="button"
-              accessibilityLabel={`Suggestion: ${prompt}`}
-              onPress={() => onSuggestion(prompt)}
-              style={({ pressed }) => [styles.suggestion, pressed && styles.pressed]}
-            >
-              <Text style={styles.suggestionText}>{prompt}</Text>
-              <Ionicons name="arrow-forward" size={15} color={colors.textFaint} />
-            </Pressable>
-          ))}
+          <Text style={styles.suggestionsLabel}>START WITH A PROMPT</Text>
+          <View style={styles.deck}>
+            {STARTER_SUGGESTIONS.map((prompt, index) => (
+              <SuggestionRow
+                key={prompt}
+                prompt={prompt}
+                index={index}
+                last={index === STARTER_SUGGESTIONS.length - 1}
+                onPress={() => onSuggestion(prompt)}
+              />
+            ))}
+          </View>
+          <Text style={styles.suggestionsFoot}>Or write your own message below.</Text>
         </View>
       ) : null}
     </View>
@@ -69,49 +121,90 @@ const makeStyles = ({ colors }: AppTheme) =>
       gap: spacing.sm,
       paddingVertical: spacing.xl,
     },
+    intro: {
+      alignItems: 'center',
+      gap: spacing.xs,
+    },
+    iconRing: {
+      alignItems: 'center',
+      borderColor: colors.border,
+      borderRadius: 39,
+      borderWidth: 1,
+      height: 78,
+      justifyContent: 'center',
+      marginBottom: spacing.xs,
+      width: 78,
+    },
     icon: {
       alignItems: 'center',
       backgroundColor: colors.accentSoft,
-      borderRadius: 28,
-      height: 56,
+      borderRadius: 29,
+      height: 58,
       justifyContent: 'center',
-      width: 56,
+      width: 58,
+    },
+    eyebrow: {
+      color: colors.accent,
+      ...typography.overline,
+      marginTop: 2,
     },
     title: {
       color: colors.text,
       fontFamily: fonts.serif,
-      ...typography.title,
+      fontSize: 30,
+      fontWeight: '600',
+      letterSpacing: -0.5,
+      lineHeight: 37,
+      marginTop: 2,
       textAlign: 'center',
     },
     description: {
       color: colors.textMuted,
       ...typography.bodySmall,
+      lineHeight: 20,
+      maxWidth: 400,
       textAlign: 'center',
     },
     suggestions: {
       alignSelf: 'stretch',
       gap: spacing.xs,
       marginTop: spacing.md,
-      maxWidth: 420,
+      maxWidth: 460,
       width: '100%',
     },
     suggestionsLabel: {
       color: colors.textFaint,
       ...typography.overline,
-      textAlign: 'center',
+      paddingHorizontal: spacing.xs,
+    },
+    deck: {
+      backgroundColor: colors.surface,
+      borderColor: colors.border,
+      borderRadius: radius.lg,
+      borderWidth: 1,
+      overflow: 'hidden',
     },
     suggestion: {
       alignItems: 'center',
-      backgroundColor: colors.surface,
-      borderColor: colors.border,
-      borderRadius: radius.md,
-      borderWidth: 1,
       flexDirection: 'row',
       gap: spacing.sm,
-      justifyContent: 'space-between',
-      minHeight: layout.touchTarget,
+      minHeight: 52,
       paddingHorizontal: spacing.md,
       paddingVertical: spacing.sm,
+    },
+    suggestionDivider: {
+      borderBottomColor: colors.border,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+    },
+    suggestionPressed: {
+      backgroundColor: colors.surfaceAlt,
+    },
+    suggestionIndex: {
+      color: colors.accent,
+      fontFamily: fonts.mono,
+      fontSize: 11,
+      letterSpacing: 0.6,
+      width: 22,
     },
     suggestionText: {
       color: colors.text,
@@ -119,7 +212,10 @@ const makeStyles = ({ colors }: AppTheme) =>
       fontSize: 14,
       lineHeight: 20,
     },
-    pressed: {
-      backgroundColor: colors.surfaceAlt,
+    suggestionsFoot: {
+      color: colors.textFaint,
+      ...typography.caption,
+      marginTop: 2,
+      textAlign: 'center',
     },
   });

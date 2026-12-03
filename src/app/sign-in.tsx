@@ -1,7 +1,8 @@
 import { useStyles, type AppTheme } from '@/context/theme';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { Link, router } from 'expo-router';
-import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { StyleSheet, Text, View, type TextInputInstance } from 'react-native';
 
 import { AuthShell } from '@/components/AuthShell';
 import { Button } from '@/components/Button';
@@ -14,6 +15,7 @@ import { spacing } from '@/theme';
 export default function SignInScreen() {
   const styles = useStyles(makeStyles);
   const { signIn } = useSession();
+  const passwordRef = useRef<TextInputInstance | null>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -53,10 +55,12 @@ export default function SignInScreen() {
         keyboardType="email-address"
         textContentType="emailAddress"
         returnKeyType="next"
+        onSubmitEditing={() => passwordRef.current?.focus()}
         editable={!isSubmitting}
       />
 
       <TextField
+        inputRef={passwordRef}
         label="Password"
         placeholder="Your password"
         value={password}
@@ -74,6 +78,8 @@ export default function SignInScreen() {
 
       <Button label="Sign in" onPress={handleSubmit} loading={isSubmitting} />
 
+      <View style={styles.footerRule} />
+
       <View style={styles.footer}>
         <Text style={styles.footerText}>New here?</Text>
         <Link href="/sign-up" style={styles.footerLink}>
@@ -81,9 +87,12 @@ export default function SignInScreen() {
         </Link>
       </View>
 
-      <Text style={styles.note}>
-        Local-first · account and sessions are stored in SQLite on your phone
-      </Text>
+      <View style={styles.noteRow}>
+        <Ionicons name="lock-closed-outline" size={13} color={styles.noteIcon.color} />
+        <Text style={styles.note}>
+          Local-first · account and sessions stay in SQLite on this phone
+        </Text>
+      </View>
     </AuthShell>
   );
 }
@@ -95,7 +104,11 @@ const makeStyles = ({ colors }: AppTheme) =>
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.xs,
-    marginTop: spacing.sm,
+  },
+  footerRule: {
+    backgroundColor: colors.border,
+    height: StyleSheet.hairlineWidth,
+    marginTop: spacing.xs,
   },
   footerText: {
     color: colors.textMuted,
@@ -106,11 +119,20 @@ const makeStyles = ({ colors }: AppTheme) =>
     fontSize: 15,
     fontWeight: '600',
   },
+  noteRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: spacing.xs + 1,
+    justifyContent: 'center',
+    marginTop: spacing.xs,
+  },
+  noteIcon: {
+    color: colors.textFaint,
+  },
   note: {
     color: colors.textFaint,
+    flexShrink: 1,
     fontSize: 12,
     lineHeight: 18,
-    textAlign: 'center',
-    marginTop: spacing.sm,
   },
   });

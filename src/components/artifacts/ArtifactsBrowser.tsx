@@ -4,6 +4,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import {
   Alert,
+  Animated,
   FlatList,
   Pressable,
   RefreshControl,
@@ -24,6 +25,8 @@ import { useSession } from '@/context/auth';
 import { useSidebar } from '@/context/sidebar';
 import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
 import { useBottomContentInset } from '@/hooks/useBottomContentInset';
+import { useEntrance, usePressScale } from '@/hooks/useMotion';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import {
   ArtifactStore,
   artifactTypeLabel,
@@ -32,7 +35,9 @@ import {
   type ArtifactType,
 } from '@/lib/artifacts';
 import { formatDateTime } from '@/lib/dates';
-import { fonts, radius, spacing } from '@/theme';
+import { haptic } from '@/lib/haptics';
+import { animateNextLayout } from '@/lib/layout-animation';
+import { fonts, layout, radius, spacing } from '@/theme';
 
 const FILTERS: { id: ArtifactFilter; label: string }[] = [
   { id: 'all', label: 'All' },
@@ -57,6 +62,109 @@ type ArtifactsBrowserProps = {
   emptyMessage?: string;
 };
 
+function ArtifactRow({
+  item,
+  index,
+  onOpen,
+  onDelete,
+}: {
+  item: ArtifactSummary;
+  index: number;
+  onOpen: () => void;
+  onDelete: () => void;
+}) {
+  const { colors } = useAppTheme();
+  const styles = useStyles(makeStyles);
+  const entrance = useEntrance({
+    delay: Math.min(index, 8) * 28,
+    offsetY: 6,
+    duration: 190,
+  });
+  const press = usePressScale(0.985);
+  const label = artifactTypeLabel(item.type);
+
+  return (
+    <Animated.View style={entrance}>
+      <Animated.View style={press.animatedStyle}>
+        <View style={styles.row}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Open ${item.title}, ${label} version ${item.currentVersion}`}
+            accessibilityHint="Long press, or use the More button, to delete."
+            accessibilityActions={[{ name: 'delete', label: 'Delete deliverable' }]}
+            onAccessibilityAction={(event) => {
+              if (event.nativeEvent.actionName === 'delete') {
+                onDelete();
+              }
+            }}
+            onPress={onOpen}
+            onPressIn={press.onPressIn}
+            onPressOut={press.onPressOut}
+            onLongPress={onDelete}
+            style={styles.rowMain}
+          >
+            <View style={styles.iconWrap}>
+              <Ionicons name={TYPE_ICONS[item.type]} size={20} color={colors.accent} />
+            </View>
+            <View style={styles.rowText}>
+              <Text numberOfLines={1} style={styles.rowTitle}>
+                {item.title}
+              </Text>
+              <Text style={styles.rowMeta}>
+                {label} · v{item.currentVersion} · {formatDateTime(item.updatedAt)}
+              </Text>
+            </View>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`More options for ${item.title}`}
+            hitSlop={8}
+            onPress={onDelete}
+            style={({ pressed }) => [styles.rowAction, pressed && styles.rowActionPressed]}
+          >
+            <Ionicons name="ellipsis-horizontal" size={18} color={colors.textFaint} />
+          </Pressable>
+        </View>
+      </Animated.View>
+    </Animated.View>
+  );
+}
+
+function FilterChip({
+  label,
+  active,
+  onPress,
+}: {
+  label: string;
+  active: boolean;
+  onPress: () => void;
+}) {
+  const styles = useStyles(makeStyles);
+  const press = usePressScale(0.96);
+
+  return (
+    <Animated.View style={press.animatedStyle}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ selected: active }}
+        hitSlop={2}
+        onPress={() => {
+          if (!active) {
+            haptic('selection');
+          }
+
+          onPress();
+        }}
+        onPressIn={press.onPressIn}
+        onPressOut={press.onPressOut}
+        style={[styles.filterChip, active && styles.filterChipActive]}
+      >
+        <Text style={[styles.filterText, active && styles.filterTextActive]}>{label}</Text>
+      </Pressable>
+    </Animated.View>
+  );
+}
+
 /**
  * Shared artifact library used by Artifacts and Make. Make adds starter
  * templates above the same versioned, user-scoped deliverable list, so both
@@ -78,6 +186,7 @@ export function ArtifactsBrowser({
   const { user } = useSession();
   const { open: openSidebar } = useSidebar();
   const store = useMemo(() => new ArtifactStore(db), [db]);
+  const reducedMotion = useReducedMotion();
 
   const [items, setItems] = useState<ArtifactSummary[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -148,7 +257,13 @@ export function ArtifactsBrowser({
               void (async () => {
                 try {
                   await store.remove(user.id, item.id);
+
+                  if (!reducedMotion) {
+                    animateNextLayout();
+                  }
+
                   setItems((previous) => previous.filter((entry) => entry.id !== item.id));
+                  haptic('warning');
                 } catch (deleteError) {
                   console.warn('Could not delete artifact.', deleteError);
                   setError('Could not delete this artifact.');
@@ -159,7 +274,7 @@ export function ArtifactsBrowser({
         ]
       );
     },
-    [store, user]
+    [reducedMotion, store, user]
   );
 
   const openArtifact = useCallback(
@@ -180,29 +295,13 @@ export function ArtifactsBrowser({
       <FlatList
         data={visibleItems}
         keyExtractor={(item) => item.id}
-        renderItem={({ item }) => (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Open ${item.title}, ${artifactTypeLabel(item.type)} version ${item.currentVersion}`}
-            accessibilityHint="Long press to delete."
-            onPress={() => openArtifact(item.id)}
-            onLongPress={() => confirmDelete(item)}
-            style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
-          >
-            <View style={styles.iconWrap}>
-              <Ionicons name={TYPE_ICONS[item.type]} size={20} color={colors.accent} />
-            </View>
-            <View style={styles.rowText}>
-              <Text numberOfLines={1} style={styles.rowTitle}>
-                {item.title}
-              </Text>
-              <Text style={styles.rowMeta}>
-                {artifactTypeLabel(item.type)} · v{item.currentVersion} ·{' '}
-                {formatDateTime(item.updatedAt)}
-              </Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={colors.textFaint} />
-          </Pressable>
+        renderItem={({ item, index }) => (
+          <ArtifactRow
+            item={item}
+            index={index}
+            onOpen={() => openArtifact(item.id)}
+            onDelete={() => confirmDelete(item)}
+          />
         )}
         ListHeaderComponent={
           <View style={styles.headerBlock}>
@@ -228,23 +327,20 @@ export function ArtifactsBrowser({
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.filters}
             >
-              {FILTERS.map((option) => {
-                const active = filter === option.id;
+              {FILTERS.map((option) => (
+                <FilterChip
+                  key={option.id}
+                  label={option.label}
+                  active={filter === option.id}
+                  onPress={() => {
+                    if (!reducedMotion) {
+                      animateNextLayout();
+                    }
 
-                return (
-                  <Pressable
-                    key={option.id}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: active }}
-                    onPress={() => setFilter(option.id)}
-                    style={[styles.filterChip, active && styles.filterChipActive]}
-                  >
-                    <Text style={[styles.filterText, active && styles.filterTextActive]}>
-                      {option.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
+                    setFilter(option.id);
+                  }}
+                />
+              ))}
             </ScrollView>
 
             {headerExtra}
@@ -300,7 +396,10 @@ const makeStyles = ({ colors }: AppTheme) =>
       backgroundColor: colors.background,
     },
     content: {
-      paddingHorizontal: spacing.md,
+      width: '100%',
+      maxWidth: layout.contentMaxWidth,
+      alignSelf: 'center',
+      paddingHorizontal: layout.gutter,
     },
     headerBlock: {
       gap: spacing.md,
@@ -337,20 +436,32 @@ const makeStyles = ({ colors }: AppTheme) =>
       gap: spacing.sm,
     },
     row: {
-      minHeight: 72,
       flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
+      alignItems: 'stretch',
       marginBottom: spacing.sm,
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.sm,
       borderRadius: radius.md,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: colors.border,
       backgroundColor: colors.surface,
+      overflow: 'hidden',
     },
-    rowPressed: {
-      opacity: 0.75,
+    rowMain: {
+      flex: 1,
+      minHeight: 72,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.sm,
+    },
+    rowAction: {
+      width: layout.iconButton,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderRadius: radius.sm,
+    },
+    rowActionPressed: {
+      backgroundColor: colors.surfaceAlt,
     },
     iconWrap: {
       width: 40,

@@ -2,6 +2,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -86,7 +87,7 @@ export default function BuddyCustomizeScreen() {
   }
 
   return (
-    <View style={styles.root}>
+    <KeyboardAvoidingView behavior="padding" style={styles.root}>
       <GlassBackdrop />
       <BuddyDetailHeader title="Customize Buddy" />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
@@ -151,7 +152,7 @@ export default function BuddyCustomizeScreen() {
         </Pressable>
         {status ? <Text style={styles.status}>{status}</Text> : null}
       </ScrollView>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 

@@ -1,11 +1,14 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, usePathname } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useBottomNavigation } from '@/context/bottom-navigation';
 import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { useEntrance, usePressScale } from '@/hooks/useMotion';
 import { isNavPathActive, type BottomNavSlot } from '@/lib/bottom-navigation';
+import { haptic } from '@/lib/haptics';
 import { layout, radius, spacing, typography } from '@/theme';
 
 /** Shared with the app layout so main-screen content is never covered by the pill. */
@@ -37,6 +40,54 @@ function activeIconFor(icon: string): string {
   return icon.endsWith('-outline') ? icon.slice(0, -'-outline'.length) : icon;
 }
 
+type SlotLayout = { x: number; width: number };
+
+function NavSlot({
+  slot,
+  active,
+  disabled,
+  onSelect,
+  onMeasure,
+}: {
+  slot: BottomNavSlot;
+  active: boolean;
+  disabled: boolean;
+  onSelect: () => void;
+  onMeasure: (layout: SlotLayout) => void;
+}) {
+  const { colors } = useAppTheme();
+  const styles = useStyles(makeStyles);
+  const press = usePressScale(0.94);
+
+  return (
+    <Pressable
+      accessibilityRole="tab"
+      accessibilityLabel={`Open ${slot.destination.label}`}
+      accessibilityState={{ selected: active }}
+      disabled={disabled}
+      onLayout={(event) => {
+        const { x, width } = event.nativeEvent.layout;
+        onMeasure({ x, width });
+      }}
+      onPress={onSelect}
+      onPressIn={press.onPressIn}
+      onPressOut={press.onPressOut}
+      style={styles.slot}
+    >
+      <Animated.View style={[styles.slotContent, press.animatedStyle]}>
+        <Ionicons
+          name={navIcon(active ? activeIconFor(slot.destination.icon) : slot.destination.icon)}
+          size={20}
+          color={active ? colors.accent : colors.textMuted}
+        />
+        <Text numberOfLines={1} style={[styles.label, active && styles.labelActive]}>
+          {slot.destination.label}
+        </Text>
+      </Animated.View>
+    </Pressable>
+  );
+}
+
 /** Floating three-slot pill. Also reused, without positioning, by Settings preview. */
 export function BottomNavigationBar({
   slots,
@@ -44,9 +95,50 @@ export function BottomNavigationBar({
   onSelect,
   preview = false,
 }: BottomNavigationBarProps) {
-  const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
+  const entrance = useEntrance({ offsetY: 14, duration: 260, delay: 40 });
+  const activeIndex = activePath
+    ? slots.findIndex((slot) => isNavPathActive(activePath, slot.destination.href))
+    : -1;
+  const [layouts, setLayouts] = useState<Record<number, SlotLayout>>({});
+  const [translateX] = useState(() => new Animated.Value(0));
+  const [indicatorWidth] = useState(() => new Animated.Value(0));
+  const positionedRef = useRef(false);
+  const activeLayout = activeIndex >= 0 ? layouts[activeIndex] : undefined;
+
+  useEffect(() => {
+    if (!activeLayout) {
+      return;
+    }
+
+    indicatorWidth.setValue(activeLayout.width);
+
+    if (!positionedRef.current) {
+      translateX.setValue(activeLayout.x);
+      positionedRef.current = true;
+      return;
+    }
+
+    Animated.spring(translateX, {
+      toValue: activeLayout.x,
+      speed: 20,
+      bounciness: 5,
+      useNativeDriver: true,
+    }).start();
+  }, [activeLayout, indicatorWidth, translateX]);
+
+  function measureSlot(index: number, next: SlotLayout) {
+    setLayouts((previous) => {
+      const current = previous[index];
+
+      if (current && current.x === next.x && current.width === next.width) {
+        return previous;
+      }
+
+      return { ...previous, [index]: next };
+    });
+  }
 
   return (
     <View
@@ -57,36 +149,47 @@ export function BottomNavigationBar({
         !preview && { bottom: Math.max(insets.bottom, spacing.sm) },
       ]}
     >
-      <View accessibilityRole="tablist" testID="bottom-navigation-pill" style={styles.pill}>
-        {slots.map((slot) => {
-          const active = activePath ? isNavPathActive(activePath, slot.destination.href) : false;
+      <Animated.View
+        accessibilityRole="tablist"
+        testID="bottom-navigation-pill"
+        style={[styles.pill, entrance]}
+      >
+        {activeLayout ? (
+          <Animated.View
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            pointerEvents="none"
+            style={[
+              styles.indicator,
+              {
+                width: indicatorWidth,
+                transform: [{ translateX }],
+              },
+            ]}
+          />
+        ) : null}
+
+        {slots.map((slot, index) => {
+          const active = index === activeIndex;
 
           return (
-            <Pressable
+            <NavSlot
               key={slot.index}
-              accessibilityRole="tab"
-              accessibilityLabel={`Open ${slot.destination.label}`}
-              accessibilityState={{ selected: active }}
+              slot={slot}
+              active={active}
               disabled={preview || !onSelect}
-              onPress={() => onSelect?.(slot)}
-              style={({ pressed }) => [
-                styles.slot,
-                pressed && !preview && styles.pressed,
-                active && styles.slotActive,
-              ]}
-            >
-              <Ionicons
-                name={navIcon(active ? activeIconFor(slot.destination.icon) : slot.destination.icon)}
-                size={20}
-                color={active ? colors.accent : colors.textMuted}
-              />
-              <Text numberOfLines={1} style={[styles.label, active && styles.labelActive]}>
-                {slot.destination.label}
-              </Text>
-            </Pressable>
+              onMeasure={(next) => measureSlot(index, next)}
+              onSelect={() => {
+                if (!active) {
+                  haptic('selection');
+                }
+
+                onSelect?.(slot);
+              }}
+            />
           );
         })}
-      </View>
+      </Animated.View>
     </View>
   );
 }
@@ -135,19 +238,27 @@ const makeStyles = ({ colors, glass }: AppTheme) =>
       borderColor: glass.border,
       backgroundColor: colors.surface,
     },
+    indicator: {
+      position: 'absolute',
+      top: spacing.xs,
+      bottom: spacing.xs,
+      left: 0,
+      borderRadius: radius.md,
+      backgroundColor: colors.accentSoft,
+    },
     slot: {
       flex: 1,
       minHeight: layout.touchTarget,
       alignItems: 'center',
       justifyContent: 'center',
-      gap: 2,
       borderRadius: radius.md,
     },
-    slotActive: {
-      backgroundColor: colors.accentSoft,
-    },
-    pressed: {
-      opacity: 0.72,
+    slotContent: {
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 2,
+      paddingHorizontal: 4,
+      maxWidth: '100%',
     },
     label: {
       color: colors.textMuted,

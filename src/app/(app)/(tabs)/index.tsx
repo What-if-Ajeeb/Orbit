@@ -6,6 +6,7 @@ import { useCallback, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { FormError } from '@/components/FormError';
 import { GlassBackdrop } from '@/components/GlassBackdrop';
 import { GlassView } from '@/components/GlassView';
 import { SidebarButton } from '@/components/SidebarButton';
@@ -16,7 +17,10 @@ import { usePluginSnapshot } from '@/context/plugins';
 import { useSidebar } from '@/context/sidebar';
 import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
 import { useBottomContentInset } from '@/hooks/useBottomContentInset';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { isAiConfigured, loadAiSettings } from '@/lib/ai/settings';
+import { haptic } from '@/lib/haptics';
+import { animateNextLayout } from '@/lib/layout-animation';
 import { loadMonitorSettings } from '@/lib/monitoring/settings';
 import { DIAGNOSTICS_PLUGIN_ID } from '@/lib/plugins/builtins';
 import { completeTask, getTaskStats, listTasks, reopenTask, type Task, type TaskStats } from '@/lib/tasks';
@@ -93,12 +97,14 @@ export default function HomeScreen() {
   const { user } = useSession();
   const snapshot = usePluginSnapshot();
   const { open: openSidebar } = useSidebar();
+  const reducedMotion = useReducedMotion();
   const [tasks, setTasks] = useState<Task[]>([]);
   const [stats, setStats] = useState<TaskStats | null>(null);
   const [aiReady, setAiReady] = useState(false);
   const [monitoringEnabled, setMonitoringEnabled] = useState(true);
   const [isLoaded, setIsLoaded] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!user) return;
@@ -115,8 +121,10 @@ export default function HomeScreen() {
       setStats(nextStats);
       setAiReady(isAiConfigured(settings));
       setMonitoringEnabled(monitorSettings.enabled);
+      setError(null);
     } catch (loadError) {
       console.warn('Could not load the dashboard.', loadError);
+      setError('Could not load your dashboard. Pull to refresh or try again.');
     } finally {
       setIsLoaded(true);
     }
@@ -161,6 +169,26 @@ export default function HomeScreen() {
   async function toggleTask(task: Task) {
     if (!user) return;
 
+    // Home only lists open tasks, so completing removes the row immediately
+    // instead of waiting for the refetch to replace the whole list.
+    if (task.status !== 'done') {
+      if (!reducedMotion) {
+        animateNextLayout();
+      }
+
+      setTasks((previous) => previous.filter((entry) => entry.id !== task.id));
+      setStats((previous) =>
+        previous
+          ? {
+              ...previous,
+              openCount: Math.max(0, previous.openCount - 1),
+              doneCount: previous.doneCount + 1,
+            }
+          : previous
+      );
+      haptic('success');
+    }
+
     try {
       if (task.status === 'done') {
         await reopenTask(db, user.id, task.id);
@@ -170,6 +198,8 @@ export default function HomeScreen() {
       await load();
     } catch (toggleError) {
       console.warn('Could not update the task.', toggleError);
+      setError('Could not update that task. It has been restored.');
+      await load();
     }
   }
 
@@ -219,10 +249,18 @@ export default function HomeScreen() {
           {getGreeting()}, {firstName}
         </Text>
         <Text style={styles.subGreeting}>
-          {stats && stats.dueToday > 0
-            ? `You have ${stats.dueToday} task${stats.dueToday === 1 ? '' : 's'} due today.`
-            : 'Your personal agent is ready.'}
+          {!isLoaded
+            ? 'Checking your day…'
+            : stats && stats.dueToday > 0
+              ? `You have ${stats.dueToday} task${stats.dueToday === 1 ? '' : 's'} due today.`
+              : 'Your personal agent is ready.'}
         </Text>
+
+        {error ? (
+          <View style={styles.errorWrap}>
+            <FormError message={error} onDismiss={() => setError(null)} />
+          </View>
+        ) : null}
 
         {/* Agent card */}
         <GlassView style={styles.agentCard}>
@@ -241,8 +279,12 @@ export default function HomeScreen() {
                 <View
                   style={[styles.statusDot, { backgroundColor: aiReady ? colors.success : colors.warning }]}
                 />
-                <Text style={styles.statusText}>
-                  {aiReady ? 'AI configured · Personal Agent' : 'Local mode · basic commands'}
+                <Text accessibilityLiveRegion="polite" style={styles.statusText}>
+                  {!isLoaded
+                    ? 'Checking agent…'
+                    : aiReady
+                      ? 'AI configured · Personal Agent'
+                      : 'Local mode · basic commands'}
                 </Text>
               </View>
             </View>
@@ -449,6 +491,9 @@ const makeStyles = ({ colors }: AppTheme) =>
       color: colors.textMuted,
       fontSize: 15,
       marginTop: 4,
+      marginBottom: spacing.md,
+    },
+    errorWrap: {
       marginBottom: spacing.md,
     },
     agentCard: {

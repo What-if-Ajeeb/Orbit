@@ -2,10 +2,11 @@ import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Animated,
   Platform,
   Pressable,
   RefreshControl,
@@ -16,6 +17,7 @@ import {
   TextInput,
   View,
   type ScrollViewInstance,
+  type TextInputInstance,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -34,12 +36,16 @@ import { useSession } from '@/context/auth';
 import { useSidebar } from '@/context/sidebar';
 import { useTabletLayout } from '@/context/tablet-layout';
 import { useBottomContentInset } from '@/hooks/useBottomContentInset';
+import { useEntrance } from '@/hooks/useMotion';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { AgentTask } from '@/lib/agent-runtime/types';
 import {
   listAgentTaskAttemptTaskIds,
   listAgentTasks,
 } from '@/lib/agent-runtime/task-manager';
 import { parseTaskText } from '@/lib/dates';
+import { haptic } from '@/lib/haptics';
+import { animateNextLayout } from '@/lib/layout-animation';
 import {
   completeTask,
   createTask,
@@ -69,6 +75,12 @@ type PersonalSection = {
 };
 
 type AgentSection = TaskGroup & { data: AgentTask[] };
+
+function TabScaffold({ children }: { children: ReactNode }) {
+  const entrance = useEntrance({ offsetY: 6, duration: 180 });
+
+  return <Animated.View style={[{ flex: 1 }, entrance]}>{children}</Animated.View>;
+}
 
 export default function TasksScreen() {
   const { colors } = useAppTheme();
@@ -100,6 +112,8 @@ export default function TasksScreen() {
   const activeListRef = useRef<SectionList<AgentTask, AgentSection>>(null);
   const upNextListRef = useRef<SectionList<Task, PersonalSection>>(null);
   const resolvedListRef = useRef<ScrollViewInstance>(null);
+  const addInputRef = useRef<TextInputInstance | null>(null);
+  const reducedMotion = useReducedMotion();
 
   const showSplit = layout.isTablet || (Platform.OS === 'web' && layout.width >= 900);
 
@@ -281,6 +295,12 @@ export default function TasksScreen() {
       });
 
       setNewTaskText('');
+      haptic('success');
+
+      if (!reducedMotion) {
+        animateNextLayout();
+      }
+
       await load();
     } catch (addError) {
       setError(addError instanceof Error ? addError.message : 'Could not add the task.');
@@ -295,6 +315,12 @@ export default function TasksScreen() {
         await reopenTask(db, activeUser.id, task.id);
       } else {
         await completeTask(db, activeUser.id, task.id);
+      }
+
+      haptic(task.status === 'done' ? 'light' : 'success');
+
+      if (!reducedMotion) {
+        animateNextLayout();
       }
 
       await load();
@@ -312,7 +338,12 @@ export default function TasksScreen() {
         onPress: () => {
           void (async () => {
             try {
+              if (!reducedMotion) {
+                animateNextLayout();
+              }
+
               await deleteTask(db, activeUser.id, task.id);
+              haptic('warning');
               await load();
             } catch (deleteError) {
               setError(deleteError instanceof Error ? deleteError.message : 'Could not delete the task.');
@@ -365,7 +396,7 @@ export default function TasksScreen() {
         }}
       />
 
-      <Text style={styles.summary}>
+      <Text accessibilityLiveRegion="polite" style={styles.summary}>
         {tab === 'active'
           ? `${activeCount} active · ${resolvedAgentCount} resolved`
           : tab === 'up-next'
@@ -384,6 +415,7 @@ export default function TasksScreen() {
       {tab === 'up-next' ? (
         <View style={styles.addRow}>
           <TextInput
+            ref={addInputRef}
             value={newTaskText}
             onChangeText={setNewTaskText}
             placeholder="Add task — try “pay bill tomorrow 5pm”"
@@ -460,6 +492,8 @@ export default function TasksScreen() {
                 ? 'No agent tasks match your search.'
                 : 'Agent work will appear here as Orbit runs tasks.'
             }
+            actionLabel={query ? undefined : 'Ask Orbit'}
+            onAction={query ? undefined : () => router.navigate('/chat')}
           />
         )
       }
@@ -498,7 +532,15 @@ export default function TasksScreen() {
             message={
               query
                 ? 'Try a different search.'
-                : 'Add a task above, or ask Orbit to create one.'
+                : 'Add a task, or ask Orbit to create one.'
+            }
+            actionLabel={query ? undefined : 'Add a task'}
+            onAction={
+              query
+                ? undefined
+                : () => {
+                    addInputRef.current?.focus();
+                  }
             }
           />
         )
@@ -589,7 +631,10 @@ export default function TasksScreen() {
       <View style={styles.root}>
         <GlassBackdrop />
         <View style={styles.split}>
-          <View style={styles.splitList}>{header}{list}</View>
+          <View style={styles.splitList}>
+            {header}
+            <TabScaffold key={tab}>{list}</TabScaffold>
+          </View>
           <View style={styles.splitDetail}>
             {selectedTaskId ? (
               <TaskDetail
@@ -623,7 +668,7 @@ export default function TasksScreen() {
     <View style={styles.root}>
       <GlassBackdrop />
       {header}
-      {list}
+      <TabScaffold key={tab}>{list}</TabScaffold>
     </View>
   );
 }

@@ -1,7 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { useEntrance, usePressScale, usePulse } from '@/hooks/useMotion';
 import type { AgentTask } from '@/lib/agent-runtime/types';
 import { describeAgentTask, statusLabel, toneForStatus, type TaskTone } from '@/lib/task-workspace';
 import { radius, spacing } from '@/theme';
@@ -9,8 +10,12 @@ import { radius, spacing } from '@/theme';
 type Props = {
   task: AgentTask;
   selected?: boolean;
+  /** Position within its group; used only to stagger the first entrance. */
+  index?: number;
   onPress: () => void;
 };
+
+const LIVE_STATUSES = new Set(['running', 'awaiting_approval', 'needs_review']);
 
 function toneColor(colors: AppTheme['colors'], tone: TaskTone): string {
   switch (tone) {
@@ -38,49 +43,65 @@ function toneBackground(colors: AppTheme['colors'], tone: TaskTone): string {
   }
 }
 
-export function AgentTaskRow({ task, selected = false, onPress }: Props) {
+export function AgentTaskRow({ task, selected = false, index = 0, onPress }: Props) {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
   const tone = toneForStatus(task.status);
   const label = statusLabel(task.status);
   const description = describeAgentTask(task);
+  const entrance = useEntrance({
+    delay: Math.min(index, 6) * 26,
+    offsetY: 5,
+    duration: 180,
+  });
+  const press = usePressScale(0.985);
+  const pulse = usePulse(LIVE_STATUSES.has(task.status), 0.35, 1, 1100);
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${task.title}, ${label}. ${description}`}
-      accessibilityState={{ selected }}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.row,
-        selected && styles.rowSelected,
-        pressed && styles.pressed,
-      ]}
-    >
-      <View
-        accessibilityRole="image"
-        accessibilityLabel={`${label} status`}
-        style={[styles.checkbox, { borderColor: toneColor(colors, tone) }]}
-      >
-        <View style={[styles.checkboxDot, { backgroundColor: toneColor(colors, tone) }]} />
-      </View>
-
-      <View style={styles.body}>
-        <View style={styles.titleRow}>
-          <Text numberOfLines={1} style={styles.title}>
-            {task.title}
-          </Text>
-          <View style={[styles.status, { backgroundColor: toneBackground(colors, tone) }]}>
-            <Text style={[styles.statusText, { color: toneColor(colors, tone) }]}>{label}</Text>
+    <Animated.View style={entrance}>
+      <Animated.View style={press.animatedStyle}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${task.title}, ${label}. ${description}`}
+          accessibilityState={{ selected }}
+          onPress={onPress}
+          onPressIn={press.onPressIn}
+          onPressOut={press.onPressOut}
+          style={[styles.row, selected && styles.rowSelected]}
+        >
+          <View
+            accessibilityRole="image"
+            accessibilityLabel={`${label} status`}
+            style={[styles.checkbox, { borderColor: toneColor(colors, tone) }]}
+          >
+            <Animated.View
+              style={[
+                styles.checkboxDot,
+                { backgroundColor: toneColor(colors, tone), opacity: pulse },
+              ]}
+            />
           </View>
-        </View>
-        <Text numberOfLines={2} style={styles.description}>
-          {description}
-        </Text>
-      </View>
 
-      <Ionicons name="chevron-forward" size={17} color={colors.textFaint} />
-    </Pressable>
+          <View style={styles.body}>
+            <View style={styles.titleRow}>
+              <Text numberOfLines={1} style={styles.title}>
+                {task.title}
+              </Text>
+              <View style={[styles.status, { backgroundColor: toneBackground(colors, tone) }]}>
+                <Text style={[styles.statusText, { color: toneColor(colors, tone) }]}>
+                  {label}
+                </Text>
+              </View>
+            </View>
+            <Text numberOfLines={2} style={styles.description}>
+              {description}
+            </Text>
+          </View>
+
+          <Ionicons name="chevron-forward" size={17} color={colors.textFaint} />
+        </Pressable>
+      </Animated.View>
+    </Animated.View>
   );
 }
 
