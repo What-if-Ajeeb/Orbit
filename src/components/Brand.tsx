@@ -1,51 +1,35 @@
-import { View } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
 
-import { useAppTheme } from '@/context/theme';
+const LOGO_MARK = require('../../assets/brand/logo-mark.png');
 
 type BrandProps = {
   size?: number;
 };
 
 /**
- * A tiny planet + ring mark drawn with plain views, so it stays crisp at any
- * size without extra icon/font assets.
+ * The ORBIT robot-orbit mark. It is rendered without a background tile so the
+ * artwork sits directly on the current surface instead of carrying a black
+ * square into light themes.
  */
 export function Brand({ size = 56 }: BrandProps) {
-  const { colors } = useAppTheme();
-
   return (
-    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-      <View
-        style={{
-          position: 'absolute',
-          width: size,
-          height: size,
-          borderRadius: size / 2,
-          backgroundColor: colors.accentSoft,
-          borderWidth: 1,
-          borderColor: colors.border,
-        }}
-      />
-      <View
-        style={{
-          width: size * 0.4,
-          height: size * 0.4,
-          borderRadius: size * 0.2,
-          backgroundColor: colors.accent,
-        }}
-      />
-      <View
-        style={{
-          position: 'absolute',
-          width: size * 0.88,
-          height: size * 0.3,
-          borderRadius: size * 0.15,
-          borderWidth: Math.max(1.5, size * 0.035),
-          borderColor: colors.accent,
-          transform: [{ rotate: '-20deg' }],
-          opacity: 0.85,
-        }}
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={[styles.wrap, { width: size, height: size }]}
+    >
+      <Image
+        resizeMode="contain"
+        source={LOGO_MARK}
+        style={{ width: size, height: size }}
       />
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  wrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});

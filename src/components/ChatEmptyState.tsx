@@ -1,6 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { Brand } from '@/components/Brand';
 import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
 import { useEntrance, usePressScale } from '@/hooks/useMotion';
 import { fonts, radius, spacing, typography } from '@/theme';
@@ -64,7 +65,7 @@ function SuggestionRow({
 export function ChatEmptyState({
   title,
   description,
-  iconName = 'sparkles-outline',
+  iconName,
   showSuggestions = true,
   onSuggestion,
 }: ChatEmptyStateProps) {
@@ -75,15 +76,21 @@ export function ChatEmptyState({
   return (
     <View style={styles.container}>
       <Animated.View style={[styles.intro, headerEntrance]}>
-        <View
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-          style={styles.iconRing}
-        >
-          <View style={styles.icon}>
-            <Ionicons name={iconName} size={26} color={colors.accent} />
+        {iconName ? (
+          <View
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            style={styles.iconRing}
+          >
+            <View style={styles.icon}>
+              <Ionicons name={iconName} size={26} color={colors.accent} />
+            </View>
           </View>
-        </View>
+        ) : (
+          <View style={styles.brandMark}>
+            <Brand size={68} />
+          </View>
+        )}
 
         <Text style={styles.eyebrow}>NEW CONVERSATION</Text>
 
@@ -134,6 +141,9 @@ const makeStyles = ({ colors }: AppTheme) =>
       justifyContent: 'center',
       marginBottom: spacing.xs,
       width: 78,
+    },
+    brandMark: {
+      marginBottom: spacing.xs,
     },
     icon: {
       alignItems: 'center',
