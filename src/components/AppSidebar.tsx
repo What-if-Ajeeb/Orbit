@@ -92,6 +92,33 @@ export function chatLink(params: Record<string, string | number>): Href {
   return `/chat?${query}&t=${Date.now()}` as Href;
 }
 
+/** Compact age for the recent-chat rows; older items simply omit the stamp. */
+function recentAge(updatedAt: number): string | null {
+  const elapsed = Date.now() - updatedAt;
+
+  if (!Number.isFinite(elapsed) || elapsed < 0) {
+    return null;
+  }
+
+  if (elapsed < 60_000) {
+    return 'now';
+  }
+
+  if (elapsed < 3_600_000) {
+    return `${Math.floor(elapsed / 60_000)}m`;
+  }
+
+  if (elapsed < 86_400_000) {
+    return `${Math.floor(elapsed / 3_600_000)}h`;
+  }
+
+  if (elapsed < 604_800_000) {
+    return `${Math.floor(elapsed / 86_400_000)}d`;
+  }
+
+  return null;
+}
+
 export function isNavActive(pathname: string, href: Href): boolean {
   const target = String(href);
 
@@ -230,11 +257,14 @@ export function SidebarContent({
   return (
     <View style={[styles.content, collapsed && styles.contentRail, style]}>
       <View style={[styles.headerRow, collapsed && styles.headerRowRail]}>
-        <Brand size={30} />
+        <Brand size={collapsed ? 34 : 38} />
         {!collapsed ? (
-          <Text accessibilityRole="header" style={styles.wordmark}>
-            ORBIT
-          </Text>
+          <View style={styles.wordmarkBlock}>
+            <Text accessibilityRole="header" style={styles.wordmark}>
+              ORBIT
+            </Text>
+            <Text style={styles.wordmarkCaption}>PRIVATE · ON-DEVICE</Text>
+          </View>
         ) : null}
         {onCollapse ? (
           <Pressable
@@ -256,12 +286,31 @@ export function SidebarContent({
         ) : null}
       </View>
 
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Start a new chat"
+        onPress={() => navigate(chatLink({ n: 1 }))}
+        style={({ pressed }) => [
+          styles.newChat,
+          collapsed && styles.newChatRail,
+          pressed && styles.pressed,
+        ]}
+      >
+        <Ionicons name="add" size={19} color={colors.onInverse} />
+        {!collapsed ? <Text style={styles.newChatText}>New chat</Text> : null}
+      </Pressable>
+
       <ScrollView
         style={styles.navScroll}
         contentContainerStyle={styles.navContent}
         showsVerticalScrollIndicator={false}
       >
-        {!collapsed ? <Text style={styles.primaryLabel}>WORKSPACE</Text> : null}
+        {!collapsed ? (
+          <View style={styles.sectionHeading}>
+            <Text style={styles.sectionHeadingText}>Workspace</Text>
+            <View style={styles.sectionRule} />
+          </View>
+        ) : null}
         {PRIMARY_NAV_ITEMS.map(renderNavRow)}
 
         <View style={styles.divider} />
@@ -273,24 +322,38 @@ export function SidebarContent({
             <View style={styles.divider} />
 
             <View style={styles.sectionBlock}>
-              <Text style={styles.sectionLabel}>Recents</Text>
+              <View style={styles.sectionHeading}>
+                <Text style={styles.sectionHeadingText}>Recents</Text>
+                <View style={styles.sectionRule} />
+              </View>
               {recents.length === 0 ? (
                 <Text style={styles.recentEmpty}>Your conversations will show up here.</Text>
               ) : (
-                recents.map((chat) => (
-                  <Pressable
-                    key={chat.id}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Open chat ${chat.title}`}
-                    onPress={() => navigate(chatLink({ c: chat.id }))}
-                    style={({ pressed }) => [styles.recentRow, pressed && styles.pressed]}
-                  >
-                    <Ionicons name="chatbubble-outline" size={18} color={colors.textMuted} />
-                    <Text numberOfLines={1} style={styles.recentTitle}>
-                      {chat.title}
-                    </Text>
-                  </Pressable>
-                ))
+                recents.map((chat) => {
+                  const age = recentAge(chat.updatedAt);
+
+                  return (
+                    <Pressable
+                      key={chat.id}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Open chat ${chat.title}`}
+                      onPress={() => navigate(chatLink({ c: chat.id }))}
+                      style={({ pressed }) => [styles.recentRow, pressed && styles.pressed]}
+                    >
+                      <View style={styles.recentGlyph}>
+                        <Ionicons
+                          name="chatbubble-ellipses-outline"
+                          size={14}
+                          color={colors.textMuted}
+                        />
+                      </View>
+                      <Text numberOfLines={1} style={styles.recentTitle}>
+                        {chat.title}
+                      </Text>
+                      {age ? <Text style={styles.recentAge}>{age}</Text> : null}
+                    </Pressable>
+                  );
+                })
               )}
               <Pressable
                 accessibilityRole="button"
@@ -298,8 +361,11 @@ export function SidebarContent({
                 onPress={() => navigate('/conversations' as Href)}
                 style={({ pressed }) => [styles.recentRow, pressed && styles.pressed]}
               >
-                <Ionicons name="library-outline" size={18} color={colors.textMuted} />
+                <View style={styles.recentGlyph}>
+                  <Ionicons name="library-outline" size={14} color={colors.textMuted} />
+                </View>
                 <Text style={styles.recentTitle}>All conversations</Text>
+                <Ionicons name="arrow-forward" size={14} color={colors.textFaint} />
               </Pressable>
             </View>
 
@@ -307,7 +373,10 @@ export function SidebarContent({
               <>
                 <View style={styles.divider} />
                 <View style={styles.sectionBlock}>
-                  <Text style={styles.sectionLabel}>Plugin apps</Text>
+                  <View style={styles.sectionHeading}>
+                    <Text style={styles.sectionHeadingText}>Plugin apps</Text>
+                    <View style={styles.sectionRule} />
+                  </View>
                   {navigation.map((entry) => {
                     const activeItem = pathname.startsWith(`/plugin/${entry.pluginId}`);
 
@@ -318,7 +387,7 @@ export function SidebarContent({
                         accessibilityState={{ selected: activeItem }}
                         onPress={() => navigate(entry.path as Href)}
                         style={({ pressed }) => [
-                          styles.navItemCompact,
+                          styles.navItem,
                           activeItem && styles.navItemActive,
                           pressed && styles.pressed,
                         ]}
@@ -330,14 +399,11 @@ export function SidebarContent({
                         />
                         <Text
                           numberOfLines={1}
-                          style={[
-                            styles.navLabel,
-                            styles.navLabelCompact,
-                            activeItem && styles.navLabelActive,
-                          ]}
+                          style={[styles.navLabel, activeItem && styles.navLabelActive]}
                         >
                           {entry.label}
                         </Text>
+                        {activeItem ? <View style={styles.activeMark} /> : null}
                       </Pressable>
                     );
                   })}
@@ -418,24 +484,17 @@ export function SidebarContent({
                 {user.name}
               </Text>
               <Text numberOfLines={1} style={styles.bottomUserHint}>
-                {canSwitchAccount ? 'Switch account' : 'Account settings'}
+                {canSwitchAccount ? 'Switch account' : 'Local account'}
               </Text>
             </View>
           ) : null}
-        </Pressable>
-
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Start a new chat"
-          onPress={() => navigate(chatLink({ n: 1 }))}
-          style={({ pressed }) => [
-            styles.newChat,
-            collapsed && styles.newChatRail,
-            pressed && styles.pressed,
-          ]}
-        >
-          <Ionicons name="add" size={20} color={colors.onInverse} />
-          {!collapsed ? <Text style={styles.newChatText}>New chat</Text> : null}
+          {!collapsed && canSwitchAccount ? (
+            <Ionicons
+              name={accountMenuVisible ? 'chevron-up' : 'chevron-down'}
+              size={15}
+              color={colors.textFaint}
+            />
+          ) : null}
         </Pressable>
       </View>
     </View>
@@ -453,7 +512,7 @@ export function AppSidebar() {
   const [progress] = useState(() => new Animated.Value(0));
   const [dragX] = useState(() => new Animated.Value(0));
 
-  const panelWidth = Math.min(width * 0.82, 320);
+  const panelWidth = Math.min(width * 0.84, 332);
 
   useEffect(() => {
     Animated.timing(progress, {
@@ -666,21 +725,35 @@ const makeStyles = ({ colors }: AppTheme) =>
     headerRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: spacing.sm,
+      gap: spacing.sm + 2,
       paddingHorizontal: spacing.xs,
-      paddingBottom: spacing.sm,
+      paddingTop: spacing.xs,
+      paddingBottom: spacing.sm + 2,
     },
     headerRowRail: {
       flexDirection: 'column',
       gap: spacing.sm,
       paddingHorizontal: 0,
+      paddingTop: 0,
+    },
+    wordmarkBlock: {
+      flex: 1,
+      gap: 1,
+      minWidth: 0,
     },
     wordmark: {
-      flex: 1,
       color: colors.text,
       fontFamily: fonts.serif,
-      ...typography.title,
-      letterSpacing: 2,
+      fontSize: 23,
+      fontWeight: '600',
+      letterSpacing: 1.2,
+      lineHeight: 26,
+    },
+    wordmarkCaption: {
+      color: colors.textFaint,
+      fontSize: 8,
+      fontWeight: '700',
+      letterSpacing: 1.35,
     },
     collapseButton: {
       width: layout.iconButton,
@@ -692,17 +765,51 @@ const makeStyles = ({ colors }: AppTheme) =>
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: colors.border,
     },
+    newChat: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: spacing.xs,
+      minHeight: layout.touchTarget,
+      borderRadius: radius.pill,
+      backgroundColor: colors.accent,
+      marginBottom: spacing.md,
+    },
+    newChatRail: {
+      width: layout.touchTarget,
+      alignSelf: 'center',
+      paddingHorizontal: 0,
+    },
+    newChatText: {
+      color: colors.onInverse,
+      ...typography.button,
+      fontWeight: '600',
+    },
     navScroll: {
       flex: 1,
     },
     navContent: {
       paddingBottom: spacing.sm,
     },
-    primaryLabel: {
+    sectionHeading: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      paddingHorizontal: spacing.sm + 2,
+      marginBottom: spacing.xs,
+      marginTop: spacing.xs,
+    },
+    sectionHeadingText: {
       color: colors.textFaint,
-      ...typography.overline,
-      paddingHorizontal: spacing.sm,
-      marginBottom: spacing.sm,
+      fontSize: 9,
+      fontWeight: '700',
+      letterSpacing: 1.5,
+      textTransform: 'uppercase',
+    },
+    sectionRule: {
+      flex: 1,
+      height: StyleSheet.hairlineWidth,
+      backgroundColor: colors.border,
     },
     sectionBlock: {
       gap: 2,
@@ -714,10 +821,7 @@ const makeStyles = ({ colors }: AppTheme) =>
       minHeight: layout.touchTarget,
       paddingHorizontal: spacing.sm + 2,
       borderRadius: radius.md,
-    },
-    navItemCompact: {
-      minHeight: layout.touchTarget,
-      paddingLeft: spacing.lg,
+      overflow: 'hidden',
     },
     navItemRail: {
       width: layout.touchTarget + 8,
@@ -733,44 +837,68 @@ const makeStyles = ({ colors }: AppTheme) =>
       flex: 1,
       color: colors.textMuted,
       ...typography.body,
-    },
-    navLabelCompact: {
-      ...typography.bodySmall,
+      fontFamily: fonts.medium,
+      fontSize: 14,
+      lineHeight: 20,
     },
     navLabelActive: {
       color: colors.accent,
+      fontFamily: fonts.semibold,
       fontWeight: '600',
     },
     activeMark: {
-      width: 4,
-      height: 20,
+      position: 'absolute',
+      left: 0,
+      top: '50%',
+      marginTop: -9,
+      width: 3,
+      height: 18,
       borderRadius: 2,
       backgroundColor: colors.accent,
     },
     divider: {
       height: StyleSheet.hairlineWidth,
       backgroundColor: colors.border,
-      marginVertical: spacing.sm,
+      marginVertical: spacing.sm + 2,
+      marginHorizontal: spacing.sm + 2,
     },
     sectionLabel: {
-      color: colors.textMuted,
-      ...typography.bodySmall,
-      fontWeight: '600',
+      color: colors.textFaint,
+      ...typography.caption,
+      fontWeight: '700',
+      letterSpacing: 1.1,
       paddingHorizontal: spacing.sm + 2,
       marginBottom: spacing.xs,
+      textTransform: 'uppercase',
     },
     recentRow: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.sm,
-      minHeight: layout.touchTarget,
+      minHeight: layout.touchTarget - 2,
       paddingHorizontal: spacing.sm + 2,
       borderRadius: radius.md,
+    },
+    recentGlyph: {
+      width: 28,
+      height: 28,
+      borderRadius: 9,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.surface,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.border,
     },
     recentTitle: {
       flex: 1,
       color: colors.text,
       ...typography.bodySmall,
+    },
+    recentAge: {
+      color: colors.textFaint,
+      fontSize: 10,
+      fontWeight: '600',
+      letterSpacing: 0.2,
     },
     recentEmpty: {
       color: colors.textFaint,
@@ -825,8 +953,7 @@ const makeStyles = ({ colors }: AppTheme) =>
       ...typography.caption,
     },
     bottomBar: {
-      gap: spacing.xs,
-      paddingTop: spacing.sm,
+      paddingTop: spacing.sm + 2,
       borderTopWidth: StyleSheet.hairlineWidth,
       borderTopColor: colors.border,
     },
@@ -849,11 +976,13 @@ const makeStyles = ({ colors }: AppTheme) =>
     },
     bottomUserText: {
       flex: 1,
-      gap: 2,
+      gap: 1,
+      minWidth: 0,
     },
     bottomUserName: {
       color: colors.text,
       ...typography.bodySmall,
+      fontFamily: fonts.semibold,
       fontWeight: '600',
     },
     bottomUserHint: {
@@ -861,34 +990,17 @@ const makeStyles = ({ colors }: AppTheme) =>
       ...typography.caption,
     },
     avatar: {
-      width: 44,
-      height: 44,
-      borderRadius: 22,
+      width: 42,
+      height: 42,
+      borderRadius: 21,
       backgroundColor: colors.accent,
       alignItems: 'center',
       justifyContent: 'center',
     },
     avatarText: {
       color: colors.onInverse,
-      fontSize: 18,
+      fontSize: 17,
       fontWeight: '700',
-    },
-    newChat: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: spacing.xs,
-      minHeight: layout.touchTarget,
-      borderRadius: radius.pill,
-      backgroundColor: colors.inverse,
-    },
-    newChatRail: {
-      width: layout.touchTarget,
-      paddingHorizontal: 0,
-    },
-    newChatText: {
-      color: colors.onInverse,
-      ...typography.button,
     },
     pressed: {
       opacity: 0.8,

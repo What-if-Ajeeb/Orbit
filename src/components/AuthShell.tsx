@@ -40,7 +40,7 @@ export function AuthShell({ title, subtitle, children }: AuthShellProps) {
               importantForAccessibility="no-hide-descendants"
               style={styles.lockup}
             >
-              <Brand size={48} />
+              <Brand size={52} />
               <View style={styles.wordmarkBlock}>
                 <Text style={styles.wordmark}>ORBIT</Text>
                 <Text style={styles.wordmarkCaption}>PRIVATE · ON-DEVICE</Text>
@@ -86,21 +86,21 @@ const makeStyles = ({ colors }: AppTheme) =>
     marginBottom: spacing.xl,
   },
   wordmarkBlock: {
-    gap: 2,
+    gap: 1,
   },
   wordmark: {
     color: colors.text,
-    fontFamily: fonts.bold,
-    fontSize: 16,
-    fontWeight: '700',
-    letterSpacing: 4.4,
-    lineHeight: 19,
+    fontFamily: fonts.serif,
+    fontSize: 27,
+    fontWeight: '600',
+    letterSpacing: 1.4,
+    lineHeight: 30,
   },
   wordmarkCaption: {
     color: colors.textFaint,
     fontSize: 9,
     fontWeight: '600',
-    letterSpacing: 1.8,
+    letterSpacing: 1.7,
   },
   title: {
     color: colors.text,
