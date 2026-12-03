@@ -327,10 +327,10 @@ export function ChannelsSection({
     <View style={styles.sectionBlock}>
       {!collapsed ? (
         <View style={styles.sectionHeading}>
+          <Ionicons name="chatbubbles-outline" size={16} color={colors.textMuted} />
           <Text accessibilityRole="header" style={styles.sectionLabel}>
             Channels
           </Text>
-          <View style={styles.sectionRule} />
           {channels.length > 0 ? (
             <Text style={styles.sectionCount}>{channels.length}</Text>
           ) : null}
@@ -490,27 +490,19 @@ const makeStyles = ({ colors }: AppTheme) =>
     sectionHeading: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: spacing.sm,
+      gap: spacing.xs,
       paddingHorizontal: spacing.sm + 2,
       marginBottom: spacing.xs,
-      marginTop: spacing.xs,
     },
     sectionLabel: {
-      color: colors.textFaint,
-      fontSize: 9,
-      fontWeight: '700',
-      letterSpacing: 1.5,
-      textTransform: 'uppercase',
-    },
-    sectionRule: {
       flex: 1,
-      height: StyleSheet.hairlineWidth,
-      backgroundColor: colors.border,
+      color: colors.textMuted,
+      ...typography.bodySmall,
+      fontWeight: '600',
     },
     sectionCount: {
       color: colors.textFaint,
-      fontSize: 10,
-      fontWeight: '600',
+      ...typography.caption,
     },
     loadingRow: {
       flexDirection: 'row',

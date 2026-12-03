@@ -41,7 +41,7 @@ export function TabletSidebar() {
 const makeStyles = ({ colors }: AppTheme) =>
   StyleSheet.create({
     sidebar: {
-      backgroundColor: colors.surface,
+      backgroundColor: colors.background,
       borderRightWidth: StyleSheet.hairlineWidth,
       borderRightColor: colors.border,
       paddingHorizontal: spacing.md,

@@ -304,7 +304,7 @@ describe('AppSidebar', () => {
     expect(mockNavigate).toHaveBeenCalledWith(expect.stringContaining('/chat?c=6'));
   });
 
-  it('keeps New chat available from the drawer', async () => {
+  it('keeps New chat available from the drawer footer', async () => {
     const view = await render(<AppSidebar />);
     await act(async () => {});
 
