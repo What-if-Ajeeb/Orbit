@@ -3,7 +3,6 @@ import type { PropsWithChildren, ReactNode } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
-  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -46,7 +45,7 @@ export function SettingsScreen({
         </View>
       ) : (
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior="padding"
           style={styles.flex}
         >
           <ScrollView

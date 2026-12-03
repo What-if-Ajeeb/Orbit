@@ -14,6 +14,7 @@ import {
 import {
   Alert,
   FlatList,
+  KeyboardAvoidingView,
   Modal,
   Pressable,
   StyleSheet,
@@ -989,7 +990,7 @@ export default function ArtifactScreen() {
           }
         }}
       >
-        <View style={styles.modalRoot}>
+        <KeyboardAvoidingView behavior="padding" style={styles.modalRoot}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Close editor"
@@ -1051,7 +1052,7 @@ export default function ArtifactScreen() {
               </Pressable>
             </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );

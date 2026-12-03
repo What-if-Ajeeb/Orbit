@@ -1,7 +1,8 @@
 import { useStyles, type AppTheme } from '@/context/theme';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { Link, router } from 'expo-router';
-import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { StyleSheet, Text, View, type TextInputInstance } from 'react-native';
 
 import { AuthShell } from '@/components/AuthShell';
 import { Button } from '@/components/Button';
@@ -15,6 +16,9 @@ import { spacing } from '@/theme';
 export default function SignUpScreen() {
   const styles = useStyles(makeStyles);
   const { signUp } = useSession();
+  const emailRef = useRef<TextInputInstance | null>(null);
+  const passwordRef = useRef<TextInputInstance | null>(null);
+  const confirmRef = useRef<TextInputInstance | null>(null);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -62,10 +66,12 @@ export default function SignUpScreen() {
         autoComplete="name"
         textContentType="name"
         returnKeyType="next"
+        onSubmitEditing={() => emailRef.current?.focus()}
         editable={!isSubmitting}
       />
 
       <TextField
+        inputRef={emailRef}
         label="Email"
         placeholder="you@example.com"
         value={email}
@@ -76,10 +82,12 @@ export default function SignUpScreen() {
         keyboardType="email-address"
         textContentType="emailAddress"
         returnKeyType="next"
+        onSubmitEditing={() => passwordRef.current?.focus()}
         editable={!isSubmitting}
       />
 
       <TextField
+        inputRef={passwordRef}
         label="Password"
         placeholder="Create a password"
         value={password}
@@ -90,10 +98,12 @@ export default function SignUpScreen() {
         textContentType="newPassword"
         returnKeyType="next"
         hint={`At least ${MIN_PASSWORD_LENGTH} characters.`}
+        onSubmitEditing={() => confirmRef.current?.focus()}
         editable={!isSubmitting}
       />
 
       <TextField
+        inputRef={confirmRef}
         label="Confirm password"
         placeholder="Repeat your password"
         value={confirmPassword}
@@ -111,11 +121,20 @@ export default function SignUpScreen() {
 
       <Button label="Create account" onPress={handleSubmit} loading={isSubmitting} />
 
+      <View style={styles.footerRule} />
+
       <View style={styles.footer}>
         <Text style={styles.footerText}>Already have an account?</Text>
         <Link href="/sign-in" style={styles.footerLink}>
           Sign in
         </Link>
+      </View>
+
+      <View style={styles.noteRow}>
+        <Ionicons name="lock-closed-outline" size={13} color={styles.noteIcon.color} />
+        <Text style={styles.note}>
+          Local-first · your account and encryption key stay on this phone
+        </Text>
       </View>
     </AuthShell>
   );
@@ -128,7 +147,11 @@ const makeStyles = ({ colors }: AppTheme) =>
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.xs,
-    marginTop: spacing.sm,
+  },
+  footerRule: {
+    backgroundColor: colors.border,
+    height: StyleSheet.hairlineWidth,
+    marginTop: spacing.xs,
   },
   footerText: {
     color: colors.textMuted,
@@ -138,5 +161,21 @@ const makeStyles = ({ colors }: AppTheme) =>
     color: colors.accent,
     fontSize: 15,
     fontWeight: '600',
+  },
+  noteRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: spacing.xs + 1,
+    justifyContent: 'center',
+    marginTop: spacing.xs,
+  },
+  noteIcon: {
+    color: colors.textFaint,
+  },
+  note: {
+    color: colors.textFaint,
+    flexShrink: 1,
+    fontSize: 12,
+    lineHeight: 18,
   },
   });

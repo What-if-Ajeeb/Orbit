@@ -63,10 +63,11 @@ export function TaskGroupSection({
 
       {visible ? (
         <View style={styles.rows}>
-          {group.tasks.map((task) => (
+          {group.tasks.map((task, index) => (
             <AgentTaskRow
               key={task.id}
               task={task}
+              index={index}
               selected={task.id === selectedTaskId}
               onPress={() => onOpenTask(task)}
             />
@@ -87,7 +88,7 @@ const makeStyles = ({ colors }: AppTheme) =>
       alignItems: 'center',
       gap: spacing.sm,
       paddingHorizontal: spacing.xs,
-      minHeight: 34,
+      minHeight: 44,
     },
     pressed: {
       opacity: 0.7,

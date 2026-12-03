@@ -1,7 +1,9 @@
 import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { useBump } from '@/hooks/useMotion';
 import { formatDue, isPast } from '@/lib/dates';
 import type { Task } from '@/lib/tasks';
 import { radius, spacing } from '@/theme';
@@ -19,6 +21,30 @@ export function TaskItem({ task, onToggle, onLongPress }: TaskItemProps) {
   const isDone = task.status === 'done';
   const when = task.remindAt ?? task.dueAt;
   const isOverdue = !isDone && isPast(when);
+  const mounted = useRef(false);
+  const { value: bumpScale, bump } = useBump();
+  const [check] = useState(() => new Animated.Value(isDone ? 1 : 0));
+
+  useEffect(() => {
+    if (!mounted.current) {
+      mounted.current = true;
+      return;
+    }
+
+    if (!isDone) {
+      check.setValue(0);
+      return;
+    }
+
+    check.setValue(0);
+    bump();
+    Animated.spring(check, {
+      toValue: 1,
+      speed: 24,
+      bounciness: 9,
+      useNativeDriver: true,
+    }).start();
+  }, [bump, check, isDone]);
 
   const dueLabel = when ? formatDue(when) : null;
   const a11yLabel = [
@@ -33,16 +59,32 @@ export function TaskItem({ task, onToggle, onLongPress }: TaskItemProps) {
   return (
     <View style={[styles.row, isOverdue && styles.rowOverdue]}>
       {/* 26dp visual + 11dp slop each side = 48dp touch target */}
-      <Pressable
-        accessibilityRole="checkbox"
-        accessibilityState={{ checked: isDone }}
-        accessibilityLabel={`Mark ${task.title} ${isDone ? 'open' : 'done'}`}
-        hitSlop={11}
-        onPress={() => onToggle(task)}
-        style={[styles.check, isDone && styles.checkDone]}
-      >
-        {isDone ? <Ionicons name="checkmark" size={15} color={colors.background} /> : null}
-      </Pressable>
+      <Animated.View style={{ transform: [{ scale: bumpScale }] }}>
+        <Pressable
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: isDone }}
+          accessibilityLabel={`Mark ${task.title} ${isDone ? 'open' : 'done'}`}
+          hitSlop={11}
+          onPress={() => onToggle(task)}
+          style={[styles.check, isDone && styles.checkDone]}
+        >
+          <Animated.View
+            style={{
+              opacity: check,
+              transform: [
+                {
+                  scale: check.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [0.4, 1],
+                  }),
+                },
+              ],
+            }}
+          >
+            {isDone ? <Ionicons name="checkmark" size={15} color={colors.background} /> : null}
+          </Animated.View>
+        </Pressable>
+      </Animated.View>
 
       <Pressable
         accessible
@@ -114,7 +156,7 @@ const makeStyles = ({ colors, glass }: AppTheme) =>
     height: 26,
     borderRadius: 13,
     borderWidth: 1.5,
-    borderColor: colors.borderFocus,
+    borderColor: colors.textFaint,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -1,6 +1,6 @@
 import { useStyles, type AppTheme } from '@/context/theme';
 import type { PropsWithChildren } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GlassBackdrop } from './GlassBackdrop';
@@ -24,7 +24,7 @@ export function AuthShell({ title, subtitle, children }: AuthShellProps) {
 
       <KeyboardAvoidingView
         style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior="padding"
       >
         <ScrollView
           contentContainerStyle={[
@@ -35,12 +35,22 @@ export function AuthShell({ title, subtitle, children }: AuthShellProps) {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.content}>
-            <View style={styles.brandRow}>
-              <Brand size={62} />
+            <View
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              style={styles.lockup}
+            >
+              <Brand size={48} />
+              <View style={styles.wordmarkBlock}>
+                <Text style={styles.wordmark}>ORBIT</Text>
+                <Text style={styles.wordmarkCaption}>PRIVATE · ON-DEVICE</Text>
+              </View>
             </View>
 
             <Text style={styles.title}>{title}</Text>
             <Text style={styles.subtitle}>{subtitle}</Text>
+
+            <View style={styles.accentRule} />
 
             <GlassView style={styles.form}>{children}</GlassView>
           </View>
@@ -69,24 +79,53 @@ const makeStyles = ({ colors }: AppTheme) =>
     maxWidth: 460,
     alignSelf: 'center',
   },
-  brandRow: {
-    marginBottom: spacing.lg,
+  lockup: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: spacing.sm + 2,
+    marginBottom: spacing.xl,
+  },
+  wordmarkBlock: {
+    gap: 2,
+  },
+  wordmark: {
+    color: colors.text,
+    fontFamily: fonts.bold,
+    fontSize: 16,
+    fontWeight: '700',
+    letterSpacing: 4.4,
+    lineHeight: 19,
+  },
+  wordmarkCaption: {
+    color: colors.textFaint,
+    fontSize: 9,
+    fontWeight: '600',
+    letterSpacing: 1.8,
   },
   title: {
     color: colors.text,
     fontFamily: fonts.serif,
-    fontSize: 34,
+    fontSize: 38,
     fontWeight: '600',
-    letterSpacing: -0.4,
+    letterSpacing: -0.7,
+    lineHeight: 44,
   },
   subtitle: {
     color: colors.textMuted,
     fontSize: 15,
-    lineHeight: 22,
-    marginTop: spacing.sm,
+    lineHeight: 23,
+    marginTop: spacing.sm + 2,
+    maxWidth: 380,
+  },
+  accentRule: {
+    backgroundColor: colors.accent,
+    borderRadius: 1,
+    height: 2,
+    marginTop: spacing.lg,
+    width: 30,
   },
   form: {
-    marginTop: spacing.xl,
+    marginTop: spacing.lg,
     padding: spacing.lg,
     gap: spacing.md,
   },

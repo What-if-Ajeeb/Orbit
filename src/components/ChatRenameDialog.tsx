@@ -1,5 +1,13 @@
 import { useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 
 import { useStyles, type AppTheme } from '@/context/theme';
 import { layout, radius, spacing, typography } from '@/theme';
@@ -31,7 +39,7 @@ export function ChatRenameDialog({ visible, title, onCancel, onSave }: ChatRenam
       animationType="fade"
       onRequestClose={onCancel}
     >
-      <View style={styles.backdrop}>
+      <KeyboardAvoidingView behavior="padding" style={styles.backdrop}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Close rename dialog"
@@ -75,7 +83,7 @@ export function ChatRenameDialog({ visible, title, onCancel, onSave }: ChatRenam
             </Pressable>
           </View>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
