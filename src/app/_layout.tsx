@@ -15,6 +15,7 @@ import { useEffect } from 'react';
 import { FatalErrorBoundary } from '@/components/FatalErrorBoundary';
 import { FatalErrorScreen } from '@/components/FatalErrorScreen';
 import { SessionProvider, useSession } from '@/context/auth';
+import { OnboardingProvider, useOnboarding } from '@/context/onboarding';
 import { ThemeProvider, useAppTheme } from '@/context/theme';
 import { PaperThemeBridge } from '@/context/paper';
 import { DATABASE_NAME, migrateDbIfNeeded } from '@/lib/db';
@@ -109,20 +110,22 @@ export default function RootLayout() {
           reportDiagnostic('Database provider', error);
         }}
       >
-        <ThemeProvider>
-          <PaperThemeBridge>
-            <SessionProvider>
-              <NotificationSetup />
-              <AgentRuntimeRecovery />
-              <SandboxLifecycle />
-              <SplashController />
-              <HarnessProvider>
-                <RootNavigator />
-              </HarnessProvider>
-              <StatusBarController />
-            </SessionProvider>
-          </PaperThemeBridge>
-        </ThemeProvider>
+        <OnboardingProvider>
+          <ThemeProvider>
+            <PaperThemeBridge>
+              <SessionProvider>
+                <NotificationSetup />
+                <AgentRuntimeRecovery />
+                <SandboxLifecycle />
+                <SplashController />
+                <HarnessProvider>
+                  <RootNavigator />
+                </HarnessProvider>
+                <StatusBarController />
+              </SessionProvider>
+            </PaperThemeBridge>
+          </ThemeProvider>
+        </OnboardingProvider>
       </SQLiteProvider>
       <FatalErrorScreen />
     </FatalErrorBoundary>
@@ -206,6 +209,7 @@ function SandboxLifecycle() {
 
 function SplashController() {
   const { isLoading } = useSession();
+  const { isLoading: onboardingLoading } = useOnboarding();
   const [fontsLoaded, fontsError] = useFonts({
     Inter_400Regular,
     Inter_500Medium,
@@ -214,7 +218,7 @@ function SplashController() {
   });
 
   useEffect(() => {
-    if (!isLoading && (fontsLoaded || fontsError)) {
+    if (!isLoading && !onboardingLoading && (fontsLoaded || fontsError)) {
       void clearLaunchMarker();
       // A stale marker from an older crash is no longer relevant: the app is
       // live now, so remove the report before it hides the real UI.
@@ -235,19 +239,26 @@ function SplashController() {
     }, 8000);
 
     return () => clearTimeout(timeout);
-  }, [fontsError, fontsLoaded, isLoading]);
+  }, [fontsError, fontsLoaded, isLoading, onboardingLoading]);
 
   return null;
 }
 
 function RootNavigator() {
   const { user } = useSession();
+  const { completed, isLoading: onboardingLoading } = useOnboarding();
   const { colors } = useAppTheme();
 
   useEffect(() => {
     markStartupStage('Navigator rendered');
     markUiReady();
   }, []);
+
+  // Keep the native splash up until the persisted flag is known, so an
+  // existing user never sees onboarding flash on launch.
+  if (onboardingLoading) {
+    return null;
+  }
 
   return (
     <Stack
@@ -256,14 +267,16 @@ function RootNavigator() {
         contentStyle: { backgroundColor: colors.background },
       }}
     >
-      <Stack.Protected guard={Boolean(user)}>
+      <Stack.Protected guard={completed && Boolean(user)}>
         <Stack.Screen name="(app)" />
       </Stack.Protected>
 
-      <Stack.Protected guard={!user}>
+      <Stack.Protected guard={completed && !user}>
         <Stack.Screen name="sign-in" />
         <Stack.Screen name="sign-up" />
       </Stack.Protected>
+
+      <Stack.Screen name="welcome" options={{ animation: 'fade' }} />
     </Stack>
   );
 }
