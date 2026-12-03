@@ -200,10 +200,10 @@ export default function SettingsScreen() {
             id: 'connect-your-apps',
             group: 'Integrations',
             title: 'Connect your apps',
-            description: 'Optional Gmail, Slack, Calendar and Drive setup.',
+            description: 'Optional Gmail, Slack and Drive setup.',
             icon: Link2,
             href: '/onboarding/connect-your-apps' as Href,
-            keywords: ['onboarding', 'gmail', 'slack', 'calendar', 'drive', 'oauth'],
+            keywords: ['onboarding', 'gmail', 'slack', 'drive', 'oauth'],
           },
           {
             id: 'plugins',

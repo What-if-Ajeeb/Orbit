@@ -54,12 +54,6 @@ const APPS: AppCard[] = [
     icon: 'chatbubbles-outline',
   },
   {
-    id: 'google_calendar',
-    title: 'Google Calendar',
-    description: 'Find events and create or change events with approval.',
-    icon: 'calendar-outline',
-  },
-  {
     id: 'google_drive',
     title: 'Google Drive',
     description: 'Search files and read permitted text files.',

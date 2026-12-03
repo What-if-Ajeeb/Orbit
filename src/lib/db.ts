@@ -32,7 +32,7 @@ export async function migrateDbIfNeeded(
   db: SQLiteDatabase,
   options: DbMigrationOptions = {}
 ): Promise<void> {
-  const DATABASE_VERSION = 24;
+  const DATABASE_VERSION = 25;
 
   const result = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
   let currentDbVersion = result?.user_version ?? 0;
@@ -1603,6 +1603,61 @@ export async function migrateDbIfNeeded(
     `);
 
     currentDbVersion = 24;
+  }
+
+  if (currentDbVersion === 24) {
+    // Orbit Calendar is local-only. Timed events store UTC milliseconds plus the
+    // IANA zone; all-day events store UTC midnight of the local calendar date
+    // with an exclusive end, so they never shift across a timezone change.
+    await db.execAsync(`
+      CREATE TABLE IF NOT EXISTS calendar_events (
+        id TEXT PRIMARY KEY NOT NULL,
+        user_id INTEGER NOT NULL,
+        title TEXT NOT NULL,
+        notes TEXT,
+        location TEXT,
+        start_at INTEGER NOT NULL,
+        end_at INTEGER NOT NULL,
+        all_day INTEGER NOT NULL DEFAULT 0,
+        timezone TEXT NOT NULL,
+        remind_minutes INTEGER,
+        notification_id TEXT,
+        rrule TEXT,
+        source TEXT NOT NULL DEFAULT 'orbit',
+        external_uid TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_calendar_events_user_start
+        ON calendar_events (user_id, start_at);
+
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_calendar_events_external_uid
+        ON calendar_events (user_id, external_uid)
+        WHERE external_uid IS NOT NULL;
+    `);
+
+    // Calendar tools join the default selected toolset. Existing agent configs
+    // could not have toggled them before this version, so append them once.
+    await db.execAsync(`
+      UPDATE agent_configs
+      SET allowed_tools = (
+        SELECT json_group_array(name)
+        FROM (
+          SELECT value AS name FROM json_each(agent_configs.allowed_tools)
+          UNION SELECT 'calendar_search'
+          UNION SELECT 'calendar_create'
+          UNION SELECT 'calendar_update'
+          UNION SELECT 'calendar_delete'
+        )
+      )
+      WHERE tool_access_mode <> 'all'
+        AND json_valid(allowed_tools)
+        AND json_type(allowed_tools) = 'array';
+    `);
+
+    currentDbVersion = 25;
   }
 
   if (currentDbVersion !== DATABASE_VERSION) {

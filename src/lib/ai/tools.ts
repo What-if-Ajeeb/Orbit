@@ -3,6 +3,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { agentToolRegistry } from './tool-registry';
 import type { AgentToolDescriptor, ToolExecution } from './tool-registry';
 import { TASK_TOOLS } from './task-tools';
+import { CALENDAR_TOOLS } from './calendar-tools';
 import { ARTIFACT_TOOLS } from './artifact-tools';
 import { FILE_SAFETY_TOOLS } from './file-safety-tools';
 import type { LlmToolDefinition } from './types';
@@ -19,6 +20,7 @@ import { buildDemandTools } from '../plugins/demand-tools';
 // AgentTool here (or from an add-on module) without editing the agent loop.
 for (const tool of [
   ...TASK_TOOLS,
+  ...CALENDAR_TOOLS,
   ...ARTIFACT_TOOLS,
   ...FILE_SAFETY_TOOLS,
   COMPUTER_EXECUTE_TOOL,

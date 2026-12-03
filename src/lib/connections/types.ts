@@ -1,4 +1,4 @@
-export type GoogleConnectionId = 'gmail' | 'google_calendar' | 'google_drive';
+export type GoogleConnectionId = 'gmail' | 'google_drive';
 export type SlackConnectionId = 'slack';
 export type ConnectionId = GoogleConnectionId | SlackConnectionId;
 export type ConnectionProvider = 'google' | 'slack';
@@ -74,7 +74,6 @@ export class ConnectionError extends Error {
 
 export const GOOGLE_CONNECTION_IDS: GoogleConnectionId[] = [
   'gmail',
-  'google_calendar',
   'google_drive',
 ];
 

@@ -10,12 +10,10 @@ type TestDb = ReturnType<typeof openTestDatabase>;
 
 const externalMocks = vi.hoisted(() => ({
   scanGmailSource: vi.fn(),
-  scanCalendarSource: vi.fn(),
 }));
 
 vi.mock('./external-sources', () => ({
   scanGmailSource: externalMocks.scanGmailSource,
-  scanCalendarSource: externalMocks.scanCalendarSource,
 }));
 
 const NOW = new Date(2026, 0, 2, 12, 0, 0).getTime();
@@ -47,6 +45,29 @@ async function insertTask(
     dueAt,
     remindAt,
     status,
+    NOW - 2 * H,
+    NOW - H
+  );
+}
+
+async function insertCalendarEvent(
+  db: TestDb,
+  id: string,
+  title: string,
+  startAt: number,
+  endAt: number,
+  allDay = false
+) {
+  await db.runAsync(
+    `INSERT INTO calendar_events
+       (id, user_id, title, start_at, end_at, all_day, timezone, source,
+        created_at, updated_at)
+     VALUES (?, 1, ?, ?, ?, ?, 'UTC', 'orbit', ?, ?)`,
+    id,
+    title,
+    startAt,
+    endAt,
+    allDay ? 1 : 0,
     NOW - 2 * H,
     NOW - H
   );
@@ -220,6 +241,59 @@ describe('monitoring local sources', () => {
       title: 'Project chat',
       deepLink: '/channels/ch_1',
     });
+  });
+
+  it('reads Orbit Calendar events locally for the next 24 hours', async () => {
+    const localToday = new Date(NOW);
+    const allDayStart = Date.UTC(
+      localToday.getFullYear(),
+      localToday.getMonth(),
+      localToday.getDate()
+    );
+
+    await insertCalendarEvent(
+      db,
+      'all-day',
+      'Launch day',
+      allDayStart,
+      allDayStart + 24 * H,
+      true
+    );
+    await insertCalendarEvent(db, 'soon', 'Team standup', NOW + 2 * H, NOW + 3 * H);
+    await insertCalendarEvent(db, 'far', 'Next week', NOW + 30 * H, NOW + 31 * H);
+    await insertCalendarEvent(db, 'stale', 'Already over', NOW - 2 * H, NOW - H);
+
+    const result = await scanMonitorSources({
+      db,
+      userId: 1,
+      settings: {
+        ...ENABLED_SETTINGS,
+        sources: {
+          tasks: false,
+          agent: false,
+          chats: false,
+          calendar: true,
+          gmail: false,
+        },
+      },
+      now: NOW,
+    });
+    const items = byFingerprint(result.findings);
+
+    expect(result.scannedSources).toEqual(['calendar']);
+    expect(items.get('calendar:all-day:event')).toMatchObject({
+      source: 'calendar',
+      kind: 'event',
+      title: 'Launch day',
+    });
+    expect(items.get('calendar:soon:event')).toMatchObject({
+      title: 'Team standup',
+      occurredAt: NOW + 2 * H,
+    });
+    expect(items.has('calendar:far:event')).toBe(false);
+    expect(items.has('calendar:stale:event')).toBe(false);
+    expect(result.statuses[0]?.source).toBe('calendar');
+    expect(result.statuses[0]?.state).toBe('ready');
   });
 
   it('does not treat a disconnected provider as successfully scanned', async () => {

@@ -1,6 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import type { AgentTaskKind, AgentTaskStatus } from '../agent-runtime/types';
+import { searchCalendarEvents } from '../calendar';
 import { isUserVisibleTask } from '../task-workspace';
 import { findingFingerprint, findingPriority } from './rules';
 import type {
@@ -216,18 +217,42 @@ async function scanChats(db: SQLiteDatabase, userId: number): Promise<MonitorFin
 }
 
 /**
+ * Orbit Calendar is local, so its scan never touches the network or the OAuth
+ * stack. The same “event starts soon” finding rule is used for the next 24h.
+ */
+async function scanCalendar(
+  db: SQLiteDatabase,
+  userId: number,
+  now: number
+): Promise<MonitorFinding[]> {
+  const result = await searchCalendarEvents(db, userId, {
+    from: now - 30 * 60 * 1000,
+    to: now + DAY_MS,
+    limit: 50,
+  });
+
+  return result.events.map((event) => ({
+    fingerprint: findingFingerprint('calendar', event.id, 'event'),
+    source: 'calendar' as const,
+    kind: 'event' as const,
+    itemId: event.id,
+    title: event.title,
+    detail: event.location ?? undefined,
+    sourceRef: event.id,
+    occurredAt: event.startAt,
+  }));
+}
+
+/**
  * Remote scanners are loaded lazily so the local-only path never imports the
  * OAuth/network stack, and so a source that is off performs no work at all.
  */
 async function scanRemoteSource(
-  source: 'calendar' | 'gmail',
   userId: number,
   now: number
 ): Promise<SourceScan> {
   const remote = await import('./external-sources');
-  return source === 'gmail'
-    ? remote.scanGmailSource(userId, now)
-    : remote.scanCalendarSource(userId, now);
+  return remote.scanGmailSource(userId, now);
 }
 
 function localSourceScan(
@@ -265,18 +290,19 @@ export async function scanMonitorSources(input: {
   const statuses: MonitorSourceStatus[] = [];
   const errors: string[] = [];
 
-  const localScanners: Record<'tasks' | 'agent' | 'chats', () => Promise<MonitorFinding[]>> = {
+  const localScanners: Record<'tasks' | 'agent' | 'chats' | 'calendar', () => Promise<MonitorFinding[]>> = {
     tasks: () => scanTasks(db, userId, now),
     agent: () => scanAgentTasks(db, userId, now),
     chats: () => scanChats(db, userId),
+    calendar: () => scanCalendar(db, userId, now),
   };
 
   for (const source of MONITOR_SOURCES) {
     if (!settings.enabled || !settings.sources[source]) continue;
 
     try {
-      if (source === 'calendar' || source === 'gmail') {
-        const result = await scanRemoteSource(source, userId, now);
+      if (source === 'gmail') {
+        const result = await scanRemoteSource(userId, now);
         findings.push(...result.findings);
         statuses.push(result.status);
         // A disconnected, failed or incomplete provider was not fully read.

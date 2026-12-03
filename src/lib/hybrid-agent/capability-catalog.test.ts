@@ -14,6 +14,32 @@ afterEach(() => {
 });
 
 describe('hybrid capability catalog', () => {
+  it('marks local calendar deletion as high risk', () => {
+    agentToolRegistry.register(
+      {
+        definition: {
+          name: 'calendar_delete',
+          description: 'Probe',
+          parameters: { type: 'object', properties: {} },
+        },
+        meta: { source: 'builtin' },
+        execute: async () => ({ content: '', trace: '' }),
+      },
+      { replace: true }
+    );
+
+    try {
+      const catalog = buildCapabilityCatalog();
+
+      expect(findCapability(catalog, 'calendar_delete')).toMatchObject({
+        kind: 'builtin',
+        riskHint: 'high',
+      });
+    } finally {
+      agentToolRegistry.unregister('calendar_delete');
+    }
+  });
+
   it('preserves connection provenance and marks all account tools sensitive', () => {
     for (const name of PROBE_NAMES) {
       agentToolRegistry.register(

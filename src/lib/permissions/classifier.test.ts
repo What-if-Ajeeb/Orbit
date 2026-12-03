@@ -51,6 +51,38 @@ describe('artifact permission classification', () => {
   });
 });
 
+describe('calendar permission classification', () => {
+  it('keeps local calendar reads and writes low-risk and auto-approved', () => {
+    const search = classifyArgs('calendar_search', { from: '2026-01-01T00:00:00Z' });
+    const create = classifyArgs('calendar_create', {
+      title: 'Team standup',
+      start: '2026-01-02T09:00:00',
+    });
+    const update = classifyArgs('calendar_update', {
+      eventId: 'evt_1',
+      start: '2026-01-02T10:00:00',
+    });
+
+    for (const action of [search, create, update]) {
+      expect(action.risk).toBe('low');
+      expect(action.autoApprove).toBe(true);
+      expect(action.category).toBe('database_operations');
+      expect(action.metadata).toMatchObject({ localOnly: true, noNetwork: true });
+    }
+  });
+
+  it('requires fresh approval for local calendar deletion and never saves it', () => {
+    const action = classifyArgs('calendar_delete', { eventId: 'evt_1' });
+
+    expect(action.risk).toBe('high');
+    expect(action.freshConfirmation).toBe(true);
+    expect(action.allowAlways).toBe(false);
+    expect(action.target.label).toBe('Orbit Calendar');
+    expect(action.metadata).toMatchObject({ destructive: true, localOnly: true });
+    expect(action.actions.join(' ')).toContain('Delete event evt_1');
+  });
+});
+
 describe('Google permission classification', () => {
   it('requires explicit approval for content reads', () => {
     const action = classify('google_gmail_read');

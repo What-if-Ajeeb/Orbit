@@ -93,8 +93,6 @@ function iconForConnection(id: ConnectionId): keyof typeof Ionicons.glyphMap {
   switch (id) {
     case 'gmail':
       return 'mail-outline';
-    case 'google_calendar':
-      return 'calendar-outline';
     case 'google_drive':
       return 'folder-open-outline';
     case 'slack':

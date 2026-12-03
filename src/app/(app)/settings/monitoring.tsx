@@ -57,7 +57,7 @@ function SourceRow({
 }) {
   const { colors } = useAppTheme();
   const enabled = settings.sources[source];
-  const external = source === 'calendar' || source === 'gmail';
+  const external = source === 'gmail';
   const statusNote =
     external && status
       ? status.state === 'ready'
@@ -332,15 +332,15 @@ export default function MonitoringSettingsScreen() {
 
       <SettingsGroup
         title="Sources"
-        footer="Only sources you turn on are read. Google access is read-only and stays off until you enable it here."
+        footer="Only sources you turn on are read. Orbit Calendar stays on this device; Gmail access is read-only and stays off until you enable it here."
       >
         <SourceRow source="tasks" label="Tasks" description="Due and overdue open tasks in the next 24 hours." settings={settings} saving={saving} onChange={update} />
         <SourceRow source="agent" label="Agent tasks" description="Waiting, blocked or failed agent work." settings={settings} saving={saving} onChange={update} />
         <SourceRow source="chats" label="Chats" description="Orbit questions that explicitly asked for a reply." settings={settings} saving={saving} onChange={update} />
         <SourceRow
           source="calendar"
-          label="Google Calendar"
-          description="Events in the next 24 hours. Read-only."
+          label="Orbit Calendar"
+          description="Local events in the next 24 hours. Stays on this device."
           status={sourceStatuses.find((status) => status.source === 'calendar')}
           settings={settings}
           saving={saving}
@@ -358,7 +358,7 @@ export default function MonitoringSettingsScreen() {
         <SettingsRow
           icon={Link2}
           title="Google connections"
-          description="Connect or reconnect Calendar and Gmail access."
+          description="Connect or reconnect Gmail and Drive access."
           onPress={() => router.push('/connections' as never)}
         />
       </SettingsGroup>

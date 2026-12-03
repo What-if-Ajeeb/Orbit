@@ -73,10 +73,6 @@ function connectionIdForTool(tool: AgentToolDescriptor): ConnectionId | null {
     return 'gmail';
   }
 
-  if (pluginId === 'connection.google_calendar') {
-    return 'google_calendar';
-  }
-
   if (pluginId === 'connection.google_drive') {
     return 'google_drive';
   }

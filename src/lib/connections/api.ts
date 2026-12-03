@@ -41,17 +41,6 @@ function optionalString(value: unknown, max = 2_000): string | undefined {
   return typeof value === 'string' && value.trim() ? value.trim().slice(0, max) : undefined;
 }
 
-function stringArray(value: unknown, max = 20): string[] {
-  if (!Array.isArray(value)) {
-    return [];
-  }
-
-  return value
-    .filter((item): item is string => typeof item === 'string' && Boolean(item.trim()))
-    .slice(0, max)
-    .map((item) => requireString(item, 'recipient', 320));
-}
-
 function query(params: Record<string, string | number | undefined>): string {
   const pairs = Object.entries(params)
     .filter((entry): entry is [string, string | number] => entry[1] !== undefined)
@@ -271,142 +260,6 @@ export async function gmailSend(
   return { ok: true, id: data.id, threadId: data.threadId };
 }
 
-function calendarTime(value: unknown, fallback: string): string {
-  if (typeof value !== 'string' || !value.trim()) {
-    return fallback;
-  }
-
-  const parsed = new Date(value);
-
-  if (Number.isNaN(parsed.getTime())) {
-    throw new ConnectionError('api', 'Calendar time must be a valid ISO date.');
-  }
-
-  return parsed.toISOString();
-}
-
-export async function calendarSearch(
-  userId: number,
-  args: Record<string, unknown>,
-  signal?: AbortSignal | null
-): Promise<JsonRecord> {
-  const now = new Date();
-  const timeMin = calendarTime(args.timeMin, now.toISOString());
-  const timeMax = calendarTime(
-    args.timeMax,
-    new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString()
-  );
-  const data = await googleApiJson<JsonRecord>(
-    userId,
-    'google_calendar',
-    `https://www.googleapis.com/calendar/v3/calendars/primary/events${query({
-      timeMin,
-      timeMax,
-      q: optionalString(args.query, 300),
-      maxResults: Math.min(Math.max(Number(args.limit) || 10, 1), 25),
-      pageToken: optionalString(args.pageToken, 200),
-      singleEvents: 'true',
-      orderBy: 'startTime',
-    })}`,
-    {},
-    signal
-  );
-  const items = Array.isArray(data.items) ? data.items : [];
-
-  return {
-    ok: true,
-    count: items.length,
-    events: items.slice(0, 25).map((item) => {
-      const record = asRecord(item);
-      const start = asRecord(record?.start);
-      const end = asRecord(record?.end);
-      return {
-        id: record?.id,
-        summary: record?.summary,
-        start: start?.dateTime ?? start?.date,
-        end: end?.dateTime ?? end?.date,
-        location: record?.location,
-        htmlLink: record?.htmlLink,
-      };
-    }),
-    nextPageToken: typeof data.nextPageToken === 'string' ? data.nextPageToken : null,
-  };
-}
-
-export async function calendarCreate(
-  userId: number,
-  args: Record<string, unknown>,
-  signal?: AbortSignal | null
-): Promise<JsonRecord> {
-  const summary = requireString(args.summary, 'summary', 200);
-  const start = calendarTime(args.start, '');
-  const end = calendarTime(args.end, '');
-  const attendees = stringArray(args.attendees).map((email) => ({ email }));
-
-  if (new Date(end).getTime() <= new Date(start).getTime()) {
-    throw new ConnectionError('api', 'The event end must be after its start.');
-  }
-
-  const data = await googleApiJson<JsonRecord>(
-    userId,
-    'google_calendar',
-    'https://www.googleapis.com/calendar/v3/calendars/primary/events',
-    {
-      method: 'POST',
-      body: JSON.stringify({
-        summary,
-        description: optionalString(args.description, 4_000),
-        location: optionalString(args.location, 300),
-        start: { dateTime: start },
-        end: { dateTime: end },
-        ...(attendees.length > 0 ? { attendees } : {}),
-      }),
-    },
-    signal
-  );
-
-  return { ok: true, id: data.id, htmlLink: data.htmlLink, status: data.status };
-}
-
-export async function calendarUpdate(
-  userId: number,
-  args: Record<string, unknown>,
-  signal?: AbortSignal | null
-): Promise<JsonRecord> {
-  const eventId = requireString(args.eventId, 'eventId', 200).replace(/[^\w-]/g, '');
-  const patch: JsonRecord = {};
-
-  if (args.summary !== undefined) {
-    patch.summary = requireString(args.summary, 'summary', 200);
-  }
-
-  if (args.description !== undefined) {
-    patch.description = optionalString(args.description, 4_000) ?? '';
-  }
-
-  if (args.start !== undefined) {
-    patch.start = { dateTime: calendarTime(args.start, '') };
-  }
-
-  if (args.end !== undefined) {
-    patch.end = { dateTime: calendarTime(args.end, '') };
-  }
-
-  if (Object.keys(patch).length === 0) {
-    throw new ConnectionError('api', 'Provide at least one field to change.');
-  }
-
-  const data = await googleApiJson<JsonRecord>(
-    userId,
-    'google_calendar',
-    `https://www.googleapis.com/calendar/v3/calendars/primary/events/${encodeURIComponent(eventId)}`,
-    { method: 'PATCH', body: JSON.stringify(patch) },
-    signal
-  );
-
-  return { ok: true, id: data.id, htmlLink: data.htmlLink, status: data.status };
-}
-
 export async function driveSearch(
   userId: number,
   args: Record<string, unknown>,
@@ -546,8 +399,6 @@ export function listConnectionActions(id: ConnectionId): string[] {
   switch (id) {
     case 'gmail':
       return ['Search mail', 'Read a message', 'Create a draft', 'Send mail'];
-    case 'google_calendar':
-      return ['Find events', 'Create an event', 'Change an event'];
     case 'google_drive':
       return ['Search files', 'Read text files', 'Move a file to trash'];
     case 'slack':
