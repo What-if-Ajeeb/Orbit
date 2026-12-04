@@ -74,6 +74,29 @@ describe('turn tool round', () => {
     });
   });
 
+  it('skips malformed JSON without executing or crashing the round', async () => {
+    const execute = vi.fn(async () => ({ content: 'ok' }));
+
+    const result = await runTurnToolRound({
+      toolCalls: [
+        { id: 'c1', name: 'list_tasks', arguments: '{not json' },
+        toolCall('c2', 'list_tasks', {}),
+      ],
+      toolDefinitions: definitions,
+      parseArguments: (raw) => JSON.parse(raw) as Record<string, unknown>,
+      execute,
+      isBlocked: () => false,
+    });
+
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(result.executed).toEqual([{ toolName: 'list_tasks', args: {} }]);
+    expect(result.messages).toHaveLength(2);
+    expect(JSON.parse(String((result.messages[0] as { content: string }).content))).toMatchObject({
+      ok: false,
+      errorCode: 'TOOL_VALIDATION_FAILED',
+    });
+  });
+
   it('keeps the result when execution blocks the turn', async () => {
     let blocked = false;
     const execute = vi.fn(async () => {

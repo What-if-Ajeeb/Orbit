@@ -162,14 +162,11 @@ function fallbackReply(traces: string[]): string {
 
 
 function parseToolArguments(raw: string): Record<string, unknown> {
-  try {
-    const parsed = JSON.parse(raw || '{}') as unknown;
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : {};
-  } catch {
-    return {};
+  const parsed = JSON.parse(raw || '{}') as unknown;
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('Tool arguments must be a JSON object.');
   }
+  return parsed as Record<string, unknown>;
 }
 
 function parsePluginActivation(content: string): PluginActivation | null {

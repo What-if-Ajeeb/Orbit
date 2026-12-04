@@ -26,39 +26,84 @@ export async function runTurnToolRound(input: {
   const schemas = new Map(
     input.toolDefinitions.map((definition) => [definition.name, definition.parameters])
   );
-  const preparedCalls = prepareToolRound(
-    input.toolCalls.map((call) => ({
-      toolName: call.name,
-      args: input.parseArguments(call.arguments),
-    })),
-    validToolNames,
-    schemas
-  );
+
+  // Malformed JSON is a model mistake, not a runtime crash and not permission
+  // to run the tool with empty arguments. Mark just that call as skipped.
+  const parseErrors = new Map<number, string>();
+  const parsedCalls: CapabilityPlanCall[] = [];
+  const parsedIndexes: number[] = [];
+
+  input.toolCalls.forEach((call, index) => {
+    try {
+      parsedCalls.push({ toolName: call.name, args: input.parseArguments(call.arguments) });
+      parsedIndexes.push(index);
+    } catch (error) {
+      parseErrors.set(
+        index,
+        error instanceof Error ? error.message : 'Tool arguments are not valid JSON.'
+      );
+    }
+  });
+
+  const prepared = prepareToolRound(parsedCalls, validToolNames, schemas);
+  const preparedByIndex = new Map<number, (typeof prepared)[number]>();
+  parsedIndexes.forEach((callIndex, position) => {
+    preparedByIndex.set(callIndex, prepared[position]);
+  });
 
   const messages: LlmMessage[] = [];
   const executed: CapabilityPlanCall[] = [];
   let blocked = false;
 
-  for (let index = 0; index < preparedCalls.length; index += 1) {
+  for (let index = 0; index < input.toolCalls.length; index += 1) {
     const modelCall = input.toolCalls[index];
-    const prepared = preparedCalls[index];
+    const preparedCall = preparedByIndex.get(index);
+    const parseError = parseErrors.get(index);
 
-    if (prepared.skipped) {
+    if (parseError) {
       messages.push({
         role: 'tool',
         toolCallId: modelCall.id,
         name: modelCall.name,
         content: JSON.stringify({
           ok: false,
-          error: prepared.skipped.error,
-          errorCode: prepared.skipped.errorCode,
+          error: parseError,
+          errorCode: 'TOOL_VALIDATION_FAILED',
         }),
       });
       continue;
     }
 
-    const call = await input.execute(prepared.call);
-    executed.push(prepared.call);
+    if (!preparedCall) {
+      messages.push({
+        role: 'tool',
+        toolCallId: modelCall.id,
+        name: modelCall.name,
+        content: JSON.stringify({
+          ok: false,
+          error: 'Tool call could not be prepared.',
+          errorCode: 'TOOL_VALIDATION_FAILED',
+        }),
+      });
+      continue;
+    }
+
+    if (preparedCall.skipped) {
+      messages.push({
+        role: 'tool',
+        toolCallId: modelCall.id,
+        name: modelCall.name,
+        content: JSON.stringify({
+          ok: false,
+          error: preparedCall.skipped.error,
+          errorCode: preparedCall.skipped.errorCode,
+        }),
+      });
+      continue;
+    }
+
+    const call = await input.execute(preparedCall.call);
+    executed.push(preparedCall.call);
 
     // Pair the result before checking blocked so the transcript never contains
     // an assistant tool call without a matching tool result.
