@@ -80,10 +80,10 @@ const SOURCE_META: Record<
     local: true,
   },
   calendar: {
-    label: 'Google Calendar',
+    label: 'Orbit Calendar',
     briefLabel: 'Calendar',
     icon: 'calendar-outline',
-    local: false,
+    local: true,
   },
   gmail: {
     label: 'Gmail',
@@ -429,8 +429,8 @@ export function TaskPulse({ db, userId, bottomInset }: Props) {
           </View>
           <Text style={styles.offTitle}>One clear read to start the day.</Text>
           <Text style={styles.offBody}>
-            Turn on monitoring to check only the sources you choose. Calendar and Gmail
-            stay off until you enable them.
+            Turn on monitoring to check only the sources you choose. Orbit Calendar and
+            Gmail stay off until you enable them.
           </Text>
           <View style={styles.offList}>
             <View style={styles.offPoint}>

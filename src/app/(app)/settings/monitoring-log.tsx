@@ -24,7 +24,7 @@ const SOURCE_LABEL: Record<MonitorSource, string> = {
   tasks: 'Tasks',
   agent: 'Agent tasks',
   chats: 'Chats',
-  calendar: 'Google Calendar',
+  calendar: 'Orbit Calendar',
   gmail: 'Gmail',
 };
 

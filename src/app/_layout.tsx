@@ -93,6 +93,13 @@ async function initializeDatabase(db: SQLiteDatabase): Promise<void> {
     markStartupStage('Database initialization started');
     await migrateDbIfNeeded(db);
     markStartupStage('Database ready');
+    // Retired Google Calendar tokens and monitor cache are removed in the
+    // background; calendar data is now local-only and must not block boot.
+    void import('@/lib/connections/legacy-calendar-cleanup')
+      .then(({ cleanupLegacyGoogleCalendar }) => cleanupLegacyGoogleCalendar(db))
+      .catch((error: unknown) => {
+        reportDiagnostic('Legacy calendar cleanup', error);
+      });
   } catch (error) {
     reportDiagnostic('Database initialization', error);
     throw error;

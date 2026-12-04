@@ -242,12 +242,21 @@ registerAgentActionIntegration<AnyPayload>({
   buildArgs: (payload) => ({ command: buildGitCommand(payload).command }),
 });
 
+function calendarEventTitle(payload: AnyPayload): string {
+  // Older calendar cards used `summary`; the local tools use `title`.
+  return text(payload.title, 200) || text(payload.summary, 200);
+}
+
+function calendarEventNotes(payload: AnyPayload): string {
+  return text(payload.notes, 5_000) || text(payload.description, 4_000);
+}
+
 registerAgentActionIntegration<AnyPayload>({
   kind: 'calendar',
   label: 'Calendar',
   toolName: (payload) =>
-    payload.operation === 'update' ? 'google_calendar_update' : 'google_calendar_create',
-  requiredPermissions: ['connection.google_calendar.write'],
+    payload.operation === 'update' ? 'calendar_update' : 'calendar_create',
+  requiredPermissions: ['calendar.write'],
   approval: 'always',
   validate: (payload) => {
     const operation = text(payload.operation, 30);
@@ -255,19 +264,18 @@ registerAgentActionIntegration<AnyPayload>({
     if (operation === 'update' && !text(payload.eventId, 200)) {
       return 'An event ID is required for updates.';
     }
-    if (operation !== 'update') {
-      if (!text(payload.summary, 200)) {
-        return 'An event title is required.';
-      }
-      if (!text(payload.start, 100) || !text(payload.end, 100)) {
-        return 'Both start and end times are required.';
-      }
+    if (operation !== 'update' && !calendarEventTitle(payload)) {
+      return 'An event title is required.';
+    }
+    if (operation !== 'update' && !text(payload.start, 100)) {
+      return 'A start time is required.';
     }
     return null;
   },
   describe: (payload) => {
     const operation = text(payload.operation, 30);
-    const title = operation === 'update' ? text(payload.eventId, 200) : text(payload.summary, 200);
+    const title =
+      operation === 'update' ? text(payload.eventId, 200) : calendarEventTitle(payload);
 
     return display(
       operation === 'update' ? `Update event ${title}` : `Create event ${title}`,
@@ -276,8 +284,7 @@ registerAgentActionIntegration<AnyPayload>({
         ['Start', text(payload.start, 100)],
         ['End', text(payload.end, 100)],
         ['Location', text(payload.location, 300)],
-        ['Description', text(payload.description, 4_000)],
-        ['Attendees', Array.isArray(payload.attendees) ? payload.attendees.map((value) => text(value, 320)) : undefined],
+        ['Notes', calendarEventNotes(payload)],
       ])
     );
   },
@@ -287,26 +294,19 @@ registerAgentActionIntegration<AnyPayload>({
 
     if (operation === 'update') {
       args.eventId = text(payload.eventId, 200);
-    } else {
-      args.summary = text(payload.summary, 200);
-      args.start = text(payload.start, 100);
-      args.end = text(payload.end, 100);
     }
 
-    const description = text(payload.description, 4_000);
+    const title = calendarEventTitle(payload);
+    const start = text(payload.start, 100);
+    const end = text(payload.end, 100);
+    const notes = calendarEventNotes(payload);
     const location = text(payload.location, 300);
 
-    if (description) args.description = description;
+    if (title) args.title = title;
+    if (start) args.start = start;
+    if (end) args.end = end;
+    if (notes) args.notes = notes;
     if (location) args.location = location;
-
-    if (Array.isArray(payload.attendees)) {
-      const attendees = payload.attendees
-        .map((value) => text(value, 320))
-        .filter((value) => value.length > 0)
-        .slice(0, 20);
-
-      if (attendees.length > 0) args.attendees = attendees;
-    }
 
     return args;
   },

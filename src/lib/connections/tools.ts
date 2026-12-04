@@ -3,9 +3,6 @@ import type { AgentTool } from '@/lib/ai/tool-registry';
 import type { JsonSchema } from '@/lib/ai/types';
 
 import {
-  calendarCreate,
-  calendarSearch,
-  calendarUpdate,
   driveRead,
   driveSearch,
   driveTrash,
@@ -55,27 +52,6 @@ const TOOL_META: ConnectionToolMeta[] = [
     connectionId: 'gmail',
     action: 'write',
     description: 'Send an email from the connected Gmail account. Requires approval.',
-  },
-  {
-    name: 'google_calendar_search',
-    label: 'Find calendar events',
-    connectionId: 'google_calendar',
-    action: 'read',
-    description: 'Find upcoming events in the connected Google Calendar.',
-  },
-  {
-    name: 'google_calendar_create',
-    label: 'Create calendar event',
-    connectionId: 'google_calendar',
-    action: 'write',
-    description: 'Create an event in the connected Google Calendar. Requires approval.',
-  },
-  {
-    name: 'google_calendar_update',
-    label: 'Change calendar event',
-    connectionId: 'google_calendar',
-    action: 'write',
-    description: 'Change an event in the connected Google Calendar. Requires approval.',
   },
   {
     name: 'google_drive_search',
@@ -199,52 +175,15 @@ const CONNECTION_AGENT_TOOLS: AgentTool[] = [
     TOOL_META[4],
     schema({
       query: STRING,
-      timeMin: STRING,
-      timeMax: STRING,
-      limit: { type: 'number', minimum: 1, maximum: 25 },
-      pageToken: STRING,
-    }),
-    calendarSearch
-  ),
-  defineTool(
-    TOOL_META[5],
-    schema(
-      {
-        summary: LIMITED_STRING,
-        start: STRING,
-        end: STRING,
-        description: { type: 'string', maxLength: 4_000 },
-        location: { type: 'string', maxLength: 300 },
-        attendees: { type: 'array', items: STRING, maxItems: 20 },
-      },
-      ['summary', 'start', 'end']
-    ),
-    calendarCreate
-  ),
-  defineTool(
-    TOOL_META[6],
-    schema({
-      eventId: LIMITED_STRING,
-      summary: LIMITED_STRING,
-      description: { type: 'string', maxLength: 4_000 },
-      start: STRING,
-      end: STRING,
-    }, ['eventId']),
-    calendarUpdate
-  ),
-  defineTool(
-    TOOL_META[7],
-    schema({
-      query: STRING,
       limit: { type: 'number', minimum: 1, maximum: 25 },
       pageToken: STRING,
     }),
     driveSearch
   ),
-  defineTool(TOOL_META[8], schema({ fileId: LIMITED_STRING }, ['fileId']), driveRead),
-  defineTool(TOOL_META[9], schema({ fileId: LIMITED_STRING }, ['fileId']), driveTrash),
+  defineTool(TOOL_META[5], schema({ fileId: LIMITED_STRING }, ['fileId']), driveRead),
+  defineTool(TOOL_META[6], schema({ fileId: LIMITED_STRING }, ['fileId']), driveTrash),
   defineTool(
-    TOOL_META[10],
+    TOOL_META[7],
     schema({ limit: { type: 'number', minimum: 1, maximum: 100 }, cursor: STRING }),
     slackListChannels
   ),

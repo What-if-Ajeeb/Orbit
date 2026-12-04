@@ -48,15 +48,6 @@ const CONNECTION_META: Record<
     ],
     verifyUrl: 'https://gmail.googleapis.com/gmail/v1/users/me/profile',
   },
-  google_calendar: {
-    label: 'Google Calendar',
-    description: 'Find events and create or change events with approval.',
-    scopes: [
-      'https://www.googleapis.com/auth/calendar.readonly',
-      'https://www.googleapis.com/auth/calendar.events',
-    ],
-    verifyUrl: 'https://www.googleapis.com/calendar/v3/calendars/primary/events?maxResults=1',
-  },
   google_drive: {
     label: 'Google Drive',
     description: 'Search and read permitted files; manage files with approval.',
@@ -151,6 +142,10 @@ async function readStoredToken(
 ): Promise<StoredGoogleToken | null> {
   const raw = await SecureStore.getItemAsync(storageKey(userId, id));
 
+  return parseStoredToken(raw);
+}
+
+function parseStoredToken(raw: string | null): StoredGoogleToken | null {
   if (!raw) {
     return null;
   }
@@ -687,6 +682,51 @@ export async function getGoogleConnectionIdentity(
 ): Promise<string | null> {
   const token = await readStoredToken(userId, id);
   return token?.email || null;
+}
+
+/**
+ * One-time cleanup for the removed Google Calendar connection. It revokes the
+ * old token when possible, deletes it in every case, and never touches Gmail or
+ * Drive. Safe to call repeatedly; failures are swallowed by the caller.
+ */
+export async function removeLegacyGoogleCalendarConnection(
+  userId: number
+): Promise<{ revoked: boolean }> {
+  const key = `orbit.connection.google.${userId}.google_calendar.v1`;
+  let revoked = false;
+
+  try {
+    const raw = await SecureStore.getItemAsync(key);
+    const token = parseStoredToken(raw);
+    const config = getGoogleConfig();
+    const revokeToken = token?.refreshToken || token?.accessToken;
+
+    if (config && revokeToken) {
+      try {
+        await withBodyTimeout(
+          AuthSession.revokeAsync(
+            { clientId: config.clientId, token: revokeToken },
+            { revocationEndpoint: config.revocationEndpoint }
+          ),
+          'Google revocation timed out. Try again.',
+          AUTH_TIMEOUT_MS
+        );
+        revoked = true;
+      } catch {
+        // Best effort: removing the local token is the important part.
+      }
+    }
+  } catch {
+    // A missing or unreadable token must not block cleanup.
+  }
+
+  try {
+    await SecureStore.deleteItemAsync(key);
+  } catch {
+    // SecureStore may be unavailable during early boot; the token is unused.
+  }
+
+  return { revoked };
 }
 
 export async function clearGoogleConnections(userId: number): Promise<void> {

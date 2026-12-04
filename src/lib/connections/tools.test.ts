@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { agentToolRegistry } from '@/lib/ai/tool-registry';
 
-import { CONNECTION_TOOLS, CONNECTION_TOOL_NAMES } from './tools';
+import { CONNECTION_TOOL_NAMES } from './tools';
 import { ConnectionError } from './types';
 
 const apiMocks = vi.hoisted(() => ({
@@ -11,9 +11,6 @@ const apiMocks = vi.hoisted(() => ({
   gmailRead: vi.fn(),
   gmailDraft: vi.fn(),
   gmailSend: vi.fn(),
-  calendarSearch: vi.fn(),
-  calendarCreate: vi.fn(),
-  calendarUpdate: vi.fn(),
   driveSearch: vi.fn(),
   driveRead: vi.fn(),
   driveTrash: vi.fn(),
@@ -29,7 +26,7 @@ describe('connection tools', () => {
     vi.clearAllMocks();
   });
 
-  it('registers real Gmail, Calendar and Drive tools with provenance', () => {
+  it('registers real Gmail and Drive tools with provenance', () => {
     for (const name of CONNECTION_TOOL_NAMES) {
       expect(agentToolRegistry.get(name)).not.toBeNull();
     }
@@ -40,7 +37,7 @@ describe('connection tools', () => {
       pluginId: 'connection.gmail',
       permissions: ['connection.gmail.write'],
     });
-    expect(CONNECTION_TOOLS.some((tool) => tool.connectionId === 'google_calendar')).toBe(true);
+    expect(CONNECTION_TOOL_NAMES.some((name) => name.includes('calendar'))).toBe(false);
 
     const slackChannels = agentToolRegistry.get('slack_channels_list');
     expect(slackChannels?.meta).toMatchObject({
@@ -70,12 +67,10 @@ describe('connection tools', () => {
 
   it('exposes pagination parameters on list tools', () => {
     const gmailSearch = agentToolRegistry.get('google_gmail_search');
-    const calendarSearch = agentToolRegistry.get('google_calendar_search');
     const driveSearch = agentToolRegistry.get('google_drive_search');
     const slackChannels = agentToolRegistry.get('slack_channels_list');
 
     expect(gmailSearch?.definition.parameters.properties).toMatchObject({ pageToken: { type: 'string' } });
-    expect(calendarSearch?.definition.parameters.properties).toMatchObject({ pageToken: { type: 'string' } });
     expect(driveSearch?.definition.parameters.properties).toMatchObject({ pageToken: { type: 'string' } });
     expect(slackChannels?.definition.parameters.properties).toMatchObject({ cursor: { type: 'string' } });
   });

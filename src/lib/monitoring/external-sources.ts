@@ -1,15 +1,12 @@
-import { calendarSearch, gmailMessageMeta, gmailSearch } from '../connections/api';
+import { gmailMessageMeta, gmailSearch } from '../connections/api';
 import { ConnectionError } from '../connections/types';
-import { findingFingerprint, findingPriority, localDayKey } from './rules';
+import { findingFingerprint } from './rules';
 import type { MonitorFinding, MonitorSourceStatus } from './types';
 import type { SourceScan } from './sources';
 
-const MINUTE_MS = 60 * 1000;
-const DAY_MS = 24 * 60 * 60 * 1000;
 const GMAIL_QUERY =
   'is:unread category:primary -in:spam -in:trash newer_than:7d';
 const GMAIL_MAX_MESSAGES = 6;
-const CALENDAR_WINDOW_MS = DAY_MS;
 
 export type GmailMeta = {
   id: string;
@@ -19,14 +16,6 @@ export type GmailMeta = {
   date: string;
   internalDate: number | null;
   labelIds: string[];
-};
-
-export type CalendarEventInput = {
-  id: string;
-  summary: string;
-  start: string;
-  location: string;
-  htmlLink: string;
 };
 
 function clean(value: string, max: number): string {
@@ -41,16 +30,6 @@ function asRecord(value: unknown): Record<string, unknown> | null {
 
 function asString(value: unknown): string {
   return typeof value === 'string' ? value : '';
-}
-
-function parseStart(value: string): number | null {
-  const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
-  if (dateOnly) {
-    return new Date(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3])).getTime();
-  }
-
-  const parsed = Date.parse(value);
-  return Number.isFinite(parsed) ? parsed : null;
 }
 
 /** Provider-supplied metadata only; message bodies never enter monitoring. */
@@ -92,62 +71,19 @@ export function buildGmailFindings(messages: readonly GmailMeta[], now: number):
     });
 }
 
-export function buildCalendarFindings(
-  events: readonly CalendarEventInput[],
-  now: number
-): MonitorFinding[] {
-  const seen = new Set<string>();
-  const findings: MonitorFinding[] = [];
-
-  for (const event of events) {
-    if (!event.id || seen.has(event.id)) continue;
-    const start = parseStart(event.start);
-    if (start == null) continue;
-    // A date-only event covers the whole local day, so it stays relevant even
-    // after its midnight start time has passed.
-    const allDay = /^\d{4}-\d{2}-\d{2}$/.test(event.start.trim());
-    const allDayToday = allDay && localDayKey(start) === localDayKey(now);
-    if (start < now - 30 * MINUTE_MS && !allDayToday) continue;
-    if (start > now + CALENDAR_WINDOW_MS) continue;
-    seen.add(event.id);
-
-    const finding: MonitorFinding = {
-      fingerprint: findingFingerprint('calendar', event.id, 'event'),
-      source: 'calendar',
-      kind: 'event',
-      itemId: event.id,
-      title: clean(event.summary, 160) || 'Calendar event',
-      detail: clean(event.location, 120) || undefined,
-      sourceRef: event.id,
-      occurredAt: start,
-      deepLink: /^https:\/\//.test(event.htmlLink) ? event.htmlLink : '/connections',
-    };
-
-    findings.push({ ...finding, priority: findingPriority(finding, now) });
-  }
-
-  return findings.sort((a, b) => a.occurredAt - b.occurredAt);
-}
-
-function statusForError(
-  source: 'calendar' | 'gmail',
-  error: unknown,
-  now: number
-): MonitorSourceStatus {
-  const label = source === 'calendar' ? 'Google Calendar' : 'Gmail';
-
+function statusForError(error: unknown, now: number): MonitorSourceStatus {
   if (error instanceof ConnectionError) {
     switch (error.kind) {
       case 'unauthorized':
         return {
-          source,
+          source: 'gmail',
           state: 'disconnected',
-          detail: `Connect ${label} in Connections to monitor it.`,
+          detail: 'Connect Gmail in Connections to monitor it.',
           checkedAt: now,
         };
       case 'not_configured':
         return {
-          source,
+          source: 'gmail',
           state: 'unavailable',
           detail: 'Google sign-in is not configured in this build.',
           checkedAt: now,
@@ -155,53 +91,53 @@ function statusForError(
       case 'expired':
       case 'reauthorization_required':
         return {
-          source,
+          source: 'gmail',
           state: 'disconnected',
-          detail: `Reconnect ${label}; the saved sign-in expired.`,
+          detail: 'Reconnect Gmail; the saved sign-in expired.',
           checkedAt: now,
         };
       case 'forbidden':
         return {
-          source,
+          source: 'gmail',
           state: 'error',
-          detail: `Google denied read access for ${label}. Reconnect and grant the read scope.`,
+          detail: 'Google denied read access for Gmail. Reconnect and grant the read scope.',
           checkedAt: now,
         };
       case 'rate_limited':
         return {
-          source,
+          source: 'gmail',
           state: 'error',
           detail: 'The provider is rate limiting Orbit. It will retry on the next scan.',
           checkedAt: now,
         };
       case 'network':
         return {
-          source,
+          source: 'gmail',
           state: 'error',
           detail: 'The provider could not be reached. Existing items were kept.',
           checkedAt: now,
         };
       case 'storage':
         return {
-          source,
+          source: 'gmail',
           state: 'error',
           detail: 'The saved sign-in could not be read on this device.',
           checkedAt: now,
         };
       default:
         return {
-          source,
+          source: 'gmail',
           state: 'error',
-          detail: `${label} returned an error. Existing items were kept.`,
+          detail: 'Gmail returned an error. Existing items were kept.',
           checkedAt: now,
         };
     }
   }
 
   return {
-    source,
+    source: 'gmail',
     state: 'error',
-    detail: `${label} scan failed. Existing items were kept.`,
+    detail: 'Gmail scan failed. Existing items were kept.',
     checkedAt: now,
   };
 }
@@ -270,49 +206,6 @@ export async function scanGmailSource(userId: number, now: number): Promise<Sour
       complete: !partial,
     };
   } catch (error) {
-    return { findings: [], status: statusForError('gmail', error, now) };
-  }
-}
-
-export async function scanCalendarSource(userId: number, now: number): Promise<SourceScan> {
-  try {
-    const listed = await calendarSearch(userId, {
-      timeMin: new Date(now - 30 * MINUTE_MS).toISOString(),
-      timeMax: new Date(now + CALENDAR_WINDOW_MS).toISOString(),
-      limit: 15,
-    });
-    const events: CalendarEventInput[] = Array.isArray(listed.events)
-      ? listed.events
-          .map((item) => {
-            const record = asRecord(item);
-            return {
-              id: asString(record?.id),
-              summary: asString(record?.summary),
-              start: asString(record?.start),
-              location: asString(record?.location),
-              htmlLink: asString(record?.htmlLink),
-            };
-          })
-          .filter((event) => Boolean(event.id && event.start))
-      : [];
-
-    const findings = buildCalendarFindings(events, now);
-
-    return {
-      findings,
-      status: {
-        source: 'calendar',
-        state: 'ready',
-        detail:
-          findings.length === 0
-            ? 'Connected; no events in the next 24 hours.'
-            : `Connected; ${findings.length} event${
-                findings.length === 1 ? '' : 's'
-              } in the next 24 hours.`,
-        checkedAt: now,
-      },
-    };
-  } catch (error) {
-    return { findings: [], status: statusForError('calendar', error, now) };
+    return { findings: [], status: statusForError(error, now) };
   }
 }

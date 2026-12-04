@@ -29,7 +29,8 @@ and **expo-notifications**.
 - Individual AI agents with dedicated chats, instructions/memory, and per-agent tool allowlists
 - Image and text-document attachments, streaming replies, cancellation, retry, and offline/local states
 - **Artifacts**: live sandboxed previews for markdown, HTML, SVG and code; safe markdown (headings, task/nested lists, tables, quotes, fenced code, strikethrough), theme-aware pages, native syntax highlighting, manual editing, version history, Ask Orbit iteration, runtime error reporting, real file export through the system share sheet, local `window.orbit.storage` state for interactive HTML, and a default-off opt-in for scripts from cdnjs.cloudflare.com — see [`docs/ARTIFACTS.md`](docs/ARTIFACTS.md)
-- Config-driven Google connections (Gmail, Calendar, Drive) using real OAuth and Keystore-backed tokens; unconfigured integrations show a setup state, never a fake “connected” state
+- Config-driven Google connections (Gmail, Drive) using real OAuth and Keystore-backed tokens; unconfigured integrations show a setup state, never a fake “connected” state
+- **Orbit Calendar**: a local SQLite calendar managed from chat (search, create, update, delete) with no separate calendar screen
 - Tool Marketplace, Connected Accounts, Tool Permissions, and Tool Approvals screens that reuse the existing plugin, MCP, and permission runtimes
 - **Orbit Harness** registry for providers, tools, storage, and MCP servers
 - Harness screen with live plugin status, MCP tool counts, manual sync, and the Cordis plugin tree (bhutu-app, bhutu-tools, bhutu-llm, bhutu-mcp, bhutu-agent)
@@ -179,7 +180,7 @@ provider response or an explicitly unverified stored sign-in; expired,
 rate-limited, offline, and reconnect-needed states are reported separately. Both
 reading and changing connected-account content require explicit approval;
 repeated calls of the same exact tool can reuse that saved grant only for the
-same connected account. Without config, Gmail/Calendar/Drive/Slack show a setup
+same connected account. Without config, Gmail/Drive/Slack show a setup
 state and their agent tools fail closed. Disconnecting removes local tokens and
 claims provider revocation only when the provider confirms it. See
 [docs/OAUTH_SETUP.md](docs/OAUTH_SETUP.md) for the required Google/Slack client

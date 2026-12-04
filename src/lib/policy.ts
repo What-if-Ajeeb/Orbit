@@ -50,7 +50,6 @@ const POLICY_DELETED_KEY = 'orbit.policy.deleted.v1';
 const GOOGLE_READ_TOOLS = [
   'google_gmail_search',
   'google_gmail_read',
-  'google_calendar_search',
   'google_drive_search',
   'google_drive_read',
 ];
@@ -58,8 +57,6 @@ const GOOGLE_READ_TOOLS = [
 const GOOGLE_WRITE_TOOLS = [
   'google_gmail_draft',
   'google_gmail_send',
-  'google_calendar_create',
-  'google_calendar_update',
   'google_drive_trash',
 ];
 
@@ -152,6 +149,46 @@ function defaultRules(): ToolPolicyRule[] {
       description: 'Deleting tasks is destructive and requires approval.',
       match: 'exact',
       pattern: 'delete_task',
+      decision: 'ask',
+      enabled: true,
+      sandbox: {},
+    },
+    {
+      id: 'policy.calendar.search',
+      name: 'Search calendar',
+      description: 'Reading the local Orbit Calendar is allowed.',
+      match: 'exact',
+      pattern: 'calendar_search',
+      decision: 'allow',
+      enabled: true,
+      sandbox: {},
+    },
+    {
+      id: 'policy.calendar.create',
+      name: 'Create calendar event',
+      description: 'Creating local calendar events is allowed.',
+      match: 'exact',
+      pattern: 'calendar_create',
+      decision: 'allow',
+      enabled: true,
+      sandbox: {},
+    },
+    {
+      id: 'policy.calendar.update',
+      name: 'Update calendar event',
+      description: 'Updating local calendar events is allowed.',
+      match: 'exact',
+      pattern: 'calendar_update',
+      decision: 'allow',
+      enabled: true,
+      sandbox: {},
+    },
+    {
+      id: 'policy.calendar.delete',
+      name: 'Delete calendar event',
+      description: 'Deleting a calendar event is destructive and requires approval.',
+      match: 'exact',
+      pattern: 'calendar_delete',
       decision: 'ask',
       enabled: true,
       sandbox: {},

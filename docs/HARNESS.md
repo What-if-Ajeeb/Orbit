@@ -252,7 +252,7 @@ back into the visible message list so it survives the end of the stream.
 
 Google and Slack tools are side-effect registrations from
 `src/lib/connections/tools.ts` into the existing `agentToolRegistry`. They call the
-real Gmail/Calendar/Drive/Slack wrappers in `src/lib/connections/api.ts`, using
+real Gmail/Drive/Slack wrappers in `src/lib/connections/api.ts`, using
 OAuth tokens obtained by `src/lib/connections/google.ts` and
 `src/lib/connections/slack.ts` and stored per user in SecureStore. Slack uses a
 PKCE public-client flow with only the `channels:read` user scope for its read-only

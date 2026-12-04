@@ -49,6 +49,10 @@ const DEFAULT_ALLOWED_TOOLS = [
   'create_task',
   'update_task',
   'complete_task',
+  'calendar_search',
+  'calendar_create',
+  'calendar_update',
+  'calendar_delete',
   'artifact_read',
   'artifact_list',
   // Preparing an approval card has no external effect. The card cannot execute

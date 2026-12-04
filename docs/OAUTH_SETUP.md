@@ -23,7 +23,7 @@ scheme.
 1. Open [Google Cloud Console → Clients](https://console.cloud.google.com/auth/clients).
 2. Create or select an OAuth client of type **Web application**.
 3. Add the exact callback URL above under **Authorized redirect URIs**.
-4. Enable Gmail, Calendar and Drive APIs for the project.
+4. Enable Gmail and Drive APIs for the project.
 5. Copy the **Client ID**. A client secret is not required or stored in the app.
 
 ### Slack

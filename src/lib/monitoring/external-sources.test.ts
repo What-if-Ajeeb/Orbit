@@ -1,25 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ConnectionError } from '../connections/types';
-import {
-  buildCalendarFindings,
-  buildGmailFindings,
-  scanCalendarSource,
-  scanGmailSource,
-  type CalendarEventInput,
-  type GmailMeta,
-} from './external-sources';
+import { buildGmailFindings, scanGmailSource, type GmailMeta } from './external-sources';
 
 const mocks = vi.hoisted(() => ({
   gmailSearch: vi.fn(),
   gmailMessageMeta: vi.fn(),
-  calendarSearch: vi.fn(),
 }));
 
 vi.mock('../connections/api', () => ({
   gmailSearch: mocks.gmailSearch,
   gmailMessageMeta: mocks.gmailMessageMeta,
-  calendarSearch: mocks.calendarSearch,
 }));
 
 const NOW = new Date(2026, 0, 2, 9, 0, 0).getTime();
@@ -34,17 +25,6 @@ function gmail(overrides: Partial<GmailMeta> = {}): GmailMeta {
     date: new Date(NOW - H).toUTCString(),
     internalDate: NOW - H,
     labelIds: ['UNREAD', 'INBOX'],
-    ...overrides,
-  };
-}
-
-function event(overrides: Partial<CalendarEventInput> = {}): CalendarEventInput {
-  return {
-    id: 'evt_1',
-    summary: 'Team standup',
-    start: new Date(NOW + H).toISOString(),
-    location: 'Meet',
-    htmlLink: 'https://calendar.google.com/calendar/event?eid=abc',
     ...overrides,
   };
 }
@@ -74,39 +54,6 @@ describe('external monitoring sources', () => {
       occurredAt: NOW - 30 * 60 * 1000,
     });
     expect(findings[0]?.deepLink).toContain('#inbox/thread_1');
-  });
-
-  it('keeps upcoming calendar events and drops stale or distant ones', () => {
-    const findings = buildCalendarFindings(
-      [
-        event(),
-        event({ id: 'past', start: new Date(NOW - 2 * H).toISOString() }),
-        event({ id: 'far', start: new Date(NOW + 30 * H).toISOString() }),
-        event({ id: 'second', start: new Date(NOW + 3 * H).toISOString(), summary: 'Review' }),
-      ],
-      NOW
-    );
-
-    expect(findings.map((item) => item.itemId)).toEqual(['evt_1', 'second']);
-    expect(findings[0]).toMatchObject({
-      fingerprint: 'calendar:evt_1:event',
-      title: 'Team standup',
-      detail: 'Meet',
-      deepLink: 'https://calendar.google.com/calendar/event?eid=abc',
-    });
-  });
-
-  it('keeps an all-day event for the current local day after midnight', () => {
-    const findings = buildCalendarFindings(
-      [
-        event({ id: 'all-day', summary: 'Launch day', start: '2026-01-02' }),
-        event({ id: 'yesterday', summary: 'Old all-day', start: '2026-01-01' }),
-      ],
-      NOW
-    );
-
-    expect(findings.map((item) => item.itemId)).toEqual(['all-day']);
-    expect(findings[0]).toMatchObject({ title: 'Launch day', kind: 'event' });
   });
 
   it('reports disconnected sources honestly and keeps no placeholder findings', async () => {
@@ -139,36 +86,5 @@ describe('external monitoring sources', () => {
     expect(result.status.state).toBe('ready');
     expect(result.status.detail).toContain('some messages could not be checked');
     expect(result.complete).toBe(false);
-  });
-
-  it('returns a connected status and real events for calendar', async () => {
-    mocks.calendarSearch.mockResolvedValueOnce({
-      events: [
-        {
-          id: 'evt_1',
-          summary: 'Team standup',
-          start: event().start,
-          location: 'Meet',
-          htmlLink: event().htmlLink,
-        },
-      ],
-    });
-
-    const result = await scanCalendarSource(1, NOW);
-
-    expect(result.status).toMatchObject({ source: 'calendar', state: 'ready' });
-    expect(result.status.detail).toContain('1 event');
-    expect(result.findings[0]?.title).toBe('Team standup');
-  });
-
-  it('marks calendar unavailable when OAuth is not configured', async () => {
-    mocks.calendarSearch.mockRejectedValueOnce(
-      new ConnectionError('not_configured', 'Missing client id', 'google_calendar')
-    );
-
-    const result = await scanCalendarSource(1, NOW);
-
-    expect(result.findings).toEqual([]);
-    expect(result.status).toMatchObject({ state: 'unavailable' });
   });
 });

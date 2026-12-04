@@ -2,7 +2,17 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { ORBIT_SHORT_GREETING } from '../orbit-greeting';
 
-import { formatDue, parseTaskText } from '../dates';
+import {
+  CALENDAR_HOUR_MS,
+  createCalendarEvent,
+  deleteCalendarEvent,
+  formatCalendarEventWhen,
+  getDeviceTimeZone,
+  searchCalendarEvents,
+  updateCalendarEvent,
+  type CalendarEvent,
+} from '../calendar';
+import { addDays, formatDue, parseTaskText, startOfDay } from '../dates';
 import { completeTask, createTask, listTasks } from '../tasks';
 
 export type LocalAgentResult = {
@@ -11,7 +21,14 @@ export type LocalAgentResult = {
 };
 
 export type LocalToolExecutor = (
-  toolName: 'list_tasks' | 'complete_task' | 'create_task',
+  toolName:
+    | 'list_tasks'
+    | 'complete_task'
+    | 'create_task'
+    | 'calendar_search'
+    | 'calendar_create'
+    | 'calendar_update'
+    | 'calendar_delete',
   args: Record<string, unknown>
 ) => Promise<{ content: string; success: boolean; trace?: string; error?: string }>;
 
@@ -120,6 +137,216 @@ async function listLocalTasks(
   return result.success ? tasksFromTool(result.content) : [];
 }
 
+type LocalCalendarEvent = {
+  id: string;
+  title: string;
+  whenLabel: string;
+  startAt: number | null;
+};
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function isCalendarPhrase(text: string): boolean {
+  return /\b(?:calendar|event|events|meeting|meetings|appointment|appointments|schedule)\b/i.test(
+    text
+  );
+}
+
+function hasCalendarTime(text: string): boolean {
+  return (
+    /\b\d{1,2}(?::\d{2})?\s*(?:baje|bje|a\.?m\.?|p\.?m\.?)\b/i.test(text) ||
+    /\b\d{1,2}:\d{2}\b/.test(text) ||
+    /\b(?:today|aaj|tomorrow|kal|parso|day after tomorrow|subah|morning|dopahar|afternoon|shaam|evening|raat|night)\b/i.test(
+      text
+    )
+  );
+}
+
+/** A date alone is not enough to schedule a timed event; a clock is needed. */
+function hasCalendarClock(text: string): boolean {
+  return (
+    /\b\d{1,2}(?::\d{2})?\s*(?:baje|bje|a\.?m\.?|p\.?m\.?)\b/i.test(text) ||
+    /\b\d{1,2}:\d{2}\b/.test(text) ||
+    /\b(?:subah|morning|dopahar|afternoon|shaam|evening|raat|night|tonight)\b/i.test(
+      text
+    )
+  );
+}
+
+function isCalendarListIntent(text: string): boolean {
+  return (
+    (/\b(?:calendar|events?|meetings?|appointments?)\b/i.test(text) &&
+      /\b(?:dikhao|dikha|batao|list|show|kya|kaunse|what|upcoming)\b/i.test(text)) ||
+    /\b(?:kal|aaj|parso|today|tomorrow)\s+ke?\s+(?:events?|meetings?)\b/i.test(text)
+  );
+}
+
+function calendarDeleteTitle(text: string): string | null {
+  const patterns = [
+    /^(?:please\s+)?(?:cancel|delete|remove|hatao|hata)\s+(?:the\s+)?(?:event\s+|meeting\s+)?(.+)$/i,
+    /^(.+?)\s+(?:ko\s+)?(?:cancel|delete|remove|hatao|hata\s+do)\s*(?:kar\s*do|karo|do|de)?\s*[?.!]*$/i,
+  ];
+
+  for (const pattern of patterns) {
+    const match = text.match(pattern);
+    const title = match?.[1]?.replace(/^["'“”]|["'“”]$/g, '').trim();
+
+    if (title) {
+      return title;
+    }
+  }
+
+  return null;
+}
+
+function stripCalendarIntent(text: string): string {
+  return text
+    .replace(
+      /[,;]?\s*(?:set|schedule|create|add|save|fix)\s*(?:kar\s*do|karo|kar\s*de|do|de)?\s*[?.!]*$/i,
+      ''
+    )
+    .replace(
+      /[,;]?\s*(?:kar\s*do|karo|kar\s*de|badal\s*do|update\s*kar\s*do|reschedule\s*kar\s*do)\s*[?.!]*$/i,
+      ''
+    )
+    .replace(/\s+(?:hai|h)\s*[?.!]*$/i, '')
+    .trim();
+}
+
+function calendarListWindow(text: string): { from: number; to: number } {
+  const now = Date.now();
+  const lower = text.toLowerCase();
+
+  if (/\b(?:parso|day after tomorrow)\b/.test(lower)) {
+    const from = addDays(startOfDay(now), 2);
+    return { from, to: addDays(from, 1) };
+  }
+
+  if (/\b(?:tomorrow|kal)\b/.test(lower)) {
+    const from = addDays(startOfDay(now), 1);
+    return { from, to: addDays(from, 1) };
+  }
+
+  if (/\b(?:today|aaj)\b/.test(lower)) {
+    const from = startOfDay(now);
+    return { from, to: addDays(from, 1) };
+  }
+
+  return { from: startOfDay(now), to: startOfDay(now) + 7 * DAY_MS };
+}
+
+function calendarEventsFromTool(content: string): LocalCalendarEvent[] {
+  try {
+    const parsed = JSON.parse(content) as {
+      ok?: unknown;
+      events?: Record<string, unknown>[];
+    };
+
+    if (parsed.ok !== true || !Array.isArray(parsed.events)) {
+      return [];
+    }
+
+    return parsed.events
+      .map((entry) => ({
+        id: typeof entry.id === 'string' ? entry.id : '',
+        title: typeof entry.title === 'string' ? entry.title : '',
+        whenLabel:
+          typeof entry.when_label === 'string' && entry.when_label
+            ? entry.when_label
+            : 'Scheduled',
+        startAt: parseLocalTimestamp(entry.start_at),
+      }))
+      .filter((event) => Boolean(event.id && event.title));
+  } catch {
+    return [];
+  }
+}
+
+function singleCalendarEventFromTool(content: string): LocalCalendarEvent | null {
+  try {
+    const parsed = JSON.parse(content) as {
+      ok?: unknown;
+      event?: Record<string, unknown>;
+    };
+
+    if (parsed.ok !== true || !parsed.event) {
+      return null;
+    }
+
+    return {
+      id: typeof parsed.event.id === 'string' ? parsed.event.id : '',
+      title: typeof parsed.event.title === 'string' ? parsed.event.title : '',
+      whenLabel:
+        typeof parsed.event.when_label === 'string' && parsed.event.when_label
+          ? parsed.event.when_label
+          : 'Scheduled',
+      startAt: parseLocalTimestamp(parsed.event.start_at),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function toLocalCalendarEvent(event: CalendarEvent): LocalCalendarEvent {
+  return {
+    id: event.id,
+    title: event.title,
+    whenLabel: formatCalendarEventWhen(event),
+    startAt: event.startAt,
+  };
+}
+
+async function searchLocalCalendar(
+  db: SQLiteDatabase,
+  userId: number,
+  input: { from: number; to: number; query?: string; limit?: number },
+  execute?: LocalToolExecutor
+): Promise<LocalCalendarEvent[]> {
+  if (!execute) {
+    const result = await searchCalendarEvents(db, userId, {
+      from: input.from,
+      to: input.to,
+      query: input.query ?? null,
+      limit: input.limit ?? 50,
+    });
+    return result.events.map(toLocalCalendarEvent);
+  }
+
+  const result = await execute('calendar_search', {
+    from: new Date(input.from).toISOString(),
+    to: new Date(input.to).toISOString(),
+    ...(input.query ? { query: input.query } : {}),
+    limit: input.limit ?? 50,
+  });
+
+  return result.success ? calendarEventsFromTool(result.content) : [];
+}
+
+async function findCalendarEventByTitle(
+  db: SQLiteDatabase,
+  userId: number,
+  title: string,
+  execute?: LocalToolExecutor
+): Promise<LocalCalendarEvent | null> {
+  const now = Date.now();
+  const events = await searchLocalCalendar(
+    db,
+    userId,
+    { from: addDays(now, -1), to: addDays(now, 366), query: title, limit: 50 },
+    execute
+  );
+
+  if (events.length === 0) {
+    return null;
+  }
+
+  const exact = events.find(
+    (event) => event.title.trim().toLowerCase() === title.trim().toLowerCase()
+  );
+
+  return exact ?? events[0];
+}
+
 export async function runLocalAgent(
   db: SQLiteDatabase,
   userId: number,
@@ -144,6 +371,64 @@ export async function runLocalAgent(
 
   if (isAcknowledgement(input)) {
     return { reply: '👍 Koi aur kaam ho to batao.', traces: [] };
+  }
+
+  const calendarEligible =
+    isCalendarPhrase(input) &&
+    !/\b(?:task|todo|reminder)\b/i.test(input) &&
+    !/^(?:please\s+)?remind me\b/i.test(input);
+
+  if (calendarEligible && isCalendarListIntent(input)) {
+    return listCalendarFromText(db, userId, input, execute);
+  }
+
+  if (calendarEligible) {
+    const deleteTitle = calendarDeleteTitle(input);
+
+    if (deleteTitle) {
+      return deleteCalendarFromText(db, userId, deleteTitle, execute);
+    }
+  }
+
+  if (calendarEligible) {
+    const parsed = parseTaskText(stripCalendarIntent(input));
+    const hasExplicitUpdate =
+      /\b(?:update|reschedule|change|badal)\b/i.test(input) ||
+      (hasCalendarTime(input) &&
+        /\b(?:kar\s*do|karo|kar\s*de)\s*[?.!]*$/i.test(input) &&
+        !/\b(?:set|schedule|create|add|save)\b/i.test(input));
+
+    if (hasExplicitUpdate) {
+      if (parsed.dueAt === null || !hasCalendarClock(input)) {
+        return {
+          reply:
+            'Naya time clear nahi hai. Batao event kis time pe karna hai, jaise "meeting 6 baje kar do".',
+          traces: [],
+        };
+      }
+
+      return updateCalendarFromText(db, userId, parsed, execute);
+    }
+
+    if (parsed.dueAt !== null && !hasCalendarClock(input)) {
+      return {
+        reply:
+          'Sirf date se time clear nahi hota. Event ka time batao, jaise "kal subah 5 baje meeting set kar do".',
+        traces: [],
+      };
+    }
+
+    if (parsed.dueAt !== null || hasCalendarTime(input)) {
+      return createCalendarFromText(db, userId, parsed, execute);
+    }
+
+    if (/\b(?:set|schedule|create|add)\b/i.test(input)) {
+      return {
+        reply:
+          'Time clear nahi hai. Event ka time batao, jaise "kal subah 5 baje meeting set kar do" ya "20 Nov 3pm lunch".',
+        traces: [],
+      };
+    }
   }
 
   if (
@@ -273,5 +558,181 @@ async function createFromText(
   return {
     reply,
     traces: [`Created “${title}”${whenNote}`],
+  };
+}
+
+async function listCalendarFromText(
+  db: SQLiteDatabase,
+  userId: number,
+  input: string,
+  execute?: LocalToolExecutor
+): Promise<LocalAgentResult> {
+  const window = calendarListWindow(input);
+  const events = await searchLocalCalendar(db, userId, window, execute);
+
+  if (events.length === 0) {
+    return { reply: 'Is time window me koi event nahi hai.', traces: [] };
+  }
+
+  const lines = events.map(
+    (event, index) => `${index + 1}. ${event.whenLabel} · ${event.title}`
+  );
+
+  return {
+    reply: `${events.length} event${events.length === 1 ? '' : 's'}:\n${lines.join('\n')}`,
+    traces: [],
+  };
+}
+
+async function createCalendarFromText(
+  db: SQLiteDatabase,
+  userId: number,
+  parsed: { title: string; dueAt: number | null },
+  execute?: LocalToolExecutor
+): Promise<LocalAgentResult> {
+  const title = parsed.title.trim();
+
+  if (!title) {
+    return { reply: 'Event ka title bhi batao.', traces: [] };
+  }
+
+  if (parsed.dueAt === null) {
+    return {
+      reply:
+        'Time clear nahi hai. Event ka time batao, jaise "kal subah 5 baje meeting set kar do".',
+      traces: [],
+    };
+  }
+
+  const startAt = parsed.dueAt;
+  const endAt = startAt + CALENDAR_HOUR_MS;
+  const fallbackWhen = formatCalendarEventWhen({
+    startAt,
+    endAt,
+    allDay: false,
+    timezone: getDeviceTimeZone(),
+  });
+
+  let whenLabel = fallbackWhen;
+
+  if (execute) {
+    const result = await execute('calendar_create', {
+      title,
+      start: new Date(startAt).toISOString(),
+      end: new Date(endAt).toISOString(),
+    });
+
+    if (!result.success) {
+      return { reply: result.error || 'Event save nahi ho paya.', traces: [] };
+    }
+
+    whenLabel = singleCalendarEventFromTool(result.content)?.whenLabel ?? fallbackWhen;
+  } else {
+    const event = await createCalendarEvent(db, userId, {
+      title,
+      startAt,
+      endAt,
+      source: 'agent',
+    });
+    whenLabel = formatCalendarEventWhen(event);
+  }
+
+  return {
+    reply: `Done — “${title}” ${whenLabel} pe set ho gaya.`,
+    traces: [`Created “${title}” · ${whenLabel}`],
+  };
+}
+
+async function updateCalendarFromText(
+  db: SQLiteDatabase,
+  userId: number,
+  parsed: { title: string; dueAt: number | null },
+  execute?: LocalToolExecutor
+): Promise<LocalAgentResult> {
+  const title = parsed.title.trim();
+
+  if (!title) {
+    return { reply: 'Kaunsa event update karna hai? Title batao.', traces: [] };
+  }
+
+  if (parsed.dueAt === null) {
+    return {
+      reply: `“${title}” ka naya time batao, jaise "meeting 6 baje kar do".`,
+      traces: [],
+    };
+  }
+
+  const target = await findCalendarEventByTitle(db, userId, title, execute);
+
+  if (!target) {
+    return {
+      reply: `“${title}” naam ka event nahi mila. "Kal ke events dikhao" se list dekh lo.`,
+      traces: [],
+    };
+  }
+
+  const startAt = parsed.dueAt;
+  const fallbackWhen = formatCalendarEventWhen({
+    startAt,
+    endAt: startAt + CALENDAR_HOUR_MS,
+    allDay: false,
+    timezone: getDeviceTimeZone(),
+  });
+  let whenLabel = fallbackWhen;
+  let updatedTitle = target.title;
+
+  if (execute) {
+    const result = await execute('calendar_update', {
+      eventId: target.id,
+      start: new Date(startAt).toISOString(),
+    });
+
+    if (!result.success) {
+      return { reply: result.error || 'Event update nahi ho paya.', traces: [] };
+    }
+
+    const updated = singleCalendarEventFromTool(result.content);
+    whenLabel = updated?.whenLabel ?? fallbackWhen;
+    updatedTitle = updated?.title || target.title;
+  } else {
+    const updated = await updateCalendarEvent(db, userId, target.id, { startAt });
+    whenLabel = formatCalendarEventWhen(updated);
+    updatedTitle = updated.title;
+  }
+
+  return {
+    reply: `Updated — “${updatedTitle}” ab ${whenLabel} pe hai.`,
+    traces: [`Updated “${updatedTitle}” · ${whenLabel}`],
+  };
+}
+
+async function deleteCalendarFromText(
+  db: SQLiteDatabase,
+  userId: number,
+  title: string,
+  execute?: LocalToolExecutor
+): Promise<LocalAgentResult> {
+  const target = await findCalendarEventByTitle(db, userId, title, execute);
+
+  if (!target) {
+    return {
+      reply: `“${title}” naam ka event nahi mila. "Kal ke events dikhao" se list dekh lo.`,
+      traces: [],
+    };
+  }
+
+  if (execute) {
+    const result = await execute('calendar_delete', { eventId: target.id });
+
+    if (!result.success) {
+      return { reply: result.error || 'Event delete nahi ho paya.', traces: [] };
+    }
+  } else {
+    await deleteCalendarEvent(db, userId, target.id);
+  }
+
+  return {
+    reply: `Deleted — “${target.title}” (${target.whenLabel}) calendar se hata diya.`,
+    traces: [`Deleted “${target.title}”`],
   };
 }

@@ -26,6 +26,12 @@ export type ClassifyInput = {
   accountKey?: string | null;
 };
 
+const SAFE_CALENDAR_TOOLS = new Set([
+  'calendar_search',
+  'calendar_create',
+  'calendar_update',
+]);
+
 const SAFE_TASK_TOOLS = new Set([
   'list_tasks',
   'create_task',
@@ -45,7 +51,6 @@ const ARTIFACT_TOOLS = new Set([
 const GOOGLE_READ_TOOLS = new Set([
   'google_gmail_search',
   'google_gmail_read',
-  'google_calendar_search',
   'google_drive_search',
   'google_drive_read',
 ]);
@@ -53,8 +58,6 @@ const GOOGLE_READ_TOOLS = new Set([
 const GOOGLE_WRITE_TOOLS = new Set([
   'google_gmail_draft',
   'google_gmail_send',
-  'google_calendar_create',
-  'google_calendar_update',
   'google_drive_trash',
 ]);
 
@@ -479,6 +482,25 @@ function taskActions(toolName: string, args: Record<string, unknown>): string[] 
   return ['Read task data from Orbit’s local database'];
 }
 
+function calendarActions(toolName: string, args: Record<string, unknown>): string[] {
+  const title = firstString(args, ['title']);
+  const eventId = firstString(args, ['eventId']);
+
+  switch (toolName) {
+    case 'calendar_create':
+      return [
+        title ? `Create event “${title}”` : 'Create a calendar event',
+        args.start ? 'Save the start time in Orbit’s local calendar' : 'Save to Orbit’s local database',
+      ];
+    case 'calendar_update':
+      return [eventId ? `Update event ${eventId}` : 'Update a calendar event'];
+    case 'calendar_delete':
+      return [eventId ? `Delete event ${eventId}` : 'Delete a calendar event'];
+    default:
+      return [title ? `Find events matching “${title}”` : 'Read the local Orbit Calendar'];
+  }
+}
+
 function artifactActions(toolName: string, args: Record<string, unknown>): string[] {
   const title = firstString(args, ['title']);
   const id = firstString(args, ['id']);
@@ -580,9 +602,7 @@ export function classifyToolAction(input: ClassifyInput): ClassifiedPermissionAc
       ? 'Slack'
       : name.includes('gmail')
         ? 'Gmail'
-        : name.includes('calendar')
-          ? 'Google Calendar'
-          : 'Google Drive';
+        : 'Google Drive';
     const connection = isSlack ? 'slack' : 'google';
     const knownAccount = Boolean(input.accountKey?.trim());
     const accountKey = input.accountKey?.trim() || 'unidentified';
@@ -676,6 +696,40 @@ export function classifyToolAction(input: ClassifyInput): ClassifiedPermissionAc
       cancellable: true,
       autoApprove: true,
       metadata: { localOnly: true, noNetwork: true },
+    });
+  }
+
+  if (SAFE_CALENDAR_TOOLS.has(name)) {
+    return makeAction(input, {
+      category: 'database_operations',
+      risk: 'low',
+      title:
+        name === 'calendar_search'
+          ? 'Read events from your local Orbit Calendar'
+          : `Run ${prettyToolName(name)} in your local Orbit Calendar`,
+      summary:
+        'This is a low-risk calendar operation on this device. It never leaves your phone and only touches your local Orbit Calendar.',
+      actions: calendarActions(name, args),
+      target: { kind: 'resource', label: 'Orbit Calendar', detail: 'On this device' },
+      reason: 'The agent needs to read or update local calendar data to complete your request.',
+      scopeKey: `${name}:${input.projectId}`,
+      autoApprove: true,
+      metadata: { localOnly: true, noNetwork: true },
+    });
+  }
+
+  if (name === 'calendar_delete') {
+    return makeAction(input, {
+      category: 'database_operations',
+      risk: 'high',
+      title: 'Delete an event from your Orbit Calendar?',
+      summary:
+        'This permanently removes the event from the local Orbit Calendar. Deletion is high risk and needs explicit approval every time.',
+      actions: calendarActions(name, args),
+      target: { kind: 'resource', label: 'Orbit Calendar', detail: 'On this device' },
+      reason: 'The agent was asked to delete calendar data. This cannot be undone.',
+      scopeKey: `calendar_delete:${input.projectId}`,
+      metadata: { destructive: true, localOnly: true },
     });
   }
 

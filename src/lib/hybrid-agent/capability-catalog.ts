@@ -41,6 +41,7 @@ export function isSensitiveCapability(toolName: string): boolean {
 function riskHintFor(toolName: string): HybridRiskLevel {
   if (isProhibitedCapability(toolName)) return 'critical';
   const normalized = toolName.toLowerCase();
+  if (normalized === 'calendar_delete') return 'high';
   if (
     normalized.startsWith('delete_') ||
     normalized.startsWith('terminal__') ||

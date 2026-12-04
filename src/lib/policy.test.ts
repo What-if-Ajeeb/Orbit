@@ -63,6 +63,10 @@ describe('policy engine persistence', () => {
     expect(policyEngine.getRule('policy.task.create')?.decision).toBe('deny');
     expect(policyEngine.getRule('policy.google.google_gmail_read')?.decision).toBe('ask');
     expect(policyEngine.getRule('policy.slack.slack_channels_list')?.decision).toBe('ask');
+    expect(policyEngine.getRule('policy.google.google_calendar_search')).toBeNull();
+    expect(policyEngine.getRule('policy.calendar.create')?.decision).toBe('allow');
+    expect(policyEngine.getRule('policy.calendar.update')?.decision).toBe('allow');
+    expect(policyEngine.getRule('policy.calendar.delete')?.decision).toBe('ask');
 
     policyEngine.setRuleEnabled('policy.task.create', false);
 
