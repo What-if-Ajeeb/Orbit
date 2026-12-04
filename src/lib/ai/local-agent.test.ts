@@ -1,9 +1,14 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { SQLiteDatabase } from 'expo-sqlite';
 
+import { migrateDbIfNeeded } from '../db';
+import { openTestDatabase } from '@/testing/node-sqlite';
+import { createCalendarEvent, searchCalendarEvents } from '../calendar';
 import { runLocalAgent } from './local-agent';
 import { ORBIT_SHORT_GREETING } from '../orbit-greeting';
+
+const fileMocks = vi.hoisted(() => ({ writes: [] as string[] }));
 
 vi.mock('../notifications', () => ({
   cancelTaskReminder: vi.fn(async () => undefined),
@@ -14,6 +19,51 @@ vi.mock('../notifications', () => ({
 vi.mock('../buddy/rewards', () => ({
   rewardTaskComplete: vi.fn(async () => undefined),
 }));
+
+vi.mock('../calendar-reminders', () => ({
+  rebuildCalendarReminders: vi.fn(async () => undefined),
+}));
+
+vi.mock('expo-file-system', () => {
+  class Directory {
+    exists = false;
+
+    constructor(
+      public base: string,
+      public name: string
+    ) {}
+
+    create() {
+      this.exists = true;
+    }
+  }
+
+  class File {
+    uri: string;
+    exists = false;
+
+    constructor(
+      public directory: Directory,
+      public name: string
+    ) {
+      this.uri = `${directory.base}/${name}`;
+    }
+
+    create() {
+      this.exists = true;
+    }
+
+    delete() {
+      this.exists = false;
+    }
+
+    async write(content: string) {
+      fileMocks.writes.push(content);
+    }
+  }
+
+  return { Directory, File, Paths: { cache: '/cache' } };
+});
 
 const db = {} as SQLiteDatabase;
 
@@ -278,5 +328,158 @@ describe('local calendar fallback', () => {
       args: { title: 'Meeting', remind_minutes: 30 },
     });
     expect(result.reply).toContain('30 min pehle');
+  });
+});
+
+describe('local calendar file actions', () => {
+  let testDb: ReturnType<typeof openTestDatabase>;
+
+  beforeEach(async () => {
+    fileMocks.writes = [];
+    testDb = openTestDatabase();
+    await migrateDbIfNeeded(testDb, {
+      loadLegacyPinnedPluginIds: async () => [],
+    });
+    await testDb.runAsync(
+      `INSERT INTO users (id, name, email, password_hash, password_salt, created_at)
+       VALUES (?, 'Ajeeb', 'ajeeb@example.com', 'hash', 'salt', ?)`,
+      1,
+      Date.now()
+    );
+  });
+
+  afterEach(() => {
+    testDb.close();
+  });
+
+  const ICS = `BEGIN:VCALENDAR
+VERSION:2.0
+BEGIN:VEVENT
+UID:standup-1
+SUMMARY:Standup
+DTSTART:20260301T090000Z
+DTEND:20260301T091500Z
+END:VEVENT
+BEGIN:VEVENT
+UID:launch-1
+SUMMARY:Launch
+DTSTART;VALUE=DATE:20260302
+DTEND;VALUE=DATE:20260303
+END:VEVENT
+END:VCALENDAR`;
+
+  it('imports an attached ICS file when the message is only the attachment', async () => {
+    const result = await runLocalAgent(testDb, 1, '', undefined, false, [
+      {
+        name: 'team.ics',
+        kind: 'document',
+        mimeType: 'text/calendar',
+        data: ICS,
+      },
+    ]);
+
+    expect(result.reply).toContain('2 events import ho gaye');
+    expect(result.verification).toMatchObject({ verified: true });
+    expect(result.traces[0]).toContain('calendar_import_ics: 2 imported');
+
+    const { events } = await searchCalendarEvents(testDb, 1, {
+      from: Date.UTC(2026, 2, 1),
+      to: Date.UTC(2026, 2, 4),
+      limit: 10,
+    });
+
+    expect(events[0]).toMatchObject({ title: 'Standup', source: 'ics' });
+    expect(events[1]).toMatchObject({ title: 'Launch', allDay: true });
+  });
+
+  it('imports when the user explicitly asks to add the calendar', async () => {
+    const result = await runLocalAgent(
+      testDb,
+      1,
+      'Ye calendar file import kar do',
+      undefined,
+      false,
+      [
+        {
+          name: 'team.ics',
+          kind: 'document',
+          mimeType: 'application/octet-stream',
+          data: ICS,
+        },
+      ]
+    );
+
+    expect(result.reply).toContain('2 events');
+    expect(result.fileExports).toBeUndefined();
+  });
+
+  it('reports duplicates instead of importing twice', async () => {
+    const attachment = {
+      name: 'team.ics',
+      kind: 'document' as const,
+      mimeType: 'text/calendar',
+      data: ICS,
+    };
+
+    await runLocalAgent(testDb, 1, '', undefined, false, [attachment]);
+    const second = await runLocalAgent(testDb, 1, '', undefined, false, [attachment]);
+
+    expect(second.reply).toContain('koi naya event import nahi hua');
+    expect(second.reply).toContain('2 already present');
+  });
+
+  it('exports the calendar and returns a shareable file', async () => {
+    await createCalendarEvent(testDb, 1, {
+      title: 'Export me',
+      startAt: Date.UTC(2026, 2, 1, 9, 0, 0),
+      timezone: 'UTC',
+    });
+
+    const result = await runLocalAgent(
+      testDb,
+      1,
+      'Calendar export kar do',
+      undefined,
+      false
+    );
+
+    expect(result.reply).toContain('1 events');
+    expect(result.verification).toMatchObject({ verified: true });
+    expect(result.fileExports).toHaveLength(1);
+    expect(result.fileExports?.[0]).toMatchObject({
+      mimeType: 'text/calendar',
+    });
+    expect(result.fileExports?.[0]?.fileName).toMatch(
+      /^orbit-calendar-\d{4}-\d{2}-\d{2}\.ics$/
+    );
+    expect(fileMocks.writes[0]).toContain('SUMMARY:Export me');
+  });
+
+  it('explains when there is nothing to export', async () => {
+    const result = await runLocalAgent(
+      testDb,
+      1,
+      'ICS file banao',
+      undefined,
+      false
+    );
+
+    expect(result.reply).toContain('koi event nahi');
+    expect(result.fileExports).toBeUndefined();
+    expect(result.verification).toMatchObject({ verified: true });
+  });
+
+  it('ignores image attachments for calendar import', async () => {
+    const result = await runLocalAgent(testDb, 1, 'hi', undefined, false, [
+      {
+        name: 'photo.png',
+        kind: 'image',
+        mimeType: 'image/png',
+        data: 'aGVsbG8=',
+      },
+    ]);
+
+    expect(result.reply).toContain('system mode');
+    expect(fileMocks.writes).toEqual([]);
   });
 });

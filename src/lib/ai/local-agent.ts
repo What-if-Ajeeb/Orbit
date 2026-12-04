@@ -1,5 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
+import type { AgentTaskVerification, RuntimeFileExport } from '../agent-runtime/types';
+import { verified } from '../agent-runtime/verification';
 import { ORBIT_SHORT_GREETING } from '../orbit-greeting';
 
 import {
@@ -12,12 +14,21 @@ import {
   updateCalendarEvent,
   type CalendarEvent,
 } from '../calendar';
+import { importCalendarIcs, prepareCalendarIcsExport } from '../calendar-ics';
+import {
+  isCalendarExportIntent,
+  isCalendarIcsAttachment,
+  isCalendarImportIntent,
+} from '../calendar-ics-intent';
 import { addDays, formatDue, parseTaskText, startOfDay } from '../dates';
 import { completeTask, createTask, listTasks } from '../tasks';
+import type { LlmAttachment } from './types';
 
 export type LocalAgentResult = {
   reply: string;
   traces: string[];
+  verification?: AgentTaskVerification;
+  fileExports?: RuntimeFileExport[];
 };
 
 export type LocalToolExecutor = (
@@ -38,6 +49,8 @@ Ye commands chalte hain:
 • "Add task pay electricity bill tomorrow 5pm"
 • "Kal subah 5 baje meeting set kar do"
 • "Meeting har hafte 5 baje, 30 min pehle reminder"
+• ".ics calendar file attach karke import karo"
+• "Calendar export karo"
 • "Remind me to call mom at 7pm"
 • "What's pending?"
 • "Complete 3"
@@ -428,14 +441,186 @@ async function findCalendarEventByTitle(
   return exact ?? events[0];
 }
 
+function importSummary(
+  fileName: string,
+  result: Awaited<ReturnType<typeof importCalendarIcs>>
+): string {
+  if (result.imported === 0) {
+    const skipped = result.skipped
+      ? ` (${result.skipped} already present ya skip hue)`
+      : '';
+    return `“${fileName}” me koi naya event import nahi hua${skipped}.`;
+  }
+
+  const details = [
+    `${result.imported} event${result.imported === 1 ? '' : 's'} import ho gaye`,
+  ];
+
+  if (result.skipped > 0) {
+    details.push(`${result.skipped} skip hue`);
+  }
+
+  if (result.invalid > 0) {
+    details.push(`${result.invalid} invalid the`);
+  }
+
+  return `“${fileName}” se ${details.join(', ')}.`;
+}
+
+async function importCalendarAttachment(
+  db: SQLiteDatabase,
+  userId: number,
+  attachment: LlmAttachment
+): Promise<LocalAgentResult> {
+  try {
+    const result = await importCalendarIcs(db, userId, attachment.data);
+
+    const now = Date.now();
+    const hasUpcomingReminder = result.events.some(
+      (event) => event.remindMinutes !== null && event.endAt > now
+    );
+
+    if (hasUpcomingReminder) {
+      try {
+        const { requestNotificationPermission } = await import('../notifications');
+        const granted = await requestNotificationPermission();
+
+        if (granted) {
+          const { rebuildCalendarReminders } = await import('../calendar-reminders');
+          await rebuildCalendarReminders(db, userId);
+        }
+      } catch (error) {
+        console.warn('Could not schedule imported calendar reminders.', error);
+      }
+    }
+
+    const warning = result.warnings[0] ? ` ${result.warnings[0]}` : '';
+
+    return {
+      reply: `${importSummary(attachment.name, result)}${warning}`,
+      traces: [
+        `calendar_import_ics: ${result.imported} imported, ${result.skipped} skipped, ${result.invalid} invalid`,
+      ],
+      verification: verified('Calendar file imported.', {
+        imported: result.imported,
+        skipped: result.skipped,
+        invalid: result.invalid,
+        file: attachment.name,
+      }),
+    };
+  } catch (error) {
+    const message =
+      error instanceof Error && error.message
+        ? error.message
+        : 'Calendar file import nahi ho paya.';
+
+    return {
+      reply: `ICS import nahi ho paya: ${message}`,
+      traces: ['calendar_import_ics: failed'],
+      verification: {
+        verified: false,
+        status: 'failed',
+        reason: message,
+        evidence: { file: attachment.name },
+      },
+    };
+  }
+}
+
+async function exportCalendarFile(
+  db: SQLiteDatabase,
+  userId: number
+): Promise<LocalAgentResult> {
+  try {
+    const file = await prepareCalendarIcsExport(db, userId);
+
+    if (!file) {
+      return {
+        reply: 'Calendar me abhi koi event nahi hai — export ke liye kuch nahi.',
+        traces: ['calendar_export_ics: empty'],
+        verification: verified('Calendar export checked; no events to export.', {
+          events: 0,
+        }),
+      };
+    }
+
+    return {
+      reply: `Calendar export ready — ${file.eventCount} events ka .ics file share sheet me khol raha hoon.`,
+      traces: [`calendar_export_ics: ${file.eventCount} events, ${file.fileName}`],
+      verification: verified('Calendar export file prepared.', {
+        events: file.eventCount,
+        file: file.fileName,
+      }),
+      fileExports: [
+        { uri: file.uri, fileName: file.fileName, mimeType: file.mimeType },
+      ],
+    };
+  } catch (error) {
+    const message =
+      error instanceof Error && error.message
+        ? error.message
+        : 'Calendar export file nahi ban payi.';
+
+    return {
+      reply: `Calendar export nahi ho paya: ${message}`,
+      traces: ['calendar_export_ics: failed'],
+      verification: {
+        verified: false,
+        status: 'failed',
+        reason: message,
+        evidence: {},
+      },
+    };
+  }
+}
+
+async function runCalendarFileAction(
+  db: SQLiteDatabase,
+  userId: number,
+  text: string,
+  attachments: LlmAttachment[]
+): Promise<LocalAgentResult | null> {
+  const calendarAttachment = attachments.find(
+    (attachment) =>
+      attachment.kind === 'document' &&
+      Boolean(attachment.data.trim()) &&
+      isCalendarIcsAttachment(attachment)
+  );
+
+  if (
+    calendarAttachment &&
+    (!text.trim() || isCalendarImportIntent(text))
+  ) {
+    return importCalendarAttachment(db, userId, calendarAttachment);
+  }
+
+  if (isCalendarExportIntent(text)) {
+    return exportCalendarFile(db, userId);
+  }
+
+  return null;
+}
+
 export async function runLocalAgent(
   db: SQLiteDatabase,
   userId: number,
   text: string,
   execute?: LocalToolExecutor,
-  hasGreeted = false
+  hasGreeted = false,
+  attachments: LlmAttachment[] = []
 ): Promise<LocalAgentResult> {
   const input = text.trim();
+
+  const calendarAction = await runCalendarFileAction(
+    db,
+    userId,
+    input,
+    attachments
+  );
+
+  if (calendarAction) {
+    return calendarAction;
+  }
 
   if (!input) {
     return { reply: HELP_TEXT, traces: [] };

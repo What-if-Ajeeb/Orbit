@@ -273,6 +273,21 @@ function timeZoneParts(timestamp: number, timeZone: string): {
   };
 }
 
+/** Wall-clock parts for a timestamp in an IANA timezone. */
+export function zonedDateTimeParts(
+  timestamp: number,
+  timeZone: string
+): {
+  year: number;
+  month: number;
+  day: number;
+  hour: number;
+  minute: number;
+  second: number;
+} {
+  return timeZoneParts(timestamp, timeZone);
+}
+
 function dateTimeOffsetMs(timestamp: number, timeZone: string): number {
   const parts = timeZoneParts(timestamp, timeZone);
   const asUtc = Date.UTC(
@@ -927,11 +942,29 @@ export type CreateCalendarEventInput = {
   externalUid?: string | null;
 };
 
-export async function createCalendarEvent(
-  db: SQLiteDatabase,
+type PreparedCalendarEvent = {
+  id: string;
+  userId: number;
+  title: string;
+  notes: string | null;
+  location: string | null;
+  startAt: number;
+  endAt: number;
+  allDay: boolean;
+  timezone: string;
+  remindMinutes: number | null;
+  rrule: string | null;
+  source: CalendarEventSource;
+  externalUid: string | null;
+  createdAt: number;
+  updatedAt: number;
+};
+
+function prepareCalendarEvent(
   userId: number,
-  input: CreateCalendarEventInput
-): Promise<CalendarEvent> {
+  input: CreateCalendarEventInput,
+  now: number
+): PreparedCalendarEvent {
   const title = normalizeTitle(input.title);
   const allDay = input.allDay === true;
   const timezone = resolveTimeZone(input.timezone);
@@ -944,51 +977,124 @@ export async function createCalendarEvent(
     throw new CalendarError('All-day events must use UTC midnight dates.');
   }
 
-  const notes = normalizeOptionalText(input.notes, CALENDAR_NOTES_MAX, 'Notes');
-  const location = normalizeOptionalText(
-    input.location,
-    CALENDAR_LOCATION_MAX,
-    'Location'
-  );
-  const remindMinutes = normalizeRemindMinutes(input.remindMinutes);
-  const rrule = input.rrule ? normalizeRecurrenceRule(input.rrule) : null;
-  const externalUid = normalizeOptionalText(input.externalUid, 500, 'External UID');
-  const source = normalizeSource(input.source);
-  const id = createCalendarEventId();
-  const now = Date.now();
+  return {
+    id: createCalendarEventId(),
+    userId,
+    title,
+    notes: normalizeOptionalText(input.notes, CALENDAR_NOTES_MAX, 'Notes'),
+    location: normalizeOptionalText(input.location, CALENDAR_LOCATION_MAX, 'Location'),
+    startAt,
+    endAt,
+    allDay,
+    timezone,
+    remindMinutes: normalizeRemindMinutes(input.remindMinutes),
+    rrule: input.rrule ? normalizeRecurrenceRule(input.rrule) : null,
+    source: normalizeSource(input.source),
+    externalUid: normalizeOptionalText(input.externalUid, 500, 'External UID'),
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+const INSERT_EVENT_SQL = `
+  INSERT INTO calendar_events
+    (id, user_id, title, notes, location, start_at, end_at, all_day,
+     timezone, remind_minutes, notification_id, rrule, source,
+     external_uid, created_at, updated_at)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?)
+`;
+
+export async function createCalendarEvent(
+  db: SQLiteDatabase,
+  userId: number,
+  input: CreateCalendarEventInput
+): Promise<CalendarEvent> {
+  const prepared = prepareCalendarEvent(userId, input, Date.now());
 
   await runInTransaction(db, async () => {
     await db.runAsync(
-      `INSERT INTO calendar_events
-         (id, user_id, title, notes, location, start_at, end_at, all_day,
-          timezone, remind_minutes, notification_id, rrule, source,
-          external_uid, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?)`,
-      id,
-      userId,
-      title,
-      notes,
-      location,
-      startAt,
-      endAt,
-      allDay ? 1 : 0,
-      timezone,
-      remindMinutes,
-      rrule,
-      source,
-      externalUid,
-      now,
-      now
+      INSERT_EVENT_SQL,
+      prepared.id,
+      prepared.userId,
+      prepared.title,
+      prepared.notes,
+      prepared.location,
+      prepared.startAt,
+      prepared.endAt,
+      prepared.allDay ? 1 : 0,
+      prepared.timezone,
+      prepared.remindMinutes,
+      prepared.rrule,
+      prepared.source,
+      prepared.externalUid,
+      prepared.createdAt,
+      prepared.updatedAt
     );
   });
 
-  const created = await getCalendarEvent(db, userId, id);
+  const created = await getCalendarEvent(db, userId, prepared.id);
 
   if (!created) {
     throw new CalendarError('Could not save the event.');
   }
 
   return created;
+}
+
+export type CreateCalendarEventsResult = {
+  created: CalendarEvent[];
+  /** Rows ignored because their external UID already exists. */
+  skipped: number;
+};
+
+/**
+ * Bulk insert used by imports. Duplicate external UIDs are skipped instead of
+ * failing the whole batch, and all rows commit in one transaction.
+ */
+export async function createCalendarEvents(
+  db: SQLiteDatabase,
+  userId: number,
+  inputs: CreateCalendarEventInput[]
+): Promise<CreateCalendarEventsResult> {
+  const now = Date.now();
+  const prepared = inputs.map((input) => prepareCalendarEvent(userId, input, now));
+  const created: CalendarEvent[] = [];
+  let skipped = 0;
+
+  await runInTransaction(db, async () => {
+    for (const event of prepared) {
+      const result = await db.runAsync(
+        `INSERT OR IGNORE INTO calendar_events
+           (id, user_id, title, notes, location, start_at, end_at, all_day,
+            timezone, remind_minutes, notification_id, rrule, source,
+            external_uid, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?)`,
+        event.id,
+        event.userId,
+        event.title,
+        event.notes,
+        event.location,
+        event.startAt,
+        event.endAt,
+        event.allDay ? 1 : 0,
+        event.timezone,
+        event.remindMinutes,
+        event.rrule,
+        event.source,
+        event.externalUid,
+        event.createdAt,
+        event.updatedAt
+      );
+
+      if (result.changes > 0) {
+        created.push({ ...event, notificationId: null });
+      } else {
+        skipped += 1;
+      }
+    }
+  });
+
+  return { created, skipped };
 }
 
 export type UpdateCalendarEventInput = {
@@ -1302,6 +1408,22 @@ export async function listCalendarEventsWithReminders(
      FROM calendar_events
      WHERE user_id = ? AND (remind_minutes IS NOT NULL OR notification_id IS NOT NULL)
      ORDER BY start_at ASC`,
+    userId
+  );
+
+  return rows.map(toCalendarEvent);
+}
+
+/** Every event for a user, used by local ICS export. */
+export async function listCalendarEventsForExport(
+  db: SQLiteDatabase,
+  userId: number
+): Promise<CalendarEvent[]> {
+  const rows = await db.getAllAsync<CalendarEventRow>(
+    `SELECT ${EVENT_COLUMNS}
+     FROM calendar_events
+     WHERE user_id = ?
+     ORDER BY start_at ASC, title ASC`,
     userId
   );
 
