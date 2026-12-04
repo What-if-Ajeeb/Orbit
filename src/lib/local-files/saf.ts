@@ -9,6 +9,7 @@ import {
   LOCAL_FILE_MAX_BYTES,
   LOCAL_READ_MAX_CHARS,
   sha256LocalFile,
+  utf8ByteLength,
 } from './service';
 import { LocalFileError, type LocalFileReference, type LocalOperationEvidence, type LocalSafGrant } from './types';
 
@@ -218,7 +219,7 @@ export async function writeSafFile(
     throw new LocalFileError('conflict', 'A relative SAF file path is required.');
   }
 
-  if (input.content.length > LOCAL_FILE_MAX_BYTES) {
+  if (utf8ByteLength(input.content) > LOCAL_FILE_MAX_BYTES) {
     throw new LocalFileError('too_large', 'File is too large.');
   }
 
@@ -245,7 +246,7 @@ export async function writeSafFile(
   return {
     ref,
     evidence: evidence('save', 'saf', uri, input.relative, ref, null, null, {
-      bytes: input.content.length,
+      bytes: utf8ByteLength(input.content),
       grantId: grant.id,
     }),
   };

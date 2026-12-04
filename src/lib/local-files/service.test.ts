@@ -11,6 +11,7 @@ import {
   renameLocal,
   saveLocalFile,
   searchLocalFiles,
+  utf8ByteLength,
 } from './service';
 import { generateLocalReport } from './reports';
 
@@ -393,6 +394,12 @@ describe('local file service', () => {
 
     expect(created.ref.uri).toBe('file:///cache/scratch.txt');
     expect(created.evidence.root).toBe('orbit_cache');
+  });
+
+  it('measures UTF-8 bytes, not code units', () => {
+    expect(utf8ByteLength('a')).toBe(1);
+    expect(utf8ByteLength('é')).toBe(2);
+    expect(utf8ByteLength('😀')).toBe(4);
   });
 
   it('computes a one-segment parent', () => {

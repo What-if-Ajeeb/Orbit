@@ -32,7 +32,6 @@ import { EventStore } from '../events';
 import {
   buildHermesPromptBundle,
   buildToolsets,
-  compactHistory,
   isProviderCancellationError,
   isSmallTalk,
   requestCompletionWithSystemFallback,
@@ -90,6 +89,7 @@ import {
 } from '../agent-runtime/verification';
 
 import { hasLocalFallback, shouldUseAi, MAX_HYBRID_AI_ROUNDS } from './ai-router';
+import { compactContext } from './context-engine';
 import { buildTurnResult } from './turn-finalizer';
 import { prepareToolRound, validateToolCall } from './turn-tool-validation';
 import { recordHybridEvent, newHybridTraceId, traceContext } from './audit';
@@ -1007,7 +1007,7 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
             .filter(
               (item) => item.content.trim().length > 0 || (item.attachments?.length ?? 0) > 0
             );
-          const compaction = compactHistory(visibleHistory);
+          const compaction = compactContext(visibleHistory);
           if (compaction.compacted) {
             await recordHybridEvent(db, {
               traceId: trace.traceId,

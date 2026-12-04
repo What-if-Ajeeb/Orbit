@@ -14,6 +14,18 @@ export const LOCAL_FILE_MAX_BYTES = 5 * 1024 * 1024;
 export const LOCAL_READ_MAX_CHARS = 20_000;
 export const LOCAL_SEARCH_MAX_RESULTS = 200;
 
+/** UTF-8 byte length without relying on TextEncoder (not always present in Hermes). */
+export function utf8ByteLength(value: string): number {
+  let bytes = 0;
+
+  for (const character of value) {
+    const code = character.codePointAt(0) ?? 0;
+    bytes += code <= 0x7f ? 1 : code <= 0x7ff ? 2 : code <= 0xffff ? 3 : 4;
+  }
+
+  return bytes;
+}
+
 export function describeLocalEntry(
   uri: string,
   kind: 'file' | 'folder',
@@ -187,7 +199,7 @@ export async function createLocalFile(input: {
     throw new LocalFileError('conflict', 'A relative file path is required.');
   }
 
-  if (input.content.length > LOCAL_FILE_MAX_BYTES) {
+  if (utf8ByteLength(input.content) > LOCAL_FILE_MAX_BYTES) {
     throw new LocalFileError('too_large', 'File is too large.');
   }
 
@@ -207,7 +219,7 @@ export async function createLocalFile(input: {
   return {
     ref,
     evidence: evidence('create', localRootKind(root), resolved.uri, resolved.rel, ref, null, null, {
-      bytes: input.content.length,
+      bytes: utf8ByteLength(input.content),
     }),
   };
 }
@@ -281,7 +293,7 @@ export async function saveLocalFile(input: {
 
   if (!resolved.rel) throw new LocalFileError('conflict', 'A relative file path is required.');
 
-  if (input.content.length > LOCAL_FILE_MAX_BYTES) throw new LocalFileError('too_large', 'File is too large.');
+  if (utf8ByteLength(input.content) > LOCAL_FILE_MAX_BYTES) throw new LocalFileError('too_large', 'File is too large.');
 
   ensureParent(resolved.uri);
   const file = new File(resolved.uri);
