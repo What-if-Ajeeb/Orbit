@@ -5,6 +5,7 @@ import {
   dedupeToolCalls,
   prepareToolRound,
   splitMixedInvalidBatch,
+  validateToolArguments,
   validateToolCall,
 } from './turn-tool-validation';
 
@@ -54,6 +55,46 @@ describe('turn tool validation', () => {
     expect(prepared[1].skipped?.errorCode).toBe('DUPLICATE_TOOL_CALL');
     expect(prepared[2].skipped?.errorCode).toBe('TOOL_VALIDATION_FAILED');
     expect(prepared.filter((entry) => entry.skipped?.errorCode === 'TOOL_CALL_CAP')).toHaveLength(2);
+  });
+
+  it('checks required arguments and simple primitive types', () => {
+    const schema = {
+      type: 'object' as const,
+      properties: {
+        path: { type: 'string' },
+        limit: { type: 'integer' },
+        overwrite: { type: 'boolean' },
+      },
+      required: ['path'],
+    };
+
+    expect(validateToolArguments({ path: 'a.txt', limit: 2 }, schema)).toBeNull();
+    expect(validateToolArguments({}, schema)).toContain('path');
+    expect(validateToolArguments({ path: 1 }, schema)).toContain('path');
+    expect(validateToolArguments({ path: 'a', limit: 1.5 }, schema)).toContain('limit');
+    expect(validateToolArguments({ path: 'a', overwrite: 'yes' }, schema)).toContain('overwrite');
+  });
+
+  it('skips a call whose arguments fail the tool schema', () => {
+    const schemas = new Map([
+      [
+        'write_file',
+        {
+          type: 'object' as const,
+          properties: { path: { type: 'string' } },
+          required: ['path'],
+        },
+      ],
+    ]);
+
+    const prepared = prepareToolRound(
+      [{ toolName: 'write_file', args: { path: 1 } }],
+      new Set(['write_file']),
+      schemas
+    );
+
+    expect(prepared[0].skipped?.errorCode).toBe('TOOL_VALIDATION_FAILED');
+    expect(prepared[0].skipped?.error).toContain('path');
   });
 
   it('splits mixed invalid batch while preserving valid', () => {

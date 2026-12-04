@@ -6,7 +6,7 @@ import { buildMemoryPromptSection } from '../memory/prompt';
 
 import type { HybridIntent } from './types';
 
-export const MAX_HYBRID_AI_ROUNDS = 6;
+export { MAX_HYBRID_AI_ROUNDS } from './turn-constants';
 
 export function shouldUseAi(input: {
   intent: HybridIntent;

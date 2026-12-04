@@ -6,6 +6,11 @@ export function estimateTokensRough(text: string): number {
   return Math.ceil((text ?? '').length / 4);
 }
 
+/** Same estimate used for runtime budget accounting (never zero). */
+export function estimateTokens(text: string): number {
+  return Math.max(1, estimateTokensRough(text));
+}
+
 export function withinTokenBudget(text: string, maxTokens: number): boolean {
   return estimateTokensRough(text) <= maxTokens;
 }

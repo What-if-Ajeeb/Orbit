@@ -1,3 +1,4 @@
+import type { JsonSchema } from '../ai/types';
 import type { CapabilityPlanCall } from '../agent-runtime/types';
 
 /** Tool names this session is allowed to call. */
@@ -83,6 +84,54 @@ export function capDelegateTaskCalls(calls: CapabilityPlanCall[]): CapabilityPla
   });
 }
 
+/**
+ * Conservative argument check: required keys and simple primitive types only.
+ * Unknown/complex schema features are ignored rather than false-rejected.
+ */
+export function validateToolArguments(
+  args: Record<string, unknown>,
+  schema?: JsonSchema
+): string | null {
+  if (!schema) return null;
+
+  for (const key of schema.required ?? []) {
+    if (!(key in args)) return `Missing required argument: ${key}.`;
+  }
+
+  for (const [key, value] of Object.entries(args)) {
+    const property = schema.properties[key];
+
+    if (!property || typeof property !== 'object' || Array.isArray(property)) continue;
+
+    const expected = (property as { type?: unknown }).type;
+    if (typeof expected !== 'string') continue;
+
+    if (expected === 'integer' && !Number.isInteger(value)) {
+      return `Argument ${key} must be an integer.`;
+    }
+    if (expected === 'number' && (typeof value !== 'number' || !Number.isFinite(value))) {
+      return `Argument ${key} must be a number.`;
+    }
+    if (expected === 'string' && typeof value !== 'string') {
+      return `Argument ${key} must be a string.`;
+    }
+    if (expected === 'boolean' && typeof value !== 'boolean') {
+      return `Argument ${key} must be a boolean.`;
+    }
+    if (
+      expected === 'object' &&
+      (typeof value !== 'object' || value === null || Array.isArray(value))
+    ) {
+      return `Argument ${key} must be an object.`;
+    }
+    if (expected === 'array' && !Array.isArray(value)) {
+      return `Argument ${key} must be an array.`;
+    }
+  }
+
+  return null;
+}
+
 export type PreparedToolCall = {
   call: CapabilityPlanCall;
   /** Present when the call must not execute but still needs a paired result. */
@@ -98,7 +147,8 @@ export type PreparedToolCall = {
  */
 export function prepareToolRound(
   calls: CapabilityPlanCall[],
-  validToolNames: ValidToolNames
+  validToolNames: ValidToolNames,
+  schemas?: ReadonlyMap<string, JsonSchema>
 ): PreparedToolCall[] {
   const seen = new Set<string>();
   let delegateCalls = 0;
@@ -124,6 +174,15 @@ export function prepareToolRound(
       return {
         call: { toolName, args: {} },
         skipped: { error: 'Tool arguments must be an object.', errorCode: 'TOOL_VALIDATION_FAILED' as const },
+      };
+    }
+
+    const schemaError = validateToolArguments(args, schemas?.get(toolName));
+
+    if (schemaError) {
+      return {
+        call: { toolName, args },
+        skipped: { error: schemaError, errorCode: 'TOOL_VALIDATION_FAILED' as const },
       };
     }
 
