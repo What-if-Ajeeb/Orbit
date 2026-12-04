@@ -11,6 +11,11 @@ import {
 import { userContentWithAttachmentFallback } from '../ai/attachment-content';
 import { parseArtifactToolRef } from '../ai/artifact-tools';
 import { runLocalAgent, type LocalToolExecutor } from '../ai/local-agent';
+import {
+  isCalendarExportIntent,
+  isCalendarIcsAttachment,
+  isCalendarImportIntent,
+} from '../calendar-ics-intent';
 import { hasOrbitGreeting } from '../orbit-greeting';
 import { agentToolRegistry, listAgentTools } from '../ai/tools';
 import type { LlmAttachment, LlmMessage } from '../ai/types';
@@ -72,6 +77,7 @@ import type {
   AgentTaskVerification,
   CapabilityGrant,
   CapabilityPlanCall,
+  RuntimeFileExport,
   RuntimeToolCall,
   RuntimeTurnInput,
   RuntimeTurnResult,
@@ -398,6 +404,7 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
   let reply = '';
   let mode: RuntimeTurnResult['mode'] = 'system';
   let providerFallback: RuntimeTurnResult['providerFallback'];
+  let fileExports: RuntimeFileExport[] = [];
   let finalStatus: AgentTaskStatus = 'running';
   let finalHybridState: HybridTaskState = 'RUNNING';
   let finalVerification: AgentTaskVerification = unverified('The turn has not finished verification.');
@@ -742,7 +749,26 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
     }
 
     await transition('PLANNING', 'running', { phase: 'system' });
-    intent = routeIntent({ text: latestText, agentConfig });
+    const latestAttachments = latestUser?.attachments ?? [];
+    const hasCalendarImport =
+      latestAttachments.some(
+        (attachment) =>
+          attachment.kind === 'document' &&
+          Boolean(attachment.data.trim()) &&
+          isCalendarIcsAttachment(attachment)
+      ) && (!latestText || isCalendarImportIntent(latestText));
+    // Calendar file work is deterministic and must not depend on a provider.
+    const forceCalendarFileLocal =
+      hasCalendarImport || isCalendarExportIntent(latestText);
+    intent = forceCalendarFileLocal
+      ? {
+          kind: 'unknown',
+          confidence: 1,
+          calls: [],
+          notes: ['Calendar file work is handled deterministically.'],
+          decision: 'NEEDS_AI',
+        }
+      : routeIntent({ text: latestText, agentConfig });
     await recordHybridEvent(db, {
       traceId: trace.traceId,
       taskId: task.id,
@@ -832,28 +858,47 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
       // when a provider is configured. It produces a deterministic reply and
       // leaves the task in the system path.
       const deferToSystem =
-        intent.decision === 'NEEDS_AI' && runtimeCalls.length === 0 && isSmallTalk(latestText);
+        !forceCalendarFileLocal &&
+        intent.decision === 'NEEDS_AI' &&
+        runtimeCalls.length === 0 &&
+        isSmallTalk(latestText);
       const hasGreeted = hasOrbitGreeting(input.history.filter((item) => !item.buddy));
-      const useAi = shouldUseAi({ intent, settings: input.settings }) && !deferToSystem;
+      const useAi =
+        !forceCalendarFileLocal &&
+        shouldUseAi({ intent, settings: input.settings }) &&
+        !deferToSystem;
       const useLocal =
-        !useAi && (hasLocalFallback({ intent, settings: input.settings }) || deferToSystem);
+        forceCalendarFileLocal ||
+        (!useAi && (hasLocalFallback({ intent, settings: input.settings }) || deferToSystem));
 
       if (!blocked && intent.decision === 'NEEDS_AI' && (useAi || useLocal)) {
         if (useLocal) {
           mode = deferToSystem ? 'system' : 'local';
           const local = deferToSystem
             ? { reply: smallTalkReply(latestText, { hasGreeted }) ?? '', traces: [] as string[] }
-            : await runLocalAgent(db, userId, latestText, localExecute, hasGreeted);
+            : await runLocalAgent(
+                db,
+                userId,
+                latestText,
+                localExecute,
+                hasGreeted,
+                latestAttachments
+              );
           finalVerification =
             runtimeCalls.length > 0
               ? combineVerifications(runtimeCalls.map((call) => call.verification))
-              : local.traces.length > 0
-                ? unverified('Local mode completed without a verifiable tool envelope.')
-                : conversationalVerification();
-          reply = local.traces.length > 0 && !finalVerification.verified
-            ? `${local.reply} (I couldn’t verify every change.)`
-            : local.reply;
+              : local.verification ??
+                (local.traces.length > 0
+                  ? unverified('Local mode completed without a verifiable tool envelope.')
+                  : conversationalVerification());
+          reply =
+            local.traces.length > 0 &&
+            !finalVerification.verified &&
+            local.verification?.status !== 'failed'
+              ? `${local.reply} (I couldn’t verify every change.)`
+              : local.reply;
           traces.push(...local.traces);
+          fileExports = local.fileExports ?? [];
         } else {
           mode = 'ai';
           let toolDefinitions = filterAllowedTools(listAgentTools(), agentConfig);
@@ -1238,6 +1283,7 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
     status: finalStatus,
     hybridState: finalHybridState,
     verification: finalVerification,
+    ...(fileExports.length > 0 ? { fileExports } : {}),
     ...(providerFallback ? { providerFallback } : {}),
   };
 }

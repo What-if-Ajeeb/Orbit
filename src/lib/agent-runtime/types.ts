@@ -137,6 +137,13 @@ export type AgentTaskSchedule = {
   backoff?: Record<string, unknown>;
 };
 
+/** A local file prepared for the system share sheet after a turn. */
+export type RuntimeFileExport = {
+  uri: string;
+  fileName: string;
+  mimeType: string;
+};
+
 export type RuntimeHistoryItem = {
   role: 'user' | 'assistant';
   content: string;
@@ -174,6 +181,8 @@ export type RuntimeTurnResult = {
   traces: string[];
   artifacts: ArtifactRef[];
   toolEvents: ToolExecutionEvent[];
+  /** Files the chat layer should hand to the system share sheet. */
+  fileExports?: RuntimeFileExport[];
   mode: 'ai' | 'local' | 'system';
   taskId: string;
   status: AgentTaskStatus;

@@ -30,7 +30,7 @@ and **expo-notifications**.
 - Image and text-document attachments, streaming replies, cancellation, retry, and offline/local states
 - **Artifacts**: live sandboxed previews for markdown, HTML, SVG and code; safe markdown (headings, task/nested lists, tables, quotes, fenced code, strikethrough), theme-aware pages, native syntax highlighting, manual editing, version history, Ask Orbit iteration, runtime error reporting, real file export through the system share sheet, local `window.orbit.storage` state for interactive HTML, and a default-off opt-in for scripts from cdnjs.cloudflare.com — see [`docs/ARTIFACTS.md`](docs/ARTIFACTS.md)
 - Config-driven Google connections (Gmail, Drive) using real OAuth and Keystore-backed tokens; unconfigured integrations show a setup state, never a fake “connected” state
-- **Orbit Calendar**: a local SQLite calendar managed from chat (search, create, update, delete) with chat-set reminders, basic recurring series, and no separate calendar screen
+- **Orbit Calendar**: a local SQLite calendar managed from chat (search, create, update, delete) with chat-set reminders, basic recurring series, `.ics` import/export through attachments and the system share sheet, and no separate calendar screen
 - Tool Marketplace, Connected Accounts, Tool Permissions, and Tool Approvals screens that reuse the existing plugin, MCP, and permission runtimes
 - **Orbit Harness** registry for providers, tools, storage, and MCP servers
 - Harness screen with live plugin status, MCP tool counts, manual sync, and the Cordis plugin tree (bhutu-app, bhutu-tools, bhutu-llm, bhutu-mcp, bhutu-agent)

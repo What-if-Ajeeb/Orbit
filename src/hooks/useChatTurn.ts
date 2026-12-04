@@ -6,6 +6,7 @@ import { runAgent, type AgentResult } from '@/lib/ai/agent';
 import { userContentWithAttachmentFallback } from '@/lib/ai/attachment-content';
 import type { LlmAttachment } from '@/lib/ai/types';
 import { isAiConfigured, loadAiSettings, type AiSettings } from '@/lib/ai/settings';
+import { shareArtifactFile } from '@/lib/artifacts/export';
 import {
   dropHeldTaskCompletions,
   holdTaskCompletions,
@@ -459,6 +460,11 @@ export function useChatTurn({
           if (completionHoldRef.current) {
             releaseTaskCompletions();
             completionHoldRef.current = false;
+          }
+          for (const file of result.fileExports ?? []) {
+            void shareArtifactFile(file).catch((shareError) => {
+              console.warn('Could not share the exported calendar file.', shareError);
+            });
           }
           dispatch({
             type: 'succeeded',

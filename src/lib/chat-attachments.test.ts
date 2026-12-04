@@ -116,6 +116,61 @@ describe('chat attachments', () => {
     await expect(pickDocuments()).rejects.toThrow(/unsupported format/);
   });
 
+  it('keeps the full ICS payload while storing only a preview', async () => {
+    const ics = `BEGIN:VCALENDAR\n${'X-ORBIT: filler\n'.repeat(1_500)}END:VCALENDAR`;
+    mocks.documentText = ics;
+    mocks.documentResult.assets = [
+      {
+        uri: 'file:///team.ics',
+        name: 'team.ics',
+        // Android sometimes reports calendar files as octet-stream; the name wins.
+        mimeType: 'application/octet-stream',
+        size: ics.length,
+      },
+    ];
+
+    const picked = await pickDocuments();
+
+    expect(picked[0]).toMatchObject({
+      name: 'team.ics',
+      kind: 'document',
+      mimeType: 'application/octet-stream',
+    });
+    expect(picked[0]!.data).toBe(ics);
+    expect(picked[0]!.textPreview).toHaveLength(12_000);
+    expect(toLlmAttachments(picked)[0]!.data).toBe(ics);
+  });
+
+  it('accepts text/calendar even without an .ics extension', async () => {
+    mocks.documentText = 'BEGIN:VCALENDAR\nEND:VCALENDAR';
+    mocks.documentResult.assets = [
+      {
+        uri: 'file:///calendar-download',
+        name: 'calendar-download',
+        mimeType: 'text/calendar',
+        size: 36,
+      },
+    ];
+
+    const picked = await pickDocuments();
+
+    expect(picked[0]!.mimeType).toBe('text/calendar');
+    expect(picked[0]!.data).toContain('BEGIN:VCALENDAR');
+  });
+
+  it('rejects an oversized ICS file', async () => {
+    mocks.documentResult.assets = [
+      {
+        uri: 'file:///huge.ics',
+        name: 'huge.ics',
+        mimeType: 'text/calendar',
+        size: 5 * 1024 * 1024 + 1,
+      },
+    ];
+
+    await expect(pickDocuments()).rejects.toThrow(/too large/);
+  });
+
   it('separates stored metadata from the in-memory model payload', async () => {
     mocks.imageResult.assets = [
       {

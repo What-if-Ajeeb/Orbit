@@ -16,6 +16,8 @@ function safeMimeType(value: string, kind: LlmAttachment['kind']): string {
           'application/json',
           'application/pdf',
           'text/html',
+          'text/calendar',
+          'application/ics',
         ];
 
   const clean = value.split(';')[0].trim().toLowerCase();
