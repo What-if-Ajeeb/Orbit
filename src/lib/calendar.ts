@@ -35,6 +35,30 @@ export type CalendarEvent = {
   updatedAt: number;
 };
 
+export const CALENDAR_MAX_OCCURRENCES = 500;
+
+export type CalendarRecurrenceFrequency = 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY';
+
+export type CalendarRecurrence = {
+  freq: CalendarRecurrenceFrequency;
+  interval: number;
+  count: number | null;
+  /** Inclusive UTC cutoff in milliseconds. */
+  until: number | null;
+  /** Weekday numbers (0 = Sunday) used by WEEKLY rules. */
+  byDay: number[];
+};
+
+export type CalendarOccurrence = {
+  startAt: number;
+  endAt: number;
+};
+
+export type CalendarOccurrenceExpansion = {
+  occurrences: CalendarOccurrence[];
+  truncated: boolean;
+};
+
 type CalendarEventRow = {
   id: string;
   user_id: number;
@@ -304,6 +328,442 @@ export function zonedDateTimeToUtcMs(
   return timestamp;
 }
 
+const WEEKDAY_CODES: readonly string[] = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+const WEEKDAY_ORDER: readonly string[] = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];
+
+function formatUntil(until: number): string {
+  return new Date(until)
+    .toISOString()
+    .replace(/[-:]/g, '')
+    .replace(/\.\d{3}Z$/, 'Z');
+}
+
+function formatRecurrenceRule(rule: CalendarRecurrence): string {
+  const chunks = [`FREQ=${rule.freq}`];
+
+  if (rule.interval !== 1) {
+    chunks.push(`INTERVAL=${rule.interval}`);
+  }
+
+  if (rule.byDay.length > 0) {
+    chunks.push(`BYDAY=${rule.byDay.map((day) => WEEKDAY_CODES[day]).join(',')}`);
+  }
+
+  if (rule.count !== null) {
+    chunks.push(`COUNT=${rule.count}`);
+  }
+
+  if (rule.until !== null) {
+    chunks.push(`UNTIL=${formatUntil(rule.until)}`);
+  }
+
+  return chunks.join(';');
+}
+
+/**
+ * Parses the supported RRULE subset: FREQ, INTERVAL, COUNT, UNTIL and weekly
+ * BYDAY. Unsupported options fail instead of silently producing a different
+ * schedule.
+ */
+export function parseRecurrenceRule(value: string): CalendarRecurrence {
+  const text = value.trim().replace(/^RRULE:/i, '').trim();
+
+  if (!text) {
+    throw new CalendarError('Recurrence rule is empty.');
+  }
+
+  const fields = new Map<string, string>();
+
+  for (const chunk of text.split(';')) {
+    if (!chunk.trim()) {
+      continue;
+    }
+
+    const separator = chunk.indexOf('=');
+
+    if (separator <= 0) {
+      throw new CalendarError('Recurrence rule must use KEY=VALUE pairs.');
+    }
+
+    const key = chunk.slice(0, separator).trim().toUpperCase();
+    const fieldValue = chunk.slice(separator + 1).trim().toUpperCase();
+
+    if (!fieldValue) {
+      throw new CalendarError(`Recurrence ${key} needs a value.`);
+    }
+
+    if (fields.has(key)) {
+      throw new CalendarError(`Recurrence ${key} is repeated.`);
+    }
+
+    fields.set(key, fieldValue);
+  }
+
+  const allowed = new Set(['FREQ', 'INTERVAL', 'COUNT', 'UNTIL', 'BYDAY']);
+
+  for (const key of fields.keys()) {
+    if (!allowed.has(key)) {
+      throw new CalendarError(`Unsupported recurrence option: ${key}.`);
+    }
+  }
+
+  const freq = fields.get('FREQ');
+
+  if (freq !== 'DAILY' && freq !== 'WEEKLY' && freq !== 'MONTHLY' && freq !== 'YEARLY') {
+    throw new CalendarError('Recurrence FREQ must be DAILY, WEEKLY, MONTHLY or YEARLY.');
+  }
+
+  const intervalText = fields.get('INTERVAL') ?? '1';
+
+  if (!/^\d+$/.test(intervalText)) {
+    throw new CalendarError('Recurrence INTERVAL must be a whole number.');
+  }
+
+  const interval = Number(intervalText);
+
+  if (interval < 1 || interval > 1_000) {
+    throw new CalendarError('Recurrence INTERVAL must be between 1 and 1000.');
+  }
+
+  const countText = fields.get('COUNT');
+  let count: number | null = null;
+
+  if (countText !== undefined) {
+    if (!/^\d+$/.test(countText)) {
+      throw new CalendarError('Recurrence COUNT must be a whole number.');
+    }
+
+    count = Number(countText);
+
+    if (count < 1 || count > CALENDAR_MAX_OCCURRENCES) {
+      throw new CalendarError(
+        `Recurrence COUNT must be between 1 and ${CALENDAR_MAX_OCCURRENCES}.`
+      );
+    }
+  }
+
+  const untilText = fields.get('UNTIL');
+  let until: number | null = null;
+
+  if (untilText !== undefined) {
+    const dateOnly = /^(\d{4})(\d{2})(\d{2})$/.exec(untilText);
+
+    if (dateOnly) {
+      const key = `${dateOnly[1]}-${dateOnly[2]}-${dateOnly[3]}`;
+      until = dateKeyToUtcStart(key) + DAY_MS - 1;
+    } else {
+      const compact = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/.exec(untilText);
+
+      if (compact) {
+        const [year, month, day, hour, minute, second] = compact
+          .slice(1)
+          .map((part) => Number(part));
+        const timestamp = Date.UTC(year!, month! - 1, day!, hour!, minute!, second!);
+        const date = new Date(timestamp);
+
+        if (
+          date.getUTCFullYear() !== year ||
+          date.getUTCMonth() !== month! - 1 ||
+          date.getUTCDate() !== day ||
+          date.getUTCHours() !== hour ||
+          date.getUTCMinutes() !== minute ||
+          date.getUTCSeconds() !== second
+        ) {
+          throw new CalendarError('Recurrence UNTIL must be a valid date.');
+        }
+
+        until = timestamp;
+      } else {
+        const parsed = Date.parse(untilText);
+
+        if (Number.isNaN(parsed)) {
+          throw new CalendarError('Recurrence UNTIL must be a valid date.');
+        }
+
+        until = parsed;
+      }
+    }
+  }
+
+  if (count !== null && until !== null) {
+    throw new CalendarError('Recurrence cannot use both COUNT and UNTIL.');
+  }
+
+  const byDayText = fields.get('BYDAY');
+  const byDay: number[] = [];
+
+  if (byDayText !== undefined) {
+    if (freq !== 'WEEKLY') {
+      throw new CalendarError('BYDAY is only supported for WEEKLY recurrence.');
+    }
+
+    for (const token of byDayText.split(',')) {
+      const code = token.trim();
+      const day = WEEKDAY_CODES.indexOf(code);
+
+      if (day < 0) {
+        throw new CalendarError(`Unknown BYDAY value: ${code || '(empty)'}.`);
+      }
+
+      if (!byDay.includes(day)) {
+        byDay.push(day);
+      }
+    }
+
+    byDay.sort(
+      (a, b) => WEEKDAY_ORDER.indexOf(WEEKDAY_CODES[a]!) - WEEKDAY_ORDER.indexOf(WEEKDAY_CODES[b]!)
+    );
+  }
+
+  return { freq, interval, count, until, byDay };
+}
+
+export function normalizeRecurrenceRule(value: string): string {
+  return formatRecurrenceRule(parseRecurrenceRule(value));
+}
+
+function weekdayOfDateKey(dateKey: string): number {
+  return new Date(dateKeyToUtcStart(dateKey)).getUTCDay();
+}
+
+function mondayIndex(weekday: number): number {
+  return (weekday + 6) % 7;
+}
+
+function weekStartUtc(dateKey: string): number {
+  return dateKeyToUtcStart(dateKey) - mondayIndex(weekdayOfDateKey(dateKey)) * DAY_MS;
+}
+
+type OccurrenceFactory = (dateKey: string) => number;
+
+function occurrenceFactory(event: CalendarEvent): OccurrenceFactory {
+  if (event.allDay) {
+    return (dateKey) => dateKeyToUtcStart(dateKey);
+  }
+
+  const parts = timeZoneParts(event.startAt, event.timezone);
+  return (dateKey) => {
+    const date = parseDateParts(dateKey);
+
+    if (!date) {
+      return Number.NaN;
+    }
+
+    return zonedDateTimeToUtcMs(
+      date.year,
+      date.month,
+      date.day,
+      parts.hour,
+      parts.minute,
+      parts.second,
+      event.timezone
+    );
+  };
+}
+
+/**
+ * Expands a recurring event into occurrences that overlap the requested
+ * window. Iteration starts near the window when COUNT is absent, and every
+ * series is capped at 500 occurrences.
+ */
+export function expandCalendarOccurrences(
+  event: CalendarEvent,
+  options: { from: number; to: number; max?: number }
+): CalendarOccurrenceExpansion {
+  const from = Math.trunc(options.from);
+  const to = Math.trunc(options.to);
+  const max = Math.min(
+    Math.max(Math.trunc(options.max ?? CALENDAR_MAX_OCCURRENCES), 1),
+    CALENDAR_MAX_OCCURRENCES
+  );
+
+  if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from) {
+    return { occurrences: [], truncated: false };
+  }
+
+  if (!event.rrule) {
+    return {
+      occurrences:
+        event.endAt > from && event.startAt < to
+          ? [{ startAt: event.startAt, endAt: event.endAt }]
+          : [],
+      truncated: false,
+    };
+  }
+
+  const rule = parseRecurrenceRule(event.rrule);
+  const duration = event.endAt - event.startAt;
+  const baseDateKey = event.allDay
+    ? utcStartToDateKey(event.startAt)
+    : timeZoneDateKey(event.startAt, event.timezone);
+  const baseDateUtc = dateKeyToUtcStart(baseDateKey);
+  const makeStart = occurrenceFactory(event);
+  const occurrences: CalendarOccurrence[] = [];
+  let generated = 0;
+  let truncated = false;
+
+  const consider = (dateKey: string): boolean => {
+    const startAt = makeStart(dateKey);
+
+    if (!Number.isFinite(startAt)) {
+      return true;
+    }
+
+    if (rule.until !== null && startAt > rule.until) {
+      return false;
+    }
+
+    if (startAt >= to) {
+      return false;
+    }
+
+    generated += 1;
+
+    if (generated > max) {
+      truncated = true;
+      return false;
+    }
+
+    const endAt = startAt + duration;
+
+    if (endAt > from) {
+      occurrences.push({ startAt, endAt });
+    }
+
+    return rule.count === null || generated < rule.count;
+  };
+
+  const fromDateKey = event.allDay
+    ? utcStartToDateKey(from - DAY_MS)
+    : timeZoneDateKey(from - DAY_MS, event.timezone);
+  const diffDays = Math.floor(
+    (dateKeyToUtcStart(fromDateKey) - baseDateUtc) / DAY_MS
+  );
+  const baseParts = parseDateParts(baseDateKey)!;
+  const baseMonthIndex = baseParts.year * 12 + baseParts.month - 1;
+  const fromParts = parseDateParts(fromDateKey)!;
+  const fromMonthIndex = fromParts.year * 12 + fromParts.month - 1;
+  const diffMonths = fromMonthIndex - baseMonthIndex;
+  const diffYears = fromParts.year - baseParts.year;
+  const iterationLimit = 10_000;
+
+  if (rule.freq === 'DAILY') {
+    const startIndex =
+      rule.count === null
+        ? Math.max(0, (Math.floor(diffDays / rule.interval) - 1) * rule.interval)
+        : 0;
+
+    for (let offset = startIndex, steps = 0; steps < iterationLimit; offset += rule.interval, steps += 1) {
+      if (!consider(addDaysToDateKey(baseDateKey, offset))) {
+        break;
+      }
+    }
+  } else if (rule.freq === 'WEEKLY') {
+    const byDay = rule.byDay.length > 0 ? rule.byDay : [weekdayOfDateKey(baseDateKey)];
+    const orderedDays = [...byDay].sort(
+      (a, b) => mondayIndex(a) - mondayIndex(b)
+    );
+    const baseWeek = weekStartUtc(baseDateKey);
+    const fromWeek = weekStartUtc(fromDateKey);
+    const diffWeeks = Math.round((fromWeek - baseWeek) / (7 * DAY_MS));
+    const startWeek =
+      rule.count === null
+        ? Math.max(0, (Math.floor(diffWeeks / rule.interval) - 1) * rule.interval)
+        : 0;
+
+    outer: for (
+      let week = startWeek, steps = 0;
+      steps < iterationLimit;
+      week += rule.interval, steps += 1
+    ) {
+      for (const weekday of orderedDays) {
+        const dateKey = utcStartToDateKey(
+          baseWeek + (week * 7 + mondayIndex(weekday)) * DAY_MS
+        );
+
+        if (dateKey < baseDateKey) {
+          continue;
+        }
+
+        if (!consider(dateKey)) {
+          break outer;
+        }
+      }
+    }
+  } else if (rule.freq === 'MONTHLY') {
+    const startIndex =
+      rule.count === null
+        ? Math.max(0, (Math.floor(diffMonths / rule.interval) - 1) * rule.interval)
+        : 0;
+
+    for (
+      let offset = startIndex, steps = 0;
+      steps < iterationLimit;
+      offset += rule.interval, steps += 1
+    ) {
+      const monthIndex = baseMonthIndex + offset;
+      const year = Math.floor(monthIndex / 12);
+      const month = (monthIndex % 12) + 1;
+      const candidate = new Date(Date.UTC(year, month - 1, baseParts.day));
+
+      if (
+        candidate.getUTCFullYear() !== year ||
+        candidate.getUTCMonth() !== month - 1 ||
+        candidate.getUTCDate() !== baseParts.day
+      ) {
+        continue;
+      }
+
+      if (!consider(formatDateKeyParts({ year, month, day: baseParts.day }))) {
+        break;
+      }
+    }
+  } else {
+    const startIndex =
+      rule.count === null
+        ? Math.max(0, (Math.floor(diffYears / rule.interval) - 1) * rule.interval)
+        : 0;
+
+    for (
+      let offset = startIndex, steps = 0;
+      steps < iterationLimit;
+      offset += rule.interval, steps += 1
+    ) {
+      const year = baseParts.year + offset;
+      const candidate = new Date(Date.UTC(year, baseParts.month - 1, baseParts.day));
+
+      if (
+        candidate.getUTCFullYear() !== year ||
+        candidate.getUTCMonth() !== baseParts.month - 1 ||
+        candidate.getUTCDate() !== baseParts.day
+      ) {
+        continue;
+      }
+
+      if (!consider(formatDateKeyParts({ year, month: baseParts.month, day: baseParts.day }))) {
+        break;
+      }
+    }
+  }
+
+  return {
+    occurrences: occurrences.sort((a, b) => a.startAt - b.startAt),
+    truncated,
+  };
+}
+
+export function nextCalendarOccurrence(
+  event: CalendarEvent,
+  options: { from?: number; to?: number; max?: number } = {}
+): CalendarOccurrence | null {
+  const from = options.from ?? Date.now();
+  const to = options.to ?? from + 10 * 366 * DAY_MS;
+
+  return (
+    expandCalendarOccurrences(event, { from, to, max: options.max }).occurrences[0] ?? null
+  );
+}
+
 const LOCAL_DATE_TIME_RE =
   /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?$/;
 
@@ -491,7 +951,7 @@ export async function createCalendarEvent(
     'Location'
   );
   const remindMinutes = normalizeRemindMinutes(input.remindMinutes);
-  const rrule = normalizeOptionalText(input.rrule, 1_000, 'Recurrence rule');
+  const rrule = input.rrule ? normalizeRecurrenceRule(input.rrule) : null;
   const externalUid = normalizeOptionalText(input.externalUid, 500, 'External UID');
   const source = normalizeSource(input.source);
   const id = createCalendarEventId();
@@ -588,7 +1048,7 @@ export async function updateCalendarEvent(
 
   if (input.rrule !== undefined) {
     assignments.push('rrule = ?');
-    values.push(normalizeOptionalText(input.rrule, 1_000, 'Recurrence rule'));
+    values.push(input.rrule ? normalizeRecurrenceRule(input.rrule) : null);
   }
 
   if (input.notificationId !== undefined) {
@@ -740,7 +1200,7 @@ export async function searchCalendarEvents(
     FROM calendar_events
     WHERE user_id = ?
       AND start_at < ?
-      AND end_at > ?`;
+      AND (end_at > ? OR rrule IS NOT NULL)`;
 
   if (query) {
     const pattern = likePattern(query);
@@ -754,35 +1214,98 @@ export async function searchCalendarEvents(
   const rows = await db.getAllAsync<CalendarEventRow>(sql, ...params);
   const fromKey = timeZoneDateKey(from, timezone);
   const toKey = timeZoneDateKey(to, timezone);
-  const events: CalendarEvent[] = [];
+  const candidates: CalendarEvent[] = [];
+  const maxCandidates = 500;
+  let truncated = false;
+
+  const overlapsWindow = (event: CalendarEvent): boolean => {
+    if (event.allDay) {
+      const eventStartKey = utcStartToDateKey(event.startAt);
+      const eventEndKey = utcStartToDateKey(event.endAt);
+      return eventStartKey < toKey && eventEndKey > fromKey;
+    }
+
+    return event.startAt < to && event.endAt > from;
+  };
 
   for (const row of rows) {
     const event = toCalendarEvent(row);
 
-    if (event.allDay) {
-      const eventStartKey = utcStartToDateKey(event.startAt);
-      const eventEndKey = utcStartToDateKey(event.endAt);
+    if (event.rrule) {
+      let expansion: CalendarOccurrenceExpansion;
 
-      if (eventStartKey >= toKey || eventEndKey <= fromKey) {
+      try {
+        expansion = expandCalendarOccurrences(event, {
+          from,
+          to,
+          max: CALENDAR_MAX_OCCURRENCES,
+        });
+      } catch {
+        // Skip one malformed legacy series instead of failing the whole search.
+        if (overlapsWindow(event)) {
+          candidates.push(event);
+        }
         continue;
       }
-    } else if (event.startAt >= to || event.endAt <= from) {
-      continue;
+
+      if (expansion.truncated) {
+        truncated = true;
+      }
+
+      for (const occurrence of expansion.occurrences) {
+        const occurrenceEvent = {
+          ...event,
+          startAt: occurrence.startAt,
+          endAt: occurrence.endAt,
+        };
+
+        if (!overlapsWindow(occurrenceEvent)) {
+          continue;
+        }
+
+        candidates.push(occurrenceEvent);
+
+        if (candidates.length >= maxCandidates) {
+          truncated = true;
+          break;
+        }
+      }
+    } else if (overlapsWindow(event)) {
+      candidates.push(event);
     }
 
-    events.push(event);
-
-    if (events.length >= limit) {
+    if (candidates.length >= maxCandidates) {
+      truncated = true;
       break;
     }
   }
 
+  candidates.sort(
+    (a, b) => a.startAt - b.startAt || a.title.localeCompare(b.title)
+  );
+
   return {
-    events,
+    events: candidates.slice(0, limit),
     from,
     to,
-    truncated: events.length >= limit && rows.length > events.length,
+    truncated: truncated || candidates.length > limit,
   };
+}
+
+/** Events with a reminder set or a stale scheduled notification. */
+export async function listCalendarEventsWithReminders(
+  db: SQLiteDatabase,
+  userId: number
+): Promise<CalendarEvent[]> {
+  const rows = await db.getAllAsync<CalendarEventRow>(
+    `SELECT ${EVENT_COLUMNS}
+     FROM calendar_events
+     WHERE user_id = ? AND (remind_minutes IS NOT NULL OR notification_id IS NOT NULL)
+     ORDER BY start_at ASC`,
+    userId
+  );
+
+  return rows.map(toCalendarEvent);
 }
 
 export function eventDurationMs(event: CalendarEvent): number {

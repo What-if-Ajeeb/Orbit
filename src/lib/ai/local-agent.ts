@@ -36,6 +36,8 @@ const HELP_TEXT = `Main abhi system mode me hoon — tasks aur reminders local p
 
 Ye commands chalte hain:
 • "Add task pay electricity bill tomorrow 5pm"
+• "Kal subah 5 baje meeting set kar do"
+• "Meeting har hafte 5 baje, 30 min pehle reminder"
 • "Remind me to call mom at 7pm"
 • "What's pending?"
 • "Complete 3"
@@ -144,6 +146,11 @@ type LocalCalendarEvent = {
   startAt: number | null;
 };
 
+type CalendarExtras = {
+  rrule: string | null;
+  remindMinutes: number | null;
+};
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 function isCalendarPhrase(text: string): boolean {
@@ -210,6 +217,80 @@ function stripCalendarIntent(text: string): string {
       ''
     )
     .replace(/\s+(?:hai|h)\s*[?.!]*$/i, '')
+    .trim();
+}
+
+const RECURRENCE_PHRASES: { pattern: RegExp; rrule: string }[] = [
+  { pattern: /\b(?:every\s+day|har\s+roz|roz)\b/i, rrule: 'FREQ=DAILY' },
+  { pattern: /\b(?:every\s+week|har\s+hafte|har\s+hafta)\b/i, rrule: 'FREQ=WEEKLY' },
+  { pattern: /\b(?:every\s+month|har\s+mahine|har\s+mahina)\b/i, rrule: 'FREQ=MONTHLY' },
+  { pattern: /\b(?:every\s+year|har\s+saal)\b/i, rrule: 'FREQ=YEARLY' },
+];
+
+const BARE_RECURRENCE: Record<string, string> = {
+  daily: 'FREQ=DAILY',
+  weekly: 'FREQ=WEEKLY',
+  monthly: 'FREQ=MONTHLY',
+  yearly: 'FREQ=YEARLY',
+  annually: 'FREQ=YEARLY',
+};
+
+const REPEAT_MARKER_RE = /\b(?:repeat(?:s|ing)?|recurring|recurrence)\b/i;
+
+function calendarRecurrenceFromText(text: string): string | null {
+  for (const entry of RECURRENCE_PHRASES) {
+    if (entry.pattern.test(text)) {
+      return entry.rrule;
+    }
+  }
+
+  // Bare words such as "daily" are common event titles, so only treat them as
+  // recurrence when the user also says "repeat" or "recurring".
+  const bare = /\b(daily|weekly|monthly|yearly|annually)\b/i.exec(text);
+
+  if (bare && REPEAT_MARKER_RE.test(text)) {
+    return BARE_RECURRENCE[bare[1]!.toLowerCase()] ?? null;
+  }
+
+  return null;
+}
+
+function calendarReminderFromText(text: string): number | null {
+  const minutes = /\b(\d{1,4})\s*(?:min|mins|minute|minutes)\s*(?:pehle|before)\b/i.exec(
+    text
+  );
+
+  if (minutes) {
+    return Number(minutes[1]);
+  }
+
+  const hours = /\b(\d{1,3})\s*(?:hour|hours|hr|hrs|ghanta|ghante)\s*(?:pehle|before)\b/i.exec(
+    text
+  );
+
+  return hours ? Number(hours[1]) * 60 : null;
+}
+
+function stripCalendarExtras(text: string, recurring: boolean): string {
+  let result = text;
+
+  if (recurring) {
+    result = result
+      .replace(
+        /\b(?:every\s+day|har\s+roz|roz|every\s+week|har\s+hafte|har\s+hafta|every\s+month|har\s+mahine|har\s+mahina|every\s+year|har\s+saal)\b/gi,
+        ''
+      )
+      .replace(/\b(?:daily|weekly|monthly|yearly|annually)\b/gi, '')
+      .replace(/\b(?:repeat(?:s|ing)?|recurring|recurrence)\b/gi, '');
+  }
+
+  return result
+    .replace(
+      /\b\d{1,4}\s*(?:min|mins|minute|minutes|hour|hours|hr|hrs|ghanta|ghante)\s*(?:pehle|before)\b/gi,
+      ''
+    )
+    .replace(/\breminders?\b/gi, '')
+    .replace(/\s+/g, ' ')
     .trim();
 }
 
@@ -375,15 +456,20 @@ export async function runLocalAgent(
 
   const calendarEligible =
     isCalendarPhrase(input) &&
-    !/\b(?:task|todo|reminder)\b/i.test(input) &&
+    !/\b(?:task|todo)\b/i.test(input) &&
     !/^(?:please\s+)?remind me\b/i.test(input);
+  const calendarExtras = {
+    rrule: calendarRecurrenceFromText(input),
+    remindMinutes: calendarReminderFromText(input),
+  };
+  const calendarText = stripCalendarExtras(input, calendarExtras.rrule !== null);
 
   if (calendarEligible && isCalendarListIntent(input)) {
     return listCalendarFromText(db, userId, input, execute);
   }
 
   if (calendarEligible) {
-    const deleteTitle = calendarDeleteTitle(input);
+    const deleteTitle = calendarDeleteTitle(calendarText);
 
     if (deleteTitle) {
       return deleteCalendarFromText(db, userId, deleteTitle, execute);
@@ -391,7 +477,7 @@ export async function runLocalAgent(
   }
 
   if (calendarEligible) {
-    const parsed = parseTaskText(stripCalendarIntent(input));
+    const parsed = parseTaskText(stripCalendarIntent(calendarText));
     const hasExplicitUpdate =
       /\b(?:update|reschedule|change|badal)\b/i.test(input) ||
       (hasCalendarTime(input) &&
@@ -407,7 +493,7 @@ export async function runLocalAgent(
         };
       }
 
-      return updateCalendarFromText(db, userId, parsed, execute);
+      return updateCalendarFromText(db, userId, parsed, calendarExtras, execute);
     }
 
     if (parsed.dueAt !== null && !hasCalendarClock(input)) {
@@ -419,7 +505,7 @@ export async function runLocalAgent(
     }
 
     if (parsed.dueAt !== null || hasCalendarTime(input)) {
-      return createCalendarFromText(db, userId, parsed, execute);
+      return createCalendarFromText(db, userId, parsed, calendarExtras, execute);
     }
 
     if (/\b(?:set|schedule|create|add)\b/i.test(input)) {
@@ -588,6 +674,7 @@ async function createCalendarFromText(
   db: SQLiteDatabase,
   userId: number,
   parsed: { title: string; dueAt: number | null },
+  extras: CalendarExtras,
   execute?: LocalToolExecutor
 ): Promise<LocalAgentResult> {
   const title = parsed.title.trim();
@@ -615,11 +702,17 @@ async function createCalendarFromText(
 
   let whenLabel = fallbackWhen;
 
+  const reminderArgs =
+    extras.remindMinutes === null ? {} : { remind_minutes: extras.remindMinutes };
+  const recurrenceArgs = extras.rrule ? { rrule: extras.rrule } : {};
+
   if (execute) {
     const result = await execute('calendar_create', {
       title,
       start: new Date(startAt).toISOString(),
       end: new Date(endAt).toISOString(),
+      ...recurrenceArgs,
+      ...reminderArgs,
     });
 
     if (!result.success) {
@@ -632,13 +725,21 @@ async function createCalendarFromText(
       title,
       startAt,
       endAt,
+      ...(extras.rrule ? { rrule: extras.rrule } : {}),
+      ...(extras.remindMinutes === null ? {} : { remindMinutes: extras.remindMinutes }),
       source: 'agent',
     });
     whenLabel = formatCalendarEventWhen(event);
   }
 
+  const repeatNote = extras.rrule ? ' aur repeat hoga' : '';
+  const reminderNote =
+    extras.remindMinutes === null
+      ? ''
+      : ` ${extras.remindMinutes} min pehle reminder set hai.`;
+
   return {
-    reply: `Done — “${title}” ${whenLabel} pe set ho gaya.`,
+    reply: `Done — “${title}” ${whenLabel} pe set ho gaya${repeatNote}.${reminderNote}`,
     traces: [`Created “${title}” · ${whenLabel}`],
   };
 }
@@ -647,6 +748,7 @@ async function updateCalendarFromText(
   db: SQLiteDatabase,
   userId: number,
   parsed: { title: string; dueAt: number | null },
+  extras: CalendarExtras,
   execute?: LocalToolExecutor
 ): Promise<LocalAgentResult> {
   const title = parsed.title.trim();
@@ -681,10 +783,16 @@ async function updateCalendarFromText(
   let whenLabel = fallbackWhen;
   let updatedTitle = target.title;
 
+  const recurrenceArgs = extras.rrule ? { rrule: extras.rrule } : {};
+  const reminderArgs =
+    extras.remindMinutes === null ? {} : { remind_minutes: extras.remindMinutes };
+
   if (execute) {
     const result = await execute('calendar_update', {
       eventId: target.id,
       start: new Date(startAt).toISOString(),
+      ...recurrenceArgs,
+      ...reminderArgs,
     });
 
     if (!result.success) {
@@ -695,7 +803,11 @@ async function updateCalendarFromText(
     whenLabel = updated?.whenLabel ?? fallbackWhen;
     updatedTitle = updated?.title || target.title;
   } else {
-    const updated = await updateCalendarEvent(db, userId, target.id, { startAt });
+    const updated = await updateCalendarEvent(db, userId, target.id, {
+      startAt,
+      ...(extras.rrule ? { rrule: extras.rrule } : {}),
+      ...(extras.remindMinutes === null ? {} : { remindMinutes: extras.remindMinutes }),
+    });
     whenLabel = formatCalendarEventWhen(updated);
     updatedTitle = updated.title;
   }
