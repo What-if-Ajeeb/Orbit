@@ -1,4 +1,8 @@
 import {
+  cancelCalendarEventReminder,
+  syncCalendarEventReminder,
+} from '../calendar-reminders';
+import {
   CalendarError,
   addDaysToDateKey,
   CALENDAR_HOUR_MS,
@@ -50,6 +54,7 @@ function serializeEvent(event: CalendarEvent) {
     all_day: event.allDay,
     timezone: event.timezone,
     remind_minutes: event.remindMinutes,
+    reminder_scheduled: event.remindMinutes !== null && event.notificationId !== null,
     rrule: event.rrule,
     source: event.source,
     when_label: formatCalendarEventWhen(event),
@@ -64,6 +69,20 @@ function failure(message: string) {
   return { content: toolFail(message), trace: '' };
 }
 
+async function syncReminderSafely(
+  db: Parameters<typeof syncCalendarEventReminder>[0],
+  userId: number,
+  event: CalendarEvent,
+  requestPermission: boolean
+): Promise<CalendarEvent> {
+  try {
+    return await syncCalendarEventReminder(db, userId, event, { requestPermission });
+  } catch (error) {
+    console.warn('Could not sync the calendar reminder.', error);
+    return event;
+  }
+}
+
 function parseSearchBound(value: unknown, timezone: string): number | null | undefined {
   if (value === null || value === undefined || value === '') {
     return null;
@@ -76,7 +95,7 @@ const searchCalendarTool: AgentTool = {
   definition: {
     name: 'calendar_search',
     description:
-      'Search the user’s local Orbit Calendar. Use from/to ISO timestamps to list events in a window, title to match title/notes/location, or eventId for one event. Returns at most 50 events.',
+      'Search the user’s local Orbit Calendar. Use from/to ISO timestamps to list events in a window, title to match title/notes/location, or eventId for one event. Recurring series return one entry per occurrence in the window. Returns at most 50 events.',
     parameters: {
       type: 'object',
       properties: {
@@ -218,7 +237,7 @@ const createCalendarTool: AgentTool = {
   definition: {
     name: 'calendar_create',
     description:
-      'Create an event in the user’s local Orbit Calendar. Use ISO 8601 times. If end is omitted the event lasts one hour. Set all_day for a floating local date. Always confirm the saved event in the reply.',
+      'Create an event in the user’s local Orbit Calendar. Use ISO 8601 times. If end is omitted the event lasts one hour. Set all_day for a floating local date. Add rrule to repeat a series. Always confirm the saved event in the reply.',
     parameters: {
       type: 'object',
       properties: {
@@ -249,6 +268,11 @@ const createCalendarTool: AgentTool = {
         remind_minutes: {
           type: 'integer',
           description: 'Optional reminder minutes before the start.',
+        },
+        rrule: {
+          type: 'string',
+          description:
+            'Optional RRULE for a repeating series, e.g. FREQ=WEEKLY;BYDAY=MO,WE or FREQ=DAILY;INTERVAL=2. Supports DAILY, WEEKLY, MONTHLY, YEARLY, INTERVAL, COUNT, UNTIL and weekly BYDAY, capped at 500 occurrences.',
         },
       },
       required: ['title', 'start'],
@@ -322,12 +346,19 @@ const createCalendarTool: AgentTool = {
           args.remind_minutes === null || args.remind_minutes === undefined
             ? null
             : asInteger(args.remind_minutes),
+        rrule: asString(args.rrule) || null,
         source: 'agent',
       });
+      const saved = await syncReminderSafely(
+        db,
+        userId,
+        created,
+        created.remindMinutes !== null
+      );
 
       return {
-        content: toolOk({ event: serializeEvent(created) }),
-        trace: `Created “${created.title}” · ${formatCalendarEventWhen(created)}`,
+        content: toolOk({ event: serializeEvent(saved) }),
+        trace: `Created “${saved.title}” · ${formatCalendarEventWhen(saved)}`,
       };
     } catch (error) {
       return failure(
@@ -367,6 +398,11 @@ const updateCalendarTool: AgentTool = {
         remind_minutes: {
           type: 'integer',
           description: 'Reminder minutes before the start. Send null to clear.',
+        },
+        rrule: {
+          type: 'string',
+          description:
+            'New RRULE for the whole series. Send an empty string to stop repeating. Edits apply to every occurrence.',
         },
       },
       required: ['eventId'],
@@ -412,6 +448,10 @@ const updateCalendarTool: AgentTool = {
       if (args.remind_minutes !== undefined) {
         patch.remindMinutes =
           args.remind_minutes === null ? null : asInteger(args.remind_minutes);
+      }
+
+      if (args.rrule !== undefined) {
+        patch.rrule = asString(args.rrule) || null;
       }
 
       const allDay =
@@ -471,10 +511,16 @@ const updateCalendarTool: AgentTool = {
       }
 
       const updated = await updateCalendarEvent(db, userId, eventId, patch);
+      const saved = await syncReminderSafely(
+        db,
+        userId,
+        updated,
+        args.remind_minutes !== undefined && updated.remindMinutes !== null
+      );
 
       return {
-        content: toolOk({ event: serializeEvent(updated) }),
-        trace: `Updated “${updated.title}” · ${formatCalendarEventWhen(updated)}`,
+        content: toolOk({ event: serializeEvent(saved) }),
+        trace: `Updated “${saved.title}” · ${formatCalendarEventWhen(saved)}`,
       };
     } catch (error) {
       return failure(
@@ -497,7 +543,7 @@ const deleteCalendarTool: AgentTool = {
   definition: {
     name: 'calendar_delete',
     description:
-      'Permanently delete one event from the local Orbit Calendar. This needs explicit user approval every time.',
+      'Permanently delete an event or an entire recurring series from the local Orbit Calendar. This needs explicit user approval every time.',
     parameters: {
       type: 'object',
       properties: {
@@ -517,6 +563,12 @@ const deleteCalendarTool: AgentTool = {
 
     try {
       const deleted = await deleteCalendarEvent(db, userId, eventId);
+
+      try {
+        await cancelCalendarEventReminder(deleted.notificationId);
+      } catch (error) {
+        console.warn('Could not cancel the calendar reminder.', error);
+      }
 
       return {
         content: toolOk({ deleted: deleted.id, title: deleted.title }),

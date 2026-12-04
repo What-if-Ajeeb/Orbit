@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 
+import type { CalendarEvent } from './calendar';
 import type { Task } from './tasks';
 
 export const REMINDER_CHANNEL_ID = 'reminders';
@@ -27,8 +28,8 @@ async function ensureChannel(Notifications: NotificationsModule): Promise<void> 
   }
 
   await Notifications.setNotificationChannelAsync(REMINDER_CHANNEL_ID, {
-    name: 'Task reminders',
-    description: 'Reminders for tasks you create in Orbit.',
+    name: 'Reminders',
+    description: 'Reminders for tasks and calendar events in Orbit.',
     importance: Notifications.AndroidImportance.HIGH,
     vibrationPattern: [0, 200, 120, 200],
     lightColor: '#D97757',
@@ -248,6 +249,95 @@ export async function notifyTaskReadyForReview(task: {
   }
 }
 
+/** Schedules a local notification for a calendar event reminder. */
+export async function scheduleCalendarReminder(
+  event: Pick<CalendarEvent, 'id' | 'title' | 'notes' | 'location'>,
+  remindAt: number
+): Promise<string | null> {
+  if (!Number.isFinite(remindAt) || remindAt <= Date.now() + 30_000) {
+    return null;
+  }
+
+  const Notifications = await getNotifications();
+
+  if (!Notifications) {
+    return null;
+  }
+
+  try {
+    await ensureChannel(Notifications);
+
+    const permission = await Notifications.getPermissionsAsync();
+
+    if (!permission.granted) {
+      return null;
+    }
+
+    const exactAlarm = await getExactAlarmPermission();
+    const delivery = exactAlarm === 'granted' ? 'alarmClock' : 'bestEffort';
+    const body = (
+      event.notes?.trim() ||
+      event.location?.trim() ||
+      'Orbit Calendar event'
+    ).slice(0, 240);
+
+    return await Notifications.scheduleNotificationAsync({
+      content: {
+        title: event.title,
+        body,
+        sound: 'default',
+        data: { calendarEventId: event.id, url: '/' },
+      },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.DATE,
+        date: new Date(remindAt),
+        channelId: REMINDER_CHANNEL_ID,
+        delivery,
+      },
+    });
+  } catch (error) {
+    console.warn('Could not schedule the calendar reminder.', error);
+    return null;
+  }
+}
+
+export async function cancelCalendarReminder(
+  notificationId: string | null
+): Promise<void> {
+  if (!notificationId) {
+    return;
+  }
+
+  const Notifications = await getNotifications();
+
+  if (!Notifications) {
+    return;
+  }
+
+  try {
+    await Notifications.cancelScheduledNotificationAsync(notificationId);
+  } catch (error) {
+    console.warn('Could not cancel the calendar reminder.', error);
+  }
+}
+
+/** Identifiers currently registered with the OS, used to rebuild lost schedules. */
+export async function getScheduledReminderIds(): Promise<Set<string>> {
+  const Notifications = await getNotifications();
+
+  if (!Notifications) {
+    return new Set();
+  }
+
+  try {
+    const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+    return new Set(scheduled.map((entry) => entry.identifier));
+  } catch (error) {
+    console.warn('Could not read scheduled reminders.', error);
+    return new Set();
+  }
+}
+
 export async function cancelTaskReminder(notificationId: string | null): Promise<void> {
   if (!notificationId) {
     return;
@@ -284,7 +374,7 @@ export async function sendTestReminder(): Promise<boolean> {
     await Notifications.scheduleNotificationAsync({
       content: {
         title: 'Orbit is ready',
-        body: 'This is what your task reminders will look like.',
+        body: 'This is what your reminders will look like.',
         sound: 'default',
         data: { url: '/tasks' },
       },

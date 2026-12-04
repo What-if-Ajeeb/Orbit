@@ -1,10 +1,19 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { migrateDbIfNeeded } from '@/lib/db';
 import { openTestDatabase } from '@/testing/node-sqlite';
 import { searchCalendarEvents } from '@/lib/calendar';
 
 import { CALENDAR_TOOLS } from './calendar-tools';
+
+const notificationMocks = vi.hoisted(() => ({
+  requestNotificationPermission: vi.fn(async () => true),
+  scheduleCalendarReminder: vi.fn(async () => 'notification-1' as string | null),
+  cancelCalendarReminder: vi.fn(async () => undefined),
+  getScheduledReminderIds: vi.fn(async () => new Set<string>()),
+}));
+
+vi.mock('@/lib/notifications', () => notificationMocks);
 
 type TestDb = ReturnType<typeof openTestDatabase>;
 
@@ -30,6 +39,11 @@ describe('calendar agent tools', () => {
   let db: TestDb;
 
   beforeEach(async () => {
+    vi.clearAllMocks();
+    notificationMocks.requestNotificationPermission.mockResolvedValue(true);
+    notificationMocks.scheduleCalendarReminder.mockResolvedValue('notification-1');
+    notificationMocks.cancelCalendarReminder.mockResolvedValue(undefined);
+
     db = openTestDatabase();
     await migrateDbIfNeeded(db, { loadLegacyPinnedPluginIds: async () => [] });
     await db.runAsync(
@@ -166,5 +180,102 @@ describe('calendar agent tools', () => {
     await expect(
       execute('calendar_delete', db, {})
     ).resolves.toMatchObject({ content: expect.stringContaining('eventId is required') });
+  });
+
+  it('creates a recurring event with a reminder and schedules it', async () => {
+    const start = '2027-02-15T17:00:00Z';
+    const created = await execute('calendar_create', db, {
+      title: 'Weekly sync',
+      start,
+      rrule: 'FREQ=WEEKLY;COUNT=4',
+      remind_minutes: 30,
+    });
+    const payload = json(created.content);
+    const event = payload.event as Record<string, unknown>;
+
+    expect(payload.ok).toBe(true);
+    expect(event.rrule).toBe('FREQ=WEEKLY;COUNT=4');
+    expect(event.reminder_scheduled).toBe(true);
+    expect(notificationMocks.requestNotificationPermission).toHaveBeenCalledTimes(1);
+    expect(notificationMocks.scheduleCalendarReminder).toHaveBeenCalledWith(
+      expect.objectContaining({ id: event.id }),
+      Date.parse(start) - 30 * 60 * 1000
+    );
+  });
+
+  it('lists each occurrence of a recurring event in the window', async () => {
+    const created = await execute('calendar_create', db, {
+      title: 'Daily standup',
+      start: '2027-02-15T17:00:00Z',
+      rrule: 'FREQ=DAILY;COUNT=3',
+    });
+    const eventId = (json(created.content).event as Record<string, unknown>).id;
+
+    const listed = await execute('calendar_search', db, {
+      from: '2027-02-16T00:00:00Z',
+      to: '2027-02-18T00:00:00Z',
+    });
+    const payload = json(listed.content);
+
+    expect(payload.count).toBe(2);
+    expect(payload.events).toEqual([
+      expect.objectContaining({
+        id: eventId,
+        title: 'Daily standup',
+        start_at: '2027-02-16T17:00:00.000Z',
+      }),
+      expect.objectContaining({
+        id: eventId,
+        title: 'Daily standup',
+        start_at: '2027-02-17T17:00:00.000Z',
+      }),
+    ]);
+  });
+
+  it('reschedules the whole series when a recurring event is edited', async () => {
+    const created = await execute('calendar_create', db, {
+      title: 'Weekly sync',
+      start: '2027-02-15T17:00:00Z',
+      rrule: 'FREQ=WEEKLY;COUNT=4',
+      remind_minutes: 30,
+    });
+    const event = json(created.content).event as Record<string, unknown>;
+    notificationMocks.scheduleCalendarReminder.mockResolvedValueOnce('notification-2');
+
+    const updated = await execute('calendar_update', db, {
+      eventId: event.id,
+      start: '2027-02-16T17:00:00Z',
+    });
+    const updatedEvent = json(updated.content).event as Record<string, unknown>;
+
+    expect(updatedEvent).toMatchObject({
+      id: event.id,
+      rrule: 'FREQ=WEEKLY;COUNT=4',
+      start_at: '2027-02-16T17:00:00.000Z',
+      reminder_scheduled: true,
+    });
+    expect(notificationMocks.cancelCalendarReminder).toHaveBeenCalledWith(
+      'notification-1'
+    );
+    expect(notificationMocks.scheduleCalendarReminder).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: event.id }),
+      Date.parse('2027-02-16T17:00:00Z') - 30 * 60 * 1000
+    );
+  });
+
+  it('cancels the scheduled reminder when the event is deleted', async () => {
+    const created = await execute('calendar_create', db, {
+      title: 'Planning',
+      start: '2027-02-15T17:00:00Z',
+      remind_minutes: 15,
+    });
+    const event = json(created.content).event as Record<string, unknown>;
+
+    const deleted = await execute('calendar_delete', db, { eventId: event.id });
+
+    expect(json(deleted.content)).toMatchObject({ deleted: event.id });
+    expect(notificationMocks.cancelCalendarReminder).toHaveBeenCalledWith(
+      'notification-1'
+    );
   });
 });

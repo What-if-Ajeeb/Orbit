@@ -11,6 +11,7 @@ import { Stack, SplashScreen } from 'expo-router';
 import { SQLiteProvider, useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
+import { AppState } from 'react-native';
 
 import { FatalErrorBoundary } from '@/components/FatalErrorBoundary';
 import { FatalErrorScreen } from '@/components/FatalErrorScreen';
@@ -122,6 +123,7 @@ export default function RootLayout() {
             <PaperThemeBridge>
               <SessionProvider>
                 <NotificationSetup />
+                <CalendarReminderRecovery />
                 <AgentRuntimeRecovery />
                 <SandboxLifecycle />
                 <SplashController />
@@ -151,6 +153,62 @@ function NotificationSetup() {
       reportDiagnostic('Notification setup', error);
     });
   }, []);
+
+  return null;
+}
+
+/**
+ * Rebuilds calendar reminder notifications the OS may have dropped while the
+ * app was closed. Runs on launch and whenever the app returns to the
+ * foreground, without ever prompting for permission.
+ */
+function CalendarReminderRecovery() {
+  const db = useSQLiteContext();
+  const { user } = useSession();
+  const userId = user?.id;
+
+  useEffect(() => {
+    if (userId === undefined) {
+      return;
+    }
+
+    let cancelled = false;
+    let running = false;
+
+    const rebuild = async () => {
+      if (running) {
+        return;
+      }
+
+      running = true;
+
+      try {
+        const { rebuildCalendarReminders } = await import('@/lib/calendar-reminders');
+
+        if (cancelled) return;
+        await rebuildCalendarReminders(db, userId);
+      } catch (error: unknown) {
+        if (!cancelled) {
+          reportDiagnostic('Calendar reminder rebuild', error);
+        }
+      } finally {
+        running = false;
+      }
+    };
+
+    void rebuild();
+
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        void rebuild();
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      subscription.remove();
+    };
+  }, [db, userId]);
 
   return null;
 }

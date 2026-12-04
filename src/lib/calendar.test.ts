@@ -4,16 +4,21 @@ import { migrateDbIfNeeded } from './db';
 import { openTestDatabase } from '@/testing/node-sqlite';
 import {
   CalendarError,
+  CALENDAR_MAX_OCCURRENCES,
   addDaysToDateKey,
   createCalendarEvent,
   dateKeyToUtcStart,
   deleteCalendarEvent,
+  expandCalendarOccurrences,
   formatCalendarEventWhen,
+  normalizeRecurrenceRule,
   parseCalendarInstant,
+  parseRecurrenceRule,
   searchCalendarEvents,
   updateCalendarEvent,
   utcStartToDateKey,
   zonedDateTimeToUtcMs,
+  type CalendarEvent,
 } from './calendar';
 
 type TestDb = ReturnType<typeof openTestDatabase>;
@@ -212,6 +217,277 @@ describe('local calendar storage', () => {
         allDay: true,
       })
     ).rejects.toThrow('UTC midnight');
+  });
+
+  it('stores recurrence rules and expands them when searching', async () => {
+    const startAt = Date.UTC(2026, 0, 5, 9, 0, 0);
+    const event = await createCalendarEvent(db, USER_ID, {
+      title: 'Weekly sync',
+      startAt,
+      endAt: startAt + 60 * 60 * 1000,
+      rrule: 'FREQ=WEEKLY;BYDAY=MO;COUNT=3',
+      timezone: 'UTC',
+    });
+
+    expect(event.rrule).toBe('FREQ=WEEKLY;BYDAY=MO;COUNT=3');
+
+    const found = await searchCalendarEvents(db, USER_ID, {
+      from: Date.UTC(2026, 0, 12, 0, 0, 0),
+      to: Date.UTC(2026, 0, 19, 0, 0, 0),
+      timezone: 'UTC',
+    });
+
+    expect(found.events).toHaveLength(1);
+    expect(found.events[0]).toMatchObject({ id: event.id, title: 'Weekly sync' });
+    expect(found.events[0]!.startAt).toBe(Date.UTC(2026, 0, 12, 9, 0, 0));
+
+    const updated = await updateCalendarEvent(db, USER_ID, event.id, { rrule: null });
+    expect(updated.rrule).toBeNull();
+  });
+
+  it('rejects invalid recurrence rules without writing', async () => {
+    const startAt = Date.UTC(2026, 0, 5, 9, 0, 0);
+
+    await expect(
+      createCalendarEvent(db, USER_ID, {
+        title: 'Bad recurrence',
+        startAt,
+        rrule: 'FREQ=HOURLY',
+      })
+    ).rejects.toThrow('FREQ');
+
+    const found = await searchCalendarEvents(db, USER_ID, {
+      from: startAt - 1,
+      to: startAt + 1,
+      timezone: 'UTC',
+    });
+    expect(found.events).toHaveLength(0);
+
+    await expect(
+      updateCalendarEvent(db, USER_ID, 'missing-event', { rrule: 'FREQ=DAILY' })
+    ).rejects.toThrow('Event not found');
+  });
+
+  it('falls back to the base event when a stored recurrence rule is malformed', async () => {
+    const startAt = Date.UTC(2026, 0, 5, 9, 0, 0);
+    const event = await createCalendarEvent(db, USER_ID, {
+      title: 'Legacy series',
+      startAt,
+      timezone: 'UTC',
+    });
+
+    await db.runAsync(
+      "UPDATE calendar_events SET rrule = 'FREQ=HOURLY' WHERE id = ?",
+      event.id
+    );
+
+    const found = await searchCalendarEvents(db, USER_ID, {
+      from: Date.UTC(2026, 0, 5, 0, 0, 0),
+      to: Date.UTC(2026, 0, 6, 0, 0, 0),
+      timezone: 'UTC',
+    });
+
+    expect(found.events.map((entry) => entry.id)).toEqual([event.id]);
+    expect(found.events[0]!.startAt).toBe(startAt);
+  });
+});
+
+const SERIES_START = Date.UTC(2026, 0, 5, 9, 0, 0);
+
+function seriesEvent(overrides: Partial<CalendarEvent> = {}): CalendarEvent {
+  const startAt = overrides.startAt ?? SERIES_START;
+
+  return {
+    id: 'series-1',
+    userId: USER_ID,
+    title: 'Series',
+    notes: null,
+    location: null,
+    startAt,
+    endAt: overrides.endAt ?? startAt + 60 * 60 * 1000,
+    allDay: false,
+    timezone: 'UTC',
+    remindMinutes: null,
+    notificationId: null,
+    rrule: 'FREQ=DAILY',
+    source: 'orbit',
+    externalUid: null,
+    createdAt: 0,
+    updatedAt: 0,
+    ...overrides,
+  };
+}
+
+describe('calendar recurrence', () => {
+  it('parses and normalizes the supported RRULE subset', () => {
+    expect(
+      parseRecurrenceRule('RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=WE,MO;COUNT=5')
+    ).toEqual({
+      freq: 'WEEKLY',
+      interval: 2,
+      count: 5,
+      until: null,
+      byDay: [1, 3],
+    });
+
+    expect(
+      normalizeRecurrenceRule('freq=weekly;byday=we,mo;count=5;interval=2')
+    ).toBe('FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE;COUNT=5');
+
+    expect(parseRecurrenceRule('FREQ=DAILY;UNTIL=20260103T090000Z').until).toBe(
+      Date.UTC(2026, 0, 3, 9, 0, 0)
+    );
+    expect(parseRecurrenceRule('FREQ=DAILY;UNTIL=20260103').until).toBe(
+      Date.UTC(2026, 0, 4) - 1
+    );
+  });
+
+  it('rejects unsupported or ambiguous recurrence rules', () => {
+    expect(() => parseRecurrenceRule('')).toThrow('empty');
+    expect(() => parseRecurrenceRule('FREQ=HOURLY')).toThrow('FREQ');
+    expect(() => parseRecurrenceRule('FREQ=DAILY;COUNT=0')).toThrow('COUNT');
+    expect(() => parseRecurrenceRule('FREQ=DAILY;COUNT=501')).toThrow('500');
+    expect(() => parseRecurrenceRule('FREQ=DAILY;INTERVAL=0')).toThrow('INTERVAL');
+    expect(() => parseRecurrenceRule('FREQ=DAILY;BYDAY=MO')).toThrow('BYDAY');
+    expect(() => parseRecurrenceRule('FREQ=WEEKLY;BYDAY=XX')).toThrow('BYDAY');
+    expect(() => parseRecurrenceRule('FREQ=DAILY;COUNT=2;UNTIL=20260103')).toThrow(
+      'COUNT and UNTIL'
+    );
+    expect(() => parseRecurrenceRule('FREQ=DAILY;WKST=MO')).toThrow('Unsupported');
+  });
+
+  it('expands daily series and respects COUNT', () => {
+    const event = seriesEvent({ rrule: 'FREQ=DAILY;COUNT=3' });
+    const expansion = expandCalendarOccurrences(event, {
+      from: SERIES_START,
+      to: SERIES_START + 10 * 24 * 60 * 60 * 1000,
+    });
+
+    expect(expansion.truncated).toBe(false);
+    expect(expansion.occurrences.map((entry) => entry.startAt)).toEqual([
+      SERIES_START,
+      SERIES_START + 24 * 60 * 60 * 1000,
+      SERIES_START + 2 * 24 * 60 * 60 * 1000,
+    ]);
+  });
+
+  it('expands weekly BYDAY series from the base week', () => {
+    const event = seriesEvent({ rrule: 'FREQ=WEEKLY;BYDAY=MO,WE;COUNT=4' });
+    const expansion = expandCalendarOccurrences(event, {
+      from: SERIES_START,
+      to: SERIES_START + 20 * 24 * 60 * 60 * 1000,
+    });
+
+    expect(expansion.occurrences.map((entry) => entry.startAt)).toEqual([
+      Date.UTC(2026, 0, 5, 9, 0, 0),
+      Date.UTC(2026, 0, 7, 9, 0, 0),
+      Date.UTC(2026, 0, 12, 9, 0, 0),
+      Date.UTC(2026, 0, 14, 9, 0, 0),
+    ]);
+  });
+
+  it('skips invalid monthly and yearly dates', () => {
+    const monthly = expandCalendarOccurrences(
+      seriesEvent({
+        startAt: Date.UTC(2026, 0, 31, 9, 0, 0),
+        rrule: 'FREQ=MONTHLY;COUNT=3',
+      }),
+      {
+        from: Date.UTC(2026, 0, 31, 9, 0, 0),
+        to: Date.UTC(2027, 0, 1),
+      }
+    );
+
+    expect(monthly.occurrences.map((entry) => entry.startAt)).toEqual([
+      Date.UTC(2026, 0, 31, 9, 0, 0),
+      Date.UTC(2026, 2, 31, 9, 0, 0),
+      Date.UTC(2026, 4, 31, 9, 0, 0),
+    ]);
+
+    const leap = expandCalendarOccurrences(
+      seriesEvent({
+        startAt: Date.UTC(2024, 1, 29, 9, 0, 0),
+        rrule: 'FREQ=YEARLY;COUNT=2',
+      }),
+      {
+        from: Date.UTC(2024, 1, 29, 9, 0, 0),
+        to: Date.UTC(2029, 0, 1),
+      }
+    );
+
+    expect(leap.occurrences.map((entry) => entry.startAt)).toEqual([
+      Date.UTC(2024, 1, 29, 9, 0, 0),
+      Date.UTC(2028, 1, 29, 9, 0, 0),
+    ]);
+  });
+
+  it('treats UNTIL as inclusive and caps a series at 500 occurrences', () => {
+    const until = expandCalendarOccurrences(
+      seriesEvent({
+        startAt: Date.UTC(2026, 0, 1, 9, 0, 0),
+        rrule: 'FREQ=DAILY;UNTIL=20260103T090000Z',
+      }),
+      {
+        from: Date.UTC(2026, 0, 1, 9, 0, 0),
+        to: Date.UTC(2026, 0, 10, 9, 0, 0),
+      }
+    );
+
+    expect(until.occurrences.map((entry) => entry.startAt)).toEqual([
+      Date.UTC(2026, 0, 1, 9, 0, 0),
+      Date.UTC(2026, 0, 2, 9, 0, 0),
+      Date.UTC(2026, 0, 3, 9, 0, 0),
+    ]);
+
+    const capped = expandCalendarOccurrences(seriesEvent({ rrule: 'FREQ=DAILY' }), {
+      from: SERIES_START,
+      to: SERIES_START + 600 * 24 * 60 * 60 * 1000,
+    });
+
+    expect(capped.occurrences).toHaveLength(CALENDAR_MAX_OCCURRENCES);
+    expect(capped.truncated).toBe(true);
+  });
+
+  it('expands all-day series as floating dates', () => {
+    const event = seriesEvent({
+      startAt: dateKeyToUtcStart('2026-03-08'),
+      endAt: dateKeyToUtcStart('2026-03-09'),
+      allDay: true,
+      timezone: 'America/New_York',
+      rrule: 'FREQ=DAILY;COUNT=3',
+    });
+
+    const expansion = expandCalendarOccurrences(event, {
+      from: dateKeyToUtcStart('2026-03-08'),
+      to: dateKeyToUtcStart('2026-03-12'),
+    });
+
+    expect(expansion.occurrences.map((entry) => entry.startAt)).toEqual([
+      dateKeyToUtcStart('2026-03-08'),
+      dateKeyToUtcStart('2026-03-09'),
+      dateKeyToUtcStart('2026-03-10'),
+    ]);
+  });
+
+  it('keeps the local wall-clock time across a DST change', () => {
+    const startAt = zonedDateTimeToUtcMs(2026, 3, 1, 9, 0, 0, 'America/New_York');
+    const event = seriesEvent({
+      startAt,
+      endAt: startAt + 60 * 60 * 1000,
+      timezone: 'America/New_York',
+      rrule: 'FREQ=WEEKLY;COUNT=3',
+    });
+
+    const expansion = expandCalendarOccurrences(event, {
+      from: startAt,
+      to: startAt + 20 * 24 * 60 * 60 * 1000,
+    });
+
+    expect(expansion.occurrences.map((entry) => entry.startAt)).toEqual([
+      zonedDateTimeToUtcMs(2026, 3, 1, 9, 0, 0, 'America/New_York'),
+      zonedDateTimeToUtcMs(2026, 3, 8, 9, 0, 0, 'America/New_York'),
+      zonedDateTimeToUtcMs(2026, 3, 15, 9, 0, 0, 'America/New_York'),
+    ]);
   });
 });
 
