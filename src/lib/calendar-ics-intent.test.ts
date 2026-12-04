@@ -37,6 +37,14 @@ describe('calendar import intent', () => {
     expect(isCalendarImportIntent('   ')).toBe(true);
   });
 
+  it('treats attachment-only messages built by chat as an import', () => {
+    const synthetic =
+      '[Attached document: team.ics]\nBEGIN:VCALENDAR\nBEGIN:VEVENT\nEND:VEVENT\nEND:VCALENDAR';
+
+    expect(isCalendarImportIntent(synthetic)).toBe(true);
+    expect(isCalendarExportIntent(synthetic)).toBe(false);
+  });
+
   it('recognizes English and Hinglish import requests', () => {
     expect(isCalendarImportIntent('Import my calendar')).toBe(true);
     expect(isCalendarImportIntent('Ye calendar events add kar do')).toBe(true);

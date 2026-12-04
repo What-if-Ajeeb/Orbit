@@ -35,6 +35,11 @@ export function isCalendarImportIntent(text: string): boolean {
     return true;
   }
 
+  // A message built from an attachment with no typed text is attachment-only.
+  if (/^\[Attached document:/i.test(value)) {
+    return true;
+  }
+
   if (/\b(?:import|ingest)\b/i.test(value)) {
     return true;
   }
@@ -62,6 +67,11 @@ export function isCalendarExportIntent(text: string): boolean {
   const value = text.replace(/\s+/g, ' ').trim();
 
   if (!value) {
+    return false;
+  }
+
+  // An attachment-only message is an import, never an export request.
+  if (/^\[Attached document:/i.test(value)) {
     return false;
   }
 

@@ -749,7 +749,26 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
     }
 
     await transition('PLANNING', 'running', { phase: 'system' });
-    intent = routeIntent({ text: latestText, agentConfig });
+    const latestAttachments = latestUser?.attachments ?? [];
+    const hasCalendarImport =
+      latestAttachments.some(
+        (attachment) =>
+          attachment.kind === 'document' &&
+          Boolean(attachment.data.trim()) &&
+          isCalendarIcsAttachment(attachment)
+      ) && (!latestText || isCalendarImportIntent(latestText));
+    // Calendar file work is deterministic and must not depend on a provider.
+    const forceCalendarFileLocal =
+      hasCalendarImport || isCalendarExportIntent(latestText);
+    intent = forceCalendarFileLocal
+      ? {
+          kind: 'unknown',
+          confidence: 1,
+          calls: [],
+          notes: ['Calendar file work is handled deterministically.'],
+          decision: 'NEEDS_AI',
+        }
+      : routeIntent({ text: latestText, agentConfig });
     await recordHybridEvent(db, {
       traceId: trace.traceId,
       taskId: task.id,
@@ -835,23 +854,14 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
         }
       }
 
-      const latestAttachments = latestUser?.attachments ?? [];
-      const hasCalendarImport =
-        latestAttachments.some(
-          (attachment) =>
-            attachment.kind === 'document' &&
-            Boolean(attachment.data.trim()) &&
-            isCalendarIcsAttachment(attachment)
-        ) && (!latestText || isCalendarImportIntent(latestText));
-      // Calendar file work is deterministic and must not depend on a provider.
-      const forceCalendarFileLocal =
-        hasCalendarImport || isCalendarExportIntent(latestText);
-
       // Hermes-style system deferral: small talk never reaches a model, even
       // when a provider is configured. It produces a deterministic reply and
       // leaves the task in the system path.
       const deferToSystem =
-        intent.decision === 'NEEDS_AI' && runtimeCalls.length === 0 && isSmallTalk(latestText);
+        !forceCalendarFileLocal &&
+        intent.decision === 'NEEDS_AI' &&
+        runtimeCalls.length === 0 &&
+        isSmallTalk(latestText);
       const hasGreeted = hasOrbitGreeting(input.history.filter((item) => !item.buddy));
       const useAi =
         !forceCalendarFileLocal &&
