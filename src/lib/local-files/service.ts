@@ -302,7 +302,12 @@ export async function saveLocalFile(input: {
   const ref = describeLocalEntry(resolved.uri, 'file');
   ref.sha256 = await sha256LocalFile(file);
 
-  return { ref, evidence: evidence('save', localRootKind(approvedRoot), resolved.uri, resolved.rel, ref, null, null, { bytes: input.content.length }) };
+  return {
+    ref,
+    evidence: evidence('save', localRootKind(approvedRoot), resolved.uri, resolved.rel, ref, null, null, {
+      bytes: utf8ByteLength(input.content),
+    }),
+  };
 }
 
 export async function renameLocal(input: {

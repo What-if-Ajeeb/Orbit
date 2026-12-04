@@ -107,7 +107,7 @@ vi.mock('expo-file-system', () => {
     }
 
     get size(): number {
-      return mocks.entries.get(this.uri)?.content.length ?? 0;
+      return new TextEncoder().encode(mocks.entries.get(this.uri)?.content ?? '').length;
     }
 
     get type(): string {

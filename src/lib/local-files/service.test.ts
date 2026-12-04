@@ -122,7 +122,7 @@ vi.mock('expo-file-system', () => {
     }
 
     get size(): number {
-      return mocks.entries.get(this.uri)?.content.length ?? 0;
+      return new TextEncoder().encode(mocks.entries.get(this.uri)?.content ?? '').length;
     }
 
     get type(): string {
@@ -320,8 +320,16 @@ describe('local file service', () => {
     const saved = await saveLocalFile({ uri: 'atomic.txt', content: 'final' });
 
     expect(saved.evidence.operation).toBe('save');
+    expect(saved.evidence.details.bytes).toBe(5);
     expect((await readLocalFile('atomic.txt')).content).toBe('final');
     expect(mocks.entries.has('file:///documents/.atomic.txt.orbit-tmp')).toBe(false);
+  });
+
+  it('reports UTF-8 byte counts for non-ASCII saves', async () => {
+    const saved = await saveLocalFile({ uri: 'unicode.txt', content: '😀é' });
+
+    expect(saved.evidence.details.bytes).toBe(6);
+    expect(saved.ref.size).toBe(6);
   });
 
   it('renames files and folders within the approved root', async () => {
