@@ -70,43 +70,42 @@ function NotificationRedirect() {
   return null;
 }
 
-function SafetyLifecycle() {
-  const db = useSQLiteContext();
-
-  useEffect(() => {
-    void new SafetyTrash(db).purgeExpired().catch(() => {
-      // Retention cleanup is best effort; a failure must not block the app.
-    });
-  }, [db]);
-
-  return null;
-}
-
 function AppLayoutContent() {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
   const db = useSQLiteContext();
   const { layout: responsive } = useTabletLayout();
-  const { reserve } = useNavigationFooter();
+  const { visible: footerVisible } = useNavigationFooter();
 
   useEffect(() => {
     setOrbitDb(db);
-    permissionManager.attach(db);
+    return () => setOrbitDb(null);
   }, [db]);
+
+  useEffect(() => {
+    void SafetyTrash.sweep().catch(() => undefined);
+    const id = setInterval(() => {
+      void SafetyTrash.sweep().catch(() => undefined);
+    }, 60_000);
+    return () => clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    return permissionManager.bootstrap();
+  }, []);
+
+  const reserve = footerVisible ? 72 : 0;
 
   return (
     <View style={styles.root}>
       <OrientationController />
       <NotificationRedirect />
-      <SafetyLifecycle />
-
       <TabletShell>
         <Stack
           screenOptions={{
             headerShown: false,
             contentStyle: {
               backgroundColor: colors.background,
-              // Floating pill reserve; screens add only their own content gap.
               paddingBottom: reserve,
             },
             animation: 'slide_from_right',
@@ -120,6 +119,7 @@ function AppLayoutContent() {
           <Stack.Screen name="agents/[agentId]/index" />
           <Stack.Screen name="agents/[agentId]/tools" />
           <Stack.Screen name="channels/[channelId]" />
+          <Stack.Screen name="voice" options={{ animation: 'fade' }} />
           <Stack.Screen name="conversations" />
           <Stack.Screen name="connections" />
           <Stack.Screen name="onboarding/connect-your-apps" />
