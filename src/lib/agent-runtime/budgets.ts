@@ -117,6 +117,16 @@ export class BudgetTracker {
     return true;
   }
 
+  /**
+   * Force the single grace call even when no ratio threshold has been reached
+   * (for example, the assembled prompt would exceed the input-token ceiling).
+   */
+  requestWrapUp(): boolean {
+    if (this.wrapUpInjected) return false;
+    this.wrapUpInjected = true;
+    return true;
+  }
+
   consumeToolCall(now: number = Date.now()): void {
     this.assertActive(now);
     this.usage.toolCalls += 1;

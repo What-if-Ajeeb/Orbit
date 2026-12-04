@@ -42,6 +42,14 @@ describe('budget wrap-up', () => {
     expect(tracker.consumeWrapUp(0)).toBe(true);
   });
 
+  it('can force a wrap-up once for context pressure', () => {
+    const tracker = new BudgetTracker(resolveBudget({ maxTokensIn: 1_000, maxWallMs: 60_000 }), 0);
+
+    expect(tracker.requestWrapUp()).toBe(true);
+    expect(tracker.requestWrapUp()).toBe(false);
+    expect(() => tracker.consumeTokens(5_000, 0, 0)).not.toThrow();
+  });
+
   it('allows one grace call past token and wall limits after wrap-up', () => {
     const tracker = new BudgetTracker(
       resolveBudget({ maxTokensIn: 1_000, maxTokensOut: 1_000, maxWallMs: 1_000 }),

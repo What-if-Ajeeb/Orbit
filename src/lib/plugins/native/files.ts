@@ -353,7 +353,350 @@ const listTrashTool = nativeTool('files_trash_list', {
   },
 });
 
+
+
+// ---------- Local Drive / Local File System (separate from Google Drive) ----------
+// No silent fallback. Approved local roots only. Sandbox + approvals preserved.
+
+const localSearchTool = nativeTool('local_files_search', {
+  name: 'local_files_search',
+  description:
+    'Search local files under an approved local root. Not Google Drive. Honest not_found/permission/io.',
+  parameters: objectSchema(
+    {
+      root: { type: 'string', enum: ['orbit_document', 'orbit_safety', 'orbit_cache'], maxLength: 2048 },
+      query: { type: 'string', maxLength: 200 },
+      limit: { type: 'integer', minimum: 1, maximum: 200 },
+      recursive: { type: 'boolean' },
+    },
+    []
+  ),
+  permissions: ['files.read'],
+  async execute(args, context) {
+    void context;
+    return (await import('@/lib/local-files/service')).searchLocalFiles({
+      root: typeof args.root === 'string' ? args.root : undefined,
+      query: typeof args.query === 'string' ? args.query : undefined,
+      limit: typeof args.limit === 'number' ? args.limit : undefined,
+      recursive: typeof args.recursive === 'boolean' ? args.recursive : undefined,
+    });
+  },
+});
+
+const localReadTool = nativeTool('local_files_read', {
+  name: 'local_files_read',
+  description: 'Read a local file under an approved root. Not Google Drive.',
+  parameters: objectSchema(
+    { uri: { type: 'string', minLength: 1, maxLength: 2048 }, root: { type: 'string', enum: ['orbit_document', 'orbit_safety', 'orbit_cache'], maxLength: 2048 } },
+    ['uri']
+  ),
+  permissions: ['files.read'],
+  async execute(args) {
+    return (await import('@/lib/local-files/service')).readLocalFile(
+      readString(args, 'uri', { required: true, maxLength: 2048 })!,
+      typeof args.root === 'string' ? args.root : undefined
+    );
+  },
+});
+
+const localCreateFileTool = nativeTool('local_files_create', {
+  name: 'local_files_create',
+  description: 'Create a local file under an approved root. Requires approval. Not Google Drive.',
+  parameters: objectSchema(
+    {
+      path: { type: 'string', minLength: 1, maxLength: 2048 },
+      content: { type: 'string' },
+      overwrite: { type: 'boolean' },
+      root: { type: 'string', enum: ['orbit_document', 'orbit_safety', 'orbit_cache'], maxLength: 2048 },
+    },
+    ['path', 'content']
+  ),
+  permissions: ['files.write'],
+  requiresApproval: true,
+  async execute(args) {
+    return (await import('@/lib/local-files/service')).createLocalFile({
+      root: typeof args.root === 'string' ? args.root : undefined,
+      path: readString(args, 'path', { required: true, maxLength: 2048 })!,
+      content: readString(args, 'content', { required: true, trim: false }) ?? '',
+      overwrite: args.overwrite === true,
+    });
+  },
+});
+
+const localCreateFolderTool = nativeTool('local_folders_create', {
+  name: 'local_folders_create',
+  description: 'Create a local folder under an approved root. Requires approval. Not Google Drive.',
+  parameters: objectSchema(
+    { path: { type: 'string', minLength: 1, maxLength: 2048 }, root: { type: 'string', enum: ['orbit_document', 'orbit_safety', 'orbit_cache'], maxLength: 2048 } },
+    ['path']
+  ),
+  permissions: ['files.write'],
+  requiresApproval: true,
+  async execute(args) {
+    return (await import('@/lib/local-files/service')).createLocalFolder({
+      root: typeof args.root === 'string' ? args.root : undefined,
+      path: readString(args, 'path', { required: true, maxLength: 2048 })!,
+    });
+  },
+});
+
+const localEditTool = nativeTool('local_files_edit', {
+  name: 'local_files_edit',
+  description: 'Edit a local file under an approved root. Requires approval. Not Google Drive.',
+  parameters: objectSchema(
+    {
+      uri: { type: 'string', minLength: 1, maxLength: 2048 },
+      old: { type: 'string' },
+      new: { type: 'string' },
+      replaceAll: { type: 'boolean' },
+      root: { type: 'string', enum: ['orbit_document', 'orbit_safety', 'orbit_cache'], maxLength: 2048 },
+    },
+    ['uri', 'old', 'new']
+  ),
+  permissions: ['files.write'],
+  requiresApproval: true,
+  async execute(args) {
+    return (await import('@/lib/local-files/service')).editLocalFile({
+      uri: readString(args, 'uri', { required: true, maxLength: 2048 })!,
+      old: readString(args, 'old', { required: true, trim: false }) ?? '',
+      new: readString(args, 'new', { required: true, trim: false }) ?? '',
+      replaceAll: args.replaceAll === true,
+      root: typeof args.root === 'string' ? args.root : undefined,
+    });
+  },
+});
+
+const localSaveTool = nativeTool('local_files_save', {
+  name: 'local_files_save',
+  description: 'Save a local file atomically under an approved root. Requires approval. Not Google Drive.',
+  parameters: objectSchema(
+    {
+      uri: { type: 'string', minLength: 1, maxLength: 2048 },
+      content: { type: 'string' },
+      root: { type: 'string', enum: ['orbit_document', 'orbit_safety', 'orbit_cache'], maxLength: 2048 },
+    },
+    ['uri', 'content']
+  ),
+  permissions: ['files.write'],
+  requiresApproval: true,
+  async execute(args) {
+    return (await import('@/lib/local-files/service')).saveLocalFile({
+      uri: readString(args, 'uri', { required: true, maxLength: 2048 })!,
+      content: readString(args, 'content', { required: true, trim: false }) ?? '',
+      root: typeof args.root === 'string' ? args.root : undefined,
+    });
+  },
+});
+
+const localRenameTool = nativeTool('local_files_rename', {
+  name: 'local_files_rename',
+  description: 'Rename a local file/folder under an approved root. Requires approval. Not Google Drive.',
+  parameters: objectSchema(
+    { uri: { type: 'string', minLength: 1, maxLength: 2048 }, newName: { type: 'string', minLength: 1, maxLength: 255 }, root: { type: 'string', enum: ['orbit_document', 'orbit_safety', 'orbit_cache'], maxLength: 2048 } },
+    ['uri', 'newName']
+  ),
+  permissions: ['files.write'],
+  requiresApproval: true,
+  async execute(args) {
+    return (await import('@/lib/local-files/service')).renameLocal({
+      uri: readString(args, 'uri', { required: true, maxLength: 2048 })!,
+      newName: readString(args, 'newName', { required: true, maxLength: 255 })!,
+      root: typeof args.root === 'string' ? args.root : undefined,
+    });
+  },
+});
+
+const localMoveTool = nativeTool('local_files_move', {
+  name: 'local_files_move',
+  description: 'Move a local file/folder under an approved root. Requires approval. Not Google Drive.',
+  parameters: objectSchema(
+    { uri: { type: 'string', minLength: 1, maxLength: 2048 }, destination: { type: 'string', minLength: 1, maxLength: 2048 }, root: { type: 'string', enum: ['orbit_document', 'orbit_safety', 'orbit_cache'], maxLength: 2048 } },
+    ['uri', 'destination']
+  ),
+  permissions: ['files.write'],
+  requiresApproval: true,
+  async execute(args) {
+    return (await import('@/lib/local-files/service')).moveLocal({
+      uri: readString(args, 'uri', { required: true, maxLength: 2048 })!,
+      destination: readString(args, 'destination', { required: true, maxLength: 2048 })!,
+      root: typeof args.root === 'string' ? args.root : undefined,
+    });
+  },
+});
+
+const localSafPickTool = nativeTool('local_saf_pick_folder', {
+  name: 'local_saf_pick_folder',
+  description:
+    'Android SAF: user picks a folder; persisted content:// tree. Requires approval. Not Google Drive.',
+  parameters: objectSchema({ initialUri: { type: 'string', maxLength: 2048 } }, []),
+  permissions: ['files.read', 'files.write'],
+  requiresApproval: true,
+  async execute(args, context) {
+    const grant = await (await import('@/lib/local-files/saf')).pickAuthorizedAndroidFolder(
+      typeof args.initialUri === 'string' ? args.initialUri : undefined
+    );
+    await (await import('@/lib/local-files/saf')).saveSafGrant(context.db, grant);
+    return grant;
+  },
+});
+
+const localSafListTool = nativeTool('local_saf_list', {
+  name: 'local_saf_list',
+  description: 'List persisted Android SAF grants. Not Google Drive.',
+  parameters: objectSchema({}, []),
+  permissions: ['files.read'],
+  async execute(_args, context) {
+    return { grants: await (await import('@/lib/local-files/saf')).listSafGrants(context.db) };
+  },
+});
+
+const localSafRevokeTool = nativeTool('local_saf_revoke', {
+  name: 'local_saf_revoke',
+  description: 'Revoke a persisted Android SAF grant. Requires approval. Not Google Drive.',
+  parameters: objectSchema({ id: { type: 'string', minLength: 1, maxLength: 80 } }, ['id']),
+  permissions: ['files.write'],
+  requiresApproval: true,
+  async execute(args, context) {
+    await (await import('@/lib/local-files/saf')).revokeSafGrant(context.db, readString(args, 'id', { required: true, maxLength: 80 })!);
+    return { revoked: true };
+  },
+});
+
+
+
+const localSafListDirectoryTool = nativeTool('local_saf_list_directory', {
+  name: 'local_saf_list_directory',
+  description: 'List a folder inside a persisted Android SAF grant. Not Google Drive.',
+  parameters: objectSchema(
+    {
+      grantId: { type: 'string', minLength: 1, maxLength: 120 },
+      relative: { type: 'string', maxLength: 2048 },
+    },
+    ['grantId']
+  ),
+  permissions: ['files.read'],
+  async execute(args, context) {
+    return (await import('@/lib/local-files/saf')).listSafDirectory(context.db, {
+      grantId: readString(args, 'grantId', { required: true, maxLength: 120 })!,
+      relative: readString(args, 'relative', { maxLength: 2048 }) ?? undefined,
+    });
+  },
+});
+
+const localSafReadTool = nativeTool('local_saf_read', {
+  name: 'local_saf_read',
+  description: 'Read a file inside a persisted Android SAF grant. Not Google Drive.',
+  parameters: objectSchema(
+    {
+      grantId: { type: 'string', minLength: 1, maxLength: 120 },
+      relative: { type: 'string', minLength: 1, maxLength: 2048 },
+    },
+    ['grantId', 'relative']
+  ),
+  permissions: ['files.read'],
+  async execute(args, context) {
+    return (await import('@/lib/local-files/saf')).readSafFile(context.db, {
+      grantId: readString(args, 'grantId', { required: true, maxLength: 120 })!,
+      relative: readString(args, 'relative', { required: true, maxLength: 2048 })!,
+    });
+  },
+});
+
+const localSafWriteTool = nativeTool('local_saf_write', {
+  name: 'local_saf_write',
+  description:
+    'Write a file inside a persisted Android SAF grant. Requires approval. Not Google Drive.',
+  parameters: objectSchema(
+    {
+      grantId: { type: 'string', minLength: 1, maxLength: 120 },
+      relative: { type: 'string', minLength: 1, maxLength: 2048 },
+      content: { type: 'string' },
+      overwrite: { type: 'boolean' },
+    },
+    ['grantId', 'relative', 'content']
+  ),
+  permissions: ['files.write'],
+  requiresApproval: true,
+  async execute(args, context) {
+    return (await import('@/lib/local-files/saf')).writeSafFile(context.db, {
+      grantId: readString(args, 'grantId', { required: true, maxLength: 120 })!,
+      relative: readString(args, 'relative', { required: true, maxLength: 2048 })!,
+      content: readString(args, 'content', { required: true, trim: false }) ?? '',
+      overwrite: args.overwrite === true,
+    });
+  },
+});
+
+const localSafCreateFolderTool = nativeTool('local_saf_create_folder', {
+  name: 'local_saf_create_folder',
+  description:
+    'Create a folder inside a persisted Android SAF grant. Requires approval. Not Google Drive.',
+  parameters: objectSchema(
+    {
+      grantId: { type: 'string', minLength: 1, maxLength: 120 },
+      relative: { type: 'string', minLength: 1, maxLength: 2048 },
+    },
+    ['grantId', 'relative']
+  ),
+  permissions: ['files.write'],
+  requiresApproval: true,
+  async execute(args, context) {
+    return (await import('@/lib/local-files/saf')).createSafFolder(context.db, {
+      grantId: readString(args, 'grantId', { required: true, maxLength: 120 })!,
+      relative: readString(args, 'relative', { required: true, maxLength: 2048 })!,
+    });
+  },
+});
+
+const localReportCreateTool = nativeTool('local_report_create', {
+  name: 'local_report_create',
+  description:
+    'Generate a local Markdown report and store it under an approved local root. Requires approval. Not Google Drive.',
+  parameters: objectSchema(
+    {
+      path: { type: 'string', minLength: 1, maxLength: 2048 },
+      title: { type: 'string', minLength: 1, maxLength: 240 },
+      body: { type: 'string' },
+      root: { type: 'string', enum: ['orbit_document', 'orbit_safety', 'orbit_cache'], maxLength: 2048 },
+    },
+    ['path', 'title', 'body']
+  ),
+  permissions: ['files.write'],
+  requiresApproval: true,
+  async execute(args) {
+    const { generateLocalReport } = await import('@/lib/local-files/reports');
+    return generateLocalReport({
+      root: typeof args.root === 'string' ? args.root : undefined,
+      path: readString(args, 'path', { required: true, maxLength: 2048 })!,
+      title: readString(args, 'title', { required: true, maxLength: 240 })!,
+      body: readString(args, 'body', { required: true, trim: false }) ?? '',
+    });
+  },
+});
+
+
+
+const localOrganizeTool = nativeTool('local_files_organize', {
+  name: 'local_files_organize',
+  description: 'Organize a local file into a local folder under an approved root. Requires approval. Not Google Drive.',
+  parameters: objectSchema(
+    { uri: { type: 'string', minLength: 1, maxLength: 2048 }, destinationFolder: { type: 'string', minLength: 1, maxLength: 2048 }, root: { type: 'string', enum: ['orbit_document', 'orbit_safety', 'orbit_cache'], maxLength: 2048 } },
+    ['uri', 'destinationFolder']
+  ),
+  permissions: ['files.write'],
+  requiresApproval: true,
+  async execute(args) {
+    const { organizeLocal } = await import('@/lib/local-files/service');
+    return organizeLocal({
+      uri: readString(args, 'uri', { required: true, maxLength: 2048 })!,
+      destinationFolder: readString(args, 'destinationFolder', { required: true, maxLength: 2048 })!,
+      root: typeof args.root === 'string' ? args.root : undefined,
+    });
+  },
+});
+
 const FILES_TOOLS = [
+  // Local Drive / Local FS tools are added below; existing artifact tools unchanged.
   listFilesTool,
   readFileTool,
   createFileTool,
@@ -361,6 +704,23 @@ const FILES_TOOLS = [
   restoreFileTool,
   removeFileTool,
   listTrashTool,
+  localSearchTool,
+  localReadTool,
+  localCreateFileTool,
+  localCreateFolderTool,
+  localEditTool,
+  localSaveTool,
+  localRenameTool,
+  localMoveTool,
+  localOrganizeTool,
+  localSafPickTool,
+  localSafListTool,
+  localSafRevokeTool,
+  localSafListDirectoryTool,
+  localSafReadTool,
+  localSafWriteTool,
+  localSafCreateFolderTool,
+  localReportCreateTool,
 ];
 
 export const filesImplementation: PluginImplementation = {

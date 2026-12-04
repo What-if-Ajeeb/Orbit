@@ -8,7 +8,6 @@ import {
   saveAgentConfig,
   type AgentConfig,
 } from '../agent-settings';
-import { userContentWithAttachmentFallback } from '../ai/attachment-content';
 import { parseArtifactToolRef } from '../ai/artifact-tools';
 import { runLocalAgent, type LocalToolExecutor } from '../ai/local-agent';
 import {
@@ -18,7 +17,7 @@ import {
 } from '../calendar-ics-intent';
 import { hasOrbitGreeting } from '../orbit-greeting';
 import { agentToolRegistry, listAgentTools } from '../ai/tools';
-import type { LlmAttachment, LlmMessage } from '../ai/types';
+import type { LlmMessage } from '../ai/types';
 import {
   publishAgentIdle,
   publishApprovalRequired,
@@ -32,10 +31,8 @@ import { EventStore } from '../events';
 import {
   buildHermesPromptBundle,
   buildToolsets,
-  compactHistory,
   isProviderCancellationError,
   isSmallTalk,
-  requestCompletionWithSystemFallback,
   searchHermesSession,
   selectScheduledBundles,
   smallTalkReply,
@@ -58,7 +55,6 @@ import type { SkillManifest } from '../skills/manifest';
 import { TelemetryStore } from '../telemetry';
 
 import {
-  BUDGET_WRAP_UP_NOTICE,
   BudgetExceededError,
   BudgetTracker,
   resolveBudget,
@@ -90,6 +86,15 @@ import {
 } from '../agent-runtime/verification';
 
 import { hasLocalFallback, shouldUseAi, MAX_HYBRID_AI_ROUNDS } from './ai-router';
+import { compactContext, estimateTokens } from './context-engine';
+import { buildTurnResult } from './turn-finalizer';
+import { prepareIteration } from './turn-iteration-prep';
+import { runTurnPreflight } from './turn-preflight-gate';
+import { assembleTurnMessages, assembleTurnTools } from './turn-request-assembly';
+import { callTurnModel } from './turn-api-call';
+import { checkTurnResponse } from './turn-response-check';
+import { runTurnToolRound } from './turn-tool-round';
+import { validateToolCall } from './turn-tool-validation';
 import { recordHybridEvent, newHybridTraceId, traceContext } from './audit';
 import { buildApprovalBinding, enterApprovalWait, resolveApprovalWait } from './approvals';
 import { buildCapabilityCatalog } from './capability-catalog';
@@ -155,17 +160,13 @@ function fallbackReply(traces: string[]): string {
   return `Done — ${traces.join(' · ')}`;
 }
 
-const estimateTokens = (text: string): number => Math.max(1, Math.ceil(text.length / 4));
 
 function parseToolArguments(raw: string): Record<string, unknown> {
-  try {
-    const parsed = JSON.parse(raw || '{}') as unknown;
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : {};
-  } catch {
-    return {};
+  const parsed = JSON.parse(raw || '{}') as unknown;
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('Tool arguments must be a JSON object.');
   }
+  return parsed as Record<string, unknown>;
 }
 
 function parsePluginActivation(content: string): PluginActivation | null {
@@ -436,6 +437,26 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
     call: CapabilityPlanCall,
     options: { step?: HybridPlanStep; forceApproval?: boolean } = {}
   ): Promise<RuntimeToolCall> {
+    // Validate shape + known/enabled tool before any side effect.
+    const knownTool = typeof call.toolName === 'string' ? agentToolRegistry.get(call.toolName) : null;
+    const validToolNames = new Set(knownTool ? [call.toolName] : []);
+    const validation = validateToolCall(call, validToolNames);
+    if (!validation.ok) {
+      const safeArgs = (call.args && typeof call.args === 'object' && !Array.isArray(call.args)) ? call.args : {};
+      return {
+        toolName: typeof call.toolName === 'string' ? call.toolName : 'unknown',
+        args: safeArgs,
+        rawArguments: JSON.stringify(safeArgs),
+        content: JSON.stringify({ ok: false, error: validation.error }),
+        success: false,
+        error: validation.error,
+        errorCode: validation.errorCode,
+        durationMs: 0,
+        trace: '',
+        verification: verificationFailed(validation.error, { toolName: call.toolName ?? null }),
+      };
+    }
+
     tracker.consumeToolCall();
 
     const evaluation = policyEngine.evaluatePolicyForExecution(call.toolName, call.args ?? {});
@@ -901,15 +922,12 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
           fileExports = local.fileExports ?? [];
         } else {
           mode = 'ai';
-          let toolDefinitions = filterAllowedTools(listAgentTools(), agentConfig);
-          if (input.grants) {
-            toolDefinitions = toolDefinitions.filter((definition) => allowedTool(definition.name));
-          }
-          if (webSearchDisabled) {
-            toolDefinitions = toolDefinitions.filter(
-              (definition) => definition.name !== WEB_SEARCH_TOOL_NAME
-            );
-          }
+          let toolDefinitions = assembleTurnTools({
+            tools: filterAllowedTools(listAgentTools(), agentConfig),
+            allowedTool,
+            webSearchDisabled,
+            webSearchToolName: WEB_SEARCH_TOOL_NAME,
+          });
 
           if (input.creatorMode) {
             for (const tool of buildCordisTools(db)) {
@@ -985,7 +1003,7 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
             .filter(
               (item) => item.content.trim().length > 0 || (item.attachments?.length ?? 0) > 0
             );
-          const compaction = compactHistory(visibleHistory);
+          const compaction = compactContext(visibleHistory);
           if (compaction.compacted) {
             await recordHybridEvent(db, {
               traceId: trace.traceId,
@@ -1002,69 +1020,58 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
             });
           }
 
-          const messages: LlmMessage[] = [
-            {
-              role: 'system',
-              content: promptBundle.system,
-            },
-            ...compaction.messages.slice(-20).map((item) => {
-              if (item.role !== 'user') {
-                return { role: 'assistant' as const, content: item.content } as LlmMessage;
-              }
-
-              const attachments =
-                item.attachments && item.attachments.length > 0
-                  ? (item.attachments as LlmAttachment[])
-                  : [];
-              return {
-                role: 'user' as const,
-                content: userContentWithAttachmentFallback(item.content, attachments),
-                ...(attachments.length > 0 ? { attachments } : {}),
-              } as LlmMessage;
-            }),
-          ];
+          const messages: LlmMessage[] = assembleTurnMessages({
+            system: promptBundle.system,
+            history: compaction.messages,
+          });
 
           let aiText = '';
           for (let round = 0; round < MAX_HYBRID_AI_ROUNDS; round += 1) {
-            if (input.signal?.aborted) throw new Error('AI request cancelled.');
+            const iteration = prepareIteration({
+              round,
+              maxRounds: MAX_HYBRID_AI_ROUNDS,
+              signal: input.signal,
+            });
+            if (iteration.abortReason) throw new Error(iteration.abortReason);
 
-            // Hermes-style budget wrap-up: at 80% of any ceiling, force one
-            // final text answer with tools disabled instead of letting the next
-            // hard assert discard the work already completed. The wrap-up is
-            // checked before the hard assertion so the grace call still runs if
-            // the previous round crossed the ceiling.
-            const wrapUp = tracker.consumeWrapUp();
-            if (!wrapUp) tracker.assertActive();
-            if (wrapUp) {
-              messages.push({ role: 'user', content: BUDGET_WRAP_UP_NOTICE });
+            // Hermes-style preflight gate: at 80% of any ceiling (or when the
+            // prompt would exceed the input-token ceiling), force one final
+            // text answer with tools disabled instead of hard-failing and
+            // discarding work already completed.
+            const preflight = runTurnPreflight({ messages, tracker });
+            if (preflight.notice) {
+              messages.push({ role: 'user', content: preflight.notice });
+            }
+            if (preflight.wrapUp) {
               await recordHybridEvent(db, {
                 traceId: trace.traceId,
                 taskId: task.id,
                 userId,
                 source: 'controller',
                 type: 'budget.wrap_up',
-                payload: { round, usage: tracker.snapshot() },
+                payload: {
+                  round,
+                  reason: preflight.reason,
+                  usage: preflight.usage,
+                },
               });
             }
 
             await emit('step_started', { round, traceId: trace.traceId });
 
-            const requestTokens = messages.reduce(
-              (sum, message) => sum + estimateTokens(message.content),
-              0
-            );
-            tracker.consumeTokens(requestTokens, 0);
-            await emit('ai_request', { tokensIn: requestTokens, messageCount: messages.length });
+            tracker.consumeTokens(preflight.requestTokens, 0);
+            await emit('ai_request', {
+              tokensIn: preflight.requestTokens,
+              messageCount: messages.length,
+            });
 
-            const completion = await requestCompletionWithSystemFallback({
+            const completion = await callTurnModel({
               settings: input.settings,
               messages,
-              tools: wrapUp ? [] : toolDefinitions,
-              options: {
-                ...(input.onTextDelta ? { onTextDelta: input.onTextDelta } : {}),
-                ...(input.signal ? { signal: input.signal } : {}),
-              },
+              tools: preflight.wrapUp ? [] : toolDefinitions,
               snapshotId: promptBundle.snapshotId,
+              signal: input.signal,
+              onTextDelta: input.onTextDelta,
             });
             const turn = completion.turn;
             // An "unavailable" fallback is a provider failure, not a real
@@ -1094,50 +1101,49 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
             aiText = turn.text ?? '';
             await emit('ai_response', { tokensOut: outputTokens, replyLength: aiText.length });
 
-            if (wrapUp) {
-              await emit('step_ended', { round, toolCalls: 0, wrapUp: true });
-              break;
-            }
+            const decision = checkTurnResponse(turn, { wrapUp: preflight.wrapUp });
 
-            if (turn.toolCalls.length === 0) {
-              await emit('step_ended', { round, toolCalls: 0 });
+            if (decision.action === 'final') {
+              await emit('step_ended', {
+                round,
+                toolCalls: 0,
+                ...(decision.reason === 'wrap_up'
+                  ? { wrapUp: true }
+                  : { reason: decision.reason }),
+              });
               break;
             }
 
             messages.push({
               role: 'assistant',
               content: turn.text,
-              toolCalls: turn.toolCalls,
+              toolCalls: decision.toolCalls,
             });
 
-            for (const modelCall of turn.toolCalls) {
-              const call = await executeCapabilityCall({
-                toolName: modelCall.name,
-                args: parseToolArguments(modelCall.arguments),
-              });
-              if (stateIsBlocked()) {
-                blocked = true;
-                break;
-              }
-              messages.push({
-                role: 'tool',
-                toolCallId: modelCall.id,
-                name: modelCall.name,
-                content: call.content,
-              });
-            }
-            if (blocked) break;
+            // Hermes-style round preparation: validate, dedupe, cap, and check
+            // simple argument schemas before any side effect. Skipped calls
+            // still get a paired result so the model can correct itself.
+            const roundResult = await runTurnToolRound({
+              toolCalls: decision.toolCalls,
+              toolDefinitions,
+              parseArguments: parseToolArguments,
+              execute: executeCapabilityCall,
+              isBlocked: stateIsBlocked,
+            });
+            messages.push(...roundResult.messages);
 
-            await emit('step_ended', { round, toolCalls: turn.toolCalls.length });
-            toolDefinitions = filterAllowedTools(listAgentTools(), agentConfig);
-            if (input.grants) {
-              toolDefinitions = toolDefinitions.filter((definition) => allowedTool(definition.name));
+            if (roundResult.blocked) {
+              blocked = true;
+              break;
             }
-            if (webSearchDisabled) {
-              toolDefinitions = toolDefinitions.filter(
-                (definition) => definition.name !== WEB_SEARCH_TOOL_NAME
-              );
-            }
+
+            await emit('step_ended', { round, toolCalls: decision.toolCalls.length });
+            toolDefinitions = assembleTurnTools({
+              tools: filterAllowedTools(listAgentTools(), agentConfig),
+              allowedTool,
+              webSearchDisabled,
+              webSearchToolName: WEB_SEARCH_TOOL_NAME,
+            });
           }
 
           finalVerification =
@@ -1212,14 +1218,21 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
   }
 
   finalStatus = toLegacyStatus(finalHybridState);
-  await emit('turn_ended', {
-    status: finalStatus,
-    hybridState: finalHybridState,
-    verified: finalVerification.verified,
-    taskId: task.id,
-    traceId: trace.traceId,
-    toolCalls: runtimeCalls.length,
-  });
+  // Cleanup is diagnostic: a failed hook/event must never lose the response or
+  // fake a completed task. Failures are surfaced in the turn result instead.
+  const cleanupErrors: string[] = [];
+  try {
+    await emit('turn_ended', {
+      status: finalStatus,
+      hybridState: finalHybridState,
+      verified: finalVerification.verified,
+      taskId: task.id,
+      traceId: trace.traceId,
+      toolCalls: runtimeCalls.length,
+    });
+  } catch (error) {
+    cleanupErrors.push(error instanceof Error ? error.message : String(error));
+  }
   if (runtimeCalls.length > 0) {
     try {
       publishAgentIdle(userId, task.id, Date.now());
@@ -1227,13 +1240,17 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
       console.warn('Buddy idle observation failed', error);
     }
   }
-  await hookEngine.executeHook('after_agent_turn', {
-    userId,
-    conversationId,
-    timestamp: Date.now(),
-    success: finalHybridState === 'COMPLETED',
-    taskId: task.id,
-  });
+  try {
+    await hookEngine.executeHook('after_agent_turn', {
+      userId,
+      conversationId,
+      timestamp: Date.now(),
+      success: finalHybridState === 'COMPLETED',
+      taskId: task.id,
+    });
+  } catch (error) {
+    cleanupErrors.push(error instanceof Error ? error.message : String(error));
+  }
 
   await updateAgentTaskStatus(db, task.id, finalStatus, {
     phase: finalHybridState === 'COMPLETED' ? 'done' : 'verify',
@@ -1248,19 +1265,23 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
     buddyVisible: runtimeCalls.length > 0,
   } as Parameters<typeof updateAgentTaskStatus>[3]);
 
-  await recordHybridEvent(db, {
-    traceId: trace.traceId,
-    taskId: task.id,
-    userId,
-    source: 'controller',
-    type: 'task.finished',
-    payload: {
-      hybridState: finalHybridState,
-      status: finalStatus,
-      verified: finalVerification.verified,
-      toolCalls: runtimeCalls.length,
-    },
-  });
+  try {
+    await recordHybridEvent(db, {
+      traceId: trace.traceId,
+      taskId: task.id,
+      userId,
+      source: 'controller',
+      type: 'task.finished',
+      payload: {
+        hybridState: finalHybridState,
+        status: finalStatus,
+        verified: finalVerification.verified,
+        toolCalls: runtimeCalls.length,
+      },
+    });
+  } catch (error) {
+    cleanupErrors.push(error instanceof Error ? error.message : String(error));
+  }
 
   if (rethrow) {
     await hookEngine.executeHook('on_error', {
@@ -1273,7 +1294,7 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
     throw rethrow;
   }
 
-  return {
+  return buildTurnResult({
     reply,
     traces,
     artifacts: Array.from(artifactRefs.values()),
@@ -1283,9 +1304,11 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
     status: finalStatus,
     hybridState: finalHybridState,
     verification: finalVerification,
-    ...(fileExports.length > 0 ? { fileExports } : {}),
-    ...(providerFallback ? { providerFallback } : {}),
-  };
+    fileExports,
+    providerFallback,
+    cleanupErrors,
+    toolCalls: runtimeCalls,
+  });
 }
 
 // Keep the error type referenced so budget failures are intentionally typed in

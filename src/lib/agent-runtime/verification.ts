@@ -4,6 +4,35 @@ import type {
   VerificationStatus,
 } from './types';
 
+const LOCAL_EVIDENCE_TOOLS = new Set([
+  'local_files_create',
+  'local_folders_create',
+  'local_files_edit',
+  'local_files_save',
+  'local_files_rename',
+  'local_files_move',
+  'local_files_organize',
+  'local_report_create',
+  'local_saf_write',
+  'local_saf_create_folder',
+  'file_trash',
+  'file_restore',
+  'file_undo_last',
+]);
+
+function hasLocalEvidence(content: string): boolean {
+  try {
+    const parsed = JSON.parse(content) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
+    const evidence = (parsed as { evidence?: unknown }).evidence;
+    if (!evidence || typeof evidence !== 'object') return false;
+    const e = evidence as { uri?: unknown; path?: unknown; exists?: unknown };
+    return e.exists === true || typeof e.uri === 'string' || typeof e.path === 'string';
+  } catch {
+    return false;
+  }
+}
+
 function parseOk(content: string): boolean | null {
   try {
     const parsed = JSON.parse(content) as unknown;
@@ -67,6 +96,10 @@ export function verifyToolCall(call: RuntimeToolCall): AgentTaskVerification {
 
   const ok = parseOk(call.content);
   if (ok === true) {
+    // Local side effects require explicit evidence; ok:true alone is insufficient.
+    if (LOCAL_EVIDENCE_TOOLS.has(call.toolName) && !hasLocalEvidence(call.content)) {
+      return unverified(`${call.toolName} returned ok but no local side-effect evidence.`, evidence);
+    }
     return verified(`${call.toolName} returned a verified success envelope.`, evidence);
   }
 
