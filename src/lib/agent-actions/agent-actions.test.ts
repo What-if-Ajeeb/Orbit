@@ -5,6 +5,7 @@ import { buildGitCommand, getAgentActionIntegration } from './integrations';
 import {
   approveAction,
   cancelAction,
+  confirmAndExecuteAction,
   createAgentAction,
   editAction,
   executeAction,
@@ -425,6 +426,39 @@ describe('agent action cards', () => {
     expect(state.activity.map((entry) => entry.status)).toEqual(
       expect.arrayContaining(['pending', 'approved', 'running', 'success'])
     );
+  });
+
+  it('chains card confirmation to execution with one user tap', async () => {
+    const db = createDb();
+    const created = await createEmailAction(db, 'action_one_tap');
+    const pending = confirmAndExecuteAction(db, created.id, 7);
+
+    await vi.waitFor(() => expect(state.queue).toHaveLength(1));
+    await state.resolveRequest(state.queue[0].id, 'allow_once');
+
+    const result = await pending;
+
+    expect(result.success).toBe(true);
+    expect(state.secure).toHaveBeenCalledTimes(1);
+
+    const stored = await getAgentAction(db, created.id);
+    expect(stored?.status).toBe('completed');
+    expect(stored?.approvalFingerprint).toBe(created.fingerprint);
+  });
+
+  it('does not execute when the user denies the confirmation dialog', async () => {
+    const db = createDb();
+    const created = await createEmailAction(db, 'action_denied_tap');
+    const pending = confirmAndExecuteAction(db, created.id, 7);
+
+    await vi.waitFor(() => expect(state.queue).toHaveLength(1));
+    await state.resolveRequest(state.queue[0].id, 'deny');
+
+    await expect(pending).rejects.toThrow('You rejected this action.');
+    expect(state.secure).not.toHaveBeenCalled();
+
+    const stored = await getAgentAction(db, created.id);
+    expect(stored?.status).toBe('rejected');
   });
 
   it('invalidates approval when the exact payload is edited', async () => {

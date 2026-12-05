@@ -177,6 +177,11 @@ export const ChatBubble = memo(function ChatBubble({
   const hasText = message.content.trim().length > 0;
   const hasAttachments = attachments.length > 0;
   const toolEvents = message.toolEvents ?? [];
+  const hasActionEvidence = toolEvents.some(
+    (event) =>
+      event.toolName !== 'agent_action_propose' &&
+      (event.status === 'success' || event.status === 'error' || event.status === 'denied')
+  );
   const taskStatus = message.agentTaskId
     ? message.agentVerified === true
       ? 'verified'
@@ -268,7 +273,7 @@ export const ChatBubble = memo(function ChatBubble({
 
       {structured && task ? (
         <TaskResultCard task={task} />
-      ) : message.agentTaskId && taskStatus ? (
+      ) : message.agentTaskId && taskStatus && hasActionEvidence ? (
         <View style={styles.taskRow}>
           <Ionicons
             name={message.agentVerified === true ? 'checkmark-circle-outline' : 'alert-circle-outline'}
