@@ -354,4 +354,16 @@ describe('ChatBubble structured output', () => {
     expect(getByText('Approval request — exact payload')).toBeTruthy();
     expect(mockActionIds).toEqual(['action_1234567890_AbCd']);
   });
+
+  it('reuses the approval card id from the prepared-action trace', async () => {
+    const proposed = message({
+      traces: ['Action card ready · action_1764900000000_abcd1234'],
+      toolEvents: [],
+    });
+
+    const { getByText } = await render(<ChatBubble message={proposed} structured task={task} />);
+
+    expect(getByText('Approval request — exact payload')).toBeTruthy();
+    expect(mockActionIds).toEqual(['action_1764900000000_abcd1234']);
+  });
 });

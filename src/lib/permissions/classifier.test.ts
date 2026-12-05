@@ -83,6 +83,25 @@ describe('calendar permission classification', () => {
   });
 });
 
+describe('agent action proposal permission classification', () => {
+  it('keeps approval card preparation local, low-risk and auto-approved', () => {
+    const action = classifyArgs('agent_action_propose', {
+      kind: 'calendar',
+      payload: {
+        title: 'Meeting',
+        start: '2026-12-06T12:00:00Z',
+        end: '2026-12-06T13:00:00Z',
+      },
+    });
+
+    expect(action.risk).toBe('low');
+    expect(action.autoApprove).toBe(true);
+    expect(action.category).toBe('database_operations');
+    expect(action.metadata).toMatchObject({ localOnly: true, noNetwork: true, sideEffect: 'local_draft' });
+    expect(action.actions.join(' ')).toContain('approval draft');
+  });
+});
+
 describe('Google permission classification', () => {
   it('requires explicit approval for content reads', () => {
     const action = classify('google_gmail_read');

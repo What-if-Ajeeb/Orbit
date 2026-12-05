@@ -189,10 +189,15 @@ export const ChatBubble = memo(function ChatBubble({
     : null;
   const actionIds = Array.from(
     new Set(
-      toolEvents
-        .filter((event) => event.toolName === 'agent_action_propose')
-        .map((event) => parseAgentActionRef(event.detail ?? ''))
-        .filter((value): value is string => value !== null)
+      [
+        ...toolEvents
+          .filter((event) => event.toolName === 'agent_action_propose')
+          .map((event) => parseAgentActionRef(event.detail ?? '')),
+        // Older saved replies may have the trace without the structured tool
+        // event. The trace still carries the exact card id, so keep the card
+        // reachable after an upgrade.
+        ...(message.traces ?? []).map((trace) => parseAgentActionRef(trace)),
+      ].filter((value): value is string => value !== null)
     )
   );
 

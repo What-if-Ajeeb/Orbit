@@ -16,14 +16,14 @@ const DAY_MS = 24 * HOUR_MS;
 const MEETING_NOUN =
   /\b(?:meeting|meetings|event|events|appointment|appointments|calendar)\b/i;
 const CREATE_VERB =
-  /\b(?:add|create|make|schedule|set\s+up|book|save|fix|rakho|rakh|banao|bana\s+do)\b/i;
+  /\b(?:add|create|make|schedule|set\s+up|set\s+karo|set\s+kar\s+do|book|save|fix|rakho|rakh|rakh\s+do|rakhni|rakhna|banao|bana\s+do|lagao|laga\s+do|lagado)\b/i;
 const READ_VERB =
   /\b(?:list|show|search|find|what|which|kya|kaunse|batao|dikhao|dikha)\b/i;
 const UPDATE_VERB = /\b(?:update|reschedule|change|move|badal|badlo)\b/i;
 const DELETE_VERB = /\b(?:delete|remove|cancel|hatao|hata)\b/i;
 
-const BAJE_TIME = /\b\d{1,2}(?::\d{2})?\s*(?:baje|bje|a\.?m\.?|p\.?m\.?)\b/i;
-const COLON_TIME = /\b\d{1,2}:\d{2}\b/;
+const BAJE_TIME = /\b\d{1,2}(?:\s*[:.]\s*\d{2})?\s*(?:baje|bje|a\.?m\.?|p\.?m\.?)\b/i;
+const COLON_TIME = /\b\d{1,2}[:.]\d{2}\b/;
 const PERIOD_WORD =
   /\b(?:subah|morning|dopahar|afternoon|shaam|evening|raat|night|tonight)\b/i;
 
@@ -61,10 +61,10 @@ function stripRequestFraming(text: string): string {
       ''
     )
     .replace(
-      /[,;]?\s*(?:kar\s*do|karo|kar\s*de|rakho|rakh\s+do|banao|bana\s+do)\s*[?.!]*$/i,
+      /[,;]?\s*(?:kar\s*do|karo|kar\s*de|rakho|rakh\s+do|banao|bana\s+do|lagao|laga\s+do|lagado|set\s+karo|set\s+kar\s+do)\s*[?.!]*$/i,
       ''
     )
-    .replace(/\s+(?:hai|h)\s*[?.!]*$/i, '')
+    .replace(/\s+(?:hai|he|h|hain)\s*[?.!]*$/i, '')
     .trim();
 }
 
@@ -83,6 +83,16 @@ function cleanTitle(raw: string): string {
     ''
   );
 
+  // "kal 5 baje ki meeting" and "calendar me ... meeting" leave grammatical
+  // particles in the title. They are not part of the meeting name.
+  title = title.replace(/^(?:ki|ka|ke|me|mein|to|ko|for|about|with)\s+/i, '');
+
+  if (/\b(?:meeting|event|appointment)\b/i.test(title)) {
+    title = title.replace(/^calendar(?:\s+(?:me|mein|pe|par))?\s*/i, '');
+  }
+
+  title = title.replace(/\s+/g, ' ').trim();
+
   const generic = title.match(/^(meeting|event|appointment|calendar)(?:\s+(.*))?$/i);
 
   if (generic) {
@@ -100,6 +110,28 @@ function cleanTitle(raw: string): string {
 
 function capitalize(value: string): string {
   return value.length > 0 ? value.charAt(0).toUpperCase() + value.slice(1).toLowerCase() : value;
+}
+
+/**
+ * A follow-up like "kal 5 baje ... meeting hai" is a meeting request, not a
+ * question. Its surrounding words are often filler ("bola to", "kuch"), so use
+ * only meaningful words as the title and fall back to "Meeting".
+ */
+const TITLE_FILLER =
+  /\b(?:a|an|the|please|add|create|make|new|schedule|set|up|book|save|fix|karo|kar|do|de|rakho|rakh|banao|bana|lagao|laga|hai|he|h|hain|to|ki|ka|ke|ko|bola|kaha|kuch|bugging|wala|wali|online|location|venue|place|at|on|for|with|and)\b/gi;
+
+function statementTitle(raw: string): string {
+  const cleaned = raw
+    .replace(TITLE_FILLER, ' ')
+    .replace(/\b(?:meeting|event|appointment|calendar)\b/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (!cleaned) {
+    return 'Meeting';
+  }
+
+  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
 }
 
 function parseDurationMs(text: string): number {
@@ -136,9 +168,34 @@ function extractLocation(text: string): string | null {
 }
 
 function extractNotes(text: string): string | null {
-  const match = text.match(/\b(?:notes?|agenda)\s*[:\-]\s*([^.;\n]+)/i);
-  const notes = match?.[1]?.trim();
-  return notes ? notes.slice(0, 5_000) : null;
+  const explicit = text.match(/\b(?:notes?|agenda)\s*[:\-]\s*([^.;\n]+)/i);
+
+  if (explicit?.[1]?.trim()) {
+    return explicit[1].trim().slice(0, 5_000);
+  }
+
+  // "title today news notes care on book" is a common quick-add form. Only
+  // accept the unpunctuated form when an explicit title marker is present, so
+  // prose like "meeting notes with the team" is not turned into notes.
+  if (/\b(?:title|subject)\b/i.test(text)) {
+    const loose = text.match(/\b(?:notes?|agenda)\b\s*[:\-]?\s*(.+)$/i);
+    const value = loose?.[1]?.trim();
+    return value ? value.slice(0, 5_000) : null;
+  }
+
+  return null;
+}
+
+function extractTitle(text: string): string | null {
+  const match = text.match(/\b(?:title|subject)\b\s*[:\-]?\s*(.+)$/i);
+
+  if (!match?.[1]) {
+    return null;
+  }
+
+  const stop = match[1].search(/\b(?:notes?|agenda)\b\s*[:\-]?/i);
+  const value = (stop >= 0 ? match[1].slice(0, stop) : match[1]).trim().replace(/[.;,]+$/, '');
+  return value || null;
 }
 
 /**
@@ -148,8 +205,11 @@ function extractNotes(text: string): string | null {
  */
 export function parseMeetingIntent(text: string, now: number = Date.now()): MeetingIntent | null {
   const value = text.trim();
+  const labeledTitle = extractTitle(value);
+  const hasEventShorthand =
+    Boolean(labeledTitle) && (BAJE_TIME.test(value) || COLON_TIME.test(value));
 
-  if (!value || !MEETING_NOUN.test(value) || !hasMeetingClock(value)) {
+  if (!value || (!MEETING_NOUN.test(value) && !hasEventShorthand) || !hasMeetingClock(value)) {
     return null;
   }
 
@@ -160,8 +220,13 @@ export function parseMeetingIntent(text: string, now: number = Date.now()): Meet
   const startsWithMeeting = /^(?:please\s+)?(?:a\s+|an\s+|the\s+)?(?:meeting|event|appointment)\b/i.test(
     value
   );
+  const endsWithMeeting =
+    /\b(?:meeting|event|appointment)\s*(?:hai|he|h|hain)?\s*[?.!]*$/i.test(value);
+  const statementOnly =
+    /\b(?:meeting|event|appointment)\s*(?:hai|he|h|hain)\s*[?.!]*$/i.test(value) &&
+    !CREATE_VERB.test(value);
 
-  if (!CREATE_VERB.test(value) && !startsWithMeeting) {
+  if (!CREATE_VERB.test(value) && !startsWithMeeting && !endsWithMeeting && !hasEventShorthand) {
     return null;
   }
 
@@ -171,7 +236,11 @@ export function parseMeetingIntent(text: string, now: number = Date.now()): Meet
     return null;
   }
 
-  const title = cleanTitle(parsed.title);
+  const title = labeledTitle
+    ? labeledTitle.charAt(0).toUpperCase() + labeledTitle.slice(1)
+    : statementOnly
+      ? statementTitle(parsed.title)
+      : cleanTitle(parsed.title);
   const location = extractLocation(value);
   const notes = extractNotes(value);
 

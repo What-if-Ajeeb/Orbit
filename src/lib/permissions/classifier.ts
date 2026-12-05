@@ -699,6 +699,24 @@ export function classifyToolAction(input: ClassifyInput): ClassifiedPermissionAc
     });
   }
 
+  if (name === 'agent_action_propose') {
+    return makeAction(input, {
+      category: 'database_operations',
+      risk: 'low',
+      title: 'Prepare a local approval card',
+      summary:
+        'This only saves a draft on this device. Nothing is sent or executed until the user confirms the exact payload on the card.',
+      actions: ['Create a local approval draft (no external effect)'],
+      target: { kind: 'resource', label: 'Orbit approval card', detail: 'Local draft only' },
+      reason: 'The agent needs to show the exact action before anything runs.',
+      scopeKey: `agent_action_propose:${input.projectId}`,
+      resourceKey: `agent_action_propose:${input.projectId}`,
+      reversible: true,
+      autoApprove: true,
+      metadata: { localOnly: true, noNetwork: true, sideEffect: 'local_draft' },
+    });
+  }
+
   if (SAFE_CALENDAR_TOOLS.has(name)) {
     return makeAction(input, {
       category: 'database_operations',
