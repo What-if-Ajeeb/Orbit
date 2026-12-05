@@ -94,6 +94,17 @@ export function verifyToolCall(call: RuntimeToolCall): AgentTaskVerification {
       : verificationFailed(call.error || `${call.toolName} failed.`, evidence);
   }
 
+  // Preparing a card is deliberately side-effect free. The turn completes with
+  // the card visible, but nothing was executed, so it must never look verified.
+  if (call.toolName === 'agent_action_propose') {
+    return {
+      verified: false,
+      status: 'conversational',
+      reason: 'Prepared an approval card; nothing executed until the user confirms it.',
+      evidence,
+    };
+  }
+
   const ok = parseOk(call.content);
   if (ok === true) {
     // Local side effects require explicit evidence; ok:true alone is insufficient.
@@ -112,6 +123,7 @@ export function verifyToolCall(call: RuntimeToolCall): AgentTaskVerification {
 
 const RANK: Record<VerificationStatus, number> = {
   verified: 0,
+  conversational: 1,
   unverified: 1,
   uncertain: 2,
   failed: 3,

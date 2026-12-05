@@ -204,6 +204,17 @@ function defaultRules(): ToolPolicyRule[] {
       sandbox: {},
     },
     {
+      id: 'policy.agent.action.prepare',
+      name: 'Prepare approval cards',
+      description:
+        'Preparing an approval card only writes a local draft. Nothing is sent or executed until the user confirms the card.',
+      match: 'exact',
+      pattern: 'agent_action_propose',
+      decision: 'allow',
+      enabled: true,
+      sandbox: {},
+    },
+    {
       id: 'policy.mcp.external',
       name: 'External MCP tools',
       description: 'Tools from external MCP servers require approval.',

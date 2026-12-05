@@ -117,6 +117,8 @@ export type HybridIntentKind =
   | 'memory.recall'
   | 'memory.forget'
   | 'web.search'
+  | 'calendar.create'
+  | 'email.send'
   | 'conversation'
   | 'prohibited'
   | 'unknown';

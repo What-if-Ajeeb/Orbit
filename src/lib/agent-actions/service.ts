@@ -452,6 +452,77 @@ export async function approveAction(
   return next;
 }
 
+/**
+ * One-tap confirmation for a prepared card. The global permission dialog still
+ * records the explicit approval; this helper only chains request, approval and
+ * execution so the user does not need a second "Execute" tap.
+ */
+export async function confirmAndExecuteAction(
+  db: SQLiteDatabase,
+  actionId: string,
+  userId: number
+): Promise<SecureToolExecution> {
+  let record = await getAgentAction(db, actionId);
+
+  if (!record || record.userId !== userId) {
+    fail('This action is not available.');
+  }
+
+  if (record.status === 'draft') {
+    await requestActionApproval(db, actionId, userId);
+    const outcomePromise = approvalPromises.get(actionId);
+
+    if (!outcomePromise) {
+      fail('The approval request expired. Request approval again.');
+    }
+
+    const outcome = await outcomePromise;
+
+    if (!outcome.allowed) {
+      fail(outcome.message);
+    }
+
+    record = await waitForApprovedAction(db, actionId, userId);
+  } else if (record.status === 'awaiting_approval') {
+    record = await approveAction(db, actionId, userId);
+  }
+
+  if (!record || record.status !== 'approved') {
+    fail('This action is not ready to execute. Confirm the exact payload first.');
+  }
+
+  return executeAction(db, actionId, userId);
+}
+
+async function waitForApprovedAction(
+  db: SQLiteDatabase,
+  actionId: string,
+  userId: number
+): Promise<AgentActionRecord> {
+  const deadline = Date.now() + 5_000;
+
+  while (Date.now() < deadline) {
+    const current = await getAgentAction(db, actionId);
+
+    if (!current || current.userId !== userId) {
+      fail('This action is not available.');
+    }
+    if (current.status === 'approved') {
+      return current;
+    }
+    if (current.status === 'rejected' || current.status === 'cancelled') {
+      fail(current.error ?? 'The action was not approved.');
+    }
+    if (current.status === 'failed') {
+      fail(current.error ?? 'The action could not be approved.');
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+
+  fail('The approval could not be recorded. Request approval again.');
+}
+
 export async function editAction(
   db: SQLiteDatabase,
   actionId: string,

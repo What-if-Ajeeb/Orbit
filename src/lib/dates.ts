@@ -160,6 +160,44 @@ export function parseTaskText(raw: string, now: number = Date.now()): ParsedTask
     return { title: cleanTitle(text, fallback), dueAt, hasTime };
   }
 
+  // Numeric dates: "5.12.2026", "05/12/2026", "2026-12-05". Day-first is the
+  // common Hinglish form; ISO is unambiguous and takes priority.
+  let explicitDateMs: number | null = null;
+  const isoDate = text.match(/\b(\d{4})-(\d{2})-(\d{2})\b/);
+  const dayFirstDate = isoDate ? null : text.match(/\b(\d{1,2})[./](\d{1,2})[./](\d{4})\b/);
+
+  if (isoDate) {
+    const year = Number(isoDate[1]);
+    const monthIndex = Number(isoDate[2]) - 1;
+    const day = Number(isoDate[3]);
+    const candidate = new Date(year, monthIndex, day);
+
+    if (
+      candidate.getFullYear() === year &&
+      candidate.getMonth() === monthIndex &&
+      candidate.getDate() === day
+    ) {
+      explicitDateMs = startOfDay(candidate.getTime());
+      hasTime = true;
+      text = text.replace(isoDate[0], ' ');
+    }
+  } else if (dayFirstDate) {
+    const day = Number(dayFirstDate[1]);
+    const monthIndex = Number(dayFirstDate[2]) - 1;
+    const year = Number(dayFirstDate[3]);
+    const candidate = new Date(year, monthIndex, day);
+
+    if (
+      candidate.getFullYear() === year &&
+      candidate.getMonth() === monthIndex &&
+      candidate.getDate() === day
+    ) {
+      explicitDateMs = startOfDay(candidate.getTime());
+      hasTime = true;
+      text = text.replace(dayFirstDate[0], ' ');
+    }
+  }
+
   // Day words.
   let dayOffset: number | null = null;
   const dayPatterns: { pattern: RegExp; offset: number }[] = [
@@ -210,11 +248,13 @@ export function parseTaskText(raw: string, now: number = Date.now()): ParsedTask
   let period: 'am' | 'pm' | null = null;
 
   const amPmMatch = text.match(
-    /\b(?:at\s+)?(\d{1,2})(?::([0-5]\d))?\s*(a\.?m\.?|p\.?m\.?)\b/i
+    /\b(?:at\s+)?(\d{1,2})(?:\s*[:.]\s*([0-5]\d))?\s*(a\.?m\.?|p\.?m\.?)\b/i
   );
 
-  const colonMatch = text.match(/\b(?:at\s+)?([01]?\d|2[0-3]):([0-5]\d)\b/);
-  const bajeMatch = text.match(/\b(?:at\s+)?(\d{1,2})(?::([0-5]\d))?\s*(?:baje|bje)\b/i);
+  const colonMatch = text.match(/\b(?:at\s+)?([01]?\d|2[0-3])[:.]([0-5]\d)\b/);
+  const bajeMatch = text.match(
+    /\b(?:at\s+)?(\d{1,2})(?:\s*[:.]\s*([0-5]\d))?\s*(?:baje|bje)\b/i
+  );
 
   if (amPmMatch) {
     hour = Number(amPmMatch[1]);
@@ -256,12 +296,15 @@ export function parseTaskText(raw: string, now: number = Date.now()): ParsedTask
       hour = 0;
     }
 
-    const base = dayOffset === null ? startOfDay(now) : addDays(startOfDay(now), dayOffset);
+    const base =
+      explicitDateMs ?? (dayOffset === null ? startOfDay(now) : addDays(startOfDay(now), dayOffset));
     dueAt = buildTimestamp(base, hour, minute);
 
-    if (dayOffset === null && dueAt <= now + 60_000) {
+    if (explicitDateMs === null && dayOffset === null && dueAt <= now + 60_000) {
       dueAt = buildTimestamp(addDays(startOfDay(now), 1), hour, minute);
     }
+  } else if (explicitDateMs !== null) {
+    dueAt = buildTimestamp(explicitDateMs, 9, 0);
   } else if (dayOffset !== null) {
     dueAt = buildTimestamp(addDays(startOfDay(now), dayOffset), 9, 0);
   }

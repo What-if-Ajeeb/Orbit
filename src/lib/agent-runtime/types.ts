@@ -33,7 +33,12 @@ export type AgentBudget = {
   maxCostUnits?: number;
 };
 
-export type VerificationStatus = 'verified' | 'unverified' | 'uncertain' | 'failed';
+export type VerificationStatus =
+  | 'verified'
+  | 'conversational'
+  | 'unverified'
+  | 'uncertain'
+  | 'failed';
 
 export type AgentTaskVerification = {
   verified: boolean;

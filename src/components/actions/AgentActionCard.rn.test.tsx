@@ -15,6 +15,7 @@ jest.mock('@/lib/agent-actions/service', () => ({
   requestActionApproval: jest.fn(),
   approveAction: jest.fn(),
   executeAction: jest.fn(),
+  confirmAndExecuteAction: jest.fn(),
   cancelAction: jest.fn(),
   rejectAction: jest.fn(),
   editAction: jest.fn(),
@@ -33,6 +34,10 @@ jest.mock('expo-router', () => {
 
 jest.mock('expo-sqlite', () => ({
   useSQLiteContext: () => ({}),
+}));
+
+jest.mock('expo-clipboard', () => ({
+  setStringAsync: jest.fn().mockResolvedValue(undefined),
 }));
 
 jest.mock('@/context/auth', () => ({
@@ -79,31 +84,28 @@ jest.mock('@/context/theme', () => {
 });
 
 const BASE_ACTION = {
-  id: 'action_email',
+  id: 'action_file',
   userId: 7,
   conversationId: 42,
   agentId: 'agent-1',
   agentName: 'Test Agent',
-  kind: 'email',
-  toolName: 'google_gmail_send',
+  kind: 'file',
+  toolName: 'file_trash',
   status: 'draft' as const,
-  title: 'Send email to person@example.com',
-  target: 'person@example.com',
-  lines: ['Subject: Status update', 'Body: 20 characters'],
+  title: 'Trash file /tmp/report.txt',
+  target: '/tmp/report.txt',
+  lines: ['Operation: trash', 'Path: /tmp/report.txt'],
   payload: {
-    to: 'person@example.com',
-    subject: 'Status update',
-    body: 'The build is complete.',
+    operation: 'trash',
+    path: '/tmp/report.txt',
   },
   toolArgs: {
-    to: 'person@example.com',
-    subject: 'Status update',
-    body: 'The build is complete.',
+    path: '/tmp/report.txt',
   },
   fingerprint: 'fp-1',
   permissionRequestId: null,
   risk: 'high' as const,
-  category: 'external_api' as const,
+  category: 'file_write' as const,
   approvalFingerprint: null,
   approvedAt: null,
   result: null,
@@ -113,6 +115,50 @@ const BASE_ACTION = {
   updatedAt: 1,
 };
 
+const MEETING_ACTION = {
+  ...BASE_ACTION,
+  id: 'action_meeting',
+  kind: 'calendar',
+  toolName: 'calendar_create',
+  title: 'Create event Meeting',
+  target: 'Meeting',
+  lines: ['Start: 2026-12-05T17:00:00.000Z', 'End: 2026-12-05T18:00:00.000Z'],
+  payload: {
+    title: 'Meeting',
+    start: '2026-12-05T17:00:00.000Z',
+    end: '2026-12-05T18:00:00.000Z',
+    location: 'Google Meet',
+    notes: 'Project sync',
+  },
+  toolArgs: {
+    title: 'Meeting',
+    start: '2026-12-05T17:00:00.000Z',
+    end: '2026-12-05T18:00:00.000Z',
+    location: 'Google Meet',
+    notes: 'Project sync',
+  },
+};
+
+const EMAIL_ACTION = {
+  ...BASE_ACTION,
+  id: 'action_email',
+  kind: 'email',
+  toolName: 'google_gmail_send',
+  title: 'Send email to person@example.com',
+  target: 'person@example.com',
+  lines: ['Subject: Meeting invite: Meeting', 'Body: 80 characters'],
+  payload: {
+    to: 'person@example.com',
+    subject: 'Meeting invite: Meeting',
+    body: 'Hi,\n\nYou are invited to a meeting.\n\nMeeting ID: cal_123',
+  },
+  toolArgs: {
+    to: 'person@example.com',
+    subject: 'Meeting invite: Meeting',
+    body: 'Hi,\n\nYou are invited to a meeting.\n\nMeeting ID: cal_123',
+  },
+};
+
 describe('AgentActionCard', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -120,22 +166,21 @@ describe('AgentActionCard', () => {
   });
 
   it('shows the exact target and payload before any approval', async () => {
-    const view = await render(<AgentActionCard actionId="action_email" />);
+    const view = await render(<AgentActionCard actionId="action_file" />);
 
     await waitFor(() => expect(actionService.getAgentAction).toHaveBeenCalled());
-    expect(view.getByText('person@example.com')).toBeTruthy();
-    expect(view.getByText('Subject: Status update')).toBeTruthy();
+    expect(view.getByText('Operation: trash')).toBeTruthy();
     expect(view.getByLabelText('Request approval for this exact action')).toBeTruthy();
 
     await act(async () => {
       fireEvent.press(view.getByLabelText('Expand action details'));
     });
-    expect(view.getByText(/The build is complete/)).toBeTruthy();
+    expect(view.getByText('Exact target')).toBeTruthy();
     expect(view.getByText('Exact payload')).toBeTruthy();
   });
 
   it('requests approval only after an explicit tap', async () => {
-    const view = await render(<AgentActionCard actionId="action_email" />);
+    const view = await render(<AgentActionCard actionId="action_file" />);
 
     await waitFor(() => expect(actionService.getAgentAction).toHaveBeenCalled());
     await act(async () => {
@@ -143,7 +188,7 @@ describe('AgentActionCard', () => {
     });
 
     await waitFor(() =>
-      expect(actionService.requestActionApproval).toHaveBeenCalledWith({}, 'action_email', 7)
+      expect(actionService.requestActionApproval).toHaveBeenCalledWith({}, 'action_file', 7)
     );
   });
 
@@ -154,7 +199,7 @@ describe('AgentActionCard', () => {
       approvalFingerprint: 'fp-1',
       approvedAt: 2,
     });
-    const view = await render(<AgentActionCard actionId="action_email" />);
+    const view = await render(<AgentActionCard actionId="action_file" />);
 
     await waitFor(() => expect(actionService.getAgentAction).toHaveBeenCalled());
     expect(view.getByText('Approved — not executed')).toBeTruthy();
@@ -164,11 +209,13 @@ describe('AgentActionCard', () => {
       fireEvent.press(view.getByLabelText('Execute the approved action'));
     });
 
-    await waitFor(() => expect(actionService.executeAction).toHaveBeenCalledWith({}, 'action_email', 7));
+    await waitFor(() =>
+      expect(actionService.executeAction).toHaveBeenCalledWith({}, 'action_file', 7)
+    );
   });
 
   it('opens the payload editor and routes to full details', async () => {
-    const view = await render(<AgentActionCard actionId="action_email" />);
+    const view = await render(<AgentActionCard actionId="action_file" />);
 
     await waitFor(() => expect(actionService.getAgentAction).toHaveBeenCalled());
     await act(async () => {
@@ -180,6 +227,112 @@ describe('AgentActionCard', () => {
     await act(async () => {
       fireEvent.press(view.getByText('Open full action details'));
     });
-    expect(mockPush).toHaveBeenCalledWith({ pathname: '/agent-action', params: { id: 'action_email' } });
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: '/agent-action',
+      params: { id: 'action_file' },
+    });
+  });
+});
+
+describe('meeting action presentation', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    actionService.getAgentAction.mockResolvedValue(MEETING_ACTION);
+  });
+
+  it('renders the meeting details with Edit and Add to Calendar', async () => {
+    const view = await render(<AgentActionCard actionId="action_meeting" />);
+
+    await waitFor(() => expect(actionService.getAgentAction).toHaveBeenCalled());
+    expect(view.getByText('MEETING')).toBeTruthy();
+    expect(view.getByText('Project sync')).toBeTruthy();
+    expect(view.getByText('Google Meet')).toBeTruthy();
+    expect(view.getByLabelText('Edit meeting details')).toBeTruthy();
+    expect(view.getByLabelText('Add meeting to calendar')).toBeTruthy();
+  });
+
+  it('confirms and adds the meeting in one tap', async () => {
+    const view = await render(<AgentActionCard actionId="action_meeting" />);
+
+    await waitFor(() => expect(actionService.getAgentAction).toHaveBeenCalled());
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Add meeting to calendar'));
+    });
+
+    await waitFor(() =>
+      expect(actionService.confirmAndExecuteAction).toHaveBeenCalledWith({}, 'action_meeting', 7)
+    );
+  });
+
+  it('shows the meeting id and follow-up actions after creation', async () => {
+    actionService.getAgentAction.mockResolvedValue({
+      ...MEETING_ACTION,
+      status: 'completed',
+      result: JSON.stringify({
+        ok: true,
+        event: {
+          id: 'cal_123',
+          title: 'Meeting',
+          when_label: 'Fri, 5 Dec, 5:00 PM',
+          location: 'Google Meet',
+          notes: 'Project sync',
+        },
+      }),
+    });
+    const view = await render(<AgentActionCard actionId="action_meeting" />);
+
+    await waitFor(() => expect(actionService.getAgentAction).toHaveBeenCalled());
+    expect(view.getByText('Meeting added to your calendar!')).toBeTruthy();
+    expect(view.getByText('cal_123')).toBeTruthy();
+    expect(view.getByLabelText('Join meeting')).toBeTruthy();
+    expect(view.getByLabelText('View in calendar')).toBeTruthy();
+    expect(view.getByLabelText('Copy meeting invite')).toBeTruthy();
+  });
+});
+
+describe('email action presentation', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    actionService.getAgentAction.mockResolvedValue(EMAIL_ACTION);
+  });
+
+  it('shows the recipient and opens the email preview', async () => {
+    const view = await render(<AgentActionCard actionId="action_email" />);
+
+    await waitFor(() => expect(actionService.getAgentAction).toHaveBeenCalled());
+    expect(view.getByText('person@example.com')).toBeTruthy();
+    expect(view.getByLabelText('View email')).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('View email'));
+    });
+    expect(view.getByText('Email preview')).toBeTruthy();
+    expect(view.getByText(/You are invited to a meeting/)).toBeTruthy();
+  });
+
+  it('confirms and sends the email in one tap', async () => {
+    const view = await render(<AgentActionCard actionId="action_email" />);
+
+    await waitFor(() => expect(actionService.getAgentAction).toHaveBeenCalled());
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Send email'));
+    });
+
+    await waitFor(() =>
+      expect(actionService.confirmAndExecuteAction).toHaveBeenCalledWith({}, 'action_email', 7)
+    );
+  });
+
+  it('shows the sent state with View Email', async () => {
+    actionService.getAgentAction.mockResolvedValue({
+      ...EMAIL_ACTION,
+      status: 'completed',
+      result: JSON.stringify({ ok: true, id: 'msg_1' }),
+    });
+    const view = await render(<AgentActionCard actionId="action_email" />);
+
+    await waitFor(() => expect(actionService.getAgentAction).toHaveBeenCalled());
+    expect(view.getByText('Email sent!')).toBeTruthy();
+    expect(view.getByLabelText('View sent email')).toBeTruthy();
   });
 });

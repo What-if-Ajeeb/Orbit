@@ -113,6 +113,12 @@ import type {
   HybridTaskState,
   HybridTraceContext,
 } from './types';
+import {
+  findLatestMeetingEvent,
+  meetingEmailProposalIntent,
+  meetingProposalIntent,
+  parseMeetingEmailIntent,
+} from './meeting-actions';
 import { conversationalVerification, verificationToState } from './verification';
 
 /** Carries the durable task id through a user-initiated cancellation. */
@@ -237,11 +243,26 @@ function deterministicReply(call: RuntimeToolCall): string {
   if (!call.success) {
     return `I could not complete ${call.toolName}. ${call.error ?? 'No reason was provided.'}`;
   }
+
+  const parsed = summarizeJson(call.content);
+
+  if (call.toolName === 'agent_action_propose') {
+    const title = typeof parsed.title === 'string' ? parsed.title : '';
+    const target = typeof parsed.target === 'string' ? parsed.target : '';
+
+    if (/^Create event\b/i.test(title)) {
+      return `I’ve prepared “${target || 'the meeting'}” for your calendar. Review the details and tap Add to Calendar.`;
+    }
+    if (/^Send email\b/i.test(title)) {
+      return `I’ve prepared the email${target ? ` to ${target}` : ''}. Review it and tap Send Email.`;
+    }
+    return 'I’ve prepared an approval card. Review the exact details before confirming.';
+  }
+
   if (!call.verification.verified) {
     return `I ran ${call.toolName}, but it did not return a verifiable success envelope, so I can’t claim the change was completed.`;
   }
 
-  const parsed = summarizeJson(call.content);
   switch (call.toolName) {
     case 'memory_remember':
       return 'Saved that to memory.';
@@ -790,6 +811,34 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
           decision: 'NEEDS_AI',
         }
       : routeIntent({ text: latestText, agentConfig });
+
+    // Meeting cards must not depend on a model choosing the right tool. When a
+    // request is unambiguous, prepare the exact calendar/email approval card
+    // deterministically; the card still requires a separate confirmation
+    // before anything is written or sent.
+    if (!forceCalendarFileLocal && intent.decision === 'NEEDS_AI' && intent.calls.length === 0) {
+      const meetingIntent = meetingProposalIntent(latestText);
+
+      if (meetingIntent) {
+        intent = meetingIntent;
+      } else {
+        const email = parseMeetingEmailIntent(latestText);
+
+        if (email) {
+          try {
+            const event = await findLatestMeetingEvent(db, userId);
+            const emailIntent = meetingEmailProposalIntent(email, event);
+
+            if (emailIntent) {
+              intent = emailIntent;
+            }
+          } catch (error) {
+            console.warn('Could not load the latest meeting for the invite email.', error);
+          }
+        }
+      }
+    }
+
     await recordHybridEvent(db, {
       traceId: trace.traceId,
       taskId: task.id,
@@ -1151,10 +1200,44 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
               ? conversationalVerification()
               : combineVerifications(runtimeCalls.map((call) => call.verification));
           reply = aiText || fallbackReply(traces);
-          if (providerFallback) {
-            reply = 'The AI provider did not answer. Try again or check Settings → AI.';
+          const failedToolNotes = runtimeCalls
+            .filter((call) => call.success === false)
+            .map((call) => {
+              try {
+                const parsed = JSON.parse(call.content) as { error?: string; errorCode?: string };
+                const reason = parsed.error ?? call.error ?? 'The action did not complete.';
+                const code = parsed.errorCode ? ` (${parsed.errorCode})` : '';
+                return `${call.toolName}: ${reason}${code}`;
+              } catch {
+                return `${call.toolName}: ${call.error ?? 'The action did not complete.'}`;
+              }
+            });
+          if (failedToolNotes.length > 0) {
+            reply = `I could not complete: ${failedToolNotes.join(' | ')}. ${reply}`.trim();
           }
-          if (!finalVerification.verified && runtimeCalls.length > 0) {
+          if (providerFallback) {
+            // An unavailable provider must not discard deterministic calendar or
+            // task work. When the router could not plan a tool call, continue with
+            // the bounded local agent before failing the turn.
+            if (intent.decision === 'NEEDS_AI' && !forceCalendarFileLocal && runtimeCalls.length === 0) {
+              mode = 'local';
+              const local = await runLocalAgent(
+                db,
+                userId,
+                latestText,
+                localExecute,
+                hasGreeted,
+                latestAttachments
+              );
+              finalVerification = local.verification ?? conversationalVerification();
+              reply = local.reply;
+              traces.push(...local.traces);
+              fileExports = local.fileExports ?? [];
+            } else {
+              reply = 'The AI provider did not answer. Try again or check Settings → AI.';
+            }
+          }
+          if (failedToolNotes.length === 0 && !finalVerification.verified && runtimeCalls.length > 0) {
             reply = `I couldn’t verify every action. ${reply}`;
           }
         }

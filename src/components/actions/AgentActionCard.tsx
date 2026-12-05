@@ -18,6 +18,7 @@ import { useSession } from '@/context/auth';
 import {
   approveAction,
   cancelAction,
+  confirmAndExecuteAction,
   editAction,
   executeAction,
   getAgentAction,
@@ -26,6 +27,9 @@ import {
 } from '@/lib/agent-actions/service';
 import type { AgentActionRecord, AgentActionStatus } from '@/lib/agent-actions/types';
 import { radius, spacing } from '@/theme';
+
+import { EmailCard } from './EmailCard';
+import { MeetingCard } from './MeetingCard';
 
 type Props = {
   actionId: string;
@@ -189,6 +193,39 @@ export function AgentActionCard({ actionId }: Props) {
 
   if (!user) {
     return null;
+  }
+
+  const openDetails = () =>
+    router.push({
+      pathname: '/agent-action',
+      params: { id: action.id },
+    });
+
+  if (action.kind === 'calendar' && action.payload.operation !== 'update') {
+    return (
+      <MeetingCard
+        action={action}
+        busy={busy}
+        error={error}
+        onAddToCalendar={() =>
+          void run('adding', () => confirmAndExecuteAction(db, actionId, user.id))
+        }
+        onEdit={(payload) => void run('editing', () => editAction(db, actionId, user.id, payload))}
+        onOpenDetails={openDetails}
+      />
+    );
+  }
+
+  if (action.kind === 'email') {
+    return (
+      <EmailCard
+        action={action}
+        busy={busy}
+        error={error}
+        onSend={() => void run('sending', () => confirmAndExecuteAction(db, actionId, user.id))}
+        onOpenDetails={openDetails}
+      />
+    );
   }
 
   const meta = STATUS_META[action.status];

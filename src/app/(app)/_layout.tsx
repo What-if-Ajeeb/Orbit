@@ -128,6 +128,7 @@ function AppLayoutContent() {
           <Stack.Screen name="approvals" />
           <Stack.Screen name="harness" />
           <Stack.Screen name="permissions" />
+          <Stack.Screen name="calendar" />
           <Stack.Screen name="events" />
           <Stack.Screen name="telemetry" />
           <Stack.Screen name="policy" />

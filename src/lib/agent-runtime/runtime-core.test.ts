@@ -102,6 +102,18 @@ describe('verification', () => {
     );
   });
 
+  it('never verifies a prepared approval card as executed work', () => {
+    const result = verifyToolCall({
+      ...baseCall,
+      toolName: 'agent_action_propose',
+      success: true,
+      content: '{"ok":true,"actionId":"action_1","status":"draft"}',
+    });
+
+    expect(result.verified).toBe(false);
+    expect(result.status).toBe('conversational');
+  });
+
   it('treats timeout and cancellation as uncertain rather than completed', () => {
     const timeout = verifyToolCall({
       ...baseCall,
