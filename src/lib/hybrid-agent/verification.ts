@@ -1,9 +1,5 @@
 import type { AgentTaskVerification } from '../agent-runtime/types';
-import {
-  combineVerifications,
-  verified,
-  verificationFailed,
-} from '../agent-runtime/verification';
+import { combineVerifications, verificationFailed } from '../agent-runtime/verification';
 
 import type { HybridTaskState } from './types';
 
@@ -31,6 +27,9 @@ export function verifyPlanResults(
 
 export function verificationToState(verification: AgentTaskVerification): HybridTaskState {
   if (verification.verified) return 'COMPLETED';
+  // A conversational turn has no state-changing action to verify. It still
+  // completes normally, but it must never render as "Task verified".
+  if (verification.status === 'conversational') return 'COMPLETED';
   if (verification.status === 'failed') return 'FAILED';
   return 'BLOCKED';
 }
@@ -46,5 +45,10 @@ export function assertVerificationBeforeCompletion(
 }
 
 export function conversationalVerification(): AgentTaskVerification {
-  return verified('The reply was conversational; no state-changing action was claimed.');
+  return {
+    verified: false,
+    status: 'conversational',
+    reason: 'The reply was conversational; no state-changing action was claimed.',
+    evidence: { conversational: true },
+  };
 }

@@ -222,14 +222,14 @@ function calendarDeleteTitle(text: string): string | null {
 function stripCalendarIntent(text: string): string {
   return text
     .replace(
-      /[,;]?\s*(?:set|schedule|create|add|save|fix)\s*(?:kar\s*do|karo|kar\s*de|do|de)?\s*[?.!]*$/i,
+      /[,;]?\s*(?:set|schedule|create|add|save|fix|lagao|laga\s+do|lagado|rakhni|rakhna|rakho|rakh|banao|bana\s+do)\s*(?:kar\s*do|karo|kar\s*de|do|de)?\s*[?.!]*$/i,
       ''
     )
     .replace(
       /[,;]?\s*(?:kar\s*do|karo|kar\s*de|badal\s*do|update\s*kar\s*do|reschedule\s*kar\s*do)\s*[?.!]*$/i,
       ''
     )
-    .replace(/\s+(?:hai|h)\s*[?.!]*$/i, '')
+    .replace(/\s+(?:hai|he|h|hain)\s*[?.!]*$/i, '')
     .trim();
 }
 

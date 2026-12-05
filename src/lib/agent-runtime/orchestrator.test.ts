@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { parseAgentActionRef } from '../agent-actions/service';
 import { requestCompletion } from '../ai/providers';
 import type { AiSettings } from '../ai/settings';
 import { createTestDatabase, type TestDatabase } from '../testing/node-sqlite';
@@ -25,7 +26,10 @@ const mocks = vi.hoisted(() => {
     secureExecuteTool: vi.fn(),
     registry: {
       get: (name: string) => ({ definition: { name }, timeoutMs: 1_000 }),
-      descriptors: () => [{ definition: { name: 'memory_remember' }, meta: {} }],
+      descriptors: () => [
+        { definition: { name: 'memory_remember' }, meta: {} },
+        { definition: { name: 'agent_action_propose' }, meta: { source: 'builtin' } },
+      ],
       definitions: () => [],
       register: () => undefined,
     },
@@ -169,6 +173,54 @@ describe('orchestrator completion rules', () => {
     expect(result.status).toBe('completed');
     expect(result.verification.verified).toBe(true);
     expect(task?.status).toBe('completed');
+  });
+
+  it('prepares a deterministic meeting card without calling a model', async () => {
+    db = createTestDatabase();
+    mocks.routeDeterministically.mockReturnValue({ kind: 'needs_ai', notes: [] });
+    mocks.secureExecuteTool.mockResolvedValue({
+      success: true,
+      content: JSON.stringify({
+        ok: true,
+        actionId: 'action_1764900000000_abcd1234',
+        status: 'draft',
+        title: 'Create event Meeting',
+        target: 'Meeting',
+      }),
+      trace: 'Action card ready · action_1764900000000_abcd1234',
+      durationMs: 4,
+    });
+
+    const result = await runAgentTurn({
+      ...turnInput(),
+      history: [{ role: 'user', content: 'Kal shaam 5 baje meeting add karo' }],
+    });
+    const task = await getAgentTask(db, result.taskId);
+
+    expect(requestCompletion).not.toHaveBeenCalled();
+    expect(result.mode).toBe('system');
+    expect(result.reply).toContain('Add to Calendar');
+    expect(result.verification.status).toBe('conversational');
+    expect(result.verification.verified).toBe(false);
+    expect(task?.status).toBe('completed');
+    expect(result.toolEvents).toHaveLength(1);
+    expect(parseAgentActionRef(result.toolEvents[0]?.detail ?? '')).toBe(
+      'action_1764900000000_abcd1234'
+    );
+    expect(mocks.secureExecuteTool).toHaveBeenCalledWith(
+      expect.objectContaining({
+        toolName: 'agent_action_propose',
+        rawArguments: expect.stringContaining('"kind":"calendar"'),
+      })
+    );
+
+    const args = JSON.parse(
+      (mocks.secureExecuteTool.mock.calls[0]?.[0] as { rawArguments: string }).rawArguments
+    ) as { kind: string; payload: { title: string; start: string } };
+
+    expect(args.kind).toBe('calendar');
+    expect(args.payload.title).toBe('Meeting');
+    expect(new Date(args.payload.start).getHours()).toBe(17);
   });
 
   it('never claims completion for an unverified tool result', async () => {

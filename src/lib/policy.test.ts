@@ -68,6 +68,11 @@ describe('policy engine persistence', () => {
     expect(policyEngine.getRule('policy.calendar.update')?.decision).toBe('allow');
     expect(policyEngine.getRule('policy.calendar.delete')?.decision).toBe('ask');
 
+    expect(policyEngine.evaluatePolicyForExecution('agent_action_propose', { kind: 'calendar' })).toMatchObject({
+      decision: 'allow',
+      ruleId: 'policy.agent.action.prepare',
+    });
+
     policyEngine.setRuleEnabled('policy.task.create', false);
 
     await vi.waitFor(() => {
