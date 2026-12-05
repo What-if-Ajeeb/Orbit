@@ -52,6 +52,32 @@ Docs: https://docs.expo.dev/eas/index.md
 - Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
 - Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
 
+## Adding a tool
+
+**Footprint Ladder — take the highest rung that solves it:**
+
+1. Extend existing code or an existing tool.
+2. A declarative **skill** (instructions + steps over tools you already have).
+3. A **service-gated** tool: an availability check that answers "is this reachable / opted in?", never per-session surface.
+4. A **plugin** tool (`sdk.tools.register()`), which ships without touching core.
+5. An **MCP** server tool, synced into the registry.
+6. A **new built-in tool** — only when the capability is fundamental, broadly useful, and unreachable any other way.
+
+Most requests belong on rung 2 or 4. Adding a built-in tool is the last rung, not the first.
+
+**Skill or tool?** A skill when the capability is instructions plus commands over tools that already exist. A tool when it needs an API key, custom binary processing, streaming, or a native module.
+
+**Checklist** (all steps required — `src/lib/ai/tool-wiring.test.ts` fails until the decisions are explicit):
+
+1. Define the `AgentTool` in `src/lib/<area>/<name>-tools.ts` — `{ definition: { name, description, parameters }, execute }`. Optional `timeoutMs` and `meta.source`.
+2. Register it: add it to the array in `src/lib/ai/tools.ts` (or export a side-effect module imported there).
+3. Decide who may call it: add the name to `DEFAULT_ALLOWED_TOOLS` in `src/lib/agent-settings.ts`, or to `INTENTIONALLY_NOT_DEFAULT` in `src/lib/ai/tool-wiring.test.ts`.
+4. Decide how risky it is: a rule in `defaultRules()` in `src/lib/policy.ts` (default is `allow`) and, if needed, a category in `src/lib/permissions/classifier.ts` / `catalog.ts`.
+5. Group it: a rule in `TOOLSET_RULES` in `src/lib/hermes/toolsets.ts`.
+6. Test it against a real database, not a mocked executor.
+
+You do **not** edit the agent loop, the dispatcher or `secureExecuteTool()` — they are tool-agnostic.
+
 ## Multi-File Edits, Bugs & Refactors
 
 Before making changes across multiple files, fixing bugs, or running refactors/migrations, read **docs/OPERATIONS.md**. It defines the verification loop:

@@ -15,6 +15,138 @@ function hasValidToolName(validToolNames: ValidToolNames, name: string): boolean
   return (validToolNames as ReadonlySet<string>).has(name);
 }
 
+function validNameList(validToolNames: ValidToolNames): readonly string[] {
+  return Array.isArray(validToolNames)
+    ? (validToolNames as readonly string[])
+    : Array.from(validToolNames as ReadonlySet<string>);
+}
+
+function normalizeToolName(name: string): string {
+  return name.toLowerCase().replace(/[-\s]+/g, '_');
+}
+
+function camelToSnake(name: string): string {
+  return name.replace(/(?<!^)(?=[A-Z])/g, '_').toLowerCase();
+}
+
+function stripToolSuffix(name: string): string | null {
+  const lower = name.toLowerCase();
+
+  for (const suffix of ['_tool', '-tool', 'tool']) {
+    if (lower.endsWith(suffix) && name.length > suffix.length) {
+      return name.slice(0, -suffix.length).replace(/[_-]+$/, '');
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Repair a mismatched tool name — case, separators, CamelCase, a repeated
+ * `_tool` suffix — before giving up. Only spellings of the SAME name resolve:
+ * a merely similar name is never repaired, because it can name a different or
+ * opposite operation. Callers surface a "Did you mean" hint instead.
+ *
+ * Ported from Hermes `repair_tool_call()`; a weak local model emitting
+ * `Create_Task` or `calendar-create` used to fail the whole round.
+ */
+export function repairToolName(name: unknown, validToolNames: ValidToolNames): string | null {
+  if (typeof name !== 'string') return null;
+
+  let cleaned = name.trim();
+
+  // Some providers leak XML attribute fragments into the name. Trim at the
+  // first unambiguous separator; never split on whitespace, because a legitimate
+  // "write file" must still normalize to `write_file`.
+  for (const separator of ['"', "'", '<', '>']) {
+    const index = cleaned.indexOf(separator);
+    if (index > 0) cleaned = cleaned.slice(0, index);
+  }
+
+  cleaned = cleaned.trim();
+  if (!cleaned) return null;
+  if (hasValidToolName(validToolNames, cleaned)) return cleaned;
+
+  const candidates = new Set<string>([
+    cleaned.toLowerCase(),
+    normalizeToolName(cleaned),
+    camelToSnake(cleaned),
+  ]);
+
+  // Strip a trailing tool suffix twice so `TodoTool_tool` reduces completely.
+  for (let pass = 0; pass < 2; pass += 1) {
+    const extra = new Set<string>();
+
+    for (const candidate of candidates) {
+      const stripped = stripToolSuffix(candidate);
+      if (stripped) {
+        extra.add(stripped);
+        extra.add(normalizeToolName(stripped));
+        extra.add(camelToSnake(stripped));
+      }
+    }
+
+    if (extra.size === 0) break;
+    for (const value of extra) candidates.add(value);
+  }
+
+  for (const candidate of candidates) {
+    if (candidate && hasValidToolName(validToolNames, candidate)) return candidate;
+  }
+
+  return null;
+}
+
+function editDistanceWithin(a: string, b: string, limit: number): number {
+  if (a === b) return 0;
+  if (Math.abs(a.length - b.length) > limit) return limit + 1;
+
+  let previous = Array.from({ length: b.length + 1 }, (_, index) => index);
+
+  for (let row = 1; row <= a.length; row += 1) {
+    const current = [row];
+    let rowMinimum = row;
+
+    for (let column = 1; column <= b.length; column += 1) {
+      const cost = a[row - 1] === b[column - 1] ? 0 : 1;
+      const value = Math.min(previous[column] + 1, current[column - 1] + 1, previous[column - 1] + cost);
+      current.push(value);
+      if (value < rowMinimum) rowMinimum = value;
+    }
+
+    if (rowMinimum > limit) return limit + 1;
+    previous = current;
+  }
+
+  return previous[b.length];
+}
+
+/**
+ * Closest enabled tool name, for the error message only — never executed on
+ * the model's behalf.
+ */
+export function suggestToolName(name: unknown, validToolNames: ValidToolNames): string | null {
+  if (typeof name !== 'string' || !name.trim()) return null;
+
+  const target = normalizeToolName(name.trim());
+  const maxDistance = target.length >= 12 ? 3 : 2;
+  let best: string | null = null;
+  let bestDistance = maxDistance + 1;
+
+  for (const candidate of validNameList(validToolNames)) {
+    const distance = editDistanceWithin(target, normalizeToolName(candidate), maxDistance);
+
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = candidate;
+      if (distance === 0) break;
+    }
+  }
+
+  return bestDistance <= maxDistance ? best : null;
+}
+
+
 export type ToolCallValidation =
   | { ok: true; call: CapabilityPlanCall }
   | { ok: false; call: CapabilityPlanCall; error: string; errorCode: 'TOOL_VALIDATION_FAILED' };
@@ -134,6 +266,8 @@ export function validateToolArguments(
 
 export type PreparedToolCall = {
   call: CapabilityPlanCall;
+  /** Set when the model's spelling was repaired to reach an enabled tool. */
+  repairedFrom?: string;
   /** Present when the call must not execute but still needs a paired result. */
   skipped?: {
     error: string;
@@ -154,18 +288,36 @@ export function prepareToolRound(
   let delegateCalls = 0;
 
   return calls.map((call) => {
-    const toolName = call?.toolName;
+    const rawName = call?.toolName;
+    const toolName = repairToolName(rawName, validToolNames);
+    let repairedFrom: string | undefined;
 
-    if (!isValidToolName(toolName) || !hasValidToolName(validToolNames, toolName)) {
+    if (!toolName) {
+      if (!isValidToolName(rawName)) {
+        return {
+          call,
+          skipped: {
+            error: 'Invalid tool name.',
+            errorCode: 'TOOL_VALIDATION_FAILED' as const,
+          },
+        };
+      }
+
+      const suggestion = suggestToolName(rawName, validToolNames);
+
       return {
         call,
         skipped: {
-          error: isValidToolName(toolName)
-            ? `Invalid tool: ${toolName}. It is not enabled for this session.`
-            : 'Invalid tool name.',
+          error: suggestion
+            ? `Invalid tool: ${rawName}. It is not enabled for this session. Did you mean ${suggestion}?`
+            : `Invalid tool: ${rawName}. It is not enabled for this session.`,
           errorCode: 'TOOL_VALIDATION_FAILED' as const,
         },
       };
+    }
+
+    if (toolName !== rawName) {
+      repairedFrom = String(rawName);
     }
 
     const args = call.args ?? {};
@@ -211,7 +363,9 @@ export function prepareToolRound(
       }
     }
 
-    return { call: { toolName, args } };
+    return repairedFrom
+      ? { call: { toolName, args }, repairedFrom }
+      : { call: { toolName, args } };
   });
 }
 
