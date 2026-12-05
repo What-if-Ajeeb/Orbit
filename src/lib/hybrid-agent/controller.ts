@@ -1200,6 +1200,21 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
               ? conversationalVerification()
               : combineVerifications(runtimeCalls.map((call) => call.verification));
           reply = aiText || fallbackReply(traces);
+          const failedToolNotes = runtimeCalls
+            .filter((call) => call.success === false)
+            .map((call) => {
+              try {
+                const parsed = JSON.parse(call.content) as { error?: string; errorCode?: string };
+                const reason = parsed.error ?? call.error ?? 'The action did not complete.';
+                const code = parsed.errorCode ? ` (${parsed.errorCode})` : '';
+                return `${call.toolName}: ${reason}${code}`;
+              } catch {
+                return `${call.toolName}: ${call.error ?? 'The action did not complete.'}`;
+              }
+            });
+          if (failedToolNotes.length > 0) {
+            reply = `I could not complete: ${failedToolNotes.join(' | ')}. ${reply}`.trim();
+          }
           if (providerFallback) {
             // An unavailable provider must not discard deterministic calendar or
             // task work. When the router could not plan a tool call, continue with
@@ -1222,7 +1237,7 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
               reply = 'The AI provider did not answer. Try again or check Settings → AI.';
             }
           }
-          if (!finalVerification.verified && runtimeCalls.length > 0) {
+          if (failedToolNotes.length === 0 && !finalVerification.verified && runtimeCalls.length > 0) {
             reply = `I couldn’t verify every action. ${reply}`;
           }
         }
