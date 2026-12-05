@@ -1201,7 +1201,26 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
               : combineVerifications(runtimeCalls.map((call) => call.verification));
           reply = aiText || fallbackReply(traces);
           if (providerFallback) {
-            reply = 'The AI provider did not answer. Try again or check Settings → AI.';
+            // An unavailable provider must not discard deterministic calendar or
+            // task work. When the router could not plan a tool call, continue with
+            // the bounded local agent before failing the turn.
+            if (intent.decision === 'NEEDS_AI' && !forceCalendarFileLocal && runtimeCalls.length === 0) {
+              mode = 'local';
+              const local = await runLocalAgent(
+                db,
+                userId,
+                latestText,
+                localExecute,
+                hasGreeted,
+                latestAttachments
+              );
+              finalVerification = local.verification ?? conversationalVerification();
+              reply = local.reply;
+              traces.push(...local.traces);
+              fileExports = local.fileExports ?? [];
+            } else {
+              reply = 'The AI provider did not answer. Try again or check Settings → AI.';
+            }
           }
           if (!finalVerification.verified && runtimeCalls.length > 0) {
             reply = `I couldn’t verify every action. ${reply}`;
