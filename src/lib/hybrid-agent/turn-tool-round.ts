@@ -8,6 +8,13 @@ export type TurnToolRoundResult = {
   /** Calls that actually reached the executor. */
   executed: CapabilityPlanCall[];
   blocked: boolean;
+  /** Model tool names that were repaired to an enabled spelling of the same tool. */
+  repairs: { from: string; to: string }[];
+  /**
+   * Every emitted call failed validation, so nothing ran. Repeated rounds like
+   * this mean the model is stuck, not that it is correcting itself.
+   */
+  degenerate: boolean;
 };
 
 /**
@@ -53,7 +60,15 @@ export async function runTurnToolRound(input: {
 
   const messages: LlmMessage[] = [];
   const executed: CapabilityPlanCall[] = [];
+  const repairs: { from: string; to: string }[] = [];
+  let validationFailures = 0;
   let blocked = false;
+
+  for (const preparedCall of prepared) {
+    if (preparedCall.repairedFrom) {
+      repairs.push({ from: preparedCall.repairedFrom, to: preparedCall.call.toolName });
+    }
+  }
 
   for (let index = 0; index < input.toolCalls.length; index += 1) {
     const modelCall = input.toolCalls[index];
@@ -61,6 +76,7 @@ export async function runTurnToolRound(input: {
     const parseError = parseErrors.get(index);
 
     if (parseError) {
+      validationFailures += 1;
       messages.push({
         role: 'tool',
         toolCallId: modelCall.id,
@@ -75,6 +91,7 @@ export async function runTurnToolRound(input: {
     }
 
     if (!preparedCall) {
+      validationFailures += 1;
       messages.push({
         role: 'tool',
         toolCallId: modelCall.id,
@@ -89,6 +106,9 @@ export async function runTurnToolRound(input: {
     }
 
     if (preparedCall.skipped) {
+      if (preparedCall.skipped.errorCode === 'TOOL_VALIDATION_FAILED') {
+        validationFailures += 1;
+      }
       messages.push({
         role: 'tool',
         toolCallId: modelCall.id,
@@ -120,5 +140,11 @@ export async function runTurnToolRound(input: {
     }
   }
 
-  return { messages, executed, blocked };
+  return {
+    messages,
+    executed,
+    blocked,
+    repairs,
+    degenerate: input.toolCalls.length > 0 && validationFailures === input.toolCalls.length,
+  };
 }
