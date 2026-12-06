@@ -44,7 +44,12 @@ const TOOL_NAME_MAX = 256;
  * Safe built-ins are available by default so a new agent can still answer and
  * manage local tasks. External tools stay opt-in until the user grants them.
  */
-const DEFAULT_ALLOWED_TOOLS = [
+/**
+ * The tool surface a freshly created agent gets. Exported so
+ * `tool-wiring.test.ts` can prove every entry is actually registered and that
+ * every registered tool has an explicit allowlist decision.
+ */
+export const DEFAULT_ALLOWED_TOOLS = [
   'list_tasks',
   'create_task',
   'update_task',

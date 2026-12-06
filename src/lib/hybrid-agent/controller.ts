@@ -60,6 +60,7 @@ import {
   resolveBudget,
 } from '../agent-runtime/budgets';
 import { hashChain } from '../agent-runtime/hash';
+import { hasActiveGrant } from '../agent-runtime/grants';
 import {
   beginAgentTaskAttempt,
   claimAgentTask,
@@ -71,7 +72,6 @@ import {
 import type {
   AgentTaskStatus,
   AgentTaskVerification,
-  CapabilityGrant,
   CapabilityPlanCall,
   RuntimeFileExport,
   RuntimeToolCall,
@@ -86,6 +86,7 @@ import {
 } from '../agent-runtime/verification';
 
 import { hasLocalFallback, shouldUseAi, MAX_HYBRID_AI_ROUNDS } from './ai-router';
+import { MAX_INVALID_TOOL_ROUNDS } from './turn-constants';
 import { compactContext, estimateTokens } from './context-engine';
 import { buildTurnResult } from './turn-finalizer';
 import { prepareIteration } from './turn-iteration-prep';
@@ -442,14 +443,11 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
     } as Parameters<typeof updateAgentTaskStatus>[3]);
   };
 
-  const isGranted = (grant: CapabilityGrant): boolean =>
-    (grant.status ?? 'active') !== 'revoked' && (!grant.expiresAt || grant.expiresAt > Date.now());
-
   const allowedTool = (toolName: string): boolean => {
     if (!agentToolRegistry.get(toolName)) return false;
     if (!isToolAllowedForAgent(agentConfig, toolName)) return false;
     if (input.grants) {
-      return input.grants.some((grant) => grant.toolName === toolName && isGranted(grant));
+      return hasActiveGrant(input.grants, toolName);
     }
     return true;
   };
@@ -1075,6 +1073,11 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
           });
 
           let aiText = '';
+          // A model that only emits unusable calls is stuck, not correcting
+          // itself. Hermes halts after three such rounds instead of burning the
+          // whole round budget on a transcript that cannot advance.
+          let invalidToolRounds = 0;
+          let toolRoundNote = '';
           for (let round = 0; round < MAX_HYBRID_AI_ROUNDS; round += 1) {
             const iteration = prepareIteration({
               round,
@@ -1181,6 +1184,28 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
             });
             messages.push(...roundResult.messages);
 
+            if (roundResult.repairs.length > 0) {
+              await recordHybridEvent(db, {
+                traceId: trace.traceId,
+                taskId: task.id,
+                userId,
+                source: 'controller',
+                type: 'tool.name_repaired',
+                payload: { repairs: roundResult.repairs },
+              });
+            }
+
+            if (roundResult.degenerate) {
+              invalidToolRounds += 1;
+
+              if (invalidToolRounds >= MAX_INVALID_TOOL_ROUNDS) {
+                toolRoundNote = `I stopped after ${MAX_INVALID_TOOL_ROUNDS} rounds of tool requests that could not be used. Rephrase the request or check Settings → AI.`;
+                break;
+              }
+            } else if (roundResult.executed.length > 0) {
+              invalidToolRounds = 0;
+            }
+
             if (roundResult.blocked) {
               blocked = true;
               break;
@@ -1200,6 +1225,10 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
               ? conversationalVerification()
               : combineVerifications(runtimeCalls.map((call) => call.verification));
           reply = aiText || fallbackReply(traces);
+
+          if (toolRoundNote) {
+            reply = `${toolRoundNote} ${reply}`.trim();
+          }
           const failedToolNotes = runtimeCalls
             .filter((call) => call.success === false)
             .map((call) => {

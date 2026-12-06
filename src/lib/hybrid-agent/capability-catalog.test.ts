@@ -63,3 +63,57 @@ describe('hybrid capability catalog', () => {
     }
   });
 });
+
+describe('capability catalog grants', () => {
+  const NAME = 'grant_probe';
+
+  const registerProbe = () =>
+    agentToolRegistry.register(
+      {
+        definition: { name: NAME, description: 'Probe', parameters: { type: 'object', properties: {} } },
+        meta: { source: 'builtin' },
+        execute: async () => ({ content: '', trace: '' }),
+      },
+      { replace: true }
+    );
+
+  it('omits a tool whose only grant is revoked or expired', () => {
+    registerProbe();
+
+    try {
+      const now = Date.now();
+
+      expect(findCapability(buildCapabilityCatalog({ grants: [{ toolName: NAME }] }), NAME)).not.toBeNull();
+      expect(
+        findCapability(buildCapabilityCatalog({ grants: [{ toolName: NAME, status: 'revoked' }] }), NAME)
+      ).toBeNull();
+      expect(
+        findCapability(buildCapabilityCatalog({ grants: [{ toolName: NAME, expiresAt: now - 1_000 }] }), NAME)
+      ).toBeNull();
+      expect(
+        findCapability(buildCapabilityCatalog({ grants: [{ toolName: NAME, expiresAt: now + 60_000 }] }), NAME)
+      ).not.toBeNull();
+    } finally {
+      agentToolRegistry.unregister(NAME);
+    }
+  });
+
+  it('keeps a tool when a later grant for it is still active', () => {
+    registerProbe();
+
+    try {
+      const now = Date.now();
+      const catalog = buildCapabilityCatalog({
+        grants: [
+          { toolName: NAME, status: 'revoked' },
+          { toolName: NAME, expiresAt: now - 1_000 },
+          { toolName: NAME, expiresAt: now + 60_000 },
+        ],
+      });
+
+      expect(findCapability(catalog, NAME)).not.toBeNull();
+    } finally {
+      agentToolRegistry.unregister(NAME);
+    }
+  });
+});

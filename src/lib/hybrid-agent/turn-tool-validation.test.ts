@@ -4,7 +4,9 @@ import {
   capDelegateTaskCalls,
   dedupeToolCalls,
   prepareToolRound,
+  repairToolName,
   splitMixedInvalidBatch,
+  suggestToolName,
   validateToolArguments,
   validateToolCall,
 } from './turn-tool-validation';
@@ -107,5 +109,66 @@ describe('turn tool validation', () => {
     );
     expect(valid).toHaveLength(1);
     expect(invalid).toHaveLength(1);
+  });
+});
+
+describe('tool name repair', () => {
+  const TOOLS = new Set([
+    'list_tasks',
+    'calendar_search',
+    'calendar_create',
+    'agent_action_propose',
+    'skill_propose',
+  ]);
+
+  it('repairs spelling variants of the same tool', () => {
+    expect(repairToolName('List_Tasks', TOOLS)).toBe('list_tasks');
+    expect(repairToolName('calendar-search', TOOLS)).toBe('calendar_search');
+    expect(repairToolName('calendarSearch', TOOLS)).toBe('calendar_search');
+    expect(repairToolName('Calendar Search', TOOLS)).toBe('calendar_search');
+    expect(repairToolName('skill_propose_tool', TOOLS)).toBe('skill_propose');
+  });
+
+  it('trims provider-injected XML fragments from the name', () => {
+    expect(repairToolName('calendar_search" parameter="query', TOOLS)).toBe('calendar_search');
+    expect(repairToolName('list_tasks>', TOOLS)).toBe('list_tasks');
+    expect(repairToolName('<list_tasks', TOOLS)).toBe('list_tasks');
+    expect(repairToolName('"calendar_search"', TOOLS)).toBe('calendar_search');
+  });
+
+  it('never repairs to a merely similar but different tool', () => {
+    // A typo is not a spelling variant: running the wrong tool would be worse
+    // than reporting the failure.
+    expect(repairToolName('list_task', TOOLS)).toBeNull();
+    expect(repairToolName('calendar', TOOLS)).toBeNull();
+    expect(repairToolName('delete_tasks', TOOLS)).toBeNull();
+  });
+
+  it('rejects empty and non-string names', () => {
+    expect(repairToolName('', TOOLS)).toBeNull();
+    expect(repairToolName('   ', TOOLS)).toBeNull();
+    expect(repairToolName(undefined, TOOLS)).toBeNull();
+    expect(repairToolName(42, TOOLS)).toBeNull();
+  });
+
+  it('suggests a close enabled name for the error message only', () => {
+    expect(suggestToolName('list_task', TOOLS)).toBe('list_tasks');
+    expect(suggestToolName('calendar_createe', TOOLS)).toBe('calendar_create');
+    expect(suggestToolName('completely_different_thing', TOOLS)).toBeNull();
+  });
+
+  it('repairs inside prepareToolRound and reports the original spelling', () => {
+    const prepared = prepareToolRound([{ toolName: 'Calendar_Search', args: {} }], TOOLS);
+
+    expect(prepared[0].skipped).toBeUndefined();
+    expect(prepared[0].call.toolName).toBe('calendar_search');
+    expect(prepared[0].repairedFrom).toBe('Calendar_Search');
+  });
+
+  it('offers a Did-you-mean hint when nothing matches', () => {
+    const prepared = prepareToolRound([{ toolName: 'list_task', args: {} }], TOOLS);
+
+    expect(prepared[0].skipped?.errorCode).toBe('TOOL_VALIDATION_FAILED');
+    expect(prepared[0].skipped?.error).toContain('Did you mean list_tasks?');
   });
 });

@@ -95,8 +95,9 @@ user message
   │         ├─ build frozen prompt bundle (policy, toolsets,
   │         │  level-0 skill index, memory, verified results)
   │         ├─ route wrapper: one provider call at most, then system
-  │         ├─ provider/tool calls → same approval/
-  │         │  sandbox pipeline → verification (max 6 rounds)
+  │         ├─ provider/tool calls → name repair → same approval/
+  │         │  sandbox pipeline → verification (max 6 rounds,
+  │         │  halted after 3 consecutive unusable rounds)
   │         └─ canonical { ok:true } required to COMPLETE
   ├─ 6. VERIFYING → COMPLETED / FAILED / BLOCKED
   └─ 7. hash-chained audit event + UI tool-event stream
@@ -105,6 +106,28 @@ user message
 A timeout, cancellation, denied approval, or weak evidence never becomes
 `COMPLETED`. An approval decision is recorded from the user's grant, not from a
 later verification outcome.
+
+### Tool-call robustness
+
+Four rules keep a weak or drifting model from stalling the turn:
+
+- **One availability rule.** `isActiveGrant()` / `hasActiveGrant()`
+  (`src/lib/agent-runtime/grants.ts`) is the only definition of a live grant.
+  The capability catalog, toolset availability and the execution gate all call
+  it, so the model is never offered a tool the executor will refuse.
+- **Spelling repair, never substitution.** `repairToolName()` fixes case,
+  separators, CamelCase and a repeated `_tool` suffix to reach an enabled
+  spelling of the *same* tool. A merely similar name is reported with a
+  "Did you mean" hint and is never executed in its place.
+- **Paired results.** Every emitted call keeps its position in the transcript,
+  including skipped ones, so a rejected call can never unpair the history.
+- **Three-strike halt.** If every call in three consecutive rounds fails
+  validation, the turn stops with a user-visible note instead of spending the
+  remaining rounds on a transcript that cannot advance.
+
+`src/lib/ai/tool-wiring.test.ts` enforces the registration half: every built-in
+registers, every allowlisted tool exists, and every registered tool has an
+explicit decision about who may call it.
 
 ## 5. Data contracts
 
