@@ -340,6 +340,53 @@ describe('frozen prompt bundle', () => {
     expect(purposeIndex).toBeGreaterThan(safety);
     expect(toolsets).toBeGreaterThan(purposeIndex);
   });
+
+  it('adds the Main channel index as bounded context and prefers an active channel purpose', async () => {
+    const { buildHermesPromptBundle } = await import('./prompt-builder');
+    const base = {
+      db: {} as never,
+      userId: 1,
+      agentId: 'master',
+      projectId: 'orbit-workspace',
+      userName: 'Asha',
+      agentName: 'Master Agent',
+      now: frozenAt,
+      memorySnapshot,
+      webSearchDisabled: true,
+      toolsetIds: ['tasks'],
+    };
+    const mainChannelIndex = [
+      { name: 'Design', purpose: 'Product and brand decisions' },
+      { name: 'Inbox', purpose: 'Keep support replies calm' },
+    ];
+    const without = await buildHermesPromptBundle(base);
+    const withIndex = await buildHermesPromptBundle({ ...base, mainChannelIndex });
+    const repeated = await buildHermesPromptBundle({ ...base, mainChannelIndex });
+    const label = 'Available channels (written by the user):';
+    const safety = withIndex.system.indexOf('Permissions and safety:');
+    const index = withIndex.system.indexOf(label);
+    const toolsets = withIndex.system.indexOf('Available toolsets for this turn');
+
+    expect(withIndex.system).toContain('- Design: Product and brand decisions');
+    expect(withIndex.system).toContain('- Inbox: Keep support replies calm');
+    expect(withIndex.tiers.filter((tier) => tier === 'context')).toHaveLength(1);
+    expect(withIndex.fingerprint).not.toBe(without.fingerprint);
+    expect(withIndex.fingerprint).toBe(repeated.fingerprint);
+    expect(safety).toBeGreaterThan(-1);
+    expect(index).toBeGreaterThan(safety);
+    expect(toolsets).toBeGreaterThan(index);
+
+    const withPurpose = await buildHermesPromptBundle({
+      ...base,
+      channelPurpose: 'Only this channel purpose belongs here.',
+      mainChannelIndex,
+    });
+
+    expect(withPurpose.system).toContain('Channel purpose (written by the user):');
+    expect(withPurpose.system).toContain('Only this channel purpose belongs here.');
+    expect(withPurpose.system).not.toContain(label);
+    expect(withPurpose.system).not.toContain('- Design: Product and brand decisions');
+  });
 });
 
 describe('scheduled bundle disclosure', () => {

@@ -19,7 +19,15 @@ export {
   type ChannelInput,
   type ChannelUpdateInput,
 } from './types';
-export { CHANNEL_PURPOSE_PROMPT_LABEL, formatChannelPurposeSection } from './prompt';
+export {
+  CHANNEL_PURPOSE_PROMPT_LABEL,
+  MAIN_CHANNEL_INDEX_LABEL,
+  MAIN_CHANNEL_INDEX_MAX_CHARS,
+  MAIN_CHANNEL_INDEX_PURPOSE_MAX_LENGTH,
+  formatChannelPurposeSection,
+  formatMainChannelIndexSection,
+  type MainChannelIndexEntry,
+} from './prompt';
 export { getChannelStore, SqliteChannelStore } from './store';
 export {
   buildLegacyChannelSeeds,
