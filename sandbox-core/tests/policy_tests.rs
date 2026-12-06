@@ -481,3 +481,50 @@ fn unknown_params_are_rejected() {
     assert_eq!(response["ok"], false);
     assert_eq!(response["error"]["code"], "invalid_params");
 }
+
+#[test]
+fn request_validation_accepts_the_bridge_verb_and_audits_the_tool() {
+    let response = call(
+        "validateRequest",
+        json!({
+            "method": "validateRequest",
+            "envelopeBytes": 120,
+            "fields": { "$tool": "calendar_create", "title": "string" }
+        }),
+    );
+
+    assert_eq!(response["result"]["ok"], true);
+    assert_eq!(response["result"]["audit"]["decision"], "allow");
+}
+
+#[test]
+fn request_validation_rejects_an_agent_tool_name_as_the_method() {
+    // The host must send a bridge verb, never an agent tool name.
+    let response = call(
+        "validateRequest",
+        json!({ "method": "calendar_create", "envelopeBytes": 120 }),
+    );
+
+    assert_eq!(response["result"]["ok"], false);
+    assert!(response["result"]["errors"][0]
+        .as_str()
+        .unwrap_or_default()
+        .contains("Unsupported sandbox method"));
+}
+
+#[test]
+fn request_validation_rejects_nested_execution_fields() {
+    let response = call(
+        "validateRequest",
+        json!({
+            "method": "validateRequest",
+            "envelopeBytes": 120,
+            "fields": {
+                "$tool": "artifact_create",
+                "payload": { "program": { "instructions": [] } }
+            }
+        }),
+    );
+
+    assert_eq!(response["result"]["ok"], false);
+}
