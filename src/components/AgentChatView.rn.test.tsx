@@ -52,6 +52,8 @@ const mockRouter = {
   push: jest.fn(),
 };
 
+const mockSearchParams: Record<string, string> = {};
+
 const mockChatPreferences = {
   setWebSearchPreference: jest.fn(async (_db: unknown, _userId: number, _agentId: string, enabled: boolean) => ({
     provider: 'ollama' as const,
@@ -258,7 +260,7 @@ jest.mock('expo-sqlite', () => ({
 }));
 
 jest.mock('expo-router', () => ({
-  useLocalSearchParams: () => ({}),
+  useLocalSearchParams: () => mockSearchParams,
   useRouter: () => mockRouter,
   useFocusEffect: (callback: () => unknown) => {
     require('react').useEffect(callback, []);
@@ -387,6 +389,9 @@ describe('AgentChatView', () => {
     const loadContext = require('@/lib/buddy/chat-settings').loadBuddyChatContextEnabled as jest.Mock;
     loadContext.mockResolvedValue(true);
     mockSessionStore.clear();
+    for (const key of Object.keys(mockSearchParams)) {
+      delete mockSearchParams[key];
+    }
     mockChatBubbleProps.length = 0;
     for (const key of Object.keys(mockBottomSheetProps)) {
       delete mockBottomSheetProps[key];
@@ -1744,6 +1749,82 @@ describe('AgentChatView', () => {
     await waitFor(() =>
       expect(mockStore.createConversation).toHaveBeenCalledWith(1, 'New chat', 'research')
     );
+  });
+
+  it('explains when New chat is already an empty chat', async () => {
+    mockStore.listConversations.mockResolvedValue([
+      {
+        id: 9,
+        userId: 1,
+        title: 'New chat',
+        agentId: 'research',
+        messageCount: 0,
+        createdAt: 2,
+        updatedAt: 2,
+      },
+    ]);
+    mockStore.listMessages.mockResolvedValue([]);
+
+    const view = await render(<AgentChatView agent={AGENT} />);
+
+    await waitFor(() => expect(view.getByLabelText('New chat')).toBeTruthy());
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('New chat'));
+    });
+
+    await waitFor(() =>
+      expect(
+        view.getByText('You are already in a new chat. Send a message to start.')
+      ).toBeTruthy()
+    );
+    expect(mockStore.createConversation).not.toHaveBeenCalled();
+  });
+
+  it('opens the last chat with messages instead of a blank New chat', async () => {
+    mockStore.listConversations.mockResolvedValue([
+      {
+        id: 9,
+        userId: 1,
+        title: 'New chat',
+        agentId: 'research',
+        messageCount: 0,
+        createdAt: 2,
+        updatedAt: 2,
+      },
+      {
+        id: 7,
+        userId: 1,
+        title: 'Saved chat',
+        agentId: 'research',
+        messageCount: 1,
+        createdAt: 1,
+        updatedAt: 1,
+      },
+    ]);
+    mockStore.listMessages.mockResolvedValue([
+      { id: 1, role: 'user', content: 'Question', traces: [], artifacts: [], createdAt: 1 },
+    ]);
+
+    const view = await render(<AgentChatView agent={AGENT} />);
+
+    await waitFor(() => expect(mockStore.listMessages).toHaveBeenCalledWith(1, 7, 200));
+    expect(view.getAllByText('Saved chat').length).toBeGreaterThan(0);
+  });
+
+  it('keeps a channel chat on its single thread', async () => {
+    mockSearchParams.n = '1';
+
+    const view = await render(
+      <AgentChatView
+        agent={AGENT}
+        channel={{ id: 'general', name: 'general', conversationId: 42, pluginName: null }}
+      />
+    );
+
+    await waitFor(() => expect(mockStore.listMessages).toHaveBeenCalledWith(1, 42, 200));
+    expect(view.queryByLabelText('New chat')).toBeNull();
+    expect(view.queryByLabelText('Open chat history')).toBeNull();
+    expect(mockStore.createConversation).not.toHaveBeenCalled();
   });
 
   it('renames the active chat from the overflow menu', async () => {

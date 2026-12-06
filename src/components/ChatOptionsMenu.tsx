@@ -7,6 +7,8 @@ import { layout, radius, spacing } from '@/theme';
 type ChatOptionsMenuProps = {
   visible: boolean;
   canManageConversation: boolean;
+  /** Channel chats keep a single thread, so hide the switching items. */
+  allowConversationSwitching?: boolean;
   allowCreatorMode: boolean;
   creatorMode: boolean;
   onClose: () => void;
@@ -52,6 +54,7 @@ function MenuItem({ label, icon, disabled = false, onPress }: MenuItemProps) {
 export function ChatOptionsMenu({
   visible,
   canManageConversation,
+  allowConversationSwitching = true,
   allowCreatorMode,
   creatorMode,
   onClose,
@@ -91,8 +94,12 @@ export function ChatOptionsMenu({
             disabled={!canManageConversation}
             onPress={onDelete}
           />
-          <MenuItem label="New chat" icon="add-circle-outline" onPress={onNew} />
-          <MenuItem label="Chat history" icon="time-outline" onPress={onHistory} />
+          {allowConversationSwitching ? (
+            <>
+              <MenuItem label="New chat" icon="add-circle-outline" onPress={onNew} />
+              <MenuItem label="Chat history" icon="time-outline" onPress={onHistory} />
+            </>
+          ) : null}
           <MenuItem label="AI model" icon="hardware-chip-outline" onPress={onModelSettings} />
           <MenuItem label="Agent tools and memory" icon="options-outline" onPress={onTools} />
           {allowCreatorMode ? (
