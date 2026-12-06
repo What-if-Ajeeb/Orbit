@@ -19,8 +19,9 @@ import { layout, radius, spacing, typography } from '@/theme';
 
 import { ChannelActionsSheet } from './ChannelActionsSheet';
 import { ChannelEditorSheet } from './ChannelEditorSheet';
+import { ChannelGlyph } from './ChannelGlyph';
 import { ChannelPluginSheet } from './ChannelPluginSheet';
-import { useChannelPlugins, type ChannelPluginOption } from './useChannelPlugins';
+import { useChannelPlugins } from './useChannelPlugins';
 
 type ChannelsSectionProps = {
   collapsed?: boolean;
@@ -28,7 +29,7 @@ type ChannelsSectionProps = {
 };
 
 /** Row stride used to turn a vertical drag into a stable index change. */
-export const CHANNEL_ROW_STRIDE = layout.touchTarget + 4;
+export const CHANNEL_ROW_STRIDE = layout.touchTarget + 12;
 
 function channelHref(channelId: string): Href {
   return `/channels/${encodeURIComponent(channelId)}` as Href;
@@ -43,46 +44,50 @@ function channelLabel(channel: Channel): string {
   return `${channel.name} channel${status.length > 0 ? `, ${status.join(', ')}` : ''}`;
 }
 
-function ChannelGlyph({
-  plugin,
+function MainRow({
   active,
-  size = 18,
+  collapsed,
+  onNavigate,
 }: {
-  plugin?: ChannelPluginOption;
   active: boolean;
-  size?: number;
+  collapsed: boolean;
+  onNavigate: (href: Href) => void;
 }) {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
 
-  if (plugin) {
-    return (
-      <Ionicons
-        name={plugin.icon}
-        size={size}
-        color={active ? colors.accent : colors.textMuted}
-      />
-    );
-  }
-
   return (
-    <Text
-      accessibilityElementsHidden
-      importantForAccessibility="no"
-      style={[
-        styles.hash,
-        { fontSize: size, lineHeight: size + 4 },
-        active && styles.hashActive,
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Main chat, everything"
+      accessibilityState={{ selected: active }}
+      onPress={() => onNavigate('/chat' as Href)}
+      style={({ pressed }) => [
+        collapsed ? styles.railRow : styles.mainRow,
+        active && (collapsed ? styles.railRowActive : styles.mainRowActive),
+        pressed && styles.pressed,
       ]}
     >
-      #
-    </Text>
+      <Ionicons
+        name="chatbubbles-outline"
+        size={collapsed ? 20 : 18}
+        color={active ? colors.accent : colors.textMuted}
+      />
+      {!collapsed ? (
+        <View style={styles.rowText}>
+          <Text style={[styles.rowLabel, active && styles.rowLabelActive]}>Main</Text>
+          <Text style={[styles.rowPurpose, active && styles.rowPurposeActive]}>
+            Everything
+          </Text>
+        </View>
+      ) : null}
+    </Pressable>
   );
 }
 
 type ChannelRowProps = {
   channel: Channel;
-  plugin?: ChannelPluginOption;
+  icon?: keyof typeof Ionicons.glyphMap | null;
   index: number;
   count: number;
   active: boolean;
@@ -94,7 +99,7 @@ type ChannelRowProps = {
 
 function ChannelRow({
   channel,
-  plugin,
+  icon,
   index,
   count,
   active,
@@ -154,7 +159,11 @@ function ChannelRow({
           pressed && styles.pressed,
         ]}
       >
-        <ChannelGlyph plugin={plugin} active={active} size={20} />
+        <ChannelGlyph
+          icon={icon}
+          size={20}
+          color={active ? colors.accent : colors.textMuted}
+        />
         {channel.unread && !channel.muted ? (
           <View accessibilityElementsHidden style={styles.railUnread} />
         ) : null}
@@ -194,13 +203,26 @@ function ChannelRow({
           onLongPress={() => onOpenActions(channel)}
           style={({ pressed }) => [styles.rowMain, pressed && styles.pressed]}
         >
-          <ChannelGlyph plugin={plugin} active={active} />
-          <Text
-            numberOfLines={1}
-            style={[styles.rowLabel, active && styles.rowLabelActive]}
-          >
-            {channel.name}
-          </Text>
+          <ChannelGlyph
+            icon={icon}
+            color={active ? colors.accent : colors.textMuted}
+          />
+          <View style={styles.rowText}>
+            <Text
+              numberOfLines={1}
+              style={[styles.rowLabel, active && styles.rowLabelActive]}
+            >
+              {channel.name}
+            </Text>
+            {channel.purpose ? (
+              <Text
+                numberOfLines={1}
+                style={[styles.rowPurpose, active && styles.rowPurposeActive]}
+              >
+                {channel.purpose}
+              </Text>
+            ) : null}
+          </View>
           {channel.muted ? (
             <Ionicons
               name="notifications-off-outline"
@@ -267,6 +289,7 @@ export function ChannelsSection({
     () => new Map(plugins.map((plugin) => [plugin.id, plugin])),
     [plugins]
   );
+  const mainActive = pathname === '/chat';
   const actionsChannel =
     channels.find((channel) => channel.id === actionsChannelId) ?? null;
   const pluginChannel =
@@ -337,6 +360,10 @@ export function ChannelsSection({
         </View>
       ) : null}
 
+      <MainRow active={mainActive} collapsed={collapsed} onNavigate={onNavigate} />
+
+      <View style={collapsed ? styles.railDivider : styles.mainDivider} />
+
       {!ready && channels.length === 0 ? (
         <View style={styles.loadingRow}>
           <ActivityIndicator size="small" color={colors.textFaint} />
@@ -358,7 +385,7 @@ export function ChannelsSection({
           <ChannelRow
             key={channel.id}
             channel={channel}
-            plugin={plugin}
+            icon={channel.icon ?? plugin?.icon ?? null}
             index={index}
             count={channels.length}
             active={active}
@@ -371,14 +398,13 @@ export function ChannelsSection({
       })}
 
       {ready && channels.length === 0 && !collapsed ? (
-        <Text style={styles.emptyText}>
-          No channels yet. Create one for a conversation you return to.
-        </Text>
+        <Text style={styles.emptyText}>No channels yet. Start one below.</Text>
       ) : null}
 
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="New channel"
+        accessibilityHint="Creates a topic channel, not a new main chat"
         onPress={openCreate}
         style={({ pressed }) => [
           collapsed ? styles.railAction : styles.newAction,
@@ -514,6 +540,30 @@ const makeStyles = ({ colors }: AppTheme) =>
       color: colors.textFaint,
       ...typography.caption,
     },
+    mainRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      minHeight: layout.touchTarget,
+      paddingHorizontal: spacing.sm + 2,
+      borderRadius: radius.md,
+    },
+    mainRowActive: {
+      backgroundColor: colors.accentSoft,
+    },
+    mainDivider: {
+      height: StyleSheet.hairlineWidth,
+      backgroundColor: colors.border,
+      marginHorizontal: spacing.sm + 2,
+      marginVertical: spacing.xs,
+    },
+    railDivider: {
+      width: 24,
+      height: StyleSheet.hairlineWidth,
+      alignSelf: 'center',
+      backgroundColor: colors.border,
+      marginVertical: spacing.xs,
+    },
     loadingRow: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -542,7 +592,7 @@ const makeStyles = ({ colors }: AppTheme) =>
       flex: 1,
       flexDirection: 'row',
       alignItems: 'center',
-      minHeight: layout.touchTarget - 4,
+      minHeight: layout.touchTarget + 4,
       marginVertical: 2,
       paddingLeft: 2,
       paddingRight: spacing.xs,
@@ -556,7 +606,7 @@ const makeStyles = ({ colors }: AppTheme) =>
     },
     dragHandle: {
       width: 26,
-      minHeight: layout.touchTarget - 8,
+      minHeight: layout.touchTarget,
       alignItems: 'center',
       justifyContent: 'center',
     },
@@ -565,12 +615,16 @@ const makeStyles = ({ colors }: AppTheme) =>
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.sm,
-      minHeight: layout.touchTarget - 8,
+      minHeight: layout.touchTarget,
       paddingHorizontal: spacing.xs,
       borderRadius: radius.sm,
     },
-    rowLabel: {
+    rowText: {
       flex: 1,
+      minWidth: 0,
+      gap: 1,
+    },
+    rowLabel: {
       color: colors.textMuted,
       ...typography.body,
     },
@@ -578,20 +632,19 @@ const makeStyles = ({ colors }: AppTheme) =>
       color: colors.accent,
       fontWeight: '600',
     },
+    rowPurpose: {
+      color: colors.textFaint,
+      ...typography.caption,
+    },
+    rowPurposeActive: {
+      color: colors.accent,
+      opacity: 0.8,
+    },
     rowMore: {
       width: layout.iconButton - 6,
-      minHeight: layout.touchTarget - 8,
+      minHeight: layout.touchTarget,
       alignItems: 'center',
       justifyContent: 'center',
-    },
-    hash: {
-      width: 18,
-      textAlign: 'center',
-      color: colors.textMuted,
-      fontWeight: '600',
-    },
-    hashActive: {
-      color: colors.accent,
     },
     unreadDot: {
       width: 8,

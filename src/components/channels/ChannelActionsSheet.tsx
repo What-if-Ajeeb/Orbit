@@ -7,6 +7,8 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { Channel } from '@/lib/channels';
 import { layout, radius, spacing, typography } from '@/theme';
 
+import { ChannelGlyph } from './ChannelGlyph';
+
 type ChannelActionsSheetProps = {
   channel: Channel | null;
   pluginName?: string | null;
@@ -100,15 +102,11 @@ export function ChannelActionsSheet({
           <View style={styles.grabber} />
           <View style={styles.header}>
             <View style={styles.stamp}>
-              {channel.icon || pluginIcon ? (
-                <Ionicons
-                  name={(channel.icon ?? pluginIcon) as keyof typeof Ionicons.glyphMap}
-                  size={21}
-                  color={colors.accent}
-                />
-              ) : (
-                <Text style={styles.stampText}>#</Text>
-              )}
+              <ChannelGlyph
+                icon={channel.icon ?? pluginIcon}
+                size={21}
+                color={colors.accent}
+              />
             </View>
             <View style={styles.headerText}>
               <Text accessibilityRole="header" numberOfLines={1} style={styles.title}>
@@ -208,10 +206,6 @@ const makeStyles = ({ colors }: AppTheme) =>
       alignItems: 'center',
       justifyContent: 'center',
       backgroundColor: colors.accentSoft,
-    },
-    stampText: {
-      color: colors.accent,
-      ...typography.section,
     },
     headerText: {
       flex: 1,
