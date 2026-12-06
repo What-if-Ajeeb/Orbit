@@ -148,6 +148,10 @@ type AgentChatViewProps = {
   headerAccessory?: ReactNode;
 };
 
+const CHANNEL_SINGLE_THREAD_MESSAGE =
+  'This channel keeps one conversation. Start a new chat from the Chat tab.';
+const ALREADY_NEW_CHAT_MESSAGE = 'You are already in a new chat. Send a message to start.';
+
 const PROVIDER_LABELS: Record<AiProvider, string> = {
   deepseek: 'DeepSeek',
   openai: 'OpenAI',
@@ -1103,7 +1107,10 @@ export function AgentChatView({
         activeIdRef.current = currentId;
         setActiveId(currentId);
       } else if (currentId === null || !list.some((item) => item.id === currentId)) {
-        currentId = list[0]?.id ?? null;
+        // Open the most recently updated chat that has messages. A blank
+        // "New chat" is only the fallback when the account has no history yet.
+        const lastUsed = list.find((item) => item.messageCount > 0);
+        currentId = lastUsed?.id ?? list[0]?.id ?? null;
         activeIdRef.current = currentId;
         setActiveId(currentId);
       }
@@ -1148,7 +1155,12 @@ export function AgentChatView({
   }, [prompt, promptStamp, setInput]);
 
   useEffect(() => {
-    if (!user || isTaskDetail || (!conversationParam && !newParam && !historyParam)) {
+    if (
+      !user ||
+      isTaskDetail ||
+      isChannelChat ||
+      (!conversationParam && !newParam && !historyParam)
+    ) {
       return;
     }
 
@@ -1206,7 +1218,17 @@ export function AgentChatView({
         );
       }
     })();
-  }, [conversationParam, historyParam, isTaskDetail, newParam, promptStamp, scopeAgentId, store, user]);
+  }, [
+    conversationParam,
+    historyParam,
+    isChannelChat,
+    isTaskDetail,
+    newParam,
+    promptStamp,
+    scopeAgentId,
+    store,
+    user,
+  ]);
 
   const activityUserId = user?.id ?? null;
 
@@ -1437,6 +1459,11 @@ export function AgentChatView({
   }
 
   function openHistory() {
+    if (isChannelChat) {
+      setError(CHANNEL_SINGLE_THREAD_MESSAGE);
+      return;
+    }
+
     Keyboard.dismiss();
     setHistoryManualOpen(true);
   }
@@ -1534,6 +1561,11 @@ export function AgentChatView({
   }
 
   async function startNewChat() {
+    if (isChannelChat) {
+      setError(CHANNEL_SINGLE_THREAD_MESSAGE);
+      return;
+    }
+
     if (isSending) {
       return;
     }
@@ -1546,6 +1578,7 @@ export function AgentChatView({
 
     if (!current || (current.messageCount === 0 && current.title === 'New chat')) {
       setMessages([]);
+      setError(ALREADY_NEW_CHAT_MESSAGE);
       return;
     }
 
@@ -1563,6 +1596,11 @@ export function AgentChatView({
   }
 
   async function selectConversation(conversation: Conversation) {
+    if (isChannelChat) {
+      setError(CHANNEL_SINGLE_THREAD_MESSAGE);
+      return;
+    }
+
     closeHistoryPanel();
 
     if (isSending || conversation.id === activeIdRef.current) {
@@ -1584,6 +1622,11 @@ export function AgentChatView({
   }
 
   async function removeConversation(conversation: Conversation) {
+    if (isChannelChat || Boolean(conversation.channelId)) {
+      setError('This channel keeps one conversation. Channel chats cannot be deleted.');
+      return;
+    }
+
     if (isSending) {
       return;
     }
@@ -1964,7 +2007,8 @@ export function AgentChatView({
       {detail ? null : (
         <ChatOptionsMenu
           visible={chatMenuVisible}
-          canManageConversation={activeConversation !== null && !isSending}
+          canManageConversation={activeConversation !== null && !isSending && !isChannelChat}
+          allowConversationSwitching={!isChannelChat}
           allowCreatorMode={allowCreatorMode}
           creatorMode={creatorMode}
           onClose={closeChatMenu}
