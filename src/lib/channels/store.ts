@@ -6,17 +6,22 @@ import {
   MAX_CHANNELS,
   fitChannelName,
   isValidChannelName,
+  normalizeChannelIcon,
   normalizeChannelName,
   normalizeChannelPluginId,
+  normalizeChannelPurpose,
   type Channel,
   type ChannelConversation,
   type ChannelInput,
+  type ChannelUpdateInput,
 } from './types';
 
 type ChannelRow = {
   id: string;
   user_id: number;
   name: string;
+  icon: string | null;
+  purpose: string | null;
   plugin_id: string | null;
   position: number;
   muted: number;
@@ -32,7 +37,7 @@ type PositionRow = { next_position: number };
 type ConversationRow = { id: number };
 
 const CHANNEL_SELECT = `
-  SELECT c.id, c.user_id, c.name, c.plugin_id, c.position, c.muted,
+  SELECT c.id, c.user_id, c.name, c.icon, c.purpose, c.plugin_id, c.position, c.muted,
          c.last_read_at, c.archived_at, c.created_at,
          conv.id AS conversation_id,
          CASE
@@ -71,6 +76,8 @@ function toChannel(row: ChannelRow): Channel {
     id: row.id,
     userId: row.user_id,
     name: row.name,
+    icon: normalizeChannelIcon(row.icon),
+    purpose: normalizeChannelPurpose(row.purpose),
     pluginId: row.plugin_id,
     position: row.position,
     muted: row.muted === 1,
@@ -168,6 +175,8 @@ export class SqliteChannelStore {
     const name = normalizeChannelName(input.name);
     assertValidName(name);
     const pluginId = normalizeChannelPluginId(input.pluginId);
+    const icon = normalizeChannelIcon(input.icon);
+    const purpose = normalizeChannelPurpose(input.purpose);
 
     return runInTransaction(this.db, async () => {
       const count = await this.db.getFirstAsync<CountRow>(
@@ -201,11 +210,14 @@ export class SqliteChannelStore {
 
       await this.db.runAsync(
         `INSERT INTO channels
-           (id, user_id, name, plugin_id, position, muted, last_read_at, archived_at, created_at)
-         VALUES (?, ?, ?, ?, ?, 0, NULL, NULL, ?)`,
+           (id, user_id, name, icon, purpose, plugin_id, position, muted, last_read_at,
+            archived_at, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 0, NULL, NULL, ?)`,
         id,
         userId,
         name,
+        icon,
+        purpose,
         pluginId,
         position?.next_position ?? 0,
         now
@@ -221,13 +233,24 @@ export class SqliteChannelStore {
     });
   }
 
-  async renameChannel(
+  /**
+   * Partial edit for name, icon, purpose and plugin label. Omitted fields keep
+   * their stored value; validation and the uniqueness check stay server-side.
+   */
+  async updateChannel(
     userId: number,
     channelId: string,
-    rawName: string
+    input: ChannelUpdateInput
   ): Promise<Channel> {
-    const name = normalizeChannelName(rawName);
-    assertValidName(name);
+    const hasName = input.name !== undefined;
+    const hasIcon = input.icon !== undefined;
+    const hasPurpose = input.purpose !== undefined;
+    const hasPlugin = input.pluginId !== undefined;
+    const name = hasName ? normalizeChannelName(input.name ?? '') : null;
+
+    if (name !== null) {
+      assertValidName(name);
+    }
 
     return runInTransaction(this.db, async () => {
       const current = await this.readChannel(userId, channelId);
@@ -236,36 +259,66 @@ export class SqliteChannelStore {
         throw new ChannelError('not-found', 'That channel no longer exists.');
       }
 
-      const duplicate = await this.db.getFirstAsync<{ id: string }>(
-        `SELECT id FROM channels
-         WHERE user_id = ? AND name = ? COLLATE NOCASE AND id <> ?
-         LIMIT 1`,
-        userId,
-        name,
-        channelId
-      );
+      if (name !== null) {
+        const duplicate = await this.db.getFirstAsync<{ id: string }>(
+          `SELECT id FROM channels
+           WHERE user_id = ? AND name = ? COLLATE NOCASE AND id <> ?
+           LIMIT 1`,
+          userId,
+          name,
+          channelId
+        );
 
-      if (duplicate) {
-        throw new ChannelError('name-taken', `A channel named “${name}” already exists.`);
+        if (duplicate) {
+          throw new ChannelError('name-taken', `A channel named “${name}” already exists.`);
+        }
+
+        await this.db.runAsync(
+          'UPDATE channels SET name = ? WHERE id = ? AND user_id = ?',
+          name,
+          channelId,
+          userId
+        );
+
+        if (name !== current.name) {
+          await this.db.runAsync(
+            `UPDATE conversations
+             SET title = ?, updated_at = ?
+             WHERE channel_id = ? AND user_id = ?`,
+            name,
+            Date.now(),
+            channelId,
+            userId
+          );
+        }
       }
 
-      const now = Date.now();
+      if (hasIcon) {
+        await this.db.runAsync(
+          'UPDATE channels SET icon = ? WHERE id = ? AND user_id = ?',
+          normalizeChannelIcon(input.icon),
+          channelId,
+          userId
+        );
+      }
 
-      await this.db.runAsync(
-        'UPDATE channels SET name = ? WHERE id = ? AND user_id = ?',
-        name,
-        channelId,
-        userId
-      );
-      await this.db.runAsync(
-        `UPDATE conversations
-         SET title = ?, updated_at = ?
-         WHERE channel_id = ? AND user_id = ?`,
-        name,
-        now,
-        channelId,
-        userId
-      );
+      if (hasPurpose) {
+        await this.db.runAsync(
+          'UPDATE channels SET purpose = ? WHERE id = ? AND user_id = ?',
+          normalizeChannelPurpose(input.purpose),
+          channelId,
+          userId
+        );
+      }
+
+      if (hasPlugin) {
+        await this.db.runAsync(
+          'UPDATE channels SET plugin_id = ? WHERE id = ? AND user_id = ?',
+          normalizeChannelPluginId(input.pluginId),
+          channelId,
+          userId
+        );
+      }
 
       const updated = await this.readChannel(userId, channelId);
 
@@ -275,6 +328,14 @@ export class SqliteChannelStore {
 
       return updated;
     });
+  }
+
+  async renameChannel(
+    userId: number,
+    channelId: string,
+    rawName: string
+  ): Promise<Channel> {
+    return this.updateChannel(userId, channelId, { name: rawName });
   }
 
   async setChannelMuted(
@@ -305,24 +366,7 @@ export class SqliteChannelStore {
     channelId: string,
     pluginId: string | null
   ): Promise<Channel> {
-    const cleanPluginId = normalizeChannelPluginId(pluginId);
-
-    return runInTransaction(this.db, async () => {
-      const current = await this.readChannel(userId, channelId);
-
-      if (!current) {
-        throw new ChannelError('not-found', 'That channel no longer exists.');
-      }
-
-      await this.db.runAsync(
-        'UPDATE channels SET plugin_id = ? WHERE id = ? AND user_id = ?',
-        cleanPluginId,
-        channelId,
-        userId
-      );
-
-      return { ...current, pluginId: cleanPluginId };
-    });
+    return this.updateChannel(userId, channelId, { pluginId });
   }
 
   async archiveChannel(userId: number, channelId: string): Promise<void> {

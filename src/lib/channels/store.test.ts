@@ -4,7 +4,11 @@ import { migrateDbIfNeeded } from '@/lib/db';
 import { openTestDatabase } from '@/testing/node-sqlite';
 
 import { getChannelStore } from './store';
-import { ChannelError, MAX_CHANNELS } from './types';
+import {
+  CHANNEL_PURPOSE_MAX_LENGTH,
+  ChannelError,
+  MAX_CHANNELS,
+} from './types';
 
 type TestDb = ReturnType<typeof openTestDatabase>;
 
@@ -108,6 +112,99 @@ describe('SQLite channel store', () => {
         conversationId
       )
     ).toEqual({ id: conversationId });
+  });
+
+  it('stores, edits and clears an icon and purpose', async () => {
+    const store = getChannelStore(db);
+    const channel = await store.createChannel(1, {
+      name: 'Inbox',
+      icon: 'mail-outline',
+      purpose: '  Keep the inbox under control.  ',
+    });
+
+    expect(channel.icon).toBeNull();
+    expect(channel.purpose).toBe('Keep the inbox under control.');
+
+    const created = await store.createChannel(1, {
+      name: 'Launch',
+      icon: 'rocket-outline',
+      purpose: 'x'.repeat(400),
+    });
+
+    expect(created.icon).toBe('rocket-outline');
+    expect(created.purpose).toHaveLength(CHANNEL_PURPOSE_MAX_LENGTH);
+
+    const edited = await store.updateChannel(1, created.id, {
+      icon: 'sparkles-outline',
+      purpose: 'Ship the beta by Friday.',
+    });
+
+    expect(edited).toMatchObject({
+      name: 'Launch',
+      icon: 'sparkles-outline',
+      purpose: 'Ship the beta by Friday.',
+    });
+
+    const cleared = await store.updateChannel(1, created.id, {
+      icon: null,
+      purpose: '   ',
+    });
+
+    expect(cleared.icon).toBeNull();
+    expect(cleared.purpose).toBeNull();
+    expect(cleared.name).toBe('Launch');
+  });
+
+  it('keeps a partial edit isolated and renames the channel conversation', async () => {
+    const store = getChannelStore(db);
+    const channel = await store.createChannel(1, {
+      name: 'Design',
+      icon: 'pencil-outline',
+      purpose: 'Interface work.',
+    });
+    const { conversationId } = await store.getOrCreateChannelConversation(1, channel.id);
+    await store.createChannel(1, { name: 'Research' });
+
+    await expect(
+      store.updateChannel(1, channel.id, { name: 'research' })
+    ).rejects.toMatchObject({ code: 'name-taken' });
+
+    const renamed = await store.updateChannel(1, channel.id, {
+      name: 'Product design',
+    });
+
+    expect(renamed).toMatchObject({
+      name: 'Product design',
+      icon: 'pencil-outline',
+      purpose: 'Interface work.',
+    });
+    expect(
+      await db.getFirstAsync<{ title: string }>(
+        'SELECT title FROM conversations WHERE id = ?',
+        conversationId
+      )
+    ).toEqual({ title: 'Product design' });
+
+    await expect(
+      store.updateChannel(1, 'ch_missing', { purpose: 'Nope' })
+    ).rejects.toMatchObject({ code: 'not-found' });
+  });
+
+  it('normalizes unknown stored identity values on read', async () => {
+    const store = getChannelStore(db);
+    const channel = await store.createChannel(1, { name: 'Design' });
+
+    await db.runAsync(
+      'UPDATE channels SET icon = ?, purpose = ? WHERE id = ?',
+      'not-a-real-icon',
+      '   ',
+      channel.id
+    );
+
+    const [reloaded] = await store.listChannels(1);
+
+    expect(reloaded.icon).toBeNull();
+    expect(reloaded.purpose).toBeNull();
   });
 
   it('reorders the flat list and clamps the target index', async () => {

@@ -104,6 +104,7 @@ export type UseChatTurnOptions = {
     projectId: string;
     projectLabel: string;
     creatorMode: boolean;
+    channelPurpose: string | null;
   };
 };
 
@@ -387,6 +388,7 @@ export function useChatTurn({
           projectId: context.projectId,
           projectLabel: context.projectLabel,
           creatorMode: context.creatorMode,
+          channelPurpose: context.channelPurpose,
           signal: controller.signal,
           onTextDelta: (delta) => {
             batcherRef.current?.append(delta);

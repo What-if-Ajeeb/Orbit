@@ -32,7 +32,7 @@ export async function migrateDbIfNeeded(
   db: SQLiteDatabase,
   options: DbMigrationOptions = {}
 ): Promise<void> {
-  const DATABASE_VERSION = 26;
+  const DATABASE_VERSION = 27;
 
   const result = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
   let currentDbVersion = result?.user_version ?? 0;
@@ -1681,6 +1681,31 @@ export async function migrateDbIfNeeded(
     `);
 
     currentDbVersion = 26;
+  }
+
+  if (currentDbVersion === 26) {
+    // Channels gain an optional identity beyond their name: a picked icon and a
+    // bounded, user-written purpose. Both stay nullable so existing channels
+    // keep working untouched.
+    const channelColumns = await db.getAllAsync<{ name: string }>(
+      'PRAGMA table_info(channels)'
+    );
+    const hasIcon = channelColumns.some((column) => column.name === 'icon');
+    const hasPurpose = channelColumns.some((column) => column.name === 'purpose');
+
+    if (!hasIcon || !hasPurpose) {
+      await runInTransaction(db, async () => {
+        if (!hasIcon) {
+          await db.execAsync('ALTER TABLE channels ADD COLUMN icon TEXT;');
+        }
+
+        if (!hasPurpose) {
+          await db.execAsync('ALTER TABLE channels ADD COLUMN purpose TEXT;');
+        }
+      });
+    }
+
+    currentDbVersion = 27;
   }
 
   if (currentDbVersion !== DATABASE_VERSION) {

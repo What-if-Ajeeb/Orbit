@@ -7,6 +7,7 @@ import { getChannelStore } from './channels';
 import { createSqliteChatStore } from './chat-store';
 import {
   WELCOME_POLICY,
+  WELCOME_PURPOSE_MAX_LENGTH,
   buildWelcomeContent,
   ensureWelcomeMessage,
   welcomeTemplateFor,
@@ -66,6 +67,39 @@ describe('welcome policy', () => {
     expect(countQuestions(content)).toBe(1);
   });
 
+  it('adds the channel purpose as one bounded line', () => {
+    const template = welcomeTemplateFor(null);
+    const content = buildWelcomeContent({
+      channelName: 'Inbox',
+      purpose: '  Keep\nthe inbox calm.  ',
+      template,
+    });
+
+    expect(content).toContain('Welcome to #Inbox.');
+    expect(content).toContain('Purpose: Keep the inbox calm.');
+    expect(countQuestions(content)).toBe(1);
+    expect(
+      content.split('\n').filter((line) => line.startsWith('Purpose:'))
+    ).toHaveLength(1);
+
+    const clipped = buildWelcomeContent({
+      channelName: 'Inbox',
+      purpose: 'a'.repeat(400),
+      template,
+    });
+    const line =
+      clipped.split('\n').find((entry) => entry.startsWith('Purpose:')) ?? '';
+
+    expect(line.length).toBeLessThanOrEqual(
+      'Purpose: '.length + WELCOME_PURPOSE_MAX_LENGTH
+    );
+    expect(line.endsWith('…')).toBe(true);
+
+    expect(
+      buildWelcomeContent({ channelName: 'Inbox', purpose: null, template })
+    ).not.toContain('Purpose:');
+  });
+
   it('inserts one welcome row and keeps repeat opens idempotent', async () => {
     const store = createSqliteChatStore(db);
     const channel = await getChannelStore(db).createChannel(1, {
@@ -83,12 +117,14 @@ describe('welcome policy', () => {
       conversationId,
       trigger: 'channel-first-open',
       channelName: channel.name,
+      purpose: 'Keep design decisions in one place.',
       pluginId: channel.pluginId,
       pluginName: 'Tasks',
       aiConfigured: true,
     });
 
     expect(first?.kind).toBe('welcome');
+    expect(first?.content).toContain('Purpose: Keep design decisions in one place.');
     expect(first?.welcome).toEqual({
       trigger: 'channel-first-open',
       starters: ['Plan my day', 'Add a reminder', 'Review overdue tasks'],

@@ -103,6 +103,7 @@ export default function ChannelScreen() {
             conversationId,
             trigger: 'channel-first-open',
             channelName: channel.name,
+            purpose: channel.purpose,
             pluginId: channel.pluginId,
             pluginName: pluginNameFor(channel.pluginId),
             aiConfigured: isAiConfigured(settings),
@@ -148,6 +149,7 @@ export default function ChannelScreen() {
         channel={{
           id: state.channel.id,
           name: state.channel.name,
+          purpose: state.channel.purpose,
           conversationId: state.conversationId,
           pluginName,
         }}

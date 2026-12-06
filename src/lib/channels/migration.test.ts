@@ -98,7 +98,7 @@ describe('legacy pinned plugin migration', () => {
       { user_id: 2, name: 'Mail', position: 0, plugin_id: 'mail' },
       { user_id: 2, name: 'Calendar', position: 1, plugin_id: 'calendar' },
     ]);
-    expect(await readVersion(db)).toBe(26);
+    expect(await readVersion(db)).toBe(27);
 
     await migratePinnedPluginsToChannels(db, {
       pinnedPluginIds: ['mail', 'calendar'],
@@ -140,10 +140,63 @@ describe('legacy pinned plugin migration', () => {
       now: () => 1234,
     });
 
-    expect(await readVersion(db)).toBe(26);
+    expect(await readVersion(db)).toBe(27);
     expect(
       await db.getFirstAsync<{ count: number }>('SELECT COUNT(*) AS count FROM channels')
     ).toEqual({ count: 1 });
+  });
+
+  it('adds icon and purpose on a v26 database without losing channels', async () => {
+    const legacy = openTestDatabase();
+
+    try {
+      await legacy.execAsync(`
+        CREATE TABLE users (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          name TEXT NOT NULL,
+          email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+          password_hash TEXT NOT NULL,
+          password_salt TEXT NOT NULL,
+          created_at INTEGER NOT NULL
+        );
+
+        CREATE TABLE channels (
+          id TEXT PRIMARY KEY NOT NULL,
+          user_id INTEGER NOT NULL,
+          name TEXT NOT NULL COLLATE NOCASE,
+          plugin_id TEXT,
+          position INTEGER NOT NULL DEFAULT 0,
+          muted INTEGER NOT NULL DEFAULT 0,
+          last_read_at INTEGER,
+          archived_at INTEGER,
+          created_at INTEGER NOT NULL
+        );
+
+        INSERT INTO users (id, name, email, password_hash, password_salt, created_at)
+        VALUES (1, 'Ajeeb', 'ajeeb@example.com', 'hash', 'salt', 1);
+
+        INSERT INTO channels (id, user_id, name, plugin_id, position, created_at)
+        VALUES ('ch_legacy', 1, 'Mail', 'mail', 0, 2);
+
+        PRAGMA user_version = 26;
+      `);
+
+      await migrateDbIfNeeded(legacy, { loadLegacyPinnedPluginIds: async () => [] });
+
+      expect(await readVersion(legacy as TestDb)).toBe(27);
+      expect(
+        await legacy.getFirstAsync(
+          "SELECT name, plugin_id, icon, purpose FROM channels WHERE id = 'ch_legacy'"
+        )
+      ).toEqual({
+        name: 'Mail',
+        plugin_id: 'mail',
+        icon: null,
+        purpose: null,
+      });
+    } finally {
+      legacy.close();
+    }
   });
 
   it('leaves channels empty when there is no legacy pin data', async () => {

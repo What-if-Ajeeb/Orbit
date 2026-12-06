@@ -1011,6 +1011,7 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
             userName: input.userName,
             agentName: agent.name,
             buddyCtx,
+            channelPurpose: input.channelPurpose,
             instructions: agentConfig.instructions,
             memoryNotes: agentConfig.memory,
             verifiedResults: runtimeCalls
