@@ -18,6 +18,8 @@ const mockChannelState = {
     id: string;
     userId: number;
     name: string;
+    icon: 'mail-outline' | null;
+    purpose: string | null;
     pluginId: string | null;
     position: number;
     muted: boolean;
@@ -39,6 +41,7 @@ const mockChannelActions = {
   })),
   createChannelForPlugin: jest.fn(async (..._args: unknown[]) => undefined),
   renameChannel: jest.fn(async (..._args: unknown[]) => undefined),
+  updateChannel: jest.fn(async (..._args: unknown[]) => undefined),
   setChannelMuted: jest.fn(async (..._args: unknown[]) => undefined),
   setChannelPlugin: jest.fn(async (..._args: unknown[]) => undefined),
   archiveChannel: jest.fn(async (..._args: unknown[]) => undefined),
@@ -71,6 +74,8 @@ function makeChannel(overrides: Partial<(typeof mockChannelState.channels)[numbe
     id: 'ch_design',
     userId: 1,
     name: 'Design',
+    icon: null,
+    purpose: null,
     pluginId: null,
     position: 0,
     muted: false,
@@ -392,13 +397,15 @@ describe('AppSidebar', () => {
     await waitFor(() => {
       expect(mockChannelActions.createChannel).toHaveBeenCalledWith({
         name: 'Product design',
+        icon: null,
+        purpose: null,
         pluginId: null,
       });
     });
     expect(mockNavigate).toHaveBeenCalledWith('/channels/ch_new');
   });
 
-  it('renames a channel from its action menu', async () => {
+  it('edits a channel from its action menu', async () => {
     mockChannelState.channels = [makeChannel({})];
 
     const view = await render(<AppSidebar />);
@@ -407,11 +414,11 @@ describe('AppSidebar', () => {
     fireEvent.press(view.getByLabelText('Channel options for Design'));
 
     await waitFor(() => {
-      expect(view.getByText('Rename')).toBeTruthy();
+      expect(view.getByText('Edit channel')).toBeTruthy();
     });
 
     await act(async () => {
-      fireEvent.press(view.getByLabelText('Rename'));
+      fireEvent.press(view.getByLabelText('Edit channel'));
     });
 
     await waitFor(() => {
@@ -422,14 +429,16 @@ describe('AppSidebar', () => {
       fireEvent.changeText(view.getByLabelText('Channel name'), 'Product design');
     });
     await act(async () => {
-      fireEvent.press(view.getByRole('button', { name: 'Save name' }));
+      fireEvent.press(view.getByRole('button', { name: 'Save channel' }));
     });
 
     await waitFor(() => {
-      expect(mockChannelActions.renameChannel).toHaveBeenCalledWith(
-        'ch_design',
-        'Product design'
-      );
+      expect(mockChannelActions.updateChannel).toHaveBeenCalledWith('ch_design', {
+        name: 'Product design',
+        icon: null,
+        purpose: null,
+        pluginId: null,
+      });
     });
   });
 

@@ -10,10 +10,11 @@ import { layout, radius, spacing, typography } from '@/theme';
 type ChannelActionsSheetProps = {
   channel: Channel | null;
   pluginName?: string | null;
+  pluginIcon?: keyof typeof Ionicons.glyphMap | null;
   canMoveUp: boolean;
   canMoveDown: boolean;
   onClose: () => void;
-  onRename: () => void;
+  onEdit: () => void;
   onToggleMute: () => void;
   onChangePlugin: () => void;
   onMoveUp: () => void;
@@ -60,10 +61,11 @@ function ActionRow({ icon, label, detail, danger = false, onPress }: ActionRowPr
 export function ChannelActionsSheet({
   channel,
   pluginName,
+  pluginIcon = null,
   canMoveUp,
   canMoveDown,
   onClose,
-  onRename,
+  onEdit,
   onToggleMute,
   onChangePlugin,
   onMoveUp,
@@ -97,15 +99,24 @@ export function ChannelActionsSheet({
         <View style={[styles.card, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
           <View style={styles.grabber} />
           <View style={styles.header}>
-            <View style={styles.hash}>
-              <Text style={styles.hashText}>#</Text>
+            <View style={styles.stamp}>
+              {channel.icon || pluginIcon ? (
+                <Ionicons
+                  name={(channel.icon ?? pluginIcon) as keyof typeof Ionicons.glyphMap}
+                  size={21}
+                  color={colors.accent}
+                />
+              ) : (
+                <Text style={styles.stampText}>#</Text>
+              )}
             </View>
             <View style={styles.headerText}>
               <Text accessibilityRole="header" numberOfLines={1} style={styles.title}>
                 {channel.name}
               </Text>
               <Text numberOfLines={1} style={styles.subtitle}>
-                {pluginName ? `${pluginName} channel` : 'Plain channel'}
+                {channel.purpose?.trim() ||
+                  (pluginName ? `${pluginName} channel` : 'Plain channel')}
               </Text>
             </View>
             <Pressable
@@ -119,7 +130,12 @@ export function ChannelActionsSheet({
             </Pressable>
           </View>
 
-          <ActionRow icon="pencil-outline" label="Rename" onPress={onRename} />
+          <ActionRow
+            icon="pencil-outline"
+            label="Edit channel"
+            detail="Name, icon, and purpose"
+            onPress={onEdit}
+          />
           <ActionRow
             icon={channel.muted ? 'notifications-outline' : 'notifications-off-outline'}
             label={channel.muted ? 'Unmute channel' : 'Mute channel'}
@@ -185,7 +201,7 @@ const makeStyles = ({ colors }: AppTheme) =>
       paddingHorizontal: spacing.xs,
       marginBottom: spacing.xs,
     },
-    hash: {
+    stamp: {
       width: layout.iconButton,
       height: layout.iconButton,
       borderRadius: radius.md,
@@ -193,7 +209,7 @@ const makeStyles = ({ colors }: AppTheme) =>
       justifyContent: 'center',
       backgroundColor: colors.accentSoft,
     },
-    hashText: {
+    stampText: {
       color: colors.accent,
       ...typography.section,
     },

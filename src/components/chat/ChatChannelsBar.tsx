@@ -153,8 +153,8 @@ export function ChatChannelsBar({ activeChannelId = null }: ChatChannelsBarProps
           initialName=""
           initialPluginId={null}
           onClose={() => setCreating(false)}
-          onSubmit={async ({ name, pluginId }) => {
-            const created = await createChannel({ name, pluginId });
+          onSubmit={async ({ name, icon, purpose, pluginId }) => {
+            const created = await createChannel({ name, icon, purpose, pluginId });
             setCreating(false);
             haptic('success');
             router.navigate(channelHref(created.id));
