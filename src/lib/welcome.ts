@@ -16,6 +16,25 @@ export type WelcomePolicy = {
   userFirstChat: boolean;
 };
 
+/** The welcome keeps the purpose on one line so the channel stays calm. */
+export const WELCOME_PURPOSE_MAX_LENGTH = 140;
+
+function welcomePurposeLine(purpose: string | null | undefined): string {
+  const singleLine = purpose?.replace(/\s+/g, ' ').trim() ?? '';
+
+  if (!singleLine) {
+    return '';
+  }
+
+  const characters = Array.from(singleLine);
+  const clipped =
+    characters.length > WELCOME_PURPOSE_MAX_LENGTH
+      ? `${characters.slice(0, WELCOME_PURPOSE_MAX_LENGTH - 1).join('').trimEnd()}…`
+      : singleLine;
+
+  return `\nPurpose: ${clipped}`;
+}
+
 export type WelcomeTemplate = {
   /** Exactly one question so the welcome stays a single, calm prompt. */
   question: string;
@@ -81,6 +100,7 @@ export function welcomeTemplateFor(
 
 export function buildWelcomeContent(input: {
   channelName?: string | null;
+  purpose?: string | null;
   pluginName?: string | null;
   template: WelcomeTemplate;
 }): string {
@@ -88,8 +108,9 @@ export function buildWelcomeContent(input: {
     ? `Welcome to #${input.channelName}.`
     : 'Welcome to Orbit.';
   const context = input.pluginName ? ` ${input.pluginName} is here for context.` : '';
+  const purpose = input.channelName ? welcomePurposeLine(input.purpose) : '';
 
-  return `${intro}${context}\n\n${input.template.question}`;
+  return `${intro}${context}${purpose}\n\n${input.template.question}`;
 }
 
 export function welcomeEnabled(
@@ -112,6 +133,7 @@ export async function ensureWelcomeMessage(input: {
   conversationId: number;
   trigger: WelcomeTrigger;
   channelName?: string | null;
+  purpose?: string | null;
   pluginId?: string | null;
   pluginName?: string | null;
   aiConfigured: boolean;
@@ -139,6 +161,7 @@ export async function ensureWelcomeMessage(input: {
     'assistant',
     buildWelcomeContent({
       channelName: input.channelName,
+      purpose: input.purpose,
       pluginName: input.pluginName,
       template,
     }),

@@ -129,6 +129,7 @@ type BuddySoulState = BuddySoul & { buddyId: string };
 export type ChannelChatHeader = {
   id: string;
   name: string;
+  purpose?: string | null;
   conversationId: number;
   pluginName: string | null;
 };
@@ -519,6 +520,7 @@ export function AgentChatView({
       projectId: selectedProject?.id ?? WORKSPACE_PROJECT_ID,
       projectLabel: selectedProject?.label ?? WORKSPACE_PROJECT_LABEL,
       creatorMode: allowCreatorMode && creatorMode,
+      channelPurpose: channel?.purpose ?? null,
     }),
   });
   const {

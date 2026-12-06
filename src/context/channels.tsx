@@ -16,6 +16,7 @@ import {
   getChannelStore,
   type Channel,
   type ChannelInput,
+  type ChannelUpdateInput,
 } from '@/lib/channels';
 
 type ChannelsContextValue = {
@@ -29,6 +30,10 @@ type ChannelsContextValue = {
     preferredName: string
   ) => Promise<Channel>;
   renameChannel: (channelId: string, name: string) => Promise<Channel>;
+  updateChannel: (
+    channelId: string,
+    input: ChannelUpdateInput
+  ) => Promise<Channel>;
   setChannelMuted: (
     channelId: string,
     muted: boolean
@@ -59,6 +64,7 @@ const FALLBACK_VALUE: ChannelsContextValue = {
   createChannel: unavailable,
   createChannelForPlugin: unavailable,
   renameChannel: unavailable,
+  updateChannel: unavailable,
   setChannelMuted: unavailable,
   setChannelPlugin: unavailable,
   archiveChannel: unavailable,
@@ -210,6 +216,19 @@ export function ChannelsProvider({ children }: PropsWithChildren) {
     [db, refresh, userId]
   );
 
+  const updateChannel = useCallback(
+    async (channelId: string, input: ChannelUpdateInput) => {
+      if (userId === undefined) {
+        return unavailable();
+      }
+
+      const channel = await getChannelStore(db).updateChannel(userId, channelId, input);
+      await refresh();
+      return channel;
+    },
+    [db, refresh, userId]
+  );
+
   const setChannelMuted = useCallback(
     async (channelId: string, muted: boolean) => {
       if (userId === undefined) {
@@ -279,6 +298,7 @@ export function ChannelsProvider({ children }: PropsWithChildren) {
       createChannel,
       createChannelForPlugin,
       renameChannel,
+      updateChannel,
       setChannelMuted,
       setChannelPlugin,
       archiveChannel,
@@ -295,6 +315,7 @@ export function ChannelsProvider({ children }: PropsWithChildren) {
       ready,
       refresh,
       renameChannel,
+      updateChannel,
       setChannelMuted,
       setChannelPlugin,
       visibleChannels,
