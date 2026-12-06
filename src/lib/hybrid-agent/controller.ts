@@ -60,6 +60,7 @@ import {
   resolveBudget,
 } from '../agent-runtime/budgets';
 import { hashChain } from '../agent-runtime/hash';
+import { hasActiveGrant } from '../agent-runtime/grants';
 import {
   beginAgentTaskAttempt,
   claimAgentTask,
@@ -71,7 +72,6 @@ import {
 import type {
   AgentTaskStatus,
   AgentTaskVerification,
-  CapabilityGrant,
   CapabilityPlanCall,
   RuntimeFileExport,
   RuntimeToolCall,
@@ -443,14 +443,11 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
     } as Parameters<typeof updateAgentTaskStatus>[3]);
   };
 
-  const isGranted = (grant: CapabilityGrant): boolean =>
-    (grant.status ?? 'active') !== 'revoked' && (!grant.expiresAt || grant.expiresAt > Date.now());
-
   const allowedTool = (toolName: string): boolean => {
     if (!agentToolRegistry.get(toolName)) return false;
     if (!isToolAllowedForAgent(agentConfig, toolName)) return false;
     if (input.grants) {
-      return input.grants.some((grant) => grant.toolName === toolName && isGranted(grant));
+      return hasActiveGrant(input.grants, toolName);
     }
     return true;
   };

@@ -1,6 +1,7 @@
 import { agentToolRegistry } from '../ai/tool-registry';
 import type { AgentConfig } from '../agent-settings';
 import { isToolAllowedForAgent } from '../agent-settings';
+import { hasActiveGrant } from '../agent-runtime/grants';
 import type { CapabilityGrant } from '../agent-runtime/types';
 
 import type { CapabilityDescriptor, HybridRiskLevel } from './types';
@@ -69,7 +70,7 @@ export function buildCapabilityCatalog(input: {
   for (const descriptor of descriptors) {
     const name = descriptor.definition.name;
     if (input.agentConfig && !isToolAllowedForAgent(input.agentConfig, name)) continue;
-    if (input.grants && !input.grants.some((grant) => grant.toolName === name)) continue;
+    if (input.grants && !hasActiveGrant(input.grants, name)) continue;
 
     const source = descriptor.meta?.source;
     const kind =
