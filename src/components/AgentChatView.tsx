@@ -1371,7 +1371,7 @@ export function AgentChatView({
         {isSending && liveToolEvents.length > 0 ? <ToolStatusList events={liveToolEvents} /> : null}
         <AgentActivityTimeline
           records={activity}
-          onOpenPermissions={() => router.navigate('/permissions')}
+          onOpenPermissions={() => router.navigate('/permissions?tab=activity' as Href)}
         />
         {isGenerating && !streamedText ? (
           <View accessibilityLiveRegion="polite">
