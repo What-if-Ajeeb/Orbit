@@ -224,6 +224,20 @@ const SCHEMA = `
     PRIMARY KEY (skill_id, version)
   );
 
+  CREATE TABLE skill_lifecycle_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    skill_id TEXT NOT NULL,
+    version TEXT NOT NULL DEFAULT '',
+    event TEXT NOT NULL,
+    previous_version TEXT,
+    actor TEXT NOT NULL DEFAULT 'user',
+    detail_json TEXT NOT NULL DEFAULT '{}',
+    created_at INTEGER NOT NULL
+  );
+
+  CREATE INDEX idx_skill_lifecycle_skill
+    ON skill_lifecycle_events (skill_id, created_at DESC);
+
   CREATE TABLE subagent_grants (
     id TEXT PRIMARY KEY,
     user_id INTEGER NOT NULL,

@@ -41,7 +41,7 @@ describe('database migration', () => {
     expect(sql).toContain('CREATE TABLE IF NOT EXISTS trash_items');
     expect(sql).toContain('CREATE TABLE IF NOT EXISTS active_operations');
     expect(sql).toContain('CREATE TABLE IF NOT EXISTS agent_actions');
-    expect(sql).toContain('PRAGMA user_version = 25');
+    expect(sql).toContain('PRAGMA user_version = 26');
     expect(sql).not.toContain('PRAGMA user_version = 15');
   });
 
@@ -56,7 +56,7 @@ describe('database migration', () => {
     expect(sql).toContain('ALTER TABLE conversations ADD COLUMN agent_id TEXT');
     expect(sql).toContain("UPDATE conversations SET agent_id = 'master'");
     expect(sql).toContain('CREATE TABLE IF NOT EXISTS agent_configs');
-    expect(sql).toContain('PRAGMA user_version = 25');
+    expect(sql).toContain('PRAGMA user_version = 26');
   });
 
   it('adds agent action cards when upgrading from v14', async () => {
@@ -68,7 +68,7 @@ describe('database migration', () => {
 
     expect(sql).toContain('CREATE TABLE IF NOT EXISTS agent_actions');
     expect(sql).toContain('CREATE INDEX IF NOT EXISTS idx_agent_actions_user_updated');
-    expect(sql).toContain('PRAGMA user_version = 25');
+    expect(sql).toContain('PRAGMA user_version = 26');
   });
 
   it('adds durable agent tables and workflow links when upgrading from v15', async () => {
@@ -88,7 +88,7 @@ describe('database migration', () => {
     expect(sql).toContain('ALTER TABLE workflow_runs ADD COLUMN agent_task_id TEXT');
     expect(sql).toContain('ALTER TABLE workflow_runs ADD COLUMN schedule_id TEXT');
     expect(sql).toContain('CREATE INDEX IF NOT EXISTS idx_workflow_runs_agent_task');
-    expect(sql).toContain('PRAGMA user_version = 25');
+    expect(sql).toContain('PRAGMA user_version = 26');
   });
 
   it('adds the local Orbit Calendar when upgrading from v24', async () => {
@@ -105,7 +105,7 @@ describe('database migration', () => {
     expect(sql).toContain('UPDATE agent_configs');
     expect(sql).toContain("UNION SELECT 'calendar_search'");
     expect(sql).toContain("UNION SELECT 'calendar_delete'");
-    expect(sql).toContain('PRAGMA user_version = 25');
+    expect(sql).toContain('PRAGMA user_version = 26');
   });
 
   it('builds the complete current schema on a fresh install', async () => {
@@ -126,7 +126,20 @@ describe('database migration', () => {
     expect(sql).toContain('CREATE TABLE IF NOT EXISTS monitor_source_status');
     expect(sql).toContain('CREATE TABLE IF NOT EXISTS monitor_briefs');
     expect(sql).toContain('CREATE TABLE IF NOT EXISTS calendar_events');
-    expect(sql).toContain('PRAGMA user_version = 25');
+    expect(sql).toContain('CREATE TABLE IF NOT EXISTS skill_lifecycle_events');
+    expect(sql).toContain('PRAGMA user_version = 26');
+  });
+
+  it('adds durable skill lifecycle history when upgrading from v25', async () => {
+    const { db, executed } = migrationDb(25);
+
+    await migrateDb(db);
+
+    const sql = executed.join('\n');
+
+    expect(sql).toContain('CREATE TABLE IF NOT EXISTS skill_lifecycle_events');
+    expect(sql).toContain('CREATE INDEX IF NOT EXISTS idx_skill_lifecycle_skill');
+    expect(sql).toContain('PRAGMA user_version = 26');
   });
 
   it('adds hybrid agent columns and ledgers when upgrading from v16', async () => {
@@ -156,7 +169,7 @@ describe('database migration', () => {
     expect(sql).toContain('CREATE INDEX IF NOT EXISTS idx_hybrid_audit_trace_created');
     expect(sql).toContain('CREATE TABLE IF NOT EXISTS skill_evaluations');
     expect(sql).toContain('CREATE INDEX IF NOT EXISTS idx_skill_evaluations_skill_version');
-    expect(sql).toContain('PRAGMA user_version = 25');
+    expect(sql).toContain('PRAGMA user_version = 26');
   });
 
   it('skips additive ALTERs when the v17 columns are already present', async () => {
@@ -191,7 +204,7 @@ describe('database migration', () => {
     expect(sql).toContain('CREATE TABLE IF NOT EXISTS hermes_memory_writes');
     expect(sql).toContain('CREATE INDEX IF NOT EXISTS idx_hermes_memory_writes_user_state');
     expect(sql).toContain('CREATE INDEX IF NOT EXISTS idx_hermes_memory_writes_fingerprint');
-    expect(sql).toContain('PRAGMA user_version = 25');
+    expect(sql).toContain('PRAGMA user_version = 26');
   });
 
   it('adds artifact key-value storage when upgrading from v18', async () => {
@@ -207,7 +220,7 @@ describe('database migration', () => {
       'FOREIGN KEY (artifact_id) REFERENCES artifacts (id) ON DELETE CASCADE'
     );
     expect(sql).toContain('FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE');
-    expect(sql).toContain('PRAGMA user_version = 25');
+    expect(sql).toContain('PRAGMA user_version = 26');
   });
 
   it('adds Buddy companion ledger tables when upgrading from v19', async () => {
@@ -225,7 +238,7 @@ describe('database migration', () => {
     expect(sql).toContain('CREATE TABLE IF NOT EXISTS buddy_achievements');
     expect(sql).toContain('CREATE TABLE IF NOT EXISTS buddy_character_unlocks');
     expect(sql).toContain('CREATE TABLE IF NOT EXISTS buddy_customization');
-    expect(sql).toContain('PRAGMA user_version = 25');
+    expect(sql).toContain('PRAGMA user_version = 26');
   });
 
   it('adds the turn idempotency key when upgrading from v20', async () => {
@@ -238,7 +251,7 @@ describe('database migration', () => {
     expect(sql).toContain('ALTER TABLE messages ADD COLUMN turn_key TEXT');
     expect(sql).toContain('CREATE UNIQUE INDEX IF NOT EXISTS idx_messages_turn_key');
     expect(sql).toContain('WHERE turn_key IS NOT NULL');
-    expect(mocks.execAsync).toHaveBeenCalledWith(expect.stringContaining('PRAGMA user_version = 25'));
+    expect(mocks.execAsync).toHaveBeenCalledWith(expect.stringContaining('PRAGMA user_version = 26'));
   });
 
   it('skips the turn-key ALTER when the column already exists', async () => {
@@ -250,7 +263,7 @@ describe('database migration', () => {
   });
 
   it('does nothing when the schema is already current', async () => {
-    const { db, executed } = migrationDb(25);
+    const { db, executed } = migrationDb(26);
 
     await migrateDb(db);
 
