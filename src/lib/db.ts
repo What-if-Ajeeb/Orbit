@@ -837,6 +837,8 @@ export async function migrateDbIfNeeded(
         ON agent_activity (user_id, created_at DESC);
       CREATE INDEX IF NOT EXISTS idx_agent_activity_conversation
         ON agent_activity (user_id, conversation_id, sequence DESC);
+      CREATE INDEX IF NOT EXISTS idx_agent_activity_agent
+        ON agent_activity (user_id, agent_id, sequence DESC);
       CREATE INDEX IF NOT EXISTS idx_agent_activity_request
         ON agent_activity (request_id);
 

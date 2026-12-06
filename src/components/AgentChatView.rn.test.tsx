@@ -285,6 +285,7 @@ jest.mock('@/lib/ai/agent', () => ({
 jest.mock('@/lib/permissions', () => ({
   permissionManager: {
     getActivity: jest.fn(async () => []),
+    getActivityForAgent: jest.fn(async () => []),
     getState: jest.fn(() => ({ stoppedAgents: [] })),
     subscribe: jest.fn(() => jest.fn()),
     stopAgent: jest.fn(async () => ({
