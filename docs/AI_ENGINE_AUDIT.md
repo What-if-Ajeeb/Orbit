@@ -317,11 +317,26 @@ modified and remain green.
 
 ## 8. Follow-ups after this phase
 
-- Add committed prompt fixtures per surface and fail CI on drift.
-- Add `wakeAgent` pre-check and `[SILENT]` to the scheduled monitoring path.
-- Add proposal history and rollback for agent-authored skills (the current
-  screen lists pending and active only).
-- Add exact-entry memory patch conflict checks if the memory UI exposes
-  `patch`.
-- Evaluate a single event-sourced session log only if the two-ledger split
-  becomes a demonstrated correctness problem.
+Completed:
+
+- **Prompt fixtures.** `src/lib/hermes/prompt-fixtures.test.ts` commits the
+  chat and scheduled-run prompt contracts (tier order, fingerprint, snapshot id,
+  bounded length and system hash). Any prompt drift fails Vitest.
+- **Scheduled wake pre-check and `[SILENT]`.** A schedule may set
+  `wake: { type: 'monitor-open-items', source? }`; `shouldWakeScheduledRun()`
+  skips the model when no monitoring item is open. A verified reply starting
+  with `[SILENT]` records `delivery.suppressed` and sends no review
+  notification. The monitoring AI note treats `[SILENT]` as no note while the
+  deterministic brief is unchanged.
+- **Skill proposal history and rollback.** `skill_lifecycle_events` (v26)
+  records proposed/approved/rejected/enabled/disabled/rolled_back decisions
+  even after a rejected proposal row is deleted. Settings → Skills can pause,
+  re-enable, and roll an active agent skill back to its previous immutable
+  version.
+
+Still deferred:
+
+- Exact-entry memory patch conflict checks. The current memory tools expose
+  remember/recall/forget only, so there is no patch surface to guard.
+- A single event-sourced session log. Keep the current two-ledger split unless
+  it becomes a demonstrated correctness problem.
