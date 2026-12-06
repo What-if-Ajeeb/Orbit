@@ -4,10 +4,12 @@ import { stableJson } from '../agent-runtime/hash';
 import { runInTransaction } from '../db-transaction';
 import {
   activateSkillVersion,
+  rollbackSkillVersion,
   saveSkillManifestVersion,
   type SkillVersionTransition,
 } from '../skills';
 
+import { recordSkillLifecycleEvent } from './history';
 import {
   lintSkillManifest,
   parseSkillManifest,
@@ -38,10 +40,14 @@ export type SkillProposal = {
   proposedAt: number;
 };
 
-export type AgentSkillStatus = 'pending' | 'active';
+export type AgentSkillStatus = 'pending' | 'active' | 'disabled';
 
 /** A proposal plus its lifecycle state, for the approval surface. */
-export type AgentSkillSummary = SkillProposal & { status: AgentSkillStatus };
+export type AgentSkillSummary = SkillProposal & {
+  status: AgentSkillStatus;
+  /** True when an older immutable version exists to roll back to. */
+  canRollback: boolean;
+};
 
 type SkillRow = {
   id: string;
@@ -155,6 +161,18 @@ export async function stageSkillProposal(
     await saveSkillManifestVersion(db, manifest, 'agent_proposed');
   });
 
+  await recordSkillLifecycleEvent(db, {
+    skillId: manifest.id,
+    version: manifest.version,
+    event: 'proposed',
+    actor: 'agent',
+    detail: {
+      ...(input.agentId ? { agentId: input.agentId } : {}),
+      ...(input.taskId ? { taskId: input.taskId } : {}),
+    },
+    now,
+  });
+
   return {
     proposal: proposalFrom(
       {
@@ -185,12 +203,22 @@ type AgentSkillRow = SkillRow & {
   manifest: string;
   source: string;
   version_created_at: number;
+  ever_approved: number;
+  older_versions: number;
 };
 
 async function readAgentSkillRows(db: SQLiteDatabase): Promise<AgentSkillRow[]> {
   return (await db.getAllAsync(
     `SELECT s.id, s.version, s.name, s.description, s.enabled, s.auto_load, s.created_at,
-            v.manifest, v.source, v.created_at AS version_created_at
+            v.manifest, v.source, v.created_at AS version_created_at,
+            EXISTS(
+              SELECT 1 FROM skill_lifecycle_events AS e
+              WHERE e.skill_id = s.id AND e.event = 'approved'
+            ) AS ever_approved,
+            (
+              SELECT COUNT(*) FROM skill_versions AS older
+              WHERE older.skill_id = s.id AND older.created_at < v.created_at
+            ) AS older_versions
      FROM skills AS s
      JOIN skill_versions AS v
        ON v.skill_id = s.id AND v.version = s.version
@@ -204,9 +232,13 @@ function summaryFrom(row: AgentSkillRow): AgentSkillSummary | null {
   const manifest = parseProposalManifest(row.manifest);
   if (!manifest) return null;
 
+  const status: AgentSkillStatus =
+    row.enabled === 1 ? 'active' : row.ever_approved === 1 ? 'disabled' : 'pending';
+
   return {
     ...proposalFrom(row, manifest, row.version_created_at),
-    status: row.enabled === 1 ? 'active' : 'pending',
+    status,
+    canRollback: Number(row.older_versions ?? 0) > 0,
   };
 }
 
@@ -256,7 +288,15 @@ export async function approveSkillProposal(
     throw new Error(`Skill ${skillId} is not an agent proposal.`);
   }
 
-  return activateSkillVersion(db, skillId, row.version);
+  const transition = await activateSkillVersion(db, skillId, row.version);
+  await recordSkillLifecycleEvent(db, {
+    skillId,
+    version: transition.version,
+    event: 'approved',
+    previousVersion: transition.previousVersion,
+    actor: 'user',
+  });
+  return transition;
 }
 
 /** Deletes a pending proposal without touching active skills. */
@@ -287,5 +327,78 @@ export async function rejectSkillProposal(
     await db.runAsync('DELETE FROM skills WHERE id = ? AND enabled = 0', skillId);
   });
 
+  await recordSkillLifecycleEvent(db, {
+    skillId,
+    version: row.version,
+    event: 'rejected',
+    actor: 'user',
+  });
+
   return true;
+}
+
+/**
+ * User-controlled pause for an approved agent skill. The immutable version and
+ * its history stay in place; the skill simply stops being available to the
+ * agent until the user enables it again.
+ */
+export async function setAgentSkillEnabled(
+  db: SQLiteDatabase,
+  skillId: string,
+  enabled: boolean
+): Promise<boolean> {
+  const row = (await db.getFirstAsync(
+    `SELECT s.version, s.enabled, v.source
+     FROM skills AS s
+     JOIN skill_versions AS v ON v.skill_id = s.id AND v.version = s.version
+     WHERE s.id = ?`,
+    skillId
+  )) as { version: string; enabled: number; source: string } | null;
+
+  if (!row || row.source !== 'agent_proposed') return false;
+  if ((row.enabled === 1) === enabled) return false;
+
+  await db.runAsync(
+    'UPDATE skills SET enabled = ?, updated_at = ? WHERE id = ?',
+    enabled ? 1 : 0,
+    Date.now(),
+    skillId
+  );
+  await recordSkillLifecycleEvent(db, {
+    skillId,
+    version: row.version,
+    event: enabled ? 'enabled' : 'disabled',
+    actor: 'user',
+  });
+  return true;
+}
+
+/** Rolls an active agent skill back to its previous immutable version. */
+export async function rollbackAgentSkill(
+  db: SQLiteDatabase,
+  skillId: string
+): Promise<SkillVersionTransition> {
+  const row = (await db.getFirstAsync(
+    `SELECT s.version, s.enabled, v.source
+     FROM skills AS s
+     JOIN skill_versions AS v ON v.skill_id = s.id AND v.version = s.version
+     WHERE s.id = ?`,
+    skillId
+  )) as { version: string; enabled: number; source: string } | null;
+
+  if (!row) throw new Error(`Skill ${skillId} was not found.`);
+  if (row.source !== 'agent_proposed') {
+    throw new Error(`Skill ${skillId} is not an agent skill.`);
+  }
+  if (row.enabled !== 1) throw new Error(`Skill ${skillId} is not active.`);
+
+  const transition = await rollbackSkillVersion(db, skillId);
+  await recordSkillLifecycleEvent(db, {
+    skillId,
+    version: transition.version,
+    event: 'rolled_back',
+    previousVersion: transition.previousVersion,
+    actor: 'user',
+  });
+  return transition;
 }

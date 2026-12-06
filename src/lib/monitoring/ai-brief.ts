@@ -36,7 +36,7 @@ export async function buildBriefSummary(input: {
         {
           role: 'system',
           content:
-            'Write at most two calm sentences that point to the most important item in this verified Orbit monitoring list. Use only the items listed. Do not add facts, deadlines, people or statuses that are not present. Do not claim any action was taken. This note is a suggestion, not a verified summary.',
+            'Write at most two calm sentences that point to the most important item in this verified Orbit monitoring list. Use only the items listed. Do not add facts, deadlines, people or statuses that are not present. Do not claim any action was taken. This note is a suggestion, not a verified summary. If nothing in the list is worth surfacing, reply exactly [SILENT] and nothing else.',
         },
         { role: 'user', content: verified },
       ],
@@ -45,7 +45,10 @@ export async function buildBriefSummary(input: {
     );
 
     const text = turn.text?.trim();
-    return text ? { text, usedAi: true } : { text: '', usedAi: false };
+    if (!text || text.startsWith('[SILENT]')) {
+      return { text: '', usedAi: false };
+    }
+    return { text, usedAi: true };
   } catch (error) {
     console.warn('AI brief note failed; the verified brief is unchanged.', error);
     return { text: '', usedAi: false };

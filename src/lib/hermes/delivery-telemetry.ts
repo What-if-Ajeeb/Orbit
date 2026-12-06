@@ -5,7 +5,15 @@ import { recordHybridEvent } from '../hybrid-agent/audit';
 
 import type { ProviderErrorKind } from './types';
 
-export type DeliveryStage = 'queued' | 'started' | 'delivered' | 'failed';
+export type DeliveryStage =
+  | 'queued'
+  | 'started'
+  | 'delivered'
+  | 'failed'
+  /** The run finished, but the reply carried the `[SILENT]` marker. */
+  | 'suppressed'
+  /** A deterministic wake pre-check decided the agent should not run. */
+  | 'skipped';
 
 /** Stable trace key for one claimed schedule, reused across all four stages. */
 export function deliveryTraceId(scheduleId: string, owner: string): string {

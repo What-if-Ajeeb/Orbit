@@ -1,12 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { saveSkillManifestVersion } from '../skills';
 import { createTestDatabase, type TestDatabase } from '../testing/node-sqlite';
 
+import { listRecentAgentSkillLifecycleEvents, listSkillLifecycleEvents } from './history';
 import {
   approveSkillProposal,
   listAgentAuthoredSkills,
   listSkillProposals,
   rejectSkillProposal,
+  rollbackAgentSkill,
+  setAgentSkillEnabled,
   stageSkillProposal,
 } from './proposals';
 
@@ -146,6 +150,56 @@ describe('agent-authored skill proposals', () => {
         userId: 1,
       })
     ).rejects.toThrow(/enabled: true/);
+  });
+
+  it('records proposal decisions and supports disable, enable and rollback', async () => {
+    db = createTestDatabase();
+    await stageSkillProposal(db, {
+      manifest: manifest(),
+      userId: 1,
+      agentId: 'master',
+      taskId: 'task-1',
+    });
+    await approveSkillProposal(db, 'skill_agent_weekly_review');
+
+    expect((await listSkillLifecycleEvents(db, 'skill_agent_weekly_review')).map((event) => event.event))
+      .toEqual(['approved', 'proposed']);
+
+    expect(await setAgentSkillEnabled(db, 'skill_agent_weekly_review', false)).toBe(true);
+    expect(await listAgentAuthoredSkills(db)).toMatchObject([
+      { skillId: 'skill_agent_weekly_review', status: 'disabled' },
+    ]);
+    expect(await listSkillProposals(db)).toEqual([]);
+
+    expect(await setAgentSkillEnabled(db, 'skill_agent_weekly_review', true)).toBe(true);
+    expect(await listAgentAuthoredSkills(db)).toMatchObject([
+      { skillId: 'skill_agent_weekly_review', status: 'active' },
+    ]);
+
+    await db.runAsync(
+      'UPDATE skill_versions SET created_at = ? WHERE skill_id = ? AND version = ?',
+      Date.now() - 60_000,
+      'skill_agent_weekly_review',
+      '1.0.0'
+    );
+    await saveSkillManifestVersion(db, manifest({ version: '2.0.0' }) as never, 'agent_proposed');
+    await db.runAsync(
+      'UPDATE skills SET version = ?, updated_at = ? WHERE id = ?',
+      '2.0.0',
+      Date.now(),
+      'skill_agent_weekly_review'
+    );
+
+    const active = await listAgentAuthoredSkills(db);
+    expect(active[0]).toMatchObject({ version: '2.0.0', status: 'active', canRollback: true });
+
+    const transition = await rollbackAgentSkill(db, 'skill_agent_weekly_review');
+    expect(transition).toMatchObject({ version: '1.0.0', state: 'rolled_back' });
+
+    const events = await listRecentAgentSkillLifecycleEvents(db);
+    expect(events.map((event) => event.event)).toEqual(
+      expect.arrayContaining(['rolled_back', 'enabled', 'disabled', 'approved', 'proposed'])
+    );
   });
 
   it('fails closed when the proposal id already exists', async () => {

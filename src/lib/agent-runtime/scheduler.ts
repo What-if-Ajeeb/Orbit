@@ -19,6 +19,7 @@ import { runWorkflow, WorkflowStore } from '../workflows';
 
 import { defineRecoveryTask, registerRecoveryTask } from './background-task-runtime';
 import { runAgentTurn } from './orchestrator';
+import { isSilentReply, SILENT_REPLY_MARKER } from './silent-reply';
 import {
   claimAgentTask,
   claimDueAgentTaskSchedules,
@@ -29,6 +30,7 @@ import {
 } from './task-manager';
 import type { AgentBudget, AgentTaskSchedule, CapabilityGrant } from './types';
 import { hashChain } from './hash';
+import { shouldWakeScheduledRun } from './wake-check';
 
 export const AGENT_RECOVERY_TASK_NAME = 'orbit-agent-recovery';
 export const MIN_BACKGROUND_INTERVAL_MINUTES = 15;
@@ -155,6 +157,25 @@ async function executeSchedule(
     return;
   }
 
+  const wake = await shouldWakeScheduledRun(db, schedule);
+  if (!wake.wake) {
+    await recordDeliveryEvent(db, {
+      traceId: deliveryTraceId(schedule.id, owner),
+      scheduleId: schedule.id,
+      userId: schedule.userId,
+      stage: 'skipped',
+      contentHash: deliveryContentHash(schedule.title),
+    });
+    await completeAgentTaskSchedule(db, schedule.id, {
+      completedAt: Date.now(),
+      nextRunAt: schedule.intervalMs
+        ? schedule.nextRunAt + schedule.intervalMs
+        : Date.now(),
+      disable: !schedule.intervalMs,
+    });
+    return;
+  }
+
   if (schedule.ownerType === 'workflow') {
     await executeWorkflowSchedule(db, schedule, owner, user.name);
     return;
@@ -203,10 +224,14 @@ async function executeSchedule(
     return;
   }
 
-  const instruction = stringValue(
+  const baseInstruction = stringValue(
     schedule.input.instruction ?? schedule.input.text,
     schedule.title
   );
+  const instruction =
+    schedule.input.allowSilent === true
+      ? `${baseInstruction}\n\nIf nothing needs the user's attention, reply exactly ${SILENT_REPLY_MARKER} and nothing else.`
+      : baseInstruction;
   const conversationId = numberValue(schedule.input.conversationId, 0);
   const conversation =
     conversationId > 0
@@ -260,12 +285,13 @@ async function executeSchedule(
     });
 
     const completed = result.status === 'completed' && result.verification.verified;
+    const silent = completed && isSilentReply(result.reply);
     await recordDeliveryEvent(db, {
       traceId,
       scheduleId: schedule.id,
       userId: schedule.userId,
       taskId: task.id,
-      stage: completed ? 'delivered' : 'failed',
+      stage: silent ? 'suppressed' : completed ? 'delivered' : 'failed',
       bundleIds: skillBundleIds,
       contentHash: deliveryContentHash(result.reply),
       status: result.status,
@@ -276,7 +302,11 @@ async function executeSchedule(
     // Verified work still stops at review. Completing it is the user's call.
     await updateAgentTaskStatus(db, task.id, 'needs_review', {
       phase: 'verify',
-      result: { reply: result.reply, taskId: result.taskId },
+      result: {
+        reply: result.reply,
+        taskId: result.taskId,
+        ...(silent ? { silent: true } : {}),
+      },
       verification: result.verification,
       error: completed ? null : 'The scheduled run did not return verified completion.',
       finishedAt: Date.now(),
@@ -284,7 +314,7 @@ async function executeSchedule(
       leaseUntil: null,
     });
 
-    if (completed) {
+    if (completed && !silent) {
       void notifyTaskReadyForReview({
         id: task.id,
         title: schedule.title || task.title,

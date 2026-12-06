@@ -1,0 +1,37 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`committed prompt fixtures > keeps the chat prompt contract stable 1`] = `
+{
+  "fingerprint": "027a8bdb08831dfd8a3ea392022c9a505a5ed795faf3ddb268557b52c3c4cec9",
+  "snapshotId": "027a8bdb08831dfd",
+  "systemHash": "d743e559698d36190ac0a60592bac1f5775e1ec9c2a621a24329e8b3969ecd0a",
+  "systemLength": 6513,
+  "tiers": [
+    "identity",
+    "context",
+    "memory",
+    "volatile",
+    "toolsets",
+    "skill-index",
+    "session-search",
+  ],
+}
+`;
+
+exports[`committed prompt fixtures > keeps the scheduled-run prompt contract stable 1`] = `
+{
+  "fingerprint": "65793aa9729caded7d2228a3eb6610ae42de15da6898ff2d05f205be34fc1da4",
+  "snapshotId": "65793aa9729caded",
+  "systemHash": "41614b7b0f22f4eada0fee95a134cbfbae129626c18b8d3f722dc7c231cd9184",
+  "systemLength": 6511,
+  "tiers": [
+    "identity",
+    "context",
+    "memory",
+    "volatile",
+    "toolsets",
+    "skill-index",
+    "skill-bundles",
+  ],
+}
+`;

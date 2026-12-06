@@ -32,7 +32,7 @@ export async function migrateDbIfNeeded(
   db: SQLiteDatabase,
   options: DbMigrationOptions = {}
 ): Promise<void> {
-  const DATABASE_VERSION = 25;
+  const DATABASE_VERSION = 26;
 
   const result = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
   let currentDbVersion = result?.user_version ?? 0;
@@ -1660,6 +1660,27 @@ export async function migrateDbIfNeeded(
     `);
 
     currentDbVersion = 25;
+  }
+
+  if (currentDbVersion === 25) {
+    // Agent-authored skill decisions are durable even when the proposal row is
+    // rejected and deleted. The table intentionally has no foreign key.
+    await db.execAsync(`
+      CREATE TABLE IF NOT EXISTS skill_lifecycle_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        skill_id TEXT NOT NULL,
+        version TEXT NOT NULL DEFAULT '',
+        event TEXT NOT NULL,
+        previous_version TEXT,
+        actor TEXT NOT NULL DEFAULT 'user',
+        detail_json TEXT NOT NULL DEFAULT '{}',
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_skill_lifecycle_skill
+        ON skill_lifecycle_events (skill_id, created_at DESC);
+    `);
+
+    currentDbVersion = 26;
   }
 
   if (currentDbVersion !== DATABASE_VERSION) {
