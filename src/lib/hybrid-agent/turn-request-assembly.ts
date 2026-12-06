@@ -1,6 +1,7 @@
 import { userContentWithAttachmentFallback } from '../ai/attachment-content';
 import type { LlmAttachment, LlmMessage, LlmToolDefinition } from '../ai/types';
 import type { RuntimeHistoryItem } from '../agent-runtime/types';
+import { pluginToolNamespace } from '../plugins/tools';
 
 /**
  * Build the provider-local transcript. Pure: no model call, no tool execution.
@@ -36,18 +37,81 @@ export function assembleTurnMessages(input: {
 }
 
 /**
+ * Tools every channel turn may keep in strict bound-plugin mode. The list is
+ * matched against the live registry at assembly time: names that do not exist
+ * this turn (for example `ask_user`) are simply ignored, never required.
+ * `calendar_*` tools are core by prefix so future calendar tools join without
+ * another constant change.
+ */
+export const CHANNEL_CORE_TOOL_NAMES = [
+  'create_task',
+  'list_tasks',
+  'complete_task',
+  'update_task',
+  'delete_task',
+  'artifact_create',
+  'artifact_update',
+  'artifact_edit',
+  'artifact_read',
+  'artifact_append',
+  'artifact_list',
+  'calendar_search',
+  'calendar_create',
+  'calendar_update',
+  'calendar_delete',
+  'ask_user',
+] as const;
+
+const CHANNEL_CORE_TOOL_NAME_SET: ReadonlySet<string> = new Set(
+  CHANNEL_CORE_TOOL_NAMES
+);
+
+export function isChannelCoreTool(name: string): boolean {
+  return CHANNEL_CORE_TOOL_NAME_SET.has(name) || name.startsWith('calendar_');
+}
+
+export function isBoundPluginTool(name: string, pluginId: string): boolean {
+  return name.startsWith(pluginToolNamespace(pluginId));
+}
+
+/**
  * Apply session grants, agent access, and the web-search kill switch to the
  * available tool definitions. Pure filter; registration stays in the caller.
+ *
+ * `allowedTool` is the permission gate (registry presence, agent allowlist
+ * and explicit grants): channel scope never bypasses it. `selectedTool` is
+ * the optional per-turn selection layer; a bound channel's plugin tools
+ * bypass selection (but not the permission gate) so they are always present
+ * when allowed. In strict mode only bound plugin tools and the core set
+ * survive.
  */
 export function assembleTurnTools(input: {
   tools: LlmToolDefinition[];
   allowedTool?: (name: string) => boolean;
+  selectedTool?: (name: string) => boolean;
   webSearchDisabled?: boolean;
   webSearchToolName?: string;
+  channelPluginId?: string | null;
+  onlyBoundPluginTools?: boolean;
 }): LlmToolDefinition[] {
+  const namespace = input.channelPluginId
+    ? pluginToolNamespace(input.channelPluginId)
+    : null;
+
   return input.tools.filter((tool) => {
-    if (input.allowedTool && !input.allowedTool(tool.name)) return false;
     if (input.webSearchDisabled && tool.name === input.webSearchToolName) return false;
-    return true;
+    if (input.allowedTool && !input.allowedTool(tool.name)) return false;
+
+    if (!namespace) {
+      return !input.selectedTool || input.selectedTool(tool.name);
+    }
+
+    const bound = tool.name.startsWith(namespace);
+
+    if (input.onlyBoundPluginTools) {
+      return bound || isChannelCoreTool(tool.name);
+    }
+
+    return !input.selectedTool || input.selectedTool(tool.name) || bound;
   });
 }

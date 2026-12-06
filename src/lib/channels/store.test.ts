@@ -155,6 +155,39 @@ describe('SQLite channel store', () => {
     expect(cleared.name).toBe('Launch');
   });
 
+  it('stores the strict bound-plugin flag separately from other edits', async () => {
+    const store = getChannelStore(db);
+    const strict = await store.createChannel(1, {
+      name: 'Mail strict',
+      pluginId: 'mail',
+      onlyBoundPluginTools: true,
+    });
+    const relaxed = await store.createChannel(1, {
+      name: 'Mail relaxed',
+      pluginId: 'mail',
+    });
+
+    expect(strict.onlyBoundPluginTools).toBe(true);
+    expect(relaxed.onlyBoundPluginTools).toBe(false);
+
+    const toggled = await store.updateChannel(1, relaxed.id, {
+      onlyBoundPluginTools: true,
+    });
+
+    expect(toggled).toMatchObject({
+      name: 'Mail relaxed',
+      pluginId: 'mail',
+      onlyBoundPluginTools: true,
+    });
+
+    const cleared = await store.updateChannel(1, strict.id, {
+      onlyBoundPluginTools: null,
+    });
+
+    expect(cleared.onlyBoundPluginTools).toBe(false);
+    expect(cleared.pluginId).toBe('mail');
+  });
+
   it('keeps a partial edit isolated and renames the channel conversation', async () => {
     const store = getChannelStore(db);
     const channel = await store.createChannel(1, {

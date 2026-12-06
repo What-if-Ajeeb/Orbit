@@ -8,6 +8,7 @@ import {
   isValidChannelName,
   normalizeChannelIcon,
   normalizeChannelName,
+  normalizeChannelOnlyBoundPluginTools,
   normalizeChannelPluginId,
   normalizeChannelPurpose,
   type Channel,
@@ -23,6 +24,7 @@ type ChannelRow = {
   icon: string | null;
   purpose: string | null;
   plugin_id: string | null;
+  only_bound_plugin_tools: number;
   position: number;
   muted: number;
   last_read_at: number | null;
@@ -37,7 +39,8 @@ type PositionRow = { next_position: number };
 type ConversationRow = { id: number };
 
 const CHANNEL_SELECT = `
-  SELECT c.id, c.user_id, c.name, c.icon, c.purpose, c.plugin_id, c.position, c.muted,
+  SELECT c.id, c.user_id, c.name, c.icon, c.purpose, c.plugin_id,
+         c.only_bound_plugin_tools, c.position, c.muted,
          c.last_read_at, c.archived_at, c.created_at,
          conv.id AS conversation_id,
          CASE
@@ -79,6 +82,7 @@ function toChannel(row: ChannelRow): Channel {
     icon: normalizeChannelIcon(row.icon),
     purpose: normalizeChannelPurpose(row.purpose),
     pluginId: row.plugin_id,
+    onlyBoundPluginTools: normalizeChannelOnlyBoundPluginTools(row.only_bound_plugin_tools),
     position: row.position,
     muted: row.muted === 1,
     lastReadAt: row.last_read_at,
@@ -175,6 +179,9 @@ export class SqliteChannelStore {
     const name = normalizeChannelName(input.name);
     assertValidName(name);
     const pluginId = normalizeChannelPluginId(input.pluginId);
+    const onlyBoundPluginTools = normalizeChannelOnlyBoundPluginTools(
+      input.onlyBoundPluginTools
+    );
     const icon = normalizeChannelIcon(input.icon);
     const purpose = normalizeChannelPurpose(input.purpose);
 
@@ -210,15 +217,16 @@ export class SqliteChannelStore {
 
       await this.db.runAsync(
         `INSERT INTO channels
-           (id, user_id, name, icon, purpose, plugin_id, position, muted, last_read_at,
-            archived_at, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 0, NULL, NULL, ?)`,
+           (id, user_id, name, icon, purpose, plugin_id, only_bound_plugin_tools,
+            position, muted, last_read_at, archived_at, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, NULL, ?)`,
         id,
         userId,
         name,
         icon,
         purpose,
         pluginId,
+        onlyBoundPluginTools ? 1 : 0,
         position?.next_position ?? 0,
         now
       );
@@ -246,6 +254,7 @@ export class SqliteChannelStore {
     const hasIcon = input.icon !== undefined;
     const hasPurpose = input.purpose !== undefined;
     const hasPlugin = input.pluginId !== undefined;
+    const hasOnlyBoundPluginTools = input.onlyBoundPluginTools !== undefined;
     const name = hasName ? normalizeChannelName(input.name ?? '') : null;
 
     if (name !== null) {
@@ -315,6 +324,15 @@ export class SqliteChannelStore {
         await this.db.runAsync(
           'UPDATE channels SET plugin_id = ? WHERE id = ? AND user_id = ?',
           normalizeChannelPluginId(input.pluginId),
+          channelId,
+          userId
+        );
+      }
+
+      if (hasOnlyBoundPluginTools) {
+        await this.db.runAsync(
+          'UPDATE channels SET only_bound_plugin_tools = ? WHERE id = ? AND user_id = ?',
+          normalizeChannelOnlyBoundPluginTools(input.onlyBoundPluginTools) ? 1 : 0,
           channelId,
           userId
         );

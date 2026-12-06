@@ -63,7 +63,7 @@ describe('monitoring store', () => {
     ).toMatchObject({ name: 'Ajeeb' });
     expect(
       await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version')
-    ).toMatchObject({ user_version: 27 });
+    ).toMatchObject({ user_version: 28 });
   });
 
   it('upgrades the legacy monitor table without losing existing findings', async () => {

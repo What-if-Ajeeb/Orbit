@@ -173,6 +173,10 @@ export type RuntimeTurnInput = {
   channelPurpose?: string | null;
   /** Main-only compact channel index; context only, never a grant. */
   mainChannelIndex?: readonly MainChannelIndexEntry[] | null;
+  /** Plugin bound to the open channel, if any; scopes tool assembly only. */
+  channelPluginId?: string | null;
+  /** Strict bound-plugin tool scope for the open channel. */
+  onlyBoundPluginTools?: boolean;
   onTextDelta?: (delta: string) => void;
   onToolEvent?: (event: ToolExecutionEvent) => void;
   signal?: AbortSignal;

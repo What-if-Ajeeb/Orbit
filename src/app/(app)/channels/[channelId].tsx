@@ -150,6 +150,8 @@ export default function ChannelScreen() {
           id: state.channel.id,
           name: state.channel.name,
           purpose: state.channel.purpose,
+          pluginId: state.channel.pluginId,
+          onlyBoundPluginTools: state.channel.onlyBoundPluginTools,
           conversationId: state.conversationId,
           pluginName,
         }}

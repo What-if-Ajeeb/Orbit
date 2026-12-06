@@ -130,6 +130,8 @@ export type ChannelChatHeader = {
   id: string;
   name: string;
   purpose?: string | null;
+  pluginId?: string | null;
+  onlyBoundPluginTools?: boolean;
   conversationId: number;
   pluginName: string | null;
 };
@@ -528,8 +530,10 @@ export function AgentChatView({
       projectLabel: selectedProject?.label ?? WORKSPACE_PROJECT_LABEL,
       creatorMode: allowCreatorMode && creatorMode,
       channelPurpose: channel?.purpose ?? null,
-      mainChannelIndex:
+mainChannelIndex:
         includeMainChannelIndex && !channel ? (channels ?? []) : null,
+      channelPluginId: channel?.pluginId ?? null,
+      onlyBoundPluginTools: channel?.onlyBoundPluginTools === true,
     }),
   });
   const {

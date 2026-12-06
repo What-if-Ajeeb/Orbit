@@ -974,6 +974,8 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
             allowedTool,
             webSearchDisabled,
             webSearchToolName: WEB_SEARCH_TOOL_NAME,
+            channelPluginId: input.channelPluginId ?? null,
+            onlyBoundPluginTools: input.onlyBoundPluginTools === true,
           });
 
           if (input.creatorMode) {
@@ -1219,6 +1221,8 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
               allowedTool,
               webSearchDisabled,
               webSearchToolName: WEB_SEARCH_TOOL_NAME,
+              channelPluginId: input.channelPluginId ?? null,
+              onlyBoundPluginTools: input.onlyBoundPluginTools === true,
             });
           }
 

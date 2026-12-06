@@ -4,6 +4,7 @@ import {
   CHANNEL_ICON_KEYS,
   CHANNEL_PURPOSE_MAX_LENGTH,
   normalizeChannelIcon,
+  normalizeChannelOnlyBoundPluginTools,
   normalizeChannelPurpose,
 } from './types';
 
@@ -34,5 +35,15 @@ describe('channel identity values', () => {
     expect(Array.from(normalizeChannelPurpose(emoji) ?? '')).toHaveLength(
       CHANNEL_PURPOSE_MAX_LENGTH
     );
+  });
+
+  it('treats only an explicit true or stored 1 as strict tool scope', () => {
+    expect(normalizeChannelOnlyBoundPluginTools(true)).toBe(true);
+    expect(normalizeChannelOnlyBoundPluginTools(1)).toBe(true);
+    expect(normalizeChannelOnlyBoundPluginTools(false)).toBe(false);
+    expect(normalizeChannelOnlyBoundPluginTools(0)).toBe(false);
+    expect(normalizeChannelOnlyBoundPluginTools(null)).toBe(false);
+    expect(normalizeChannelOnlyBoundPluginTools(undefined)).toBe(false);
+    expect(normalizeChannelOnlyBoundPluginTools('true')).toBe(false);
   });
 });
