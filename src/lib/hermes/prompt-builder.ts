@@ -2,6 +2,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { buildSystemPrompt, type BuddyPromptContext } from '../ai/prompt';
 import { hashChain } from '../agent-runtime/hash';
+import { formatChannelPurposeSection } from '../channels/prompt';
 import { buildMemoryPromptSection } from '../memory/prompt';
 import type { SkillManifest } from '../skills/manifest';
 
@@ -45,6 +46,8 @@ export async function buildHermesPromptBundle(input: {
   agentName: string;
   now?: number;
   buddyCtx?: BuddyPromptContext;
+  /** User-written channel background; bounded and subordinated to safety. */
+  channelPurpose?: string | null;
   instructions?: string;
   memoryNotes?: string;
   verifiedResults?: string[];
@@ -122,7 +125,19 @@ export async function buildHermesPromptBundle(input: {
   const sessionText = formatSessionHits(sessionHits);
   if (sessionText) sections.push({ tier: 'session-search', text: sessionText });
 
+  // Context sits after the stable safety prompt and before tool/skill sections.
+  // A channel purpose can bias the work, but it can never grant itself tools,
+  // approvals or sandbox exceptions.
+  const channelSection = formatChannelPurposeSection(input.channelPurpose);
   let system = stablePrefix;
+  const channelIncluded =
+    channelSection !== null &&
+    stablePrefix.length + channelSection.length + 2 <= MAX_PROMPT_CHARS;
+
+  if (channelIncluded && channelSection) {
+    system = `${stablePrefix}\n\n${channelSection}`;
+  }
+
   const tiers: HermesPromptTier[] = ['identity', 'context', 'memory', 'volatile'];
   for (const section of sections) {
     if (system.length + section.text.length + 2 > MAX_PROMPT_CHARS) break;
@@ -132,6 +147,7 @@ export async function buildHermesPromptBundle(input: {
 
   const fingerprint = hashChain({
     stablePrefix,
+    ...(channelIncluded && channelSection ? { channelSection } : {}),
     memorySnapshot: snapshot.fingerprint,
     verifiedResults,
     skillEntries,
