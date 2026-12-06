@@ -21,7 +21,7 @@ const definitions: LlmToolDefinition[] = [
   },
 ];
 
-const toolCall = (id: string, name: string, args: Record<string, unknown>) => ({
+const toolCall = (id: string, name: string, args: unknown) => ({
   id,
   name,
   arguments: JSON.stringify(args),
@@ -114,5 +114,73 @@ describe('turn tool round', () => {
 
     expect(result.blocked).toBe(true);
     expect(result.messages).toHaveLength(1);
+  });
+
+  it('repairs a spelling variant instead of failing the round', async () => {
+    const execute = vi.fn(async () => ({ content: '{"ok":true}' }));
+
+    const result = await runTurnToolRound({
+      toolCalls: [toolCall('c1', 'Write_File', { path: 'a.txt' })],
+      toolDefinitions: definitions,
+      parseArguments: (raw) => JSON.parse(raw) as Record<string, unknown>,
+      execute,
+      isBlocked: () => false,
+    });
+
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(result.executed).toEqual([{ toolName: 'write_file', args: { path: 'a.txt' } }]);
+    expect(result.repairs).toEqual([{ from: 'Write_File', to: 'write_file' }]);
+    expect(result.degenerate).toBe(false);
+  });
+
+  it('flags a round where every call failed validation', async () => {
+    const execute = vi.fn(async () => ({ content: '{"ok":true}' }));
+
+    const result = await runTurnToolRound({
+      toolCalls: [
+        toolCall('c1', 'unknown_tool', {}),
+        toolCall('c2', 'write_file', { path: 42 }),
+        toolCall('c3', 'write_file', '{not json'),
+      ],
+      toolDefinitions: definitions,
+      parseArguments: (raw) => JSON.parse(raw) as Record<string, unknown>,
+      execute,
+      isBlocked: () => false,
+    });
+
+    expect(execute).not.toHaveBeenCalled();
+    expect(result.executed).toHaveLength(0);
+    expect(result.degenerate).toBe(true);
+    expect(result.messages).toHaveLength(3);
+  });
+
+  it('does not flag a round that ran at least one call', async () => {
+    const execute = vi.fn(async () => ({ content: '{"ok":true}' }));
+
+    const result = await runTurnToolRound({
+      toolCalls: [toolCall('c1', 'unknown_tool', {}), toolCall('c2', 'list_tasks', {})],
+      toolDefinitions: definitions,
+      parseArguments: (raw) => JSON.parse(raw) as Record<string, unknown>,
+      execute,
+      isBlocked: () => false,
+    });
+
+    expect(result.executed).toHaveLength(1);
+    expect(result.degenerate).toBe(false);
+  });
+
+  it('reports no repairs for an already correct round', async () => {
+    const execute = vi.fn(async () => ({ content: '{"ok":true}' }));
+
+    const result = await runTurnToolRound({
+      toolCalls: [toolCall('c1', 'list_tasks', {})],
+      toolDefinitions: definitions,
+      parseArguments: (raw) => JSON.parse(raw) as Record<string, unknown>,
+      execute,
+      isBlocked: () => false,
+    });
+
+    expect(result.repairs).toEqual([]);
+    expect(result.degenerate).toBe(false);
   });
 });

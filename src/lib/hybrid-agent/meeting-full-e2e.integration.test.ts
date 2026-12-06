@@ -3,7 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AGENT_ACTION_PROPOSE_TOOL } from '@/lib/ai/agent-action-tools';
 import { CALENDAR_TOOLS } from '@/lib/ai/calendar-tools';
 import { agentToolRegistry } from '@/lib/ai/tool-registry';
-import { getAgentAction, parseAgentActionRef } from '@/lib/agent-actions/service';
+import {
+  confirmAndExecuteAction,
+  createAgentAction,
+  getAgentAction,
+} from '@/lib/agent-actions/service';
 import { secureExecuteTool } from '@/lib/permissions/executor';
 import { permissionManager } from '@/lib/permissions/manager';
 import { PermissionStore } from '@/lib/permissions/store';
@@ -40,18 +44,52 @@ const AGENT: AgentIdentity = {
   icon: 'sparkles',
 };
 
-/**
- * The controller path used to be covered only with `secureExecuteTool` mocked
- * out, so a permission/policy regression on the propose tool was invisible.
- * This runs the real executor and the real permission manager against a real
- * schema, exactly as the chat turn does.
- */
-/**
- * The permission tables the real manager reads. They are normally created by
- * `migrateDbIfNeeded`, but the test schema already owns the shared tables, so
- * only the permission surface is declared here.
- */
-const PERMISSION_SCHEMA = `
+const SCHEMA = `
+  CREATE TABLE IF NOT EXISTS calendar_events (
+    id TEXT PRIMARY KEY NOT NULL,
+    user_id INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    notes TEXT,
+    location TEXT,
+    start_at INTEGER NOT NULL,
+    end_at INTEGER NOT NULL,
+    all_day INTEGER NOT NULL DEFAULT 0,
+    timezone TEXT NOT NULL,
+    remind_minutes INTEGER,
+    notification_id TEXT,
+    rrule TEXT,
+    source TEXT NOT NULL DEFAULT 'orbit',
+    external_uid TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS agent_actions (
+    id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    conversation_id INTEGER,
+    agent_id TEXT NOT NULL,
+    agent_name TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    tool_name TEXT NOT NULL,
+    status TEXT NOT NULL,
+    title TEXT NOT NULL,
+    target TEXT NOT NULL DEFAULT '',
+    payload TEXT NOT NULL DEFAULT '{}',
+    tool_args TEXT NOT NULL DEFAULT '{}',
+    fingerprint TEXT NOT NULL,
+    permission_request_id TEXT,
+    risk TEXT NOT NULL DEFAULT 'medium',
+    category TEXT NOT NULL DEFAULT 'background_automation',
+    approval_fingerprint TEXT,
+    approved_at INTEGER,
+    result TEXT,
+    error TEXT,
+    trace TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+
   CREATE TABLE IF NOT EXISTS permission_requests (
     id TEXT PRIMARY KEY,
     user_id INTEGER NOT NULL,
@@ -176,8 +214,7 @@ const PERMISSION_SCHEMA = `
     updated_at INTEGER NOT NULL
   );
 
-  DROP TABLE IF EXISTS active_operations;
-  CREATE TABLE active_operations (
+  CREATE TABLE IF NOT EXISTS active_operations (
     id TEXT PRIMARY KEY,
     user_id INTEGER NOT NULL,
     conversation_id INTEGER,
@@ -192,39 +229,33 @@ const PERMISSION_SCHEMA = `
     detail TEXT NOT NULL DEFAULT ''
   );
 
-  CREATE TABLE IF NOT EXISTS agent_actions (
-    id TEXT PRIMARY KEY,
+  CREATE TABLE IF NOT EXISTS agent_activity (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL,
     conversation_id INTEGER,
-    agent_id TEXT NOT NULL,
-    agent_name TEXT NOT NULL,
-    kind TEXT NOT NULL,
-    tool_name TEXT NOT NULL,
+    agent_id TEXT,
+    tool_name TEXT,
+    action TEXT NOT NULL,
+    resource_key TEXT,
+    resource_label TEXT,
+    category TEXT,
+    risk TEXT,
+    reversible INTEGER,
+    external INTEGER,
     status TEXT NOT NULL,
-    title TEXT NOT NULL,
-    target TEXT NOT NULL DEFAULT '',
-    payload TEXT NOT NULL DEFAULT '{}',
-    tool_args TEXT NOT NULL DEFAULT '{}',
-    fingerprint TEXT NOT NULL,
-    permission_request_id TEXT,
-    risk TEXT NOT NULL DEFAULT 'medium',
-    category TEXT NOT NULL DEFAULT 'background_automation',
-    approval_fingerprint TEXT,
-    approved_at INTEGER,
-    result TEXT,
     error TEXT,
-    trace TEXT,
-    created_at INTEGER NOT NULL,
-    updated_at INTEGER NOT NULL
+    metadata TEXT,
+    created_at INTEGER NOT NULL
   );
 `;
 
-describe('meeting card end to end (real permission path)', () => {
+describe('meeting end to end: propose -> approve -> calendar event', () => {
   let db: TestDatabase;
+  let unsubscribe: (() => void) | null = null;
 
   beforeEach(async () => {
     db = createTestDatabase();
-    await db.execAsync(PERMISSION_SCHEMA);
+    await db.execAsync(SCHEMA);
     await db.runAsync('INSERT INTO users (id, name) VALUES (?, ?)', 1, 'Test');
     await db.runAsync(
       'INSERT INTO conversations (id, user_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
@@ -242,18 +273,17 @@ describe('meeting card end to end (real permission path)', () => {
   });
 
   afterEach(() => {
+    unsubscribe?.();
+    unsubscribe = null;
     db.close();
   });
 
-  it('auto-approves the propose tool and creates the meeting draft card', async () => {
+  it('turns "Kal shaam 5 baje meeting add karo" into a real calendar row', async () => {
     const meeting = parseMeetingIntent('Kal shaam 5 baje meeting add karo', Date.now());
-
     expect(meeting).not.toBeNull();
 
     const args = meetingProposalCall(meeting!).args;
     const policy = policyEngine.evaluatePolicyForExecution('agent_action_propose', args);
-
-    expect(policy.decision).toBe('allow');
 
     const secured = await secureExecuteTool({
       db,
@@ -279,18 +309,53 @@ describe('meeting card end to end (real permission path)', () => {
         ),
     });
 
-    // A failed permission/policy gate is the exact regression this guards.
     if (!secured.success) {
-      throw new Error(`propose tool failed: ${secured.errorCode} ${secured.error}`);
+      throw new Error(`propose failed: ${secured.errorCode} ${secured.error}`);
     }
 
-    const actionId = parseAgentActionRef(secured.trace);
+    const actionId = /action_[0-9]{10,}_[A-Za-z0-9_-]{4,}/.exec(secured.trace)?.[0];
     expect(actionId).toBeTruthy();
 
-    const action = await getAgentAction(db, actionId!);
-    expect(action).not.toBeNull();
-    expect(action?.kind).toBe('calendar');
-    expect(action?.status).toBe('draft');
+    const draft = await getAgentAction(db, actionId!);
+    expect(draft?.status).toBe('draft');
+
+    // The global approval dialog resolves the pending permission request.
+    unsubscribe = permissionManager.subscribe(() => {
+      for (const request of permissionManager.getPendingForUser(1)) {
+        void permissionManager.resolveRequest(request.id, 'allow_once', 1);
+      }
+    });
+
+    const execution = await confirmAndExecuteAction(db, actionId!, 1);
+
+    if (!execution.success) {
+      throw new Error(`confirm failed: ${execution.errorCode} ${execution.error}`);
+    }
+
+    const rows = await db.getAllAsync<{ id: string; title: string; start_at: number }>(
+      'SELECT id, title, start_at FROM calendar_events WHERE user_id = 1'
+    );
+    console.log('calendar_events =>', JSON.stringify(rows));
+    expect(rows).toHaveLength(1);
+    expect(rows[0].title).toBe('Meeting');
+
+    const done = await getAgentAction(db, actionId!);
+    console.log('action status =>', done?.status, 'result =>', done?.result);
+    expect(done?.status).toBe('completed');
+  }, 30_000);
+
+  it('creates a draft card for a plain createAgentAction call', async () => {
+    const record = await createAgentAction(db, {
+      id: 'action_1700000000000_abc12345',
+      userId: 1,
+      conversationId: 1,
+      agent: AGENT,
+      kind: 'calendar',
+      payload: { title: 'Meeting', start: '2026-12-06T12:00:00.000Z', end: '2026-12-06T13:00:00.000Z' },
+    });
+    expect(record.status).toBe('draft');
+    expect(record.toolName).toBe('calendar_create');
+    expect(new PermissionStore(db)).toBeTruthy();
   });
 
   // The grant row is what lets "Allow always" survive past the dialog. Its

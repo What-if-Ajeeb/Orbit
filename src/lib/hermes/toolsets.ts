@@ -1,6 +1,7 @@
 import type { AgentConfig } from '../agent-settings';
 import { filterAllowedTools } from '../agent-settings';
 import { listAgentTools } from '../ai/tools';
+import { hasActiveGrant } from '../agent-runtime/grants';
 import type { CapabilityGrant } from '../agent-runtime/types';
 
 import type { ToolsetDescriptor } from './types';
@@ -20,14 +21,6 @@ const TOOLSET_RULES: { id: string; label: string; pattern: RegExp }[] = [
   { id: 'files', label: 'Files and sandbox reads', pattern: /^fs__|^sandbox_read_file|^read_file|^search_files/ },
 ];
 
-function isActiveGrant(grant: CapabilityGrant, toolName: string): boolean {
-  return (
-    grant.toolName === toolName &&
-    (grant.status ?? 'active') !== 'revoked' &&
-    (!grant.expiresAt || grant.expiresAt > Date.now())
-  );
-}
-
 export function buildToolsets(input: {
   agentConfig?: AgentConfig;
   grants?: CapabilityGrant[];
@@ -39,7 +32,7 @@ export function buildToolsets(input: {
     : registered;
   const grants = input.grants;
   const available = grants
-    ? allowed.filter((name) => grants.some((grant) => isActiveGrant(grant, name)))
+    ? allowed.filter((name) => hasActiveGrant(grants, name))
     : allowed;
 
   const descriptors = TOOLSET_RULES.map((rule) => ({
