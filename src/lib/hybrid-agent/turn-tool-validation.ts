@@ -55,9 +55,12 @@ export function repairToolName(name: unknown, validToolNames: ValidToolNames): s
 
   let cleaned = name.trim();
 
-  // Some providers leak XML attribute fragments into the name. Trim at the
-  // first unambiguous separator; never split on whitespace, because a legitimate
-  // "write file" must still normalize to `write_file`.
+  // Some providers leak XML attribute fragments into the name. Tool names never
+  // start or end with these characters, so strip them at the edges first, then
+  // trim at the first unambiguous inner separator. Never split on whitespace,
+  // because a legitimate "write file" must still normalize to `write_file`.
+  cleaned = cleaned.replace(/^[<"']+/, '').replace(/[>"']+$/, '');
+
   for (const separator of ['"', "'", '<', '>']) {
     const index = cleaned.indexOf(separator);
     if (index > 0) cleaned = cleaned.slice(0, index);

@@ -132,6 +132,8 @@ describe('tool name repair', () => {
   it('trims provider-injected XML fragments from the name', () => {
     expect(repairToolName('calendar_search" parameter="query', TOOLS)).toBe('calendar_search');
     expect(repairToolName('list_tasks>', TOOLS)).toBe('list_tasks');
+    expect(repairToolName('<list_tasks', TOOLS)).toBe('list_tasks');
+    expect(repairToolName('"calendar_search"', TOOLS)).toBe('calendar_search');
   });
 
   it('never repairs to a merely similar but different tool', () => {
