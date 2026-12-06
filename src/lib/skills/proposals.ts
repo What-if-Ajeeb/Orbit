@@ -319,19 +319,19 @@ export async function rejectSkillProposal(
   );
   if (!proposal) return false;
 
-  await recordSkillLifecycleEvent(db, {
-    skillId,
-    version: row.version,
-    event: 'rejected',
-    actor: 'user',
-  });
-
   await runInTransaction(db, async () => {
     await db.runAsync(
       `DELETE FROM skill_versions WHERE skill_id = ? AND source = 'agent_proposed'`,
       skillId
     );
     await db.runAsync('DELETE FROM skills WHERE id = ? AND enabled = 0', skillId);
+  });
+
+  await recordSkillLifecycleEvent(db, {
+    skillId,
+    version: row.version,
+    event: 'rejected',
+    actor: 'user',
   });
 
   return true;
