@@ -51,4 +51,24 @@ describe('opt-in AI brief', () => {
     expect(fallback.usedAi).toBe(false);
     expect(fallback.text).toBe('');
   });
+
+  it('treats the [SILENT] marker as no AI note while keeping the verified brief', async () => {
+    mocks.requestCompletion.mockResolvedValueOnce({ text: '[SILENT]' });
+    const optedIn = { ...DEFAULT_MONITOR_SETTINGS, aiBrief: true };
+
+    const result = await buildBriefSummary({ brief, settings: optedIn });
+
+    expect(result).toEqual({ text: '', usedAi: false });
+    expect(mocks.requestCompletion).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.arrayContaining([
+        expect.objectContaining({
+          role: 'system',
+          content: expect.stringContaining('reply exactly [SILENT]'),
+        }),
+      ]),
+      [],
+      { maxTokens: 120 }
+    );
+  });
 });

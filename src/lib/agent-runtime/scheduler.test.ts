@@ -49,6 +49,7 @@ const mocks = vi.hoisted(() => {
     >(async () => undefined),
     runMonitoringBackgroundWork: vi.fn(async () => ({ ran: false })),
     runMonitoringCatchUp: vi.fn(async () => ({ ran: false })),
+    notifyTaskReadyForReview: vi.fn(async () => true),
   };
 });
 
@@ -81,7 +82,7 @@ vi.mock('../workflows', () => ({
 }));
 vi.mock('./orchestrator', () => ({ runAgentTurn: mocks.runAgentTurn }));
 vi.mock('../notifications', () => ({
-  notifyTaskReadyForReview: vi.fn(async () => true),
+  notifyTaskReadyForReview: mocks.notifyTaskReadyForReview,
 }));
 vi.mock('../monitoring/worker', () => ({
   runMonitoringBackgroundWork: mocks.runMonitoringBackgroundWork,
@@ -209,6 +210,117 @@ describe('Android agent recovery worker', () => {
     expect(serialised).not.toContain('Check the workspace');
     expect(serialised).not.toContain('Done.');
     expect(await verifyHybridTrace(db, rows[0].trace_id)).toBe(true);
+  });
+
+  it('suppresses delivery when a verified scheduled reply is [SILENT]', async () => {
+    db = createTestDatabase();
+    await db.runAsync('INSERT INTO users (id, name) VALUES (?, ?)', 1, 'Asha');
+    mocks.runAgentTurn.mockResolvedValueOnce({
+      reply: '[SILENT]',
+      traces: ['checked'],
+      artifacts: [],
+      toolEvents: [],
+      mode: 'system',
+      taskId: 'child-silent',
+      status: 'completed',
+      verification: { verified: true, status: 'verified', reason: 'verified', evidence: {} },
+    });
+    await createAgentTaskSchedule(db, {
+      userId: 1,
+      ownerType: 'agent_task',
+      ownerId: 'manual',
+      title: 'Quiet check',
+      input: { instruction: 'Check quietly', conversationId: 0, allowSilent: true },
+      nextRunAt: Date.now() - 1_000,
+      idempotencyKey: 'schedule:silent',
+    });
+
+    await runDueAgentWork(db);
+
+    expect(mocks.notifyTaskReadyForReview).not.toHaveBeenCalled();
+    const rows = await db.getAllAsync<{ type: string; payload: string }>(
+      `SELECT type, payload FROM hybrid_audit_events
+       WHERE source = 'scheduler' ORDER BY id`
+    );
+    expect(rows.map((row) => row.type)).toContain('delivery.suppressed');
+    expect(rows.some((row) => row.type === 'delivery.delivered')).toBe(false);
+    expect(rows.map((row) => row.payload).join(' ')).not.toContain('[SILENT]');
+    expect(mocks.runAgentTurn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        history: [
+          {
+            role: 'user',
+            content: expect.stringContaining('reply exactly [SILENT]'),
+          },
+        ],
+      })
+    );
+  });
+
+  it('skips a scheduled run when its wake pre-check has no open monitoring items', async () => {
+    db = createTestDatabase();
+    db.raw.exec(`
+      CREATE TABLE monitor_items (
+        user_id INTEGER NOT NULL,
+        source TEXT NOT NULL,
+        resolved_at INTEGER
+      )
+    `);
+    await db.runAsync('INSERT INTO users (id, name) VALUES (?, ?)', 1, 'Asha');
+    await createAgentTaskSchedule(db, {
+      userId: 1,
+      ownerType: 'agent_task',
+      ownerId: 'manual',
+      title: 'Only wake for open items',
+      input: {
+        instruction: 'Review open items',
+        conversationId: 0,
+        wake: { type: 'monitor-open-items', source: 'gmail' },
+      },
+      nextRunAt: Date.now() - 1_000,
+      idempotencyKey: 'schedule:wake-empty',
+    });
+
+    await runDueAgentWork(db);
+
+    expect(mocks.runAgentTurn).not.toHaveBeenCalled();
+    expect(mocks.notifyTaskReadyForReview).not.toHaveBeenCalled();
+    const rows = await db.getAllAsync<{ type: string }>(
+      `SELECT type FROM hybrid_audit_events WHERE source = 'scheduler' ORDER BY id`
+    );
+    expect(rows.map((row) => row.type)).toEqual(['delivery.queued', 'delivery.skipped']);
+  });
+
+  it('wakes a scheduled run when the pre-check finds an open monitoring item', async () => {
+    db = createTestDatabase();
+    db.raw.exec(`
+      CREATE TABLE monitor_items (
+        user_id INTEGER NOT NULL,
+        source TEXT NOT NULL,
+        resolved_at INTEGER
+      )
+    `);
+    await db.runAsync('INSERT INTO users (id, name) VALUES (?, ?)', 1, 'Asha');
+    db.raw
+      .prepare('INSERT INTO monitor_items (user_id, source, resolved_at) VALUES (?, ?, NULL)')
+      .run(1, 'gmail');
+    await createAgentTaskSchedule(db, {
+      userId: 1,
+      ownerType: 'agent_task',
+      ownerId: 'manual',
+      title: 'Only wake for open items',
+      input: {
+        instruction: 'Review open items',
+        conversationId: 0,
+        wake: { type: 'monitor-open-items', source: 'gmail' },
+      },
+      nextRunAt: Date.now() - 1_000,
+      idempotencyKey: 'schedule:wake-open',
+    });
+
+    await runDueAgentWork(db);
+
+    expect(mocks.runAgentTurn).toHaveBeenCalledOnce();
   });
 
   it('recovers interrupted work for one user and registers the worker on startup', async () => {
