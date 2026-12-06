@@ -248,7 +248,7 @@ export function ChannelsSection({
     ready,
     error,
     createChannel,
-    renameChannel,
+    updateChannel,
     setChannelMuted,
     setChannelPlugin,
     archiveChannel,
@@ -257,7 +257,7 @@ export function ChannelsSection({
   const plugins = useChannelPlugins();
   const [editor, setEditor] = useState<
     | { mode: 'create'; initialName: string; initialPluginId: string | null }
-    | { mode: 'rename'; channel: Channel }
+    | { mode: 'edit'; channel: Channel }
     | null
   >(null);
   const [actionsChannelId, setActionsChannelId] = useState<string | null>(null);
@@ -392,13 +392,13 @@ export function ChannelsSection({
       {editor ? (
         <ChannelEditorSheet
           key={
-            editor.mode === 'rename'
-              ? `rename:${editor.channel.id}`
+            editor.mode === 'edit'
+              ? `edit:${editor.channel.id}`
               : `create:${editor.initialName}:${editor.initialPluginId ?? ''}`
           }
           visible
           mode={editor.mode}
-          channel={editor.mode === 'rename' ? editor.channel : null}
+          channel={editor.mode === 'edit' ? editor.channel : null}
           initialName={
             editor.mode === 'create' ? editor.initialName : editor.channel.name
           }
@@ -406,13 +406,18 @@ export function ChannelsSection({
             editor.mode === 'create' ? editor.initialPluginId : null
           }
           onClose={() => setEditor(null)}
-          onSubmit={async ({ name, pluginId }) => {
-            if (editor.mode === 'rename') {
-              await renameChannel(editor.channel.id, name);
+          onSubmit={async ({ name, icon, purpose, pluginId }) => {
+            if (editor.mode === 'edit') {
+              await updateChannel(editor.channel.id, {
+                name,
+                icon,
+                purpose,
+                pluginId,
+              });
               return;
             }
 
-            const created = await createChannel({ name, pluginId });
+            const created = await createChannel({ name, icon, purpose, pluginId });
             onNavigate(channelHref(created.id));
           }}
         />
@@ -425,14 +430,19 @@ export function ChannelsSection({
             ? pluginsById.get(actionsChannel.pluginId)?.name ?? actionsChannel.pluginId
             : null
         }
+        pluginIcon={
+          actionsChannel?.pluginId
+            ? pluginsById.get(actionsChannel.pluginId)?.icon ?? null
+            : null
+        }
         canMoveUp={actionsIndex > 0}
         canMoveDown={actionsIndex >= 0 && actionsIndex < channels.length - 1}
         onClose={() => setActionsChannelId(null)}
-        onRename={() => {
+        onEdit={() => {
           if (!actionsChannel) return;
           const channel = actionsChannel;
           setActionsChannelId(null);
-          setEditor({ mode: 'rename', channel });
+          setEditor({ mode: 'edit', channel });
         }}
         onToggleMute={() => {
           if (!actionsChannel) return;
