@@ -233,6 +233,44 @@ export class ActivityStore {
     return rows.map(rowToRecord);
   }
 
+  /**
+   * Activity for one agent, optionally scoped to one chat. Records with no
+   * conversation belong to the agent globally and stay visible everywhere.
+   *
+   * Filtering by agent has to happen in SQL: reading the newest N rows and
+   * filtering in memory drops this agent's entries as soon as other agents have
+   * produced more than N newer ones.
+   */
+  async listForAgent(
+    userId: number,
+    agentId: string,
+    options: { conversationId?: number | null; limit?: number } = {}
+  ): Promise<ActivityRecord[]> {
+    const limit = options.limit ?? 40;
+    const conversationId = options.conversationId ?? null;
+
+    const rows = conversationId === null
+      ? ((await this.db.getAllAsync(
+          `SELECT ${ACTIVITY_COLUMNS} FROM agent_activity
+           WHERE user_id = ? AND agent_id = ? ORDER BY sequence DESC LIMIT ?`,
+          userId,
+          agentId,
+          limit
+        )) as ActivityRow[])
+      : ((await this.db.getAllAsync(
+          `SELECT ${ACTIVITY_COLUMNS} FROM agent_activity
+           WHERE user_id = ? AND agent_id = ?
+             AND (conversation_id = ? OR conversation_id IS NULL)
+           ORDER BY sequence DESC LIMIT ?`,
+          userId,
+          agentId,
+          conversationId,
+          limit
+        )) as ActivityRow[]);
+
+    return rows.map(rowToRecord);
+  }
+
   /** Verifies every hash link for a user. Returns false on the first break. */
   async verifyChain(userId: number): Promise<boolean> {
     const rows = (await this.db.getAllAsync(

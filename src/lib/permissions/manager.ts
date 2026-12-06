@@ -2259,6 +2259,24 @@ export class PermissionManager {
       : this.activityStore.list(userId, limit);
   }
 
+  /**
+   * Activity for one agent. Filtering by agent must be part of the query, not a
+   * post-filter on a global page, or a busy agent hides every other agent's
+   * entries from its own chat.
+   */
+  async getActivityForAgent(
+    userId: number,
+    agentId: string,
+    conversationId?: number | null,
+    limit = 40
+  ): Promise<ActivityRecord[]> {
+    if (!this.activityStore) {
+      return [];
+    }
+
+    return this.activityStore.listForAgent(userId, agentId, { conversationId, limit });
+  }
+
   getPendingForUser(userId: number): PermissionRequestRecord[] {
     return Array.from(this.pending.values())
       .map((waiter) => waiter.request)

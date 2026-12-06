@@ -37,6 +37,12 @@ function urlValue(value: unknown): string {
   return /^https?:\/\//i.test(text) ? text : '';
 }
 
+const REQUEST_METHOD = 'validateRequest';
+/** Top-level argument names sent to the Rust validator (32-field policy limit). */
+const MAX_FIELD_KEYS = 31;
+const MAX_FIELD_ITEMS = 8;
+const MAX_FIELD_DEPTH = 4;
+
 function isSelfMediatingTool(toolName: string): boolean {
   return (
     toolName.startsWith('sandbox_') ||
@@ -46,13 +52,61 @@ function isSelfMediatingTool(toolName: string): boolean {
   );
 }
 
-function requestFields(args: Record<string, unknown>): Record<string, string> {
-  const fields: Record<string, string> = {};
-  for (const [key, value] of Object.entries(args)) {
-    if (value === null || value === undefined) continue;
-    const type = Array.isArray(value) ? 'array' : typeof value;
-    fields[key.slice(0, 40)] = type === 'object' ? 'object' : type;
+/** UTF-8 byte length; `String.length` undercounts non-ASCII notes by up to 3×. */
+function utf8Bytes(value: string): number {
+  let bytes = 0;
+
+  for (const character of value) {
+    const codePoint = character.codePointAt(0) ?? 0;
+    bytes +=
+      codePoint <= 0x7f ? 1 : codePoint <= 0x7ff ? 2 : codePoint <= 0xffff ? 3 : 4;
   }
+
+  return bytes;
+}
+
+/**
+ * The *shape* of an argument — types plus nested keys, never values. The Rust
+ * validator rejects forbidden execution fields (`program`, `instructions`,
+ * `code`, …) by key, so sending `typeof` alone made that check blind to every
+ * nested object. Keys are capped so a large payload cannot flood the envelope.
+ */
+function fieldShape(value: unknown, depth: number): unknown {
+  if (Array.isArray(value)) {
+    if (depth >= MAX_FIELD_DEPTH) return 'array';
+    return value.slice(0, MAX_FIELD_ITEMS).map((entry) => fieldShape(entry, depth + 1));
+  }
+
+  if (value !== null && typeof value === 'object') {
+    if (depth >= MAX_FIELD_DEPTH) return 'object';
+
+    // Null-prototype maps keep an argument named `__proto__` an ordinary key.
+    const shape: Record<string, unknown> = Object.create(null);
+    const entries = Object.entries(value as Record<string, unknown>).slice(0, MAX_FIELD_KEYS);
+
+    for (const [key, entry] of entries) {
+      shape[key.slice(0, 40)] = fieldShape(entry, depth + 1);
+    }
+
+    return shape;
+  }
+
+  return typeof value;
+}
+
+function requestFields(
+  toolName: string,
+  args: Record<string, unknown>
+): Record<string, unknown> {
+  const fields: Record<string, unknown> = Object.create(null);
+
+  for (const [key, value] of Object.entries(args).slice(0, MAX_FIELD_KEYS)) {
+    fields[key.slice(0, 40)] = fieldShape(value, 1);
+  }
+
+  // The envelope method is a fixed bridge verb; the agent tool name rides along
+  // as audit metadata. Rust rejects an agent tool name in `method`.
+  fields.$tool = toolName;
   return fields;
 }
 
@@ -61,10 +115,15 @@ async function validateEnvelope(
   toolName: string,
   args: Record<string, unknown>
 ): Promise<void> {
+  const fields = requestFields(toolName, args);
+
+  // Only the shape map crosses the bridge. Measure that, not the original
+  // arguments: artifact content can legitimately exceed the core's 64 KB IPC
+  // limit, and claiming its size here would reject a valid tool call.
   const report = await manager.validateRequest({
-    method: toolName,
-    envelopeBytes: stableJson(args).length,
-    fields: requestFields(args),
+    method: REQUEST_METHOD,
+    envelopeBytes: utf8Bytes(stableJson(fields)),
+    fields,
   });
   if (!report.ok) {
     throw new Error(`Sandbox rejected the request envelope: ${report.errors.join('; ')}`);

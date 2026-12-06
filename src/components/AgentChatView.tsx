@@ -1220,7 +1220,7 @@ export function AgentChatView({
     const refresh = async () => {
       try {
         const [records, state] = await Promise.all([
-          permissionManager.getActivity(activityUserId, undefined, 120),
+          permissionManager.getActivityForAgent(activityUserId, agent.id, activeId, 120),
           Promise.resolve(permissionManager.getState()),
         ]);
 
@@ -1229,15 +1229,7 @@ export function AgentChatView({
         }
 
         setAgentStopped(state.stoppedAgents.includes(agent.id));
-        setActivity(
-          records.filter(
-            (record) =>
-              record.agentId === agent.id &&
-              (activeId === null ||
-                record.conversationId === null ||
-                record.conversationId === activeId)
-          )
-        );
+        setActivity(records);
       } catch {
         // Activity is supplementary; a failed read must not break the chat.
       }
@@ -1379,7 +1371,7 @@ export function AgentChatView({
         {isSending && liveToolEvents.length > 0 ? <ToolStatusList events={liveToolEvents} /> : null}
         <AgentActivityTimeline
           records={activity}
-          onOpenPermissions={() => router.navigate('/permissions')}
+          onOpenPermissions={() => router.navigate('/permissions?tab=activity' as Href)}
         />
         {isGenerating && !streamedText ? (
           <View accessibilityLiveRegion="polite">

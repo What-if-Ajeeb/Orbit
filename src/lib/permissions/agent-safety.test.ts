@@ -365,6 +365,22 @@ function makeManager(store = new FakePermissionStore()) {
       },
       list: async () => activities,
       listForConversation: async () => activities,
+      listForAgent: async (
+        userId: number,
+        agentId: string,
+        options: { conversationId?: number | null; limit?: number } = {}
+      ) =>
+        activities
+          .filter(
+            (entry) =>
+              entry.userId === userId &&
+              entry.agentId === agentId &&
+              (options.conversationId === null ||
+                options.conversationId === undefined ||
+                entry.conversationId === options.conversationId ||
+                entry.conversationId === null)
+          )
+          .slice(0, options.limit ?? 40),
       verifyChain: async () => true,
     },
     safetyStore: {
@@ -794,5 +810,33 @@ describe('agent safety decisions', () => {
 
     expect(result).toMatchObject({ handled: true, state: 'external_unconfirmed' });
     expect(result.message).toMatch(/external result may persist/i);
+  });
+
+  it('returns one agent’s activity without reading a filtered global page', async () => {
+    const { manager } = makeManager();
+
+    await manager.recordActivity({
+      userId: 1,
+      conversationId: 7,
+      agentId: 'developer',
+      agentName: AGENT.name,
+      toolName: 'calendar_create',
+      action: 'Create meeting',
+      status: 'success',
+    });
+    await manager.recordActivity({
+      userId: 1,
+      conversationId: 7,
+      agentId: 'writer',
+      agentName: 'Writer Agent',
+      toolName: 'artifact_create',
+      action: 'Create brief',
+      status: 'success',
+    });
+
+    const rows = await manager.getActivityForAgent(1, 'developer', 7);
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ agentId: 'developer', action: 'Create meeting' });
   });
 });

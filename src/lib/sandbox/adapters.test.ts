@@ -1,11 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createSandboxGate } from './adapters';
+import type { SandboxRequestValidation } from './types';
 
 const { DOCUMENT_ROOT, manager } = vi.hoisted(() => ({
   DOCUMENT_ROOT: 'file:///data/user/0/com.orbit.app/files/document',
   manager: {
-    validateRequest: vi.fn(async () => ({ ok: true, errors: [] })),
+    validateRequest: vi.fn(async (_request: SandboxRequestValidation) => ({
+      ok: true,
+      errors: [],
+    })),
     validatePath: vi.fn(
       async (path: string): Promise<{ ok: boolean; errors: string[]; normalizedPath: string }> => ({
         ok: true,
@@ -120,7 +124,7 @@ describe('host-side sandbox gate', () => {
     expect(lastAuthorization()?.grantedPermissions).toEqual(['network.access']);
   });
 
-  it('still validates command envelopes without pretending to execute them', async () => {
+  it('validates command envelopes without pretending to execute them', async () => {
     await createSandboxGate({ enabled: true })({
       ...gateInput,
       toolName: 'computer_execute',
@@ -129,5 +133,90 @@ describe('host-side sandbox gate', () => {
 
     expect(manager.validateRequest).toHaveBeenCalledOnce();
     expect(manager.authorizeOperation).not.toHaveBeenCalled();
+  });
+
+  it('sends a bridge verb the Rust validator accepts, not the tool name', async () => {
+    await createSandboxGate({ enabled: true })({
+      ...gateInput,
+      toolName: 'calendar_create',
+      args: { title: 'Meeting' },
+    });
+
+    const request = manager.validateRequest.mock.calls[0]?.[0] as {
+      method: string;
+      fields: Record<string, unknown>;
+    };
+
+    // The Rust core allows only its own bridge verbs here; an agent tool name
+    // is rejected as "Unsupported sandbox method" and blocks every tool call.
+    expect(request.method).toBe('validateRequest');
+    expect(request.fields.$tool).toBe('calendar_create');
+  });
+
+  it('sends nested keys so forbidden execution fields stay visible', async () => {
+    await createSandboxGate({ enabled: true })({
+      ...gateInput,
+      toolName: 'artifact_create',
+      args: { title: 'Plan', payload: { program: { instructions: ['x'] } } },
+    });
+
+    const request = manager.validateRequest.mock.calls[0]?.[0] as {
+      fields: Record<string, unknown>;
+    };
+
+    expect(request.fields.payload).toEqual({ program: { instructions: ['string'] } });
+  });
+
+  it('measures the shape envelope in UTF-8, not UTF-16 code units', async () => {
+    await createSandboxGate({ enabled: true })({
+      ...gateInput,
+      toolName: 'calendar_create',
+      args: { 'मीटिंग': 'x' },
+    });
+
+    const request = manager.validateRequest.mock.calls[0]?.[0] as {
+      envelopeBytes: number;
+      fields: Record<string, unknown>;
+    };
+    const serialized = JSON.stringify(request.fields);
+
+    expect(request.envelopeBytes).toBe(new TextEncoder().encode(serialized).length);
+    // Devanagari keys are three UTF-8 bytes per code unit.
+    expect(request.envelopeBytes).toBeGreaterThan(serialized.length);
+  });
+
+  it('treats a __proto__ argument as data, not a prototype', async () => {
+    const args = JSON.parse('{"__proto__":{"polluted":true}}') as Record<string, unknown>;
+
+    await createSandboxGate({ enabled: true })({
+      ...gateInput,
+      toolName: 'artifact_create',
+      args,
+    });
+
+    const request = manager.validateRequest.mock.calls[0]?.[0] as {
+      fields: Record<string, unknown>;
+    };
+
+    expect(Object.prototype).not.toHaveProperty('polluted');
+    expect(JSON.stringify(request.fields)).toContain('"__proto__"');
+  });
+
+  it('does not apply the bridge size limit to large tool content', async () => {
+    await createSandboxGate({ enabled: true })({
+      ...gateInput,
+      toolName: 'artifact_create',
+      args: { title: 'Plan', content: 'x'.repeat(100_000) },
+    });
+
+    const request = manager.validateRequest.mock.calls[0]?.[0] as {
+      envelopeBytes: number;
+      fields: Record<string, unknown>;
+    };
+
+    // Only the shape crosses the Rust bridge, so the 64 KB IPC limit must not
+    // reject a valid artifact that is larger than that.
+    expect(request.envelopeBytes).toBeLessThan(64 * 1024);
+    expect(request.fields.content).toBe('string');
   });
 });
