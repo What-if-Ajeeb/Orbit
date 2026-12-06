@@ -2,10 +2,10 @@
 
 exports[`committed prompt fixtures > keeps the chat prompt contract stable 1`] = `
 {
-  "fingerprint": "95556b495c5c645cfd76afb5cfb95474f634a97a664a18acfb128d6ba5f411a3",
-  "snapshotId": "95556b495c5c645c",
-  "systemHash": "dcbf955b7400989ab85d8971d843c5951cbafd581ef1df9a235cc8c559a861bf",
-  "systemLength": 6528,
+  "fingerprint": "027a8bdb08831dfd8a3ea392022c9a505a5ed795faf3ddb268557b52c3c4cec9",
+  "snapshotId": "027a8bdb08831dfd",
+  "systemHash": "d743e559698d36190ac0a60592bac1f5775e1ec9c2a621a24329e8b3969ecd0a",
+  "systemLength": 6513,
   "tiers": [
     "identity",
     "context",
@@ -20,10 +20,10 @@ exports[`committed prompt fixtures > keeps the chat prompt contract stable 1`] =
 
 exports[`committed prompt fixtures > keeps the scheduled-run prompt contract stable 1`] = `
 {
-  "fingerprint": "edb78de3e62ce312a3ae09b451e3af9b769ae22ab93de245c0c6b9975fca7f4b",
-  "snapshotId": "edb78de3e62ce312",
-  "systemHash": "f8debb45072fd25a78546edbb02d8d509a04d0083076f7ad3ed85fcf5cd98c8b",
-  "systemLength": 6526,
+  "fingerprint": "65793aa9729caded7d2228a3eb6610ae42de15da6898ff2d05f205be34fc1da4",
+  "snapshotId": "65793aa9729caded",
+  "systemHash": "41614b7b0f22f4eada0fee95a134cbfbae129626c18b8d3f722dc7c231cd9184",
+  "systemLength": 6511,
   "tiers": [
     "identity",
     "context",

@@ -25,6 +25,13 @@ vi.mock('../ai/tools', () => ({
 vi.mock('../memory/prompt', () => ({
   buildMemoryPromptSection: async () => 'Persistent memory: fixture fact',
 }));
+// The prompt contract must not depend on the machine's locale or timezone.
+// Pin only the two display helpers; every other date utility stays real.
+vi.mock('../dates', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../dates')>()),
+  formatForModel: () => 'Thursday, 19 Nov 2026, 7:42 pm',
+  getTimeZone: () => 'UTC',
+}));
 
 const now = 1_700_000_000_000;
 const taskSkill = parseSkillManifest({
