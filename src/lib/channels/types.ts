@@ -1,6 +1,42 @@
 export const CHANNEL_NAME_MAX_LENGTH = 40;
+export const CHANNEL_PURPOSE_MAX_LENGTH = 300;
 export const MAX_CHANNELS = 20;
 export const CHANNEL_PLUGIN_ID_MAX_LENGTH = 120;
+
+/**
+ * Icons a channel can pick. The list is an allowlist of Ionicons keys so a
+ * stored value can never render as a blank glyph after an icon-set change.
+ */
+export const CHANNEL_ICON_KEYS = [
+  'chatbubbles-outline',
+  'briefcase-outline',
+  'code-slash-outline',
+  'book-outline',
+  'bulb-outline',
+  'flask-outline',
+  'heart-outline',
+  'home-outline',
+  'leaf-outline',
+  'megaphone-outline',
+  'musical-notes-outline',
+  'pencil-outline',
+  'planet-outline',
+  'rocket-outline',
+  'school-outline',
+  'sparkles-outline',
+  'terminal-outline',
+  'trophy-outline',
+  'wallet-outline',
+  'camera-outline',
+  'color-palette-outline',
+  'map-outline',
+  'people-outline',
+  'stats-chart-outline',
+] as const;
+
+export type ChannelIcon = (typeof CHANNEL_ICON_KEYS)[number];
+
+const CHANNEL_ICON_SET: ReadonlySet<string> = new Set(CHANNEL_ICON_KEYS);
 
 /**
  * A channel is a persistent, named conversation. `pluginId` is only a label
@@ -10,6 +46,9 @@ export type Channel = {
   id: string;
   userId: number;
   name: string;
+  icon: ChannelIcon | null;
+  /** Bounded, user-written background for the channel. Never an instruction. */
+  purpose: string | null;
   pluginId: string | null;
   position: number;
   muted: boolean;
@@ -22,6 +61,19 @@ export type Channel = {
 
 export type ChannelInput = {
   name: string;
+  icon?: string | null;
+  purpose?: string | null;
+  pluginId?: string | null;
+};
+
+/**
+ * Partial edit used by the channel sheet. Omitted fields keep their stored
+ * value; an explicit null clears the icon, purpose, or plugin label.
+ */
+export type ChannelUpdateInput = {
+  name?: string;
+  icon?: string | null;
+  purpose?: string | null;
   pluginId?: string | null;
 };
 
@@ -63,6 +115,37 @@ export function fitChannelName(value: string): string {
   const characters = Array.from(normalized);
 
   return characters.slice(0, CHANNEL_NAME_MAX_LENGTH).join('').trim();
+}
+
+/** Unknown or missing keys become null so the UI can use its fallback icon. */
+export function normalizeChannelIcon(value: unknown): ChannelIcon | null {
+  if (typeof value !== 'string') {
+    return null;
+  }
+
+  const trimmed = value.trim();
+
+  return CHANNEL_ICON_SET.has(trimmed) ? (trimmed as ChannelIcon) : null;
+}
+
+/** Trims and bounds the purpose without splitting a surrogate pair. */
+export function normalizeChannelPurpose(value: unknown): string | null {
+  if (typeof value !== 'string') {
+    return null;
+  }
+
+  const trimmed = value.trim();
+
+  if (!trimmed) {
+    return null;
+  }
+
+  const bounded = Array.from(trimmed)
+    .slice(0, CHANNEL_PURPOSE_MAX_LENGTH)
+    .join('')
+    .trimEnd();
+
+  return bounded || null;
 }
 
 export function normalizeChannelPluginId(value: unknown): string | null {

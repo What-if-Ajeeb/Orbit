@@ -168,6 +168,8 @@ export type RuntimeTurnInput = {
   projectId?: string;
   projectLabel?: string;
   creatorMode?: boolean;
+  /** Bounded, user-written channel purpose; context only, never a grant. */
+  channelPurpose?: string | null;
   onTextDelta?: (delta: string) => void;
   onToolEvent?: (event: ToolExecutionEvent) => void;
   signal?: AbortSignal;

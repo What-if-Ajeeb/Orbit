@@ -297,6 +297,49 @@ describe('frozen prompt bundle', () => {
     expect(first.system).toContain('Available toolsets for this turn: tasks, memory.');
     expect(first.system).not.toContain(WEB_SEARCH_SKILL_ID);
   });
+
+  it('adds a bounded channel purpose as context under the safety rules', async () => {
+    const { buildHermesPromptBundle } = await import('./prompt-builder');
+    const base = {
+      db: {} as never,
+      userId: 1,
+      agentId: 'master',
+      projectId: 'orbit-workspace',
+      userName: 'Asha',
+      agentName: 'Master Agent',
+      now: frozenAt,
+      memorySnapshot,
+      webSearchDisabled: true,
+      toolsetIds: ['tasks'],
+    };
+    const purpose = 'Keep the inbox under control.\nReply in Hinglish.';
+    const without = await buildHermesPromptBundle(base);
+    const withPurpose = await buildHermesPromptBundle({
+      ...base,
+      channelPurpose: purpose,
+    });
+    const repeated = await buildHermesPromptBundle({
+      ...base,
+      channelPurpose: purpose,
+    });
+    const label = 'Channel purpose (written by the user):';
+
+    expect(withPurpose.system).toContain(label);
+    expect(withPurpose.system).toContain(purpose);
+    expect(withPurpose.tiers.filter((tier) => tier === 'context')).toHaveLength(1);
+    expect(withPurpose.fingerprint).not.toBe(without.fingerprint);
+    expect(withPurpose.fingerprint).toBe(repeated.fingerprint);
+
+    // Context sits after the stable safety rules but before tool disclosure, so
+    // the purpose can bias the work without gaining any authority.
+    const safety = withPurpose.system.indexOf('Permissions and safety:');
+    const purposeIndex = withPurpose.system.indexOf(label);
+    const toolsets = withPurpose.system.indexOf('Available toolsets for this turn');
+
+    expect(safety).toBeGreaterThan(-1);
+    expect(purposeIndex).toBeGreaterThan(safety);
+    expect(toolsets).toBeGreaterThan(purposeIndex);
+  });
 });
 
 describe('scheduled bundle disclosure', () => {
