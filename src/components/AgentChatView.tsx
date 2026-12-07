@@ -33,6 +33,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AddToChatSheet } from '@/components/AddToChatSheet';
 import { AgentActivityTimeline } from '@/components/AgentActivityTimeline';
+import { usePluginMentions } from '@/components/chat/usePluginMentions';
 import { BuddyAvatar } from '@/components/buddy/BuddyAvatar';
 import { BuddyProfileCard } from '@/components/buddy/BuddyProfileCard';
 import { DockedBuddyCompanion } from '@/components/buddy/DockedBuddyCompanion';
@@ -92,6 +93,11 @@ import {
   type ChatTurnPayload,
 } from '@/lib/chat-turn';
 import { permissionManager, type AgentIdentity } from '@/lib/permissions';
+import {
+  formatPluginMentionNotice,
+  removePluginMentionTokens,
+  resolvePluginMentions,
+} from '@/lib/plugins/mentions';
 import {
   WORKSPACE_PROJECT_ID,
   WORKSPACE_PROJECT_LABEL,
@@ -446,6 +452,12 @@ export function AgentChatView({
     scopeAgentId,
     activeId
   );
+  const mentionCandidates = usePluginMentions();
+  const mentionResolution = useMemo(
+    () => resolvePluginMentions(input, mentionCandidates),
+    [input, mentionCandidates]
+  );
+  const mentionNotice = formatPluginMentionNotice(mentionResolution.unresolved);
   const voice = useVoiceInput(setInput);
   const { cancel: cancelVoice } = voice;
   const {
@@ -525,7 +537,7 @@ export function AgentChatView({
       setAiReady(configured);
       setAiLabel(label);
     },
-    getTurnContext: () => ({
+    getTurnContext: (text) => ({
       projectId: selectedProject?.id ?? WORKSPACE_PROJECT_ID,
       projectLabel: selectedProject?.label ?? WORKSPACE_PROJECT_LABEL,
       creatorMode: allowCreatorMode && creatorMode,
@@ -534,6 +546,9 @@ mainChannelIndex:
         includeMainChannelIndex && !channel ? (channels ?? []) : null,
       channelPluginId: channel?.pluginId ?? null,
       onlyBoundPluginTools: channel?.onlyBoundPluginTools === true,
+      mentionedPlugins: resolvePluginMentions(text, mentionCandidates).mentions.map(
+        (plugin) => ({ id: plugin.id, name: plugin.name })
+      ),
     }),
   });
   const {
@@ -1972,6 +1987,12 @@ mainChannelIndex:
             voice={voice}
             compact={isLandscape}
             onBuddyCommandHint={(command) => setInput(command)}
+            mentionOptions={mentionCandidates}
+            mentions={mentionResolution.mentions}
+            mentionNotice={mentionNotice}
+            onRemoveMention={(pluginId) =>
+              setInput(removePluginMentionTokens(input, pluginId, mentionCandidates))
+            }
           />
         </View>
 

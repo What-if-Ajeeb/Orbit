@@ -6,9 +6,9 @@ import type { RuntimeHistoryItem } from '../agent-runtime/types';
 import {
   assembleTurnMessages,
   assembleTurnTools,
-  CHANNEL_CORE_TOOL_NAMES,
+  TURN_CORE_TOOL_NAMES,
   isBoundPluginTool,
-  isChannelCoreTool,
+  isTurnCoreTool,
 } from './turn-request-assembly';
 
 const tool = (name: string): LlmToolDefinition => ({
@@ -95,13 +95,13 @@ describe('turn request assembly', () => {
     ];
 
     for (const name of registryCoreNames) {
-      expect(CHANNEL_CORE_TOOL_NAMES).toContain(name);
-      expect(isChannelCoreTool(name)).toBe(true);
+      expect(TURN_CORE_TOOL_NAMES).toContain(name);
+      expect(isTurnCoreTool(name)).toBe(true);
     }
 
-    expect(CHANNEL_CORE_TOOL_NAMES).toContain('ask_user');
-    expect(isChannelCoreTool('calendar_future_tool')).toBe(true);
-    expect(isChannelCoreTool('google_gmail_search')).toBe(false);
+    expect(TURN_CORE_TOOL_NAMES).toContain('ask_user');
+    expect(isTurnCoreTool('calendar_future_tool')).toBe(true);
+    expect(isTurnCoreTool('google_gmail_search')).toBe(false);
     expect(isBoundPluginTool('plugin__mail__search_inbox', 'mail')).toBe(true);
     expect(isBoundPluginTool('plugin__orbit_builtin_mail__search', 'orbit.builtin.mail')).toBe(
       true
@@ -180,6 +180,45 @@ describe('turn request assembly', () => {
       'calendar_search',
       'ask_user',
     ]);
+  });
+
+  it('restricts a mentioned turn to the mentioned plugins plus the core set', () => {
+    const tools = [
+      tool('plugin__weather__forecast'),
+      tool('plugin__mail__search_inbox'),
+      tool('plugin__other__search'),
+      tool('create_task'),
+      tool('artifact_read'),
+      tool('google_gmail_search'),
+    ];
+
+    expect(
+      assembleTurnTools({
+        tools,
+        allowedTool: () => true,
+        selectedTool: () => false,
+        mentionedPluginIds: ['weather'],
+      }).map((item) => item.name)
+    ).toEqual(['plugin__weather__forecast', 'create_task', 'artifact_read']);
+
+    // An explicit mention replaces a channel's bound-plugin scope for the turn.
+    expect(
+      assembleTurnTools({
+        tools,
+        channelPluginId: 'mail',
+        onlyBoundPluginTools: true,
+        mentionedPluginIds: ['weather'],
+      }).map((item) => item.name)
+    ).toEqual(['plugin__weather__forecast', 'create_task', 'artifact_read']);
+
+    // Mentions never bypass the permission/agent gate.
+    expect(
+      assembleTurnTools({
+        tools,
+        allowedTool: (name) => name !== 'plugin__weather__forecast',
+        mentionedPluginIds: ['weather'],
+      }).map((item) => item.name)
+    ).toEqual(['create_task', 'artifact_read']);
   });
 
   it('ignores missing core tools instead of failing strict assembly', () => {

@@ -101,7 +101,7 @@ export type UseChatTurnOptions = {
   onMessagesChanged: (messages: ChatMessage[]) => void;
   onConversationsRefreshed: () => Promise<void>;
   onSettingsLoaded: (configured: boolean, label: string) => void;
-  getTurnContext: () => {
+  getTurnContext: (text: string) => {
     projectId: string;
     projectLabel: string;
     creatorMode: boolean;
@@ -109,6 +109,7 @@ export type UseChatTurnOptions = {
 mainChannelIndex: readonly MainChannelIndexEntry[] | null;
     channelPluginId: string | null;
     onlyBoundPluginTools: boolean;
+    mentionedPlugins: { id: string; name: string }[];
   };
 };
 
@@ -380,7 +381,7 @@ export function useChatTurn({
         const settings = await loadAiSettings();
         onSettingsLoaded(isAiConfigured(settings), describeAiMode(settings));
 
-        const context = getTurnContext();
+        const context = getTurnContext(text);
         const result: AgentResult = await runAgent({
           db,
           userId: user.id,
@@ -396,6 +397,7 @@ export function useChatTurn({
 mainChannelIndex: context.mainChannelIndex,
           channelPluginId: context.channelPluginId,
           onlyBoundPluginTools: context.onlyBoundPluginTools,
+          mentionedPlugins: context.mentionedPlugins,
           signal: controller.signal,
           onTextDelta: (delta) => {
             batcherRef.current?.append(delta);
