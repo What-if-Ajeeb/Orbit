@@ -13,6 +13,9 @@ type ChatOptionsMenuProps = {
   creatorMode: boolean;
   onClose: () => void;
   onRename: () => void;
+  /** Promotes the current chat into a channel; omitted hides the item. */
+  onSaveAsChannel?: () => void;
+  saveAsChannelDisabled?: boolean;
   onDelete: () => void;
   onNew: () => void;
   onHistory: () => void;
@@ -59,6 +62,8 @@ export function ChatOptionsMenu({
   creatorMode,
   onClose,
   onRename,
+  onSaveAsChannel,
+  saveAsChannelDisabled = false,
   onDelete,
   onNew,
   onHistory,
@@ -88,6 +93,14 @@ export function ChatOptionsMenu({
             disabled={!canManageConversation}
             onPress={onRename}
           />
+          {onSaveAsChannel ? (
+            <MenuItem
+              label="Save as channel"
+              icon="albums-outline"
+              disabled={saveAsChannelDisabled}
+              onPress={onSaveAsChannel}
+            />
+          ) : null}
           <MenuItem
             label="Delete chat"
             icon="trash-outline"

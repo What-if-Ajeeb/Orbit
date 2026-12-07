@@ -8,6 +8,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
@@ -38,6 +39,7 @@ type ChannelEditorInput = {
   icon: ChannelIcon | null;
   purpose: string | null;
   pluginId: string | null;
+  onlyBoundPluginTools: boolean;
 };
 
 type ChannelEditorSheetProps = {
@@ -196,6 +198,9 @@ export function ChannelEditorSheet({
   const [pluginId, setPluginId] = useState<string | null>(
     mode === 'edit' ? channel?.pluginId ?? null : initialPluginId
   );
+  const [onlyBoundPluginTools, setOnlyBoundPluginTools] = useState(
+    mode === 'edit' ? channel?.onlyBoundPluginTools === true : false
+  );
   const [iconsOpen, setIconsOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(initialMoreOpen);
   const [focused, setFocused] = useState<'name' | 'purpose' | null>(null);
@@ -245,6 +250,7 @@ export function ChannelEditorSheet({
         icon,
         purpose: normalizeChannelPurpose(purpose),
         pluginId,
+        onlyBoundPluginTools: pluginId ? onlyBoundPluginTools : false,
       });
       onClose();
     } catch (submitError) {
@@ -499,8 +505,8 @@ export function ChannelEditorSheet({
                 <View style={styles.moreContent}>
                   <Text style={styles.fieldLabel}>Plugin</Text>
                   <Text style={styles.fieldHint}>
-                    Adds an icon and welcome context. It does not limit which
-                    tools the agent can use.
+                    Labels this channel with the plugin. Turn on the limit below
+                    to keep the agent to this plugin plus core actions.
                   </Text>
                   <View accessibilityRole="radiogroup" style={styles.pluginList}>
                     <PluginChoice
@@ -521,6 +527,38 @@ export function ChannelEditorSheet({
                     <Text style={styles.emptyPlugins}>
                       No installed plugins yet. You can add one later.
                     </Text>
+                  ) : null}
+                  {pluginId ? (
+                    <View style={styles.scopeRow}>
+                      <View style={styles.scopeIcon}>
+                        <Ionicons
+                          name="lock-closed-outline"
+                          size={19}
+                          color={colors.textMuted}
+                        />
+                      </View>
+                      <View style={styles.scopeText}>
+                        <Text style={styles.scopeLabel}>
+                          Only this plugin&apos;s tools
+                        </Text>
+                        <Text style={styles.scopeHint}>
+                          Keeps the agent to {selectedPlugin?.name ?? 'this plugin'} plus
+                          core actions. Permissions still apply.
+                        </Text>
+                      </View>
+                      <Switch
+                        accessibilityLabel="Only this plugin's tools"
+                        accessibilityHint="Limits this channel to the bound plugin and core actions"
+                        value={onlyBoundPluginTools}
+                        onValueChange={setOnlyBoundPluginTools}
+                        trackColor={{
+                          false: colors.surfaceAlt,
+                          true: colors.accentSoft,
+                        }}
+                        thumbColor={onlyBoundPluginTools ? colors.accent : colors.textFaint}
+                        ios_backgroundColor={colors.surfaceAlt}
+                      />
+                    </View>
                   ) : null}
                 </View>
               ) : null}
@@ -769,6 +807,32 @@ const makeStyles = ({ colors }: AppTheme) =>
       color: colors.textFaint,
       ...typography.caption,
       marginTop: spacing.xs,
+    },
+    scopeRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm + 2,
+      minHeight: layout.touchTarget,
+      paddingHorizontal: spacing.sm + 2,
+      paddingVertical: spacing.xs,
+      marginTop: spacing.xs,
+    },
+    scopeIcon: {
+      width: 28,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    scopeText: {
+      flex: 1,
+      gap: 1,
+    },
+    scopeLabel: {
+      color: colors.text,
+      ...typography.body,
+    },
+    scopeHint: {
+      color: colors.textFaint,
+      ...typography.caption,
     },
     error: {
       color: colors.danger,

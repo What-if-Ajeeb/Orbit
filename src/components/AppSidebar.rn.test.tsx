@@ -411,6 +411,7 @@ describe('AppSidebar', () => {
         icon: null,
         purpose: null,
         pluginId: null,
+        onlyBoundPluginTools: false,
       });
     });
     expect(mockNavigate).toHaveBeenCalledWith('/channels/ch_new');
@@ -449,6 +450,7 @@ describe('AppSidebar', () => {
         icon: null,
         purpose: null,
         pluginId: null,
+        onlyBoundPluginTools: false,
       });
     });
   });

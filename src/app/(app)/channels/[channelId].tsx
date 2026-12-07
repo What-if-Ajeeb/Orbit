@@ -58,6 +58,12 @@ export default function ChannelScreen() {
     [plugins]
   );
 
+  const pluginIconFor = useCallback(
+    (pluginId: string | null) =>
+      pluginId ? plugins.find((plugin) => plugin.id === pluginId)?.icon ?? null : null,
+    [plugins]
+  );
+
   const markRead = useCallback(() => {
     if (!channelId || AppState.currentState !== 'active') {
       return;
@@ -140,6 +146,7 @@ export default function ChannelScreen() {
 
   if (state.status === 'ready') {
     const pluginName = pluginNameFor(state.channel.pluginId);
+    const pluginIconName = pluginIconFor(state.channel.pluginId);
 
     return (
       <AgentChatView
@@ -151,6 +158,7 @@ export default function ChannelScreen() {
           name: state.channel.name,
           purpose: state.channel.purpose,
           pluginId: state.channel.pluginId,
+          pluginIcon: pluginIconName,
           onlyBoundPluginTools: state.channel.onlyBoundPluginTools,
           conversationId: state.conversationId,
           pluginName,

@@ -174,7 +174,9 @@ renders with a small plugin badge and is excluded from agent prompts, session
 recall and follow-up suggestions. It never runs the agent.
 
 The bound channel is looked up by plugin id. If none exists the user is asked
-once to create one; declining is remembered per user and plugin. An existing
+once to create one; declining is remembered per user and plugin. Users can
+also create the bound channel ahead of time from the plugin's home screen
+(**Add as channel**) or the plugin manager. An existing
 channel that is later archived is not recreated silently. Muted channels drop
 posts. Delivery is capped at six posts per rolling hour and twenty per rolling
 day, and identical title/body pairs are deduplicated for one hour.

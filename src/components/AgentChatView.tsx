@@ -32,6 +32,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AddToChatSheet } from '@/components/AddToChatSheet';
+import { ChannelEditorSheet } from '@/components/channels/ChannelEditorSheet';
+import { pluginIcon } from '@/components/channels/useChannelPlugins';
 import { AgentActivityTimeline } from '@/components/AgentActivityTimeline';
 import { usePluginMentions } from '@/components/chat/usePluginMentions';
 import { BuddyAvatar } from '@/components/buddy/BuddyAvatar';
@@ -62,6 +64,7 @@ import { useChatTurn } from '@/hooks/useChatTurn';
 import { useEntrance, usePressScale } from '@/hooks/useMotion';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useChannels } from '@/context/channels';
+import { fitChannelName } from '@/lib/channels';
 import type { AgentTask, AgentTaskStatus } from '@/lib/agent-runtime/types';
 import type { HybridTaskState } from '@/lib/hybrid-agent/types';
 import { requestBuddyCompletion } from '@/lib/ai/buddy-chat';
@@ -137,6 +140,7 @@ export type ChannelChatHeader = {
   name: string;
   purpose?: string | null;
   pluginId?: string | null;
+  pluginIcon?: string | null;
   onlyBoundPluginTools?: boolean;
   conversationId: number;
   pluginName: string | null;
@@ -401,7 +405,7 @@ export function AgentChatView({
   const { user } = useSession();
   const { open: openSidebar } = useSidebar();
   const { layout: responsive } = useTabletLayout();
-  const { channels, markChannelRead } = useChannels();
+  const { channels, markChannelRead, saveConversationAsChannel } = useChannels();
   const isLandscape = responsive.layoutWidth > responsive.layoutHeight;
   const scopeAgentId = agentId ?? agent.id;
   const isChannelChat = channel !== null;
@@ -446,6 +450,7 @@ export function AgentChatView({
   const [detailMenuVisible, setDetailMenuVisible] = useState(false);
   const [chatMenuVisible, setChatMenuVisible] = useState(false);
   const [renameVisible, setRenameVisible] = useState(false);
+  const [saveChannelVisible, setSaveChannelVisible] = useState(false);
   const [atBottom, setAtBottom] = useState(true);
   const { draft: input, setDraft: setInput, clearDraft } = useChatDraft(
     user?.id ?? 0,
@@ -1451,6 +1456,14 @@ mainChannelIndex:
     (input.trim().length > 0 || attachments.length > 0);
   const activeConversation = conversations.find((item) => item.id === activeId) ?? null;
   const activeTitle = activeConversation?.title ?? 'New chat';
+  // Channels are master-agent threads; only a master chat with messages can
+  // be promoted instead of silently changing a specialist chat's agent.
+  const canSaveAsChannel =
+    activeConversation !== null &&
+    agent.role === 'master' &&
+    !isChannelChat &&
+    !isSending &&
+    (activeConversation.messageCount ?? 0) > 0;
 
   async function stopCurrentAgent() {
     turn.stop();
@@ -1510,6 +1523,11 @@ mainChannelIndex:
   function openRenameDialog() {
     closeChatMenu();
     setRenameVisible(true);
+  }
+
+  function openSaveAsChannel() {
+    closeChatMenu();
+    setSaveChannelVisible(true);
   }
 
   function openAgentTools() {
@@ -1776,9 +1794,39 @@ mainChannelIndex:
                     <Text style={styles.channelHash}># </Text>
                     {channel.name}
                   </Text>
-                  <Text ellipsizeMode="tail" numberOfLines={1} style={styles.headerSubtitle}>
-                    {channel.pluginName ? `${channel.pluginName} · channel` : 'Channel'}
-                  </Text>
+                  {channel.pluginName && channel.pluginId ? (
+                    <View style={styles.headerSubtitleRow}>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`Open ${channel.pluginName} plugin`}
+                        accessibilityHint="Opens the plugin bound to this channel"
+                        hitSlop={8}
+                        onPress={() =>
+                          router.push(
+                            `/plugin/${encodeURIComponent(channel.pluginId ?? '')}` as Href
+                          )
+                        }
+                        style={({ pressed }) => [
+                          styles.pluginChip,
+                          pressed && styles.pressed,
+                        ]}
+                      >
+                        <Ionicons
+                          name={pluginIcon(channel.pluginIcon)}
+                          size={11}
+                          color={colors.accent}
+                        />
+                        <Text numberOfLines={1} style={styles.pluginChipText}>
+                          {channel.pluginName}
+                        </Text>
+                      </Pressable>
+                      <Text style={styles.headerSubtitle}>channel</Text>
+                    </View>
+                  ) : (
+                    <Text ellipsizeMode="tail" numberOfLines={1} style={styles.headerSubtitle}>
+                      Channel
+                    </Text>
+                  )}
                 </View>
               </>
             ) : (
@@ -2049,6 +2097,8 @@ mainChannelIndex:
           creatorMode={creatorMode}
           onClose={closeChatMenu}
           onRename={openRenameDialog}
+          onSaveAsChannel={isChannelChat ? undefined : openSaveAsChannel}
+          saveAsChannelDisabled={!canSaveAsChannel}
           onDelete={() => {
             closeChatMenu();
 
@@ -2080,6 +2130,22 @@ mainChannelIndex:
           onCancel={() => setRenameVisible(false)}
           onSave={(title) => {
             void saveRename(title);
+          }}
+        />
+      )}
+
+      {detail || isChannelChat || !saveChannelVisible || !activeConversation ? null : (
+        <ChannelEditorSheet
+          key={`save-as-channel:${activeConversation.id}`}
+          visible
+          mode="create"
+          initialName={fitChannelName(activeTitle)}
+          onClose={() => setSaveChannelVisible(false)}
+          onSubmit={async (input) => {
+            const created = await saveConversationAsChannel(activeConversation.id, input);
+            setSaveChannelVisible(false);
+            setError(null);
+            router.navigate(`/channels/${encodeURIComponent(created.id)}` as Href);
           }}
         />
       )}
@@ -2274,6 +2340,28 @@ const makeStyles = ({ colors }: AppTheme) =>
       color: colors.textFaint,
       fontSize: 11,
       textAlign: 'left',
+    },
+    headerSubtitleRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      minWidth: 0,
+    },
+    pluginChip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      maxWidth: '70%',
+      minHeight: 28,
+      borderRadius: radius.pill,
+      backgroundColor: colors.accentSoft,
+      paddingHorizontal: 8,
+    },
+    pluginChipText: {
+      color: colors.accent,
+      fontSize: 11,
+      fontWeight: '700',
+      flexShrink: 1,
     },
     headerSubtitleButton: {
       alignItems: 'center',

@@ -29,6 +29,10 @@ type ChannelsContextValue = {
     pluginId: string,
     preferredName: string
   ) => Promise<Channel>;
+  saveConversationAsChannel: (
+    conversationId: number,
+    input: ChannelInput
+  ) => Promise<Channel>;
   renameChannel: (channelId: string, name: string) => Promise<Channel>;
   updateChannel: (
     channelId: string,
@@ -63,6 +67,7 @@ const FALLBACK_VALUE: ChannelsContextValue = {
   refresh: async () => undefined,
   createChannel: unavailable,
   createChannelForPlugin: unavailable,
+  saveConversationAsChannel: unavailable,
   renameChannel: unavailable,
   updateChannel: unavailable,
   setChannelMuted: unavailable,
@@ -203,6 +208,23 @@ export function ChannelsProvider({ children }: PropsWithChildren) {
     [db, refresh, userId]
   );
 
+  const saveConversationAsChannel = useCallback(
+    async (conversationId: number, input: ChannelInput) => {
+      if (userId === undefined) {
+        return unavailable();
+      }
+
+      const channel = await getChannelStore(db).saveConversationAsChannel(
+        userId,
+        conversationId,
+        input
+      );
+      await refresh();
+      return channel;
+    },
+    [db, refresh, userId]
+  );
+
   const renameChannel = useCallback(
     async (channelId: string, name: string) => {
       if (userId === undefined) {
@@ -297,6 +319,7 @@ export function ChannelsProvider({ children }: PropsWithChildren) {
       refresh,
       createChannel,
       createChannelForPlugin,
+      saveConversationAsChannel,
       renameChannel,
       updateChannel,
       setChannelMuted,
@@ -309,6 +332,7 @@ export function ChannelsProvider({ children }: PropsWithChildren) {
       archiveChannel,
       createChannel,
       createChannelForPlugin,
+      saveConversationAsChannel,
       error,
       markChannelRead,
       moveChannel,

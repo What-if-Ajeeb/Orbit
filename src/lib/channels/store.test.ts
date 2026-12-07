@@ -40,6 +40,19 @@ async function insertAssistantMessage(
   );
 }
 
+async function insertPlainConversation(db: TestDb, userId: number, title = 'Saved chat') {
+  const now = Date.now();
+  const result = await db.runAsync(
+    `INSERT INTO conversations (user_id, title, agent_id, channel_id, created_at, updated_at)
+     VALUES (?, ?, 'master', NULL, ?, ?)`,
+    userId,
+    title,
+    now,
+    now
+  );
+  return result.lastInsertRowId;
+}
+
 describe('SQLite channel store', () => {
   let db: TestDb;
 
@@ -314,6 +327,66 @@ describe('SQLite channel store', () => {
 
     await seedUser(db, 2, 'Other');
     expect(await store.findChannelByPluginId(2, 'calendar')).toBeNull();
+  });
+
+  it('saves a plain conversation as its channel thread', async () => {
+    const store = getChannelStore(db);
+    const conversationId = await insertPlainConversation(db, 1);
+    await insertAssistantMessage(db, 1, conversationId, Date.now());
+
+    const channel = await store.saveConversationAsChannel(1, conversationId, {
+      name: 'Launch notes',
+      pluginId: 'ci',
+      onlyBoundPluginTools: true,
+    });
+
+    expect(channel).toMatchObject({
+      name: 'Launch notes',
+      pluginId: 'ci',
+      onlyBoundPluginTools: true,
+    });
+
+    const opened = await store.getOrCreateChannelConversation(1, channel.id);
+    expect(opened.conversationId).toBe(conversationId);
+    expect(
+      await db.getFirstAsync<{ title: string; channel_id: string }>(
+        'SELECT title, channel_id FROM conversations WHERE id = ?',
+        conversationId
+      )
+    ).toEqual({ title: 'Launch notes', channel_id: channel.id });
+    expect(
+      await db.getFirstAsync<{ count: number }>(
+        'SELECT COUNT(*) AS count FROM messages WHERE conversation_id = ?',
+        conversationId
+      )
+    ).toEqual({ count: 1 });
+  });
+
+  it('never steals a conversation that already belongs to a channel', async () => {
+    const store = getChannelStore(db);
+    const conversationId = await insertPlainConversation(db, 1);
+    await store.saveConversationAsChannel(1, conversationId, { name: 'First' });
+
+    await expect(
+      store.saveConversationAsChannel(1, conversationId, { name: 'Second' })
+    ).rejects.toMatchObject({ code: 'already-channel' });
+    expect(await store.listChannels(1)).toHaveLength(1);
+  });
+
+  it('rejects saving another user’s chat or a duplicate channel name', async () => {
+    const store = getChannelStore(db);
+    const mine = await insertPlainConversation(db, 1);
+    await seedUser(db, 2, 'Other');
+    const theirs = await insertPlainConversation(db, 2, 'Theirs');
+    await store.createChannel(1, { name: 'Taken' });
+
+    await expect(
+      store.saveConversationAsChannel(1, theirs, { name: 'Fresh' })
+    ).rejects.toMatchObject({ code: 'not-found' });
+    await expect(
+      store.saveConversationAsChannel(1, mine, { name: 'taken' })
+    ).rejects.toMatchObject({ code: 'name-taken' });
+    expect(await store.listChannels(1)).toHaveLength(1);
   });
 
   it('marks unread assistant, approval and permission items newer than last_read_at', async () => {

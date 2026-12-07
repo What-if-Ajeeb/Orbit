@@ -1,6 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
+import { useState } from 'react';
 import {
+  ActivityIndicator,
+  Alert,
   KeyboardAvoidingView,
   Pressable,
   ScrollView,
@@ -15,6 +18,7 @@ import { GlassView } from '@/components/GlassView';
 import { PluginSettingsForm } from '@/components/plugins/PluginSettingsForm';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { SidebarButton } from '@/components/SidebarButton';
+import { useChannels } from '@/context/channels';
 import { usePluginPlatform, usePluginSnapshot } from '@/context/plugins';
 import { useSidebar } from '@/context/sidebar';
 import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
@@ -195,6 +199,10 @@ export default function PluginHomeScreen() {
           </GlassView>
         ) : null}
 
+        {summary.status !== 'available' ? (
+          <PluginChannelCard pluginId={pluginId} pluginName={manifest.name} />
+        ) : null}
+
         {manifest.dashboardWidgets.length > 0 && summary.status === 'running' ? (
           <View style={styles.widgetGrid}>
             {manifest.dashboardWidgets.map((widget) => (
@@ -263,6 +271,81 @@ export default function PluginHomeScreen() {
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
+  );
+}
+
+/**
+ * Post-install channel affordance: an installed plugin can be given its own
+ * channel from here, or jump straight into the channel already bound to it.
+ * Creating it is an explicit tap — installs never create channels silently.
+ */
+function PluginChannelCard({
+  pluginId,
+  pluginName,
+}: {
+  pluginId: string;
+  pluginName: string;
+}) {
+  const { colors } = useAppTheme();
+  const styles = useStyles(makeStyles);
+  const { channels, createChannelForPlugin } = useChannels();
+  const [busy, setBusy] = useState(false);
+  const existing = channels.find((channel) => channel.pluginId === pluginId) ?? null;
+
+  async function openOrAddChannel() {
+    if (busy) {
+      return;
+    }
+
+    setBusy(true);
+
+    try {
+      const channel = await createChannelForPlugin(pluginId, pluginName);
+      router.navigate(`/channels/${encodeURIComponent(channel.id)}` as Href);
+    } catch (error) {
+      Alert.alert(
+        'Could not add channel',
+        error instanceof Error ? error.message : 'Please try again.'
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <GlassView style={styles.card}>
+      <View style={styles.cardHeading}>
+        <View style={styles.cardIcon}>
+          <Ionicons name="albums-outline" size={20} color={colors.accent} />
+        </View>
+        <View style={styles.cardHeadingText}>
+          <Text style={styles.cardTitle}>Channel</Text>
+          <Text style={styles.muted}>
+            {existing
+              ? `“#${existing.name}” is this plugin’s channel. Its posts and scoped turns live there.`
+              : 'Give this plugin a channel for its updates and scoped chats.'}
+          </Text>
+        </View>
+      </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={
+          existing ? `Open #${existing.name} channel` : `Add ${pluginName} as a channel`
+        }
+        accessibilityState={{ busy, disabled: busy }}
+        disabled={busy}
+        onPress={() => void openOrAddChannel()}
+        style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
+      >
+        {busy ? (
+          <ActivityIndicator size="small" color={colors.onInverse} />
+        ) : (
+          <Text style={styles.primaryButtonText}>
+            {existing ? 'Open channel' : 'Add as channel'}
+          </Text>
+        )}
+      </Pressable>
+    </GlassView>
   );
 }
 
