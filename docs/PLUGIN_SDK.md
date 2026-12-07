@@ -144,6 +144,48 @@ adapters. Every method first checks its declared permission
 "unavailable in this runtime" error. Declaring the permission does not change
 that.
 
+## Channel posts
+
+A plugin can post a small plain-text update into the channel Orbit binds to it:
+
+```ts
+sdk.events.emit('channel.post', {
+  title: 'Build finished',
+  body: 'Release 42 is ready.',
+  url: '/plugin/my.plugin?screen=builds',
+});
+```
+
+Requirements:
+
+- `permissions` includes `notifications.post` and the user has granted it.
+- `capabilities` includes `events.publish` (any `events.emits` declaration
+  requires an events capability).
+- `events.emits` includes `channel.post`.
+- `title` is one line, 120 characters or fewer; `body` is 1–500 characters of
+  plain text. Markdown is not rendered.
+- `url` is optional and may only be this plugin's own home route:
+  `/plugin/<pluginId>` or `/plugin/<pluginId>?screen=<route.id>` where the
+  route id appears in `manifest.routes`. Other URLs are dropped.
+
+The host validates the origin and payload again, resolves the signed-in user,
+and writes an assistant message with `meta.kind = 'plugin_post'`. The message
+renders with a small plugin badge and is excluded from agent prompts, session
+recall and follow-up suggestions. It never runs the agent.
+
+The bound channel is looked up by plugin id. If none exists the user is asked
+once to create one; declining is remembered per user and plugin. An existing
+channel that is later archived is not recreated silently. Muted channels drop
+posts. Delivery is capped at six posts per rolling hour and twenty per rolling
+day, and identical title/body pairs are deduplicated for one hour.
+
+An OS notification is shown only when the app already has notification
+permission, quiet hours are off, and the post was accepted. The channel row is
+the durable deliverable; posting never prompts for notification permission.
+
+`channel.post` is host-only: plugins cannot subscribe to it, so one plugin never
+observes another plugin's posts.
+
 ## Navigation
 
 `sdk.navigation.entries()` returns a shallow copy of the manifest's

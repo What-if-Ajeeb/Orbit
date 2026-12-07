@@ -147,6 +147,30 @@ describe('plugin approval queue', () => {
     expect(service.getPending()).toBeNull();
   });
 
+  it('queues a channel-creation request with no permission grants', async () => {
+    const service = new PluginApprovalService();
+    const result = service.requestChannel(
+      {
+        pluginId: 'test.plugin',
+        pluginName: 'Test Plugin',
+        trustLevel: 'local',
+        channelName: 'Test Plugin',
+        permissions: [],
+        reason: 'Test Plugin wants to post updates in Orbit. Create a channel for it?',
+      },
+      1_000
+    );
+
+    expect(service.getPending()).toMatchObject({
+      kind: 'channel',
+      pluginId: 'test.plugin',
+      channelName: 'Test Plugin',
+      permissions: [],
+    });
+    service.approve(service.getPending()!.id);
+    await expect(result).resolves.toBe(true);
+  });
+
   it('does not let a broken listener block the queue', async () => {
     const service = new PluginApprovalService();
     const healthy = vi.fn();

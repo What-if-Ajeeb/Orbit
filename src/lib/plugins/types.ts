@@ -54,6 +54,7 @@ export const PLUGIN_PERMISSIONS = [
   'files.read',
   'files.write',
   'notifications.send',
+  'notifications.post',
   'camera.access',
   'microphone.access',
   'location.access',

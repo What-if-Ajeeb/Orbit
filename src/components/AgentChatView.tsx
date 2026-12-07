@@ -805,7 +805,10 @@ mainChannelIndex:
     );
     const lastAssistantIndex = lastIndexWhere(
       visibleMessages,
-      (message) => message.role === 'assistant' && !message.buddy
+      (message) =>
+        message.role === 'assistant' &&
+        !message.buddy &&
+        message.kind !== 'plugin_post'
     );
     const recentUserPrompts = visibleMessages
       .filter((message) => message.role === 'user' && !message.buddy)
@@ -824,6 +827,7 @@ mainChannelIndex:
         failure: failure?.userMessageId === message.id ? failure : null,
         showActions:
           !welcome &&
+          message.kind !== 'plugin_post' &&
           !isSending &&
           !message.buddy &&
           (index === lastUserIndex || index === lastAssistantIndex),

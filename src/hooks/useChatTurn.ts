@@ -345,7 +345,10 @@ export function useChatTurn({
 
         const history = historySourceMessages(storedMessages, nextPayload, historyMode)
           // Locally generated rows are chat-visible but never agent-visible.
-          .filter((message) => !message.buddy && message.kind !== 'welcome')
+          .filter(
+            (message) =>
+              !message.buddy && message.kind !== 'welcome' && message.kind !== 'plugin_post'
+          )
           .filter(
             (message) => message.content.trim().length > 0 || (message.attachments?.length ?? 0) > 0
           )

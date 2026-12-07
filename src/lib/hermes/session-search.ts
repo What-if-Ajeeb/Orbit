@@ -59,7 +59,10 @@ export async function searchHermesSession(input: {
   );
 
   return messages
-    .filter((message) => !message.buddy && message.kind !== 'welcome')
+    .filter(
+      (message) =>
+        !message.buddy && message.kind !== 'welcome' && message.kind !== 'plugin_post'
+    )
     .map((message) => {
       const content = redactSecrets(message.content.replace(/\s+/g, ' ').trim());
       return {

@@ -175,6 +175,17 @@ Use `sdk.events.emit()` and `sdk.events.subscribe()` only for names declared in
 the event bus. There is no arbitrary event-name API and no `eventSubscriptions`
 manifest field.
 
+## Posting into a channel
+
+With `notifications.post` granted and `channel.post` declared in `events.emits`,
+`sdk.events.emit('channel.post', { title, body, url? })` posts a plain-text
+update into the channel bound to the plugin. The host creates that channel only
+after the user approves it once, renders the message as an assistant card, and
+keeps it out of agent prompts and session recall. Title is one line (120
+characters), body is 500 characters or fewer, and an optional `url` must point
+at this plugin's own declared route. See
+[`PLUGIN_SDK.md`](PLUGIN_SDK.md) for limits and delivery rules.
+
 ## Network, notifications and credentials
 
 Use `sdk.network.fetch()` only after declaring and receiving `network.access`.

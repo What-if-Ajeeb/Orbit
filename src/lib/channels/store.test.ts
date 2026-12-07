@@ -293,6 +293,29 @@ describe('SQLite channel store', () => {
     expect(first.channel.pluginId).toBe('calendar');
   });
 
+  it('finds the oldest active channel bound to a plugin', async () => {
+    const store = getChannelStore(db);
+    const first = await store.createChannel(1, { name: 'Plugin home', pluginId: 'calendar' });
+    await store.createChannel(1, { name: 'Other', pluginId: 'mail' });
+    await store.createChannel(1, { name: 'Plugin second', pluginId: 'calendar' });
+
+    expect(await store.findChannelByPluginId(1, 'calendar')).toMatchObject({
+      id: first.id,
+      pluginId: 'calendar',
+    });
+    expect(await store.findChannelByPluginId(1, 'missing')).toBeNull();
+
+    await store.archiveChannel(1, first.id);
+    const active = await store.findChannelByPluginId(1, 'calendar');
+    expect(active?.name).toBe('Plugin second');
+
+    await store.archiveChannel(1, active!.id);
+    expect(await store.findChannelByPluginId(1, 'calendar')).toBeNull();
+
+    await seedUser(db, 2, 'Other');
+    expect(await store.findChannelByPluginId(2, 'calendar')).toBeNull();
+  });
+
   it('marks unread assistant, approval and permission items newer than last_read_at', async () => {
     const store = getChannelStore(db);
     const channel = await store.createChannel(1, { name: 'Design' });

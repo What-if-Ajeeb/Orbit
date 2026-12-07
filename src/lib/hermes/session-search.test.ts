@@ -67,4 +67,25 @@ describe('Hermes bounded session search', () => {
     });
     expect(hits).toEqual([]);
   });
+
+  it('never recalls plugin post rows into agent context', async () => {
+    db = createTestDatabase();
+    const store = createSqliteChatStore(db);
+    const conversation = await store.createConversation(1, 'Search');
+
+    await store.addMessage(1, conversation.id, 'assistant', 'pluginsecret update', [], [], {
+      kind: 'plugin_post',
+      pluginId: 'ci.plugin',
+      pluginPost: { title: 'Build', url: null },
+    });
+
+    const hits = await searchHermesSession({
+      store,
+      userId: 1,
+      conversationId: conversation.id,
+      query: 'pluginsecret',
+      limit: 10,
+    });
+    expect(hits).toEqual([]);
+  });
 });

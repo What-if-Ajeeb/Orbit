@@ -79,6 +79,7 @@ enable. Declaring a permission does not grant it.
 | Storage | `storage.read`, `storage.write` |
 | Reserved file declarations | `files.read`, `files.write` |
 | Device/OS | `notifications.send`, `camera.access`, `microphone.access`, `location.access`, `contacts.read`, `calendar.read`, `calendar.write`, `clipboard.read`, `clipboard.write`, `background.execute` |
+| Channels | `notifications.post` |
 | AI/MCP | `ai.invoke`, `ai.context.read`, `mcp.connect` |
 | Sandbox | `sandbox.inspect` |
 | Credentials | `credentials.request` |
@@ -90,8 +91,14 @@ plugins; the SDK has no general file API. `camera.access`, `microphone.access`,
 valid declarations with no corresponding SDK implementation in this tree.
 `sandbox.inspect` allows read-only security-policy checks through the reviewed
 Android sandbox plugin; see [`MOBILE_SANDBOX.md`](MOBILE_SANDBOX.md). Declaring
-any permission does not grant it. The retired `sandbox.execute` permission is
-stripped from legacy manifests; execution is not a sandbox capability.
+any permission does not grant it.
+
+`notifications.post` backs `sdk.events.emit('channel.post', …)` only. It does
+not grant access to another plugin's channel or conversation, and creating the
+plugin's own channel requires a separate user confirmation in the approval
+queue. See [`PLUGIN_SDK.md`](PLUGIN_SDK.md). The retired `sandbox.execute`
+permission is stripped from legacy manifests; execution is not a sandbox
+capability.
 
 ## Capabilities
 

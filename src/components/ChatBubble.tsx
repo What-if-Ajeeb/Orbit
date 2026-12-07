@@ -1,13 +1,15 @@
 import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useRouter } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { memo, useEffect, useState } from 'react';
 import { Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AgentActionCard } from '@/components/actions/AgentActionCard';
+import { pluginIcon } from '@/components/channels/useChannelPlugins';
 import { ToolStatusList } from '@/components/ToolStatusList';
 import { useSession } from '@/context/auth';
+import { usePluginSummary } from '@/context/plugins';
 import { parseAgentActionRef } from '@/lib/agent-actions/service';
 import { ArtifactStore } from '@/lib/artifacts/store';
 import { artifactTypeLabel, type ArtifactRef, type ArtifactType } from '@/lib/artifacts/types';
@@ -171,8 +173,15 @@ export const ChatBubble = memo(function ChatBubble({
 }: ChatBubbleProps) {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
+  const router = useRouter();
   const [viewingImage, setViewingImage] = useState<ChatAttachment | null>(null);
   const isUser = message.role === 'user';
+  const pluginSummary = usePluginSummary(message.pluginId ?? '');
+  const pluginPost = message.kind === 'plugin_post' ? message.pluginPost : undefined;
+  const pluginName =
+    pluginSummary?.manifest.name ??
+    (message.pluginId ? message.pluginId : 'Plugin');
+  const pluginPostUrl = pluginPost?.url ?? null;
   const attachments = message.attachments ?? [];
   const hasText = message.content.trim().length > 0;
   const hasAttachments = attachments.length > 0;
@@ -219,6 +228,19 @@ export const ChatBubble = memo(function ChatBubble({
             hasText && hasAttachments && styles.bubbleGroup,
           ]}
         >
+          {!isUser && pluginPost ? (
+            <View style={styles.pluginPostBadge}>
+              <Ionicons
+                name={pluginIcon(pluginSummary?.manifest.icon)}
+                size={12}
+                color={colors.accent}
+              />
+              <Text numberOfLines={1} style={styles.pluginPostBadgeText}>
+                {pluginName}
+              </Text>
+              <Text style={styles.pluginPostKind}>Plugin post</Text>
+            </View>
+          ) : null}
           {!isUser && (message.kind === 'brief' || message.kind === 'alert') ? (
             <View style={styles.monitorRow}>
               <View style={styles.monitorBadge}>
@@ -233,14 +255,33 @@ export const ChatBubble = memo(function ChatBubble({
               ) : null}
             </View>
           ) : null}
+          {pluginPost?.title ? (
+            <Text style={styles.pluginPostTitle}>{pluginPost.title}</Text>
+          ) : null}
           {hasText ? (
-            hasChatMarkdown(message.content) ? (
+            pluginPost ? (
+              <Text style={styles.text}>{message.content}</Text>
+            ) : hasChatMarkdown(message.content) ? (
               <MarkdownText content={message.content} />
             ) : (
               <Text style={[styles.text, isUser && styles.userText]}>
                 {message.content}
               </Text>
             )
+          ) : null}
+          {pluginPostUrl ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Open ${pluginName}`}
+              onPress={() => router.push(pluginPostUrl as Href)}
+              style={({ pressed }) => [
+                styles.pluginPostLink,
+                pressed && styles.pluginPostLinkPressed,
+              ]}
+            >
+              <Text style={styles.pluginPostLinkText}>Open {pluginName}</Text>
+              <Ionicons name="chevron-forward" size={15} color={colors.accent} />
+            </Pressable>
           ) : null}
           {hasAttachments ? (
             <View style={styles.attachments}>
@@ -511,6 +552,50 @@ const makeStyles = ({ colors }: AppTheme) =>
     flexWrap: 'wrap',
     gap: 6,
     marginBottom: 8,
+  },
+  pluginPostBadge: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    borderRadius: radius.pill,
+    backgroundColor: colors.accentSoft,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    marginBottom: 8,
+    maxWidth: '100%',
+  },
+  pluginPostBadgeText: {
+    color: colors.accent,
+    fontSize: 11,
+    fontWeight: '700',
+    flexShrink: 1,
+  },
+  pluginPostKind: {
+    color: colors.textMuted,
+    fontSize: 10,
+    fontWeight: '600',
+  },
+  pluginPostTitle: {
+    color: colors.text,
+    fontSize: 15,
+    fontWeight: '700',
+    marginBottom: 4,
+  },
+  pluginPostLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    minHeight: layout.touchTarget,
+    marginTop: 4,
+  },
+  pluginPostLinkPressed: {
+    opacity: 0.7,
+  },
+  pluginPostLinkText: {
+    color: colors.accent,
+    fontSize: 13,
+    fontWeight: '600',
   },
   monitorBadge: {
     borderRadius: radius.pill,

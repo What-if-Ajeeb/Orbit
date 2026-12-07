@@ -1,4 +1,8 @@
 import type { PluginEventBus, OrbitEventHandler, OrbitEventMap, OrbitEventName } from './events';
+import {
+  normalizePluginChannelPost,
+  pluginPostRouteIds,
+} from './channel-posts';
 import type { PluginPermissionManager } from './permissions';
 import type { PluginKeyValueStorage } from './storage';
 import type {
@@ -243,6 +247,12 @@ export function createPluginSdk(input: CreatePluginSdkInput): OrbitPluginSdk {
     },
     events: {
       subscribe(event, handler) {
+        if (event === 'channel.post') {
+          throw new Error(
+            'channel.post is a host event and cannot be subscribed to.'
+          );
+        }
+
         if (!manifest.events.listens.includes(event)) {
           throw new Error(
             `Plugin "${pluginId}" did not declare events.listens entry "${event}".`
@@ -258,6 +268,28 @@ export function createPluginSdk(input: CreatePluginSdkInput): OrbitPluginSdk {
           throw new Error(
             `Plugin "${pluginId}" did not declare events.emits entry "${event}".`
           );
+        }
+
+        if (event === 'channel.post') {
+          assertPermission('notifications.post');
+          const post = normalizePluginChannelPost(
+            payload,
+            pluginId,
+            pluginPostRouteIds(manifest)
+          );
+
+          if (!post) {
+            throw new Error(
+              'channel.post needs a title (120 characters or fewer), a body (500 characters or fewer), and an optional /plugin/<pluginId> link declared by this plugin.'
+            );
+          }
+
+          events.emit(
+            'channel.post',
+            { title: post.title, body: post.body, ...(post.url ? { url: post.url } : {}) },
+            pluginId
+          );
+          return;
         }
 
         events.emit(event, payload, pluginId);
