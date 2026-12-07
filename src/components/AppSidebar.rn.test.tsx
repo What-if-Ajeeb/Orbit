@@ -340,10 +340,21 @@ describe('AppSidebar', () => {
     await act(async () => {});
 
     expect(view.getByText('Channels')).toBeTruthy();
-    expect(
-      view.getByText('No channels yet. Create one for a conversation you return to.')
-    ).toBeTruthy();
+    expect(view.getByText('Everything')).toBeTruthy();
+    expect(view.getByText('No channels yet. Start one below.')).toBeTruthy();
     expect(view.getByLabelText('New channel')).toBeTruthy();
+  });
+
+  it('shows the channel purpose under its name', async () => {
+    mockChannelState.channels = [
+      makeChannel({ name: 'Design', purpose: 'Product and brand decisions' }),
+    ];
+
+    const view = await render(<AppSidebar />);
+    await act(async () => {});
+
+    expect(view.getByText('Design')).toBeTruthy();
+    expect(view.getByText('Product and brand decisions')).toBeTruthy();
   });
 
   it('opens a channel from the sidebar', async () => {
