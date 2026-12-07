@@ -98,7 +98,7 @@ describe('legacy pinned plugin migration', () => {
       { user_id: 2, name: 'Mail', position: 0, plugin_id: 'mail' },
       { user_id: 2, name: 'Calendar', position: 1, plugin_id: 'calendar' },
     ]);
-    expect(await readVersion(db)).toBe(27);
+    expect(await readVersion(db)).toBe(28);
 
     await migratePinnedPluginsToChannels(db, {
       pinnedPluginIds: ['mail', 'calendar'],
@@ -140,7 +140,7 @@ describe('legacy pinned plugin migration', () => {
       now: () => 1234,
     });
 
-    expect(await readVersion(db)).toBe(27);
+    expect(await readVersion(db)).toBe(28);
     expect(
       await db.getFirstAsync<{ count: number }>('SELECT COUNT(*) AS count FROM channels')
     ).toEqual({ count: 1 });
@@ -183,7 +183,7 @@ describe('legacy pinned plugin migration', () => {
 
       await migrateDbIfNeeded(legacy, { loadLegacyPinnedPluginIds: async () => [] });
 
-      expect(await readVersion(legacy as TestDb)).toBe(27);
+      expect(await readVersion(legacy as TestDb)).toBe(28);
       expect(
         await legacy.getFirstAsync(
           "SELECT name, plugin_id, icon, purpose FROM channels WHERE id = 'ch_legacy'"

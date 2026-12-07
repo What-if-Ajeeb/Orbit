@@ -91,9 +91,12 @@ Implemented behavior:
 - Channels are a local organization layer, not a new plugin capability. The
   sidebar's **New channel** flow stores a name, optional plugin id, order, mute
   flag and read pointer in SQLite. The plugin id supplies an icon and welcome
-  context only; it does not scope the agent tool registry. Existing pinned
-  plugins migrate once at schema v22, and the legacy SecureStore key remains a
-  read-only migration source.
+  context, and a bound plugin's `plugin__<slug>__*` tools are always eligible
+  (after the normal permission/agent gates) on that channel's turns. The
+  per-channel `only_bound_plugin_tools` flag (default off, schema v28)
+  restricts a bound channel to that plugin's tools plus the core task,
+  artifact and calendar tools. Existing pinned plugins migrate once at schema
+  v22, and the legacy SecureStore key remains a read-only migration source.
 
 The native plugins reuse existing app seams and intentionally leave
 unsupported capabilities unimplemented:

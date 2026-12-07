@@ -10,6 +10,7 @@ export {
   isValidChannelName,
   normalizeChannelIcon,
   normalizeChannelName,
+  normalizeChannelOnlyBoundPluginTools,
   normalizeChannelPluginId,
   normalizeChannelPurpose,
   type Channel,

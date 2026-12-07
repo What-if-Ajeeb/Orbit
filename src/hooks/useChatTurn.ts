@@ -106,7 +106,9 @@ export type UseChatTurnOptions = {
     projectLabel: string;
     creatorMode: boolean;
     channelPurpose: string | null;
-    mainChannelIndex: readonly MainChannelIndexEntry[] | null;
+mainChannelIndex: readonly MainChannelIndexEntry[] | null;
+    channelPluginId: string | null;
+    onlyBoundPluginTools: boolean;
   };
 };
 
@@ -391,7 +393,9 @@ export function useChatTurn({
           projectLabel: context.projectLabel,
           creatorMode: context.creatorMode,
           channelPurpose: context.channelPurpose,
-          mainChannelIndex: context.mainChannelIndex,
+mainChannelIndex: context.mainChannelIndex,
+          channelPluginId: context.channelPluginId,
+          onlyBoundPluginTools: context.onlyBoundPluginTools,
           signal: controller.signal,
           onTextDelta: (delta) => {
             batcherRef.current?.append(delta);

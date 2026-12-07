@@ -32,7 +32,7 @@ export async function migrateDbIfNeeded(
   db: SQLiteDatabase,
   options: DbMigrationOptions = {}
 ): Promise<void> {
-  const DATABASE_VERSION = 27;
+  const DATABASE_VERSION = 28;
 
   const result = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
   let currentDbVersion = result?.user_version ?? 0;
@@ -1706,6 +1706,28 @@ export async function migrateDbIfNeeded(
     }
 
     currentDbVersion = 27;
+  }
+
+  if (currentDbVersion === 27) {
+    // A channel bound to a plugin may restrict its turns to that plugin's
+    // tools. The flag is a plain boolean (0/1); existing channels keep the
+    // non-strict behavior by default.
+    const channelColumns = await db.getAllAsync<{ name: string }>(
+      'PRAGMA table_info(channels)'
+    );
+    const hasOnlyBoundPluginTools = channelColumns.some(
+      (column) => column.name === 'only_bound_plugin_tools'
+    );
+
+    if (!hasOnlyBoundPluginTools) {
+      await runInTransaction(db, async () => {
+        await db.execAsync(
+          'ALTER TABLE channels ADD COLUMN only_bound_plugin_tools INTEGER NOT NULL DEFAULT 0;'
+        );
+      });
+    }
+
+    currentDbVersion = 28;
   }
 
   if (currentDbVersion !== DATABASE_VERSION) {

@@ -39,8 +39,9 @@ export type ChannelIcon = (typeof CHANNEL_ICON_KEYS)[number];
 const CHANNEL_ICON_SET: ReadonlySet<string> = new Set(CHANNEL_ICON_KEYS);
 
 /**
- * A channel is a persistent, named conversation. `pluginId` is only a label
- * and icon source today; the agent tool registry is not scoped per channel.
+ * A channel is a persistent, named conversation. `pluginId` labels the
+ * channel and may scope which plugin tools a turn may use; it never grants
+ * permissions by itself.
  */
 export type Channel = {
   id: string;
@@ -50,6 +51,8 @@ export type Channel = {
   /** Bounded, user-written background for the channel. Never an instruction. */
   purpose: string | null;
   pluginId: string | null;
+  /** Strict channel tool scope: bound plugin tools + core set only. */
+  onlyBoundPluginTools: boolean;
   position: number;
   muted: boolean;
   lastReadAt: number | null;
@@ -64,6 +67,7 @@ export type ChannelInput = {
   icon?: string | null;
   purpose?: string | null;
   pluginId?: string | null;
+  onlyBoundPluginTools?: boolean | null;
 };
 
 /**
@@ -75,6 +79,7 @@ export type ChannelUpdateInput = {
   icon?: string | null;
   purpose?: string | null;
   pluginId?: string | null;
+  onlyBoundPluginTools?: boolean | null;
 };
 
 export type ChannelConversation = {
@@ -156,6 +161,11 @@ export function normalizeChannelPluginId(value: unknown): string | null {
   const trimmed = value.trim();
 
   return trimmed ? trimmed.slice(0, CHANNEL_PLUGIN_ID_MAX_LENGTH) : null;
+}
+
+/** Only an explicit true / stored 1 enables strict bound-plugin tool scope. */
+export function normalizeChannelOnlyBoundPluginTools(value: unknown): boolean {
+  return value === true || value === 1;
 }
 
 export function channelNameKey(value: string): string {
