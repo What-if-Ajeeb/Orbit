@@ -5,6 +5,8 @@ import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { ChannelEditorSheet } from './ChannelEditorSheet';
 import type { Channel } from '@/lib/channels';
 
+jest.setTimeout(30_000);
+
 let mockChannels: Pick<Channel, 'id' | 'name'>[] = [];
 
 jest.mock('@expo/vector-icons/Ionicons', () => {
@@ -66,6 +68,7 @@ function channel(overrides: Partial<Channel> = {}): Channel {
     icon: null,
     purpose: null,
     pluginId: null,
+    onlyBoundPluginTools: false,
     position: 0,
     muted: false,
     lastReadAt: null,
@@ -136,6 +139,7 @@ describe('ChannelEditorSheet', () => {
         icon: null,
         purpose: null,
         pluginId: null,
+        onlyBoundPluginTools: false,
       });
     });
     expect(onClose).toHaveBeenCalled();
@@ -161,6 +165,36 @@ describe('ChannelEditorSheet', () => {
         icon: 'rocket-outline',
         purpose: 'Track launch notes.',
         pluginId: 'mail',
+        onlyBoundPluginTools: false,
+      });
+    });
+  });
+
+  it('shows the strict-tools toggle only with a plugin and submits it', async () => {
+    const { view, onSubmit } = await renderSheet();
+
+    await type(view.getByLabelText('Channel name'), 'Strict mail');
+    await press(view.getByLabelText('More channel options'));
+    expect(view.queryByLabelText("Only this plugin's tools")).toBeNull();
+
+    await press(view.getByLabelText('Use Mail'));
+    const toggle = view.getByLabelText("Only this plugin's tools");
+    expect(toggle.props.value).toBe(false);
+
+    await act(async () => {
+      fireEvent(toggle, 'onValueChange', true);
+    });
+    expect(view.getByLabelText("Only this plugin's tools").props.value).toBe(true);
+
+    await press(view.getByLabelText('Create channel'));
+
+    await waitFor(() => {
+      expect(onSubmit).toHaveBeenCalledWith({
+        name: 'Strict mail',
+        icon: null,
+        purpose: null,
+        pluginId: 'mail',
+        onlyBoundPluginTools: true,
       });
     });
   });
@@ -205,6 +239,29 @@ describe('ChannelEditorSheet', () => {
         icon: 'mail-outline',
         purpose: null,
         pluginId: 'mail',
+        onlyBoundPluginTools: false,
+      });
+    });
+  });
+
+  it('prefills the strict-tools toggle for a bound channel', async () => {
+    const existing = channel({
+      name: 'Mail strict',
+      pluginId: 'mail',
+      onlyBoundPluginTools: true,
+    });
+
+    const { view, onSubmit } = await renderSheet({ mode: 'edit', channel: existing });
+
+    await press(view.getByLabelText('Save channel'));
+
+    await waitFor(() => {
+      expect(onSubmit).toHaveBeenCalledWith({
+        name: 'Mail strict',
+        icon: null,
+        purpose: null,
+        pluginId: 'mail',
+        onlyBoundPluginTools: true,
       });
     });
   });

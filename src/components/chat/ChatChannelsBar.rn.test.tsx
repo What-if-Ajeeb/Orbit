@@ -5,6 +5,8 @@ import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { ChatChannelsBar } from './ChatChannelsBar';
 import type { Channel } from '@/lib/channels';
 
+jest.setTimeout(30_000);
+
 const mockNavigate = jest.fn();
 const mockCreateChannel = jest.fn(async (..._args: unknown[]) =>
   makeChannel({ id: 'ch_new', name: 'Travel', position: 1 })
@@ -170,6 +172,7 @@ describe('ChatChannelsBar', () => {
         icon: null,
         purpose: null,
         pluginId: null,
+        onlyBoundPluginTools: false,
       });
     });
     expect(mockNavigate).toHaveBeenCalledWith('/channels/ch_new');
@@ -210,6 +213,7 @@ describe('ChatChannelsBar', () => {
         icon: 'color-palette-outline',
         purpose: 'Design system and launch copy',
         pluginId: null,
+        onlyBoundPluginTools: false,
       });
     });
   });

@@ -91,6 +91,7 @@ export type ChannelErrorCode =
   | 'invalid-name'
   | 'name-taken'
   | 'limit-reached'
+  | 'already-channel'
   | 'not-found';
 
 export class ChannelError extends Error {

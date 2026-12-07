@@ -268,6 +268,120 @@ export class SqliteChannelStore {
   }
 
   /**
+   * Promotes an existing plain conversation into a channel: the new channel
+   * row and the conversation's `channel_id` move together in one transaction,
+   * so the thread becomes the channel's single conversation. A conversation
+   * that already belongs to a channel is rejected, never stolen.
+   */
+  async saveConversationAsChannel(
+    userId: number,
+    conversationId: number,
+    input: ChannelInput
+  ): Promise<Channel> {
+    const name = normalizeChannelName(input.name);
+    assertValidName(name);
+    const pluginId = normalizeChannelPluginId(input.pluginId);
+    const onlyBoundPluginTools = normalizeChannelOnlyBoundPluginTools(
+      input.onlyBoundPluginTools
+    );
+    const icon = normalizeChannelIcon(input.icon);
+    const purpose = normalizeChannelPurpose(input.purpose);
+
+    return runInTransaction(this.db, async () => {
+      const count = await this.db.getFirstAsync<CountRow>(
+        'SELECT COUNT(*) AS count FROM channels WHERE user_id = ? AND archived_at IS NULL',
+        userId
+      );
+
+      if ((count?.count ?? 0) >= MAX_CHANNELS) {
+        throw new ChannelError(
+          'limit-reached',
+          `You can keep up to ${MAX_CHANNELS} channels. Archive one to make room.`
+        );
+      }
+
+      const duplicate = await this.db.getFirstAsync<{ id: string }>(
+        'SELECT id FROM channels WHERE user_id = ? AND name = ? COLLATE NOCASE LIMIT 1',
+        userId,
+        name
+      );
+
+      if (duplicate) {
+        throw new ChannelError('name-taken', `A channel named “${name}” already exists.`);
+      }
+
+      const conversation = await this.db.getFirstAsync<{
+        id: number;
+        channel_id: string | null;
+      }>(
+        'SELECT id, channel_id FROM conversations WHERE id = ? AND user_id = ? LIMIT 1',
+        conversationId,
+        userId
+      );
+
+      if (!conversation) {
+        throw new ChannelError('not-found', 'That chat no longer exists.');
+      }
+
+      if (conversation.channel_id) {
+        throw new ChannelError(
+          'already-channel',
+          'That chat already belongs to a channel.'
+        );
+      }
+
+      const position = await this.db.getFirstAsync<PositionRow>(
+        'SELECT COALESCE(MAX(position), -1) + 1 AS next_position FROM channels WHERE user_id = ?',
+        userId
+      );
+      const id = createChannelId();
+      const now = Date.now();
+
+      await this.db.runAsync(
+        `INSERT INTO channels
+           (id, user_id, name, icon, purpose, plugin_id, only_bound_plugin_tools,
+            position, muted, last_read_at, archived_at, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, NULL, ?)`,
+        id,
+        userId,
+        name,
+        icon,
+        purpose,
+        pluginId,
+        onlyBoundPluginTools ? 1 : 0,
+        position?.next_position ?? 0,
+        now
+      );
+
+      const attached = await this.db.runAsync(
+        `UPDATE conversations
+         SET channel_id = ?, title = ?, updated_at = ?
+         WHERE id = ? AND user_id = ? AND channel_id IS NULL`,
+        id,
+        name,
+        now,
+        conversationId,
+        userId
+      );
+
+      if (attached.changes !== 1) {
+        throw new ChannelError(
+          'already-channel',
+          'That chat already belongs to a channel.'
+        );
+      }
+
+      const created = await this.readChannel(userId, id);
+
+      if (!created) {
+        throw new Error('The channel could not be read back after creation.');
+      }
+
+      return created;
+    });
+  }
+
+  /**
    * Partial edit for name, icon, purpose and plugin label. Omitted fields keep
    * their stored value; validation and the uniqueness check stay server-side.
    */

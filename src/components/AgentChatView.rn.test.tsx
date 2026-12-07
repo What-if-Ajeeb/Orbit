@@ -52,6 +52,8 @@ const mockRouter = {
   push: jest.fn(),
 };
 
+const mockSaveConversationAsChannel = jest.fn(async () => ({ id: 'ch_saved' }));
+
 const mockSearchParams: Record<string, string> = {};
 
 const mockChatPreferences = {
@@ -245,6 +247,15 @@ jest.mock('@/components/buddy/BuddyAvatar', () => {
 
 jest.mock('@/context/auth', () => ({
   useSession: () => ({ user: { id: 1, name: 'Tester' } }),
+}));
+
+jest.mock('@/context/channels', () => ({
+  useChannels: () => ({
+    channels: [],
+    markChannelRead: jest.fn(async () => undefined),
+    saveConversationAsChannel: (...args: unknown[]) =>
+      (mockSaveConversationAsChannel as (...a: unknown[]) => unknown)(...args),
+  }),
 }));
 
 jest.mock('@/context/sidebar', () => ({
@@ -1825,6 +1836,82 @@ describe('AgentChatView', () => {
     expect(view.queryByLabelText('New chat')).toBeNull();
     expect(view.queryByLabelText('Open chat history')).toBeNull();
     expect(mockStore.createConversation).not.toHaveBeenCalled();
+  });
+
+  it('shows a tappable plugin chip in a bound channel header', async () => {
+    const view = await render(
+      <AgentChatView
+        agent={AGENT}
+        channel={{
+          id: 'general',
+          name: 'general',
+          pluginId: 'ci.plugin',
+          pluginIcon: 'terminal-outline',
+          pluginName: 'CI Bot',
+          conversationId: 42,
+        }}
+      />
+    );
+
+    await waitFor(() => expect(mockStore.listMessages).toHaveBeenCalledWith(1, 42, 200));
+    const chip = view.getByLabelText('Open CI Bot plugin');
+    expect(view.getByText('CI Bot')).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.press(chip);
+    });
+
+    expect(mockRouter.push).toHaveBeenCalledWith('/plugin/ci.plugin');
+  });
+
+  it('saves the active master chat as a channel from the overflow menu', async () => {
+    seedConversation([
+      { id: 1, role: 'user', content: 'Question', traces: [], artifacts: [], createdAt: 1 },
+    ]);
+    const master = { ...AGENT, id: 'master', name: 'Orbit', role: 'master' as const };
+
+    const view = await render(<AgentChatView agent={master} />);
+
+    await waitFor(() => expect(view.getAllByText('Saved chat').length).toBeGreaterThan(0));
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Chat options'));
+    });
+
+    const saveItem = view.getByLabelText('Save as channel');
+    expect(saveItem.props.accessibilityState.disabled).toBe(false);
+
+    await act(async () => {
+      fireEvent.press(saveItem);
+    });
+
+    expect(view.getByDisplayValue('Saved chat')).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Create channel'));
+    });
+
+    await waitFor(() =>
+      expect(mockSaveConversationAsChannel).toHaveBeenCalledWith(
+        7,
+        expect.objectContaining({ name: 'Saved chat', pluginId: null })
+      )
+    );
+    await waitFor(() => expect(mockRouter.navigate).toHaveBeenCalledWith('/channels/ch_saved'));
+  });
+
+  it('disables Save as channel for specialist chats', async () => {
+    seedConversation([
+      { id: 1, role: 'user', content: 'Question', traces: [], artifacts: [], createdAt: 1 },
+    ]);
+
+    const view = await render(<AgentChatView agent={AGENT} />);
+
+    await waitFor(() => expect(view.getAllByText('Saved chat').length).toBeGreaterThan(0));
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Chat options'));
+    });
+
+    expect(view.getByLabelText('Save as channel').props.accessibilityState.disabled).toBe(true);
   });
 
   it('renames the active chat from the overflow menu', async () => {

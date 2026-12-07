@@ -13,7 +13,9 @@ export type ChannelPluginOption = {
 export function pluginIcon(
   name: string | null | undefined
 ): keyof typeof Ionicons.glyphMap {
-  return name && name in Ionicons.glyphMap
+  const glyphMap = Ionicons.glyphMap as Record<string, unknown> | undefined;
+
+  return name && glyphMap && name in glyphMap
     ? (name as keyof typeof Ionicons.glyphMap)
     : 'extension-puzzle-outline';
 }

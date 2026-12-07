@@ -432,18 +432,19 @@ export function ChannelsSection({
             editor.mode === 'create' ? editor.initialPluginId : null
           }
           onClose={() => setEditor(null)}
-          onSubmit={async ({ name, icon, purpose, pluginId }) => {
+          onSubmit={async ({ name, icon, purpose, pluginId, onlyBoundPluginTools }) => {
             if (editor.mode === 'edit') {
               await updateChannel(editor.channel.id, {
                 name,
                 icon,
                 purpose,
                 pluginId,
+                onlyBoundPluginTools,
               });
               return;
             }
 
-            const created = await createChannel({ name, icon, purpose, pluginId });
+            const created = await createChannel({ name, icon, purpose, pluginId, onlyBoundPluginTools });
             onNavigate(channelHref(created.id));
           }}
         />

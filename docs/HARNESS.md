@@ -99,7 +99,14 @@ Implemented behavior:
   the picker only offers running tool plugins, and a mentioned turn is scoped
   to those plugins plus the same core set (mentions win over channel scope).
   The volatile prompt tier states which plugins the user asked to use. Missing,
-  disabled or ambiguous mentions are ignored for scope and shown inline.
+  disabled or ambiguous mentions are ignored for scope and shown inline. The
+  strict flag is user-controlled in the channel editor ("Only this plugin's
+  tools", shown when a plugin is bound); the channel header shows a tappable
+  chip for the bound plugin that opens its plugin home. An installed plugin's
+  home screen offers **Add as channel** (or **Open channel** once bound), and a
+  master chat's overflow menu offers **Save as channel**, which promotes that
+  conversation into a channel with the editor sheet and makes the thread the
+  channel's single conversation in the same transaction.
   Existing pinned plugins migrate once at schema v22, and the legacy SecureStore
   key remains a read-only migration source.
 
