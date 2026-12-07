@@ -16,6 +16,7 @@ import {
   getChannelStore,
   type Channel,
   type ChannelInput,
+  type ChannelStatus,
   type ChannelUpdateInput,
 } from '@/lib/channels';
 
@@ -49,6 +50,8 @@ type ChannelsContextValue = {
   archiveChannel: (channelId: string) => Promise<void>;
   moveChannel: (channelId: string, targetIndex: number) => Promise<void>;
   markChannelRead: (channelId: string, readAt?: number) => Promise<void>;
+  /** Recomputes one channel's stored digest; null when the channel is gone. */
+  refreshChannelDigest: (channelId: string) => Promise<ChannelStatus | null>;
 };
 
 const ChannelsContext = createContext<ChannelsContextValue | null>(null);
@@ -75,6 +78,7 @@ const FALLBACK_VALUE: ChannelsContextValue = {
   archiveChannel: unavailable,
   moveChannel: unavailable,
   markChannelRead: unavailable,
+  refreshChannelDigest: unavailable,
 };
 
 function errorMessage(error: unknown): string {
@@ -106,6 +110,16 @@ export function ChannelsProvider({ children }: PropsWithChildren) {
     };
   }, []);
 
+  /** Best-effort stale-digest sweep; failures never affect channel loading. */
+  const sweepStaleDigests = useCallback(
+    (uid: number) => {
+      void getChannelStore(db)
+        .refreshStaleChannelDigests(uid)
+        .catch(() => undefined);
+    },
+    [db]
+  );
+
   const refresh = useCallback(async () => {
     const id = requestId.current + 1;
     requestId.current = id;
@@ -130,9 +144,10 @@ export function ChannelsProvider({ children }: PropsWithChildren) {
     } finally {
       if (mounted.current && id === requestId.current) {
         setReadyUserId(userId);
+        sweepStaleDigests(userId);
       }
     }
-  }, [db, userId]);
+  }, [db, sweepStaleDigests, userId]);
 
   useEffect(() => {
     if (userId === undefined) {
@@ -158,10 +173,11 @@ export function ChannelsProvider({ children }: PropsWithChildren) {
       } finally {
         if (mounted.current && id === requestId.current) {
           setReadyUserId(userId);
+          sweepStaleDigests(userId);
         }
       }
     })();
-  }, [db, userId]);
+  }, [db, sweepStaleDigests, userId]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {
@@ -311,6 +327,17 @@ export function ChannelsProvider({ children }: PropsWithChildren) {
     [db, refresh, userId]
   );
 
+  const refreshChannelDigest = useCallback(
+    async (channelId: string) => {
+      if (userId === undefined) {
+        return unavailable();
+      }
+
+      return getChannelStore(db).refreshChannelDigest(userId, channelId);
+    },
+    [db, userId]
+  );
+
   const value = useMemo<ChannelsContextValue>(
     () => ({
       channels: visibleChannels,
@@ -327,6 +354,7 @@ export function ChannelsProvider({ children }: PropsWithChildren) {
       archiveChannel,
       moveChannel,
       markChannelRead,
+      refreshChannelDigest,
     }),
     [
       archiveChannel,
@@ -338,6 +366,7 @@ export function ChannelsProvider({ children }: PropsWithChildren) {
       moveChannel,
       ready,
       refresh,
+      refreshChannelDigest,
       renameChannel,
       updateChannel,
       setChannelMuted,

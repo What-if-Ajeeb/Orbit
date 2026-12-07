@@ -530,6 +530,7 @@ export function AgentChatView({
     user,
     agent,
     scopeAgentId,
+    channelId: channel?.id ?? null,
     store,
     activeIdRef,
     onConversationCreated: (conversation) => {

@@ -16,6 +16,7 @@ import type { AgentIdentity } from '@/lib/permissions';
 import type { ChatMessage, ChatMessageMeta, ChatStore, Conversation, ToolExecutionEvent } from '@/lib/chat';
 import { toChatAttachments, toLlmAttachments } from '@/lib/chat-attachments';
 import type { MainChannelIndexEntry } from '@/lib/channels/prompt';
+import { getChannelStore } from '@/lib/channels/store';
 import {
   cancelledTaskId,
   createStreamBatcher,
@@ -95,6 +96,8 @@ export type UseChatTurnOptions = {
   user: { id: number; name: string } | null;
   agent: AgentIdentity;
   scopeAgentId: string;
+  /** Bound channel for channel chats; its digest refreshes when a turn ends. */
+  channelId?: string | null;
   store: ChatStore;
   activeIdRef: MutableRefObject<number | null>;
   onConversationCreated: (conversation: Conversation) => void;
@@ -118,6 +121,7 @@ export function useChatTurn({
   user,
   agent,
   scopeAgentId,
+  channelId = null,
   store,
   activeIdRef,
   onConversationCreated,
@@ -576,6 +580,14 @@ mainChannelIndex: context.mainChannelIndex,
           }
         }
       } finally {
+        // A finished channel turn changes digest facts (awaiting reply,
+        // unread, last activity). Best-effort and off the chat path.
+        if (channelId && user) {
+          void getChannelStore(db)
+            .refreshChannelDigest(user.id, channelId)
+            .catch(() => undefined);
+        }
+
         if (completionHoldRef.current && !keepCompletionHold) {
           releaseTaskCompletions({ drop: true });
           completionHoldRef.current = false;
@@ -592,6 +604,7 @@ mainChannelIndex: context.mainChannelIndex,
       activeIdRef,
       agent,
       applyMessages,
+      channelId,
       db,
       dispatch,
       flushStream,

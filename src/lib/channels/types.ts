@@ -51,6 +51,8 @@ export type Channel = {
   /** Bounded, user-written background for the channel. Never an instruction. */
   purpose: string | null;
   pluginId: string | null;
+  /** Agent that answers this channel. Null means the Master Agent. */
+  ownerAgentId: string | null;
   /** Strict channel tool scope: bound plugin tools + core set only. */
   onlyBoundPluginTools: boolean;
   position: number;
@@ -67,6 +69,8 @@ export type ChannelInput = {
   icon?: string | null;
   purpose?: string | null;
   pluginId?: string | null;
+  /** Owning specialist agent id; null/unknown/`master` stores Master (null). */
+  ownerAgentId?: string | null;
   onlyBoundPluginTools?: boolean | null;
 };
 
@@ -79,12 +83,31 @@ export type ChannelUpdateInput = {
   icon?: string | null;
   purpose?: string | null;
   pluginId?: string | null;
+  ownerAgentId?: string | null;
   onlyBoundPluginTools?: boolean | null;
 };
 
 export type ChannelConversation = {
   channel: Channel;
   conversationId: number;
+};
+
+/**
+ * Stored one-line digest for a channel. Counts only — never message bodies,
+ * tool arguments or results. `source` is always `'system'` until an approved
+ * AI summary mode exists.
+ */
+export type ChannelStatus = {
+  channelId: string;
+  userId: number;
+  summary: string;
+  openItems: number;
+  pendingApprovals: number;
+  awaitingReply: number;
+  unread: number;
+  lastActivityAt: number | null;
+  updatedAt: number;
+  source: 'system' | 'ai';
 };
 
 export type ChannelErrorCode =
@@ -167,6 +190,34 @@ export function normalizeChannelPluginId(value: unknown): string | null {
 /** Only an explicit true / stored 1 enables strict bound-plugin tool scope. */
 export function normalizeChannelOnlyBoundPluginTools(value: unknown): boolean {
   return value === true || value === 1;
+}
+
+/**
+ * Specialist agents that may own a channel. Keep in sync with
+ * `SPECIALIST_AGENTS` in `../permissions/agents`; the Master Agent is
+ * represented by null, never by its id.
+ */
+export const CHANNEL_OWNER_AGENT_IDS = [
+  'developer',
+  'research',
+  'operations',
+  'browser',
+  'writer',
+] as const;
+
+export function isChannelOwnerAgentId(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    (CHANNEL_OWNER_AGENT_IDS as readonly string[]).includes(value)
+  );
+}
+
+/**
+ * Unknown, empty and `master` owners all normalize to null (Master owns the
+ * channel). Anything else is kept only when it names a known specialist.
+ */
+export function normalizeChannelOwnerAgentId(value: unknown): string | null {
+  return isChannelOwnerAgentId(value) ? value : null;
 }
 
 export function channelNameKey(value: string): string {

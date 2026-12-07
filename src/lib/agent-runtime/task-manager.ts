@@ -8,6 +8,7 @@ import type {
   HybridTaskState,
 } from '../hybrid-agent/types';
 import { publishTaskLifecycleEvent } from '../buddy/event-sources';
+import { getChannelStore } from '../channels/store';
 import { runInTransaction } from '../db-transaction';
 
 import { hashChain, stableJson } from './hash';
@@ -658,6 +659,26 @@ export async function updateAgentTaskStatus(
       traceId: patch.traceId ?? task.traceId,
       hybridState: patch.hybridState ?? task.hybridState,
     });
+  }
+
+  // A status change can alter a channel digest (open tasks, pending
+  // approvals). Refresh is coalesced in the store and fully best-effort:
+  // it runs in the background and must never affect the task itself.
+  const digestConversationId = task?.conversationId ?? null;
+  const digestUserId = task?.userId ?? null;
+
+  if (digestConversationId !== null && digestUserId !== null) {
+    void (async () => {
+      const store = getChannelStore(db);
+      const channelId = await store.findChannelIdByConversationId(
+        digestUserId,
+        digestConversationId
+      );
+
+      if (channelId) {
+        await store.refreshChannelDigest(digestUserId, channelId);
+      }
+    })().catch(() => undefined);
   }
 }
 

@@ -106,7 +106,17 @@ Implemented behavior:
   home screen offers **Add as channel** (or **Open channel** once bound), and a
   master chat's overflow menu offers **Save as channel**, which promotes that
   conversation into a channel with the editor sheet and makes the thread the
-  channel's single conversation in the same transaction.
+  channel's single conversation in the same transaction. Schema v29 adds an
+  owning agent per channel (`owner_agent_id`, null = Master; specialists are
+  validated against the built-in agent ids) and a stored `channel_status`
+  digest row per channel: a system-computed one-line summary plus counts of
+  open user-visible tasks, pending approvals, replies awaiting the user and
+  unread activity. Digests are refreshed when a channel turn ends, when a
+  linked task changes status, after plugin posts, and by a stale sweep on app
+  start (rows older than 6 h or missing). They contain counts only — never
+  message bodies or tool payloads — and other channels' threads are never
+  read to build them. The `source` column exists for a future approved AI
+  summary mode; it is always `'system'` today.
   Existing pinned plugins migrate once at schema v22, and the legacy SecureStore
   key remains a read-only migration source.
 
