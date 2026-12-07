@@ -95,8 +95,13 @@ Implemented behavior:
   (after the normal permission/agent gates) on that channel's turns. The
   per-channel `only_bound_plugin_tools` flag (default off, schema v28)
   restricts a bound channel to that plugin's tools plus the core task,
-  artifact and calendar tools. Existing pinned plugins migrate once at schema
-  v22, and the legacy SecureStore key remains a read-only migration source.
+  artifact and calendar tools. Composer `@[Plugin]` mentions are plain text;
+  the picker only offers running tool plugins, and a mentioned turn is scoped
+  to those plugins plus the same core set (mentions win over channel scope).
+  The volatile prompt tier states which plugins the user asked to use. Missing,
+  disabled or ambiguous mentions are ignored for scope and shown inline.
+  Existing pinned plugins migrate once at schema v22, and the legacy SecureStore
+  key remains a read-only migration source.
 
 The native plugins reuse existing app seams and intentionally leave
 unsupported capabilities unimplemented:

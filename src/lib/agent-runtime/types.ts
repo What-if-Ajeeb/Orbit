@@ -177,6 +177,8 @@ export type RuntimeTurnInput = {
   channelPluginId?: string | null;
   /** Strict bound-plugin tool scope for the open channel. */
   onlyBoundPluginTools?: boolean;
+  /** Plugins the user explicitly mentioned for this turn. */
+  mentionedPlugins?: { id: string; name: string }[];
   onTextDelta?: (delta: string) => void;
   onToolEvent?: (event: ToolExecutionEvent) => void;
   signal?: AbortSignal;

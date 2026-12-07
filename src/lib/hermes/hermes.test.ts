@@ -298,6 +298,30 @@ describe('frozen prompt bundle', () => {
     expect(first.system).not.toContain(WEB_SEARCH_SKILL_ID);
   });
 
+  it('adds explicit plugin mentions as a volatile line', async () => {
+    const { buildHermesPromptBundle } = await import('./prompt-builder');
+    const base = {
+      db: {} as never,
+      userId: 1,
+      agentId: 'master',
+      projectId: 'orbit-workspace',
+      userName: 'Asha',
+      agentName: 'Master Agent',
+      now: frozenAt,
+      memorySnapshot,
+      webSearchDisabled: true,
+    };
+    const without = await buildHermesPromptBundle(base);
+    const withMention = await buildHermesPromptBundle({
+      ...base,
+      volatileNotes: ['The user asked to use Weather'],
+    });
+
+    expect(withMention.system).toContain('The user asked to use Weather');
+    expect(withMention.tiers.filter((tier) => tier === 'volatile')).toHaveLength(1);
+    expect(withMention.fingerprint).not.toBe(without.fingerprint);
+  });
+
   it('adds a bounded channel purpose as context under the safety rules', async () => {
     const { buildHermesPromptBundle } = await import('./prompt-builder');
     const base = {

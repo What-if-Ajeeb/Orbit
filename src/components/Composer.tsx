@@ -12,11 +12,18 @@ import {
 } from 'react-native';
 
 import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { pluginIcon } from '@/components/channels/useChannelPlugins';
 import { usePressScale, usePulse } from '@/hooks/useMotion';
 import { BUDDY_COMMAND_HINTS } from '@/lib/buddy/commands';
 import type { PickedAttachment } from '@/lib/chat-attachments';
 import { CHAT_DRAFT_MAX_CHARS } from '@/hooks/useChatDraft';
 import { haptic } from '@/lib/haptics';
+import {
+  activePluginMentionQuery,
+  insertPluginMentionToken,
+  type PluginMentionCandidate,
+  type ResolvedPluginMention,
+} from '@/lib/plugins/mentions';
 import type { VoiceInput } from '@/lib/voice-input';
 import { layout, radius, spacing } from '@/theme';
 
@@ -40,6 +47,13 @@ export type ComposerProps = {
   voice: VoiceInput;
   /** Renders the small `/buddy` hint list and fills the tapped command. */
   onBuddyCommandHint?: (command: string) => void;
+  /** Plugins offered by the `@` picker; only running plugins are selectable. */
+  mentionOptions?: PluginMentionCandidate[];
+  /** Resolved mentions currently present in the draft. */
+  mentions?: ResolvedPluginMention[];
+  /** Inline warning for disabled, missing or ambiguous mentions. */
+  mentionNotice?: string | null;
+  onRemoveMention?: (pluginId: string) => void;
   /** Landscape screens use a shorter input so controls stay above the keyboard. */
   compact?: boolean;
 };
@@ -60,6 +74,10 @@ export function Composer({
   onAdd,
   voice,
   onBuddyCommandHint,
+  mentionOptions = [],
+  mentions = [],
+  mentionNotice,
+  onRemoveMention,
   compact = false,
 }: ComposerProps) {
   const { colors } = useAppTheme();
@@ -67,6 +85,13 @@ export function Composer({
   const maxInputHeight = LINE_HEIGHT * (compact ? 3 : 5) + spacing.xs * 2;
   const [inputHeight, setInputHeight] = useState<number>(MIN_INPUT_HEIGHT);
   const [focused, setFocused] = useState(false);
+  const [selection, setSelection] = useState({ start: value.length, end: value.length });
+  // One-shot caret placement after a programmatic mention insertion. Passing
+  // `selection` continuously would fight the native selection while typing.
+  const [pendingSelection, setPendingSelection] = useState<{
+    start: number;
+    end: number;
+  } | null>(null);
   const softReturnRef = useRef(false);
   const sendPress = usePressScale(0.9);
   const micPress = usePressScale(0.9);
@@ -74,6 +99,18 @@ export function Composer({
   const [sendReady] = useState(() => new Animated.Value(canSend ? 1 : 0));
   const nearLimit = value.length >= NEAR_LIMIT_CHARS;
   const showCommandHints = value.trimStart().startsWith('/') && Boolean(onBuddyCommandHint);
+  const mentionQuery = activePluginMentionQuery(value, selection.start);
+  const visibleMentionOptions = mentionQuery
+    ? mentionOptions
+        .filter(
+          (option) =>
+            option.available &&
+            (!mentionQuery.query ||
+              option.name.toLowerCase().includes(mentionQuery.query.toLowerCase()))
+        )
+        .slice(0, 8)
+    : [];
+  const showMentionPicker = Boolean(mentionQuery) && visibleMentionOptions.length > 0;
 
   useEffect(() => {
     Animated.spring(sendReady, {
@@ -94,9 +131,19 @@ export function Composer({
 
   function handleChangeText(next: string) {
     onChangeText(next);
+    setPendingSelection(null);
     if (next.length === 0) {
       setInputHeight(MIN_INPUT_HEIGHT);
     }
+  }
+
+  function selectMention(option: PluginMentionCandidate) {
+    const inserted = insertPluginMentionToken(value, selection, option);
+    haptic('selection');
+    onChangeText(inserted.text);
+    const cursor = { start: inserted.cursor, end: inserted.cursor };
+    setSelection(cursor);
+    setPendingSelection(cursor);
   }
 
   function handleKeyPress(event: { nativeEvent: { key: string } }) {
@@ -151,6 +198,90 @@ export function Composer({
             </View>
           ))}
         </ScrollView>
+      ) : null}
+
+      {mentions.length > 0 ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.mentionStrip}
+        >
+          {mentions.map((mention) => (
+            <View key={mention.id} style={styles.mentionChip}>
+              <Ionicons
+                name={pluginIcon(mention.icon)}
+                size={14}
+                color={styles.iconAccent.color}
+              />
+              <Text
+                allowFontScaling
+                maxFontSizeMultiplier={1.5}
+                numberOfLines={1}
+                style={styles.mentionChipText}
+              >
+                {mention.name}
+              </Text>
+              {onRemoveMention ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Remove ${mention.name} mention`}
+                  hitSlop={6}
+                  onPress={() => onRemoveMention(mention.id)}
+                  style={({ pressed }) => [
+                    styles.mentionRemove,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <Ionicons name="close" size={14} color={styles.iconMuted.color} />
+                </Pressable>
+              ) : null}
+            </View>
+          ))}
+        </ScrollView>
+      ) : null}
+
+      {showMentionPicker ? (
+        <ScrollView
+          horizontal
+          accessibilityLabel="Plugins to mention"
+          showsHorizontalScrollIndicator={false}
+          style={styles.mentionPicker}
+        >
+          {visibleMentionOptions.map((option) => (
+            <Pressable
+              accessibilityLabel={`Use ${option.name}`}
+              accessibilityRole="button"
+              key={option.id}
+              onPress={() => selectMention(option)}
+              style={({ pressed }) => [styles.mentionOption, pressed && styles.pressed]}
+            >
+              <Ionicons
+                name={pluginIcon(option.icon)}
+                size={16}
+                color={styles.iconAccent.color}
+              />
+              <Text
+                allowFontScaling
+                maxFontSizeMultiplier={1.5}
+                numberOfLines={1}
+                style={styles.mentionOptionText}
+              >
+                {option.name}
+              </Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      ) : null}
+
+      {mentionNotice ? (
+        <Text
+          accessibilityLiveRegion="polite"
+          allowFontScaling
+          maxFontSizeMultiplier={1.5}
+          style={styles.mentionNotice}
+        >
+          {mentionNotice}
+        </Text>
       ) : null}
 
       {voice.error ? (
@@ -218,7 +349,22 @@ export function Composer({
           scrollEnabled={inputHeight >= maxInputHeight}
           textAlignVertical="top"
           onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
+          onBlur={() => {
+            setFocused(false);
+            setPendingSelection(null);
+          }}
+          selection={pendingSelection ?? undefined}
+          onSelectionChange={(event) => {
+            const next = event.nativeEvent.selection;
+            setSelection(next);
+            if (
+              pendingSelection &&
+              next.start === pendingSelection.start &&
+              next.end === pendingSelection.end
+            ) {
+              setPendingSelection(null);
+            }
+          }}
           onKeyPress={handleKeyPress}
           onSubmitEditing={handleSubmit}
           onContentSizeChange={(event) => {
@@ -388,6 +534,68 @@ const makeStyles = ({ colors }: AppTheme) =>
       fontSize: 13,
       maxWidth: '100%',
       minWidth: 0,
+    },
+    mentionStrip: {
+      maxHeight: layout.iconButton,
+      marginBottom: spacing.xs,
+      maxWidth: '100%',
+      minWidth: 0,
+    },
+    mentionChip: {
+      alignItems: 'center',
+      backgroundColor: colors.accentSoft,
+      borderRadius: radius.pill,
+      flexDirection: 'row',
+      gap: spacing.xs,
+      marginRight: spacing.xs,
+      maxWidth: '100%',
+      minWidth: 0,
+      paddingHorizontal: spacing.sm,
+      paddingVertical: 4,
+    },
+    mentionChipText: {
+      color: colors.accent,
+      flexShrink: 1,
+      fontSize: 12,
+      fontWeight: '600',
+      maxWidth: '100%',
+      minWidth: 0,
+    },
+    mentionRemove: {
+      alignItems: 'center',
+      height: 32,
+      justifyContent: 'center',
+      width: 32,
+    },
+    mentionPicker: {
+      flexGrow: 0,
+      marginBottom: spacing.xs,
+      maxHeight: layout.touchTarget,
+      minHeight: layout.touchTarget,
+    },
+    mentionOption: {
+      alignItems: 'center',
+      backgroundColor: colors.surfaceAlt,
+      borderColor: colors.border,
+      borderRadius: radius.pill,
+      borderWidth: 1,
+      flexDirection: 'row',
+      gap: spacing.xs,
+      height: layout.touchTarget,
+      marginRight: spacing.xs,
+      paddingHorizontal: spacing.sm,
+    },
+    mentionOptionText: {
+      color: colors.text,
+      flexShrink: 1,
+      fontSize: 13,
+      fontWeight: '600',
+    },
+    mentionNotice: {
+      color: colors.warning,
+      fontSize: 12,
+      paddingHorizontal: spacing.xs,
+      paddingBottom: spacing.xs,
     },
     voiceError: {
       color: colors.danger,

@@ -66,6 +66,8 @@ export async function buildHermesPromptBundle(input: {
   toolsetIds?: string[];
   memorySnapshot?: HermesMemorySnapshot;
   sessionHits?: HermesSessionHit[];
+  /** Per-turn, user-authored facts such as explicit plugin mentions. */
+  volatileNotes?: string[];
 }): Promise<HermesPromptBundle> {
   const now = input.now ?? Date.now();
   const snapshot =
@@ -131,6 +133,12 @@ export async function buildHermesPromptBundle(input: {
   const sessionText = formatSessionHits(sessionHits);
   if (sessionText) sections.push({ tier: 'session-search', text: sessionText });
 
+  const volatileText = (input.volatileNotes ?? [])
+    .map((note) => note.replace(/\s+/g, ' ').trim())
+    .filter(Boolean)
+    .join('\n');
+  if (volatileText) sections.push({ tier: 'volatile', text: volatileText });
+
   // Context sits after the stable safety prompt and before tool/skill sections.
   // A channel purpose can bias the work, but it can never grant itself tools,
   // approvals or sandbox exceptions. In Main, the compact channel index takes
@@ -151,7 +159,9 @@ export async function buildHermesPromptBundle(input: {
   for (const section of sections) {
     if (system.length + section.text.length + 2 > MAX_PROMPT_CHARS) break;
     system = `${system}\n\n${section.text}`;
-    tiers.push(section.tier);
+    if (!tiers.includes(section.tier)) {
+      tiers.push(section.tier);
+    }
   }
 
   const fingerprint = hashChain({
@@ -162,6 +172,7 @@ export async function buildHermesPromptBundle(input: {
     skillEntries,
     bundleEntries,
     sessionHits,
+    ...(volatileText ? { volatileNotes: volatileText } : {}),
     toolsetIds: input.toolsetIds ?? [],
     availableToolsets: input.availableToolsets ? Array.from(input.availableToolsets).sort() : [],
   });

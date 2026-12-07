@@ -976,6 +976,7 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
             webSearchToolName: WEB_SEARCH_TOOL_NAME,
             channelPluginId: input.channelPluginId ?? null,
             onlyBoundPluginTools: input.onlyBoundPluginTools === true,
+            mentionedPluginIds: input.mentionedPlugins?.map((plugin) => plugin.id),
           });
 
           if (input.creatorMode) {
@@ -1014,7 +1015,10 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
             agentName: agent.name,
             buddyCtx,
             channelPurpose: input.channelPurpose,
-            mainChannelIndex: input.mainChannelIndex,
+mainChannelIndex: input.mainChannelIndex,
+            volatileNotes: input.mentionedPlugins?.map(
+              (plugin) => `The user asked to use ${plugin.name}`
+            ),
             instructions: agentConfig.instructions,
             memoryNotes: agentConfig.memory,
             verifiedResults: runtimeCalls
@@ -1223,6 +1227,7 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
               webSearchToolName: WEB_SEARCH_TOOL_NAME,
               channelPluginId: input.channelPluginId ?? null,
               onlyBoundPluginTools: input.onlyBoundPluginTools === true,
+              mentionedPluginIds: input.mentionedPlugins?.map((plugin) => plugin.id),
             });
           }
 
