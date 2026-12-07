@@ -26,19 +26,27 @@ import {
   channelNameKey,
   fitChannelName,
   normalizeChannelName,
+  normalizeChannelOwnerAgentId,
   normalizeChannelPurpose,
   type Channel,
   type ChannelIcon,
 } from '@/lib/channels';
+import { BUILT_IN_AGENTS } from '@/lib/permissions/agents';
+import type { AgentIdentity } from '@/lib/permissions/types';
 import { fonts, layout, radius, spacing, typography } from '@/theme';
 
-import { useChannelPlugins, type ChannelPluginOption } from './useChannelPlugins';
+import {
+  pluginIcon,
+  useChannelPlugins,
+  type ChannelPluginOption,
+} from './useChannelPlugins';
 
 type ChannelEditorInput = {
   name: string;
   icon: ChannelIcon | null;
   purpose: string | null;
   pluginId: string | null;
+  ownerAgentId: string | null;
   onlyBoundPluginTools: boolean;
 };
 
@@ -48,6 +56,7 @@ type ChannelEditorSheetProps = {
   channel?: Channel | null;
   initialName?: string;
   initialPluginId?: string | null;
+  initialOwnerAgentId?: string | null;
   /** Opens the plugin picker immediately, e.g. from "Change plugin". */
   initialMoreOpen?: boolean;
   onClose: () => void;
@@ -165,6 +174,56 @@ function PluginChoice({
   );
 }
 
+function AgentChoice({
+  agent,
+  selected,
+  onPress,
+}: {
+  /** Null represents the Master Agent (no specialist owner). */
+  agent: AgentIdentity | null;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  const { colors } = useAppTheme();
+  const styles = useStyles(makeStyles);
+  const name = agent?.name ?? 'Master Agent';
+
+  return (
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityLabel={agent ? `Owned by ${agent.name}` : 'Owned by Master Agent'}
+      accessibilityState={{ selected }}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.pluginRow,
+        selected && styles.pluginRowSelected,
+        pressed && styles.pressed,
+      ]}
+    >
+      <Ionicons
+        name={pluginIcon(agent?.icon)}
+        size={19}
+        color={selected ? colors.accent : colors.textMuted}
+      />
+      <View style={styles.pluginText}>
+        <Text numberOfLines={1} style={styles.pluginName}>
+          {name}
+        </Text>
+        <Text numberOfLines={1} style={styles.pluginHint}>
+          {agent
+            ? agent.description
+            : 'Answers this channel unless a specialist owns it'}
+        </Text>
+      </View>
+      <Ionicons
+        name={selected ? 'radio-button-on' : 'radio-button-off'}
+        size={18}
+        color={selected ? colors.accent : colors.textFaint}
+      />
+    </Pressable>
+  );
+}
+
 /**
  * Creates or edits a channel. The sheet owns local validation for a fast
  * disabled state; the SQLite store remains the final guard for uniqueness.
@@ -175,6 +234,7 @@ export function ChannelEditorSheet({
   channel = null,
   initialName = '',
   initialPluginId = null,
+  initialOwnerAgentId = null,
   initialMoreOpen = false,
   onClose,
   onSubmit,
@@ -201,6 +261,11 @@ export function ChannelEditorSheet({
   const [onlyBoundPluginTools, setOnlyBoundPluginTools] = useState(
     mode === 'edit' ? channel?.onlyBoundPluginTools === true : false
   );
+  const [ownerAgentId, setOwnerAgentId] = useState<string | null>(
+    mode === 'edit'
+      ? normalizeChannelOwnerAgentId(channel?.ownerAgentId)
+      : normalizeChannelOwnerAgentId(initialOwnerAgentId)
+  );
   const [iconsOpen, setIconsOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(initialMoreOpen);
   const [focused, setFocused] = useState<'name' | 'purpose' | null>(null);
@@ -223,6 +288,9 @@ export function ChannelEditorSheet({
   const canSubmit = lengthValid && !duplicate && !saving;
   const selectedPlugin =
     plugins.find((option) => option.id === pluginId) ?? null;
+  const selectedOwner =
+    BUILT_IN_AGENTS.find((agent) => agent.id === ownerAgentId && agent.role !== 'master') ??
+    null;
   const heroIcon = icon ?? selectedPlugin?.icon ?? null;
   const title = isEdit ? 'Edit channel' : 'New channel';
   const actionLabel = isEdit ? 'Save' : 'Create';
@@ -250,6 +318,7 @@ export function ChannelEditorSheet({
         icon,
         purpose: normalizeChannelPurpose(purpose),
         pluginId,
+        ownerAgentId: normalizeChannelOwnerAgentId(ownerAgentId),
         onlyBoundPluginTools: pluginId ? onlyBoundPluginTools : false,
       });
       onClose();
@@ -492,7 +561,7 @@ export function ChannelEditorSheet({
               >
                 <Text style={styles.moreLabel}>More</Text>
                 <Text numberOfLines={1} style={styles.moreValue}>
-                  {selectedPlugin ? selectedPlugin.name : 'No plugin'}
+                  {selectedOwner?.name ?? selectedPlugin?.name ?? 'No plugin'}
                 </Text>
                 <Ionicons
                   name={moreOpen ? 'chevron-up' : 'chevron-down'}
@@ -503,7 +572,29 @@ export function ChannelEditorSheet({
 
               {moreOpen ? (
                 <View style={styles.moreContent}>
-                  <Text style={styles.fieldLabel}>Plugin</Text>
+                  <Text style={styles.fieldLabel}>Agent</Text>
+                  <Text style={styles.fieldHint}>
+                    Who answers in this channel. The owner&apos;s instructions,
+                    memory and tool access apply.
+                  </Text>
+                  <View accessibilityRole="radiogroup" style={styles.pluginList}>
+                    <AgentChoice
+                      agent={null}
+                      selected={ownerAgentId === null}
+                      onPress={() => setOwnerAgentId(null)}
+                    />
+                    {BUILT_IN_AGENTS.filter((agent) => agent.role !== 'master').map(
+                      (agent) => (
+                        <AgentChoice
+                          key={agent.id}
+                          agent={agent}
+                          selected={ownerAgentId === agent.id}
+                          onPress={() => setOwnerAgentId(agent.id)}
+                        />
+                      )
+                    )}
+                  </View>
+                  <Text style={[styles.fieldLabel, styles.sectionSpacing]}>Plugin</Text>
                   <Text style={styles.fieldHint}>
                     Labels this channel with the plugin. Turn on the limit below
                     to keep the agent to this plugin plus core actions.
@@ -710,6 +801,9 @@ const makeStyles = ({ colors }: AppTheme) =>
       color: colors.text,
       ...typography.bodySmall,
       fontWeight: '600',
+    },
+    sectionSpacing: {
+      marginTop: spacing.md,
     },
     counter: {
       color: colors.textFaint,

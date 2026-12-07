@@ -32,7 +32,7 @@ export async function migrateDbIfNeeded(
   db: SQLiteDatabase,
   options: DbMigrationOptions = {}
 ): Promise<void> {
-  const DATABASE_VERSION = 28;
+  const DATABASE_VERSION = 29;
 
   const result = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
   let currentDbVersion = result?.user_version ?? 0;
@@ -1728,6 +1728,67 @@ export async function migrateDbIfNeeded(
     }
 
     currentDbVersion = 28;
+  }
+
+  if (currentDbVersion === 28) {
+    // Channels gain an owning agent (null = Master) and a stored,
+    // system-computed digest row. Existing channels keep Master ownership
+    // and simply have no digest row until the first refresh creates one.
+    const channelColumns = await db.getAllAsync<{ name: string }>(
+      'PRAGMA table_info(channels)'
+    );
+    const hasOwnerAgentId = channelColumns.some(
+      (column) => column.name === 'owner_agent_id'
+    );
+
+    if (!hasOwnerAgentId) {
+      await runInTransaction(db, async () => {
+        await db.execAsync(`
+          ALTER TABLE channels ADD COLUMN owner_agent_id TEXT;
+          CREATE TABLE IF NOT EXISTS channel_status (
+            channel_id TEXT PRIMARY KEY,
+            user_id INTEGER NOT NULL,
+            summary TEXT NOT NULL DEFAULT '',
+            open_items INTEGER NOT NULL DEFAULT 0,
+            pending_approvals INTEGER NOT NULL DEFAULT 0,
+            awaiting_reply INTEGER NOT NULL DEFAULT 0,
+            unread INTEGER NOT NULL DEFAULT 0,
+            last_activity_at INTEGER,
+            updated_at INTEGER NOT NULL,
+            source TEXT NOT NULL DEFAULT 'system',
+            FOREIGN KEY (channel_id) REFERENCES channels (id) ON DELETE CASCADE,
+            FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+          );
+          CREATE INDEX IF NOT EXISTS idx_channel_status_user_updated
+            ON channel_status (user_id, updated_at DESC);
+        `);
+      });
+    }
+
+    // channels_status joins the default selected toolset. Existing agent
+    // configs could not have toggled it before this version, so append it once.
+    const agentConfigTables = await db.getAllAsync<{ name: string }>(
+      `SELECT name FROM sqlite_master
+       WHERE type = 'table' AND name = 'agent_configs'`
+    );
+
+    if (agentConfigTables.length > 0) {
+      await db.execAsync(`
+        UPDATE agent_configs
+        SET allowed_tools = (
+          SELECT json_group_array(name)
+          FROM (
+            SELECT value AS name FROM json_each(agent_configs.allowed_tools)
+            UNION SELECT 'channels_status'
+          )
+        )
+        WHERE tool_access_mode <> 'all'
+          AND json_valid(allowed_tools)
+          AND json_type(allowed_tools) = 'array';
+      `);
+    }
+
+    currentDbVersion = 29;
   }
 
   if (currentDbVersion !== DATABASE_VERSION) {

@@ -1,6 +1,14 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { runInTransaction } from '../db-transaction';
+import type { AgentTaskKind, AgentTaskStatus } from '../agent-runtime/types';
+import { isUserVisibleTask } from '../task-workspace';
+
+import {
+  CHANNEL_DIGEST_STALE_MS,
+  buildChannelDigest,
+  type ChannelDigestFacts,
+} from './digest';
 import {
   ChannelError,
   MAX_CHANNELS,
@@ -9,11 +17,13 @@ import {
   normalizeChannelIcon,
   normalizeChannelName,
   normalizeChannelOnlyBoundPluginTools,
+  normalizeChannelOwnerAgentId,
   normalizeChannelPluginId,
   normalizeChannelPurpose,
   type Channel,
   type ChannelConversation,
   type ChannelInput,
+  type ChannelStatus,
   type ChannelUpdateInput,
 } from './types';
 
@@ -24,6 +34,7 @@ type ChannelRow = {
   icon: string | null;
   purpose: string | null;
   plugin_id: string | null;
+  owner_agent_id: string | null;
   only_bound_plugin_tools: number;
   position: number;
   muted: number;
@@ -38,8 +49,29 @@ type CountRow = { count: number };
 type PositionRow = { next_position: number };
 type ConversationRow = { id: number };
 
+type ChannelStatusRow = {
+  channel_id: string;
+  user_id: number;
+  summary: string;
+  open_items: number;
+  pending_approvals: number;
+  awaiting_reply: number;
+  unread: number;
+  last_activity_at: number | null;
+  updated_at: number;
+  source: string;
+};
+
+const CHANNEL_STATUS_COLUMNS = `
+  channel_id, user_id, summary, open_items, pending_approvals,
+  awaiting_reply, unread, last_activity_at, updated_at, source
+`;
+
+/** Closed agent-task states never count as open digest items. */
+const CLOSED_TASK_STATUSES = ['completed', 'failed', 'cancelled', 'unknown'] as const;
+
 const CHANNEL_SELECT = `
-  SELECT c.id, c.user_id, c.name, c.icon, c.purpose, c.plugin_id,
+  SELECT c.id, c.user_id, c.name, c.icon, c.purpose, c.plugin_id, c.owner_agent_id,
          c.only_bound_plugin_tools, c.position, c.muted,
          c.last_read_at, c.archived_at, c.created_at,
          conv.id AS conversation_id,
@@ -82,6 +114,7 @@ function toChannel(row: ChannelRow): Channel {
     icon: normalizeChannelIcon(row.icon),
     purpose: normalizeChannelPurpose(row.purpose),
     pluginId: row.plugin_id,
+    ownerAgentId: normalizeChannelOwnerAgentId(row.owner_agent_id),
     onlyBoundPluginTools: normalizeChannelOnlyBoundPluginTools(row.only_bound_plugin_tools),
     position: row.position,
     muted: row.muted === 1,
@@ -90,6 +123,21 @@ function toChannel(row: ChannelRow): Channel {
     createdAt: row.created_at,
     conversationId: row.conversation_id,
     unread: row.unread === 1,
+  };
+}
+
+function toChannelStatus(row: ChannelStatusRow): ChannelStatus {
+  return {
+    channelId: row.channel_id,
+    userId: row.user_id,
+    summary: row.summary,
+    openItems: row.open_items,
+    pendingApprovals: row.pending_approvals,
+    awaitingReply: row.awaiting_reply,
+    unread: row.unread,
+    lastActivityAt: row.last_activity_at,
+    updatedAt: row.updated_at,
+    source: row.source === 'ai' ? 'ai' : 'system',
   };
 }
 
@@ -142,6 +190,12 @@ async function uniqueChannelName(
 }
 
 export class SqliteChannelStore {
+  /** Coalesces concurrent digest refreshes for the same channel. */
+  private readonly digestRefreshInFlight = new Map<
+    string,
+    Promise<ChannelStatus | null>
+  >();
+
   constructor(private readonly db: SQLiteDatabase) {}
 
   private async readChannel(
@@ -175,6 +229,290 @@ export class SqliteChannelStore {
     return this.readChannel(userId, channelId);
   }
 
+  /** The active channel that owns a conversation, if any. */
+  async findChannelIdByConversationId(
+    userId: number,
+    conversationId: number
+  ): Promise<string | null> {
+    const row = await this.db.getFirstAsync<{ id: string }>(
+      `SELECT c.id FROM channels c
+       INNER JOIN conversations conv ON conv.channel_id = c.id
+       WHERE conv.id = ? AND c.user_id = ? AND c.archived_at IS NULL
+       LIMIT 1`,
+      conversationId,
+      userId
+    );
+
+    return row?.id ?? null;
+  }
+
+  /** Stored digest row for a channel, or null until the first refresh. */
+  async getChannelDigest(
+    userId: number,
+    channelId: string
+  ): Promise<ChannelStatus | null> {
+    const row = await this.db.getFirstAsync<ChannelStatusRow>(
+      `SELECT ${CHANNEL_STATUS_COLUMNS} FROM channel_status
+       WHERE channel_id = ? AND user_id = ?`,
+      channelId,
+      userId
+    );
+
+    return row ? toChannelStatus(row) : null;
+  }
+
+  /**
+   * Recomputes one channel's digest from real facts and upserts the row.
+   * Concurrent calls for the same channel coalesce onto one refresh.
+   * Returns null for missing or archived channels.
+   */
+  refreshChannelDigest(
+    userId: number,
+    channelId: string,
+    now: number = Date.now()
+  ): Promise<ChannelStatus | null> {
+    const key = `${userId}:${channelId}`;
+    const inFlight = this.digestRefreshInFlight.get(key);
+
+    if (inFlight) {
+      return inFlight;
+    }
+
+    const promise = this.refreshChannelDigestNow(userId, channelId, now).finally(() => {
+      this.digestRefreshInFlight.delete(key);
+    });
+    this.digestRefreshInFlight.set(key, promise);
+    return promise;
+  }
+
+  private async refreshChannelDigestNow(
+    userId: number,
+    channelId: string,
+    now: number
+  ): Promise<ChannelStatus | null> {
+    const channel = await this.readChannel(userId, channelId);
+
+    if (!channel || channel.archivedAt !== null) {
+      return null;
+    }
+
+    const facts = await this.loadChannelDigestFacts(channel);
+    const built = buildChannelDigest(facts);
+
+    await runInTransaction(this.db, async () => {
+      await this.db.runAsync(
+        `INSERT INTO channel_status
+           (channel_id, user_id, summary, open_items, pending_approvals,
+            awaiting_reply, unread, last_activity_at, updated_at, source)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(channel_id) DO UPDATE SET
+           user_id = excluded.user_id,
+           summary = excluded.summary,
+           open_items = excluded.open_items,
+           pending_approvals = excluded.pending_approvals,
+           awaiting_reply = excluded.awaiting_reply,
+           unread = excluded.unread,
+           last_activity_at = excluded.last_activity_at,
+           updated_at = excluded.updated_at,
+           source = excluded.source`,
+        channelId,
+        userId,
+        built.summary,
+        built.openItems,
+        built.pendingApprovals,
+        built.awaitingReply,
+        built.unread,
+        built.lastActivityAt,
+        now,
+        built.source
+      );
+    });
+
+    return {
+      channelId,
+      userId,
+      updatedAt: now,
+      ...built,
+    };
+  }
+
+  /**
+   * Cheap startup pass: refreshes channels whose digest row is missing or
+   * older than the stale window. Returns how many rows were refreshed.
+   */
+  async refreshStaleChannelDigests(
+    userId: number,
+    now: number = Date.now()
+  ): Promise<number> {
+    const channels = await this.listChannels(userId);
+    let refreshed = 0;
+
+    for (const channel of channels) {
+      const existing = await this.getChannelDigest(userId, channel.id);
+
+      if (!existing || now - existing.updatedAt >= CHANNEL_DIGEST_STALE_MS) {
+        const status = await this.refreshChannelDigest(userId, channel.id, now);
+
+        if (status) {
+          refreshed += 1;
+        }
+      }
+    }
+
+    return refreshed;
+  }
+
+  /**
+   * Replaces the summary of an existing digest row with an AI rewrite,
+   * keeping the system-verified counts. Returns null when no row exists
+   * yet (callers refresh first). Rate limiting lives in the AI service.
+   */
+  async recordAiChannelDigest(
+    userId: number,
+    channelId: string,
+    summary: string,
+    now: number = Date.now()
+  ): Promise<ChannelStatus | null> {
+    const clean = summary.replace(/\s+/g, ' ').trim().slice(0, 300);
+
+    if (!clean) {
+      return null;
+    }
+
+    return runInTransaction(this.db, async () => {
+      const existing = await this.db.getFirstAsync<ChannelStatusRow>(
+        `SELECT ${CHANNEL_STATUS_COLUMNS} FROM channel_status
+         WHERE channel_id = ? AND user_id = ?`,
+        channelId,
+        userId
+      );
+
+      if (!existing) {
+        return null;
+      }
+
+      await this.db.runAsync(
+        `UPDATE channel_status SET summary = ?, source = 'ai', updated_at = ?
+         WHERE channel_id = ? AND user_id = ?`,
+        clean,
+        now,
+        channelId,
+        userId
+      );
+
+      return {
+        ...toChannelStatus(existing),
+        summary: clean,
+        source: 'ai' as const,
+        updatedAt: now,
+      };
+    });
+  }
+
+  private async loadChannelDigestFacts(channel: Channel): Promise<ChannelDigestFacts> {
+    const conversationId = channel.conversationId;
+
+    if (conversationId === null) {
+      return {
+        openTasks: 0,
+        pendingApprovals: 0,
+        awaitingReply: 0,
+        unread: 0,
+        lastActivityAt: null,
+      };
+    }
+
+    const userId = channel.userId;
+
+    const taskRows = await this.db.getAllAsync<{
+      kind: string;
+      status: string;
+      attempts: number;
+    }>(
+      `SELECT kind, status, attempts FROM agent_tasks
+       WHERE user_id = ? AND conversation_id = ?
+         AND status NOT IN (${CLOSED_TASK_STATUSES.map(() => '?').join(', ')})`,
+      userId,
+      conversationId,
+      ...CLOSED_TASK_STATUSES
+    );
+    const openTasks = taskRows.filter((row) =>
+      isUserVisibleTask(
+        { kind: row.kind as AgentTaskKind, status: row.status as AgentTaskStatus },
+        { hasAttempts: row.attempts > 0 }
+      )
+    ).length;
+
+    const taskApprovals = await this.db.getFirstAsync<CountRow>(
+      `SELECT COUNT(*) AS count FROM agent_task_approvals ap
+       INNER JOIN agent_tasks t ON t.id = ap.task_id
+       WHERE ap.user_id = ? AND ap.state = 'pending' AND t.conversation_id = ?`,
+      userId,
+      conversationId
+    );
+    const actionApprovals = await this.db.getFirstAsync<CountRow>(
+      `SELECT COUNT(*) AS count FROM agent_actions
+       WHERE user_id = ? AND conversation_id = ? AND status = 'awaiting_approval'`,
+      userId,
+      conversationId
+    );
+    const pendingApprovals =
+      (taskApprovals?.count ?? 0) + (actionApprovals?.count ?? 0);
+
+    const unreadRow = channel.muted
+      ? null
+      : await this.db.getFirstAsync<CountRow>(
+          `SELECT COUNT(*) AS count FROM messages m
+           WHERE m.conversation_id = ? AND m.role = 'assistant'
+             AND m.created_at > COALESCE(?, 0)
+             AND COALESCE(
+               CASE WHEN json_valid(m.meta) THEN json_extract(m.meta, '$.kind') END,
+               ''
+             ) <> 'welcome'`,
+          conversationId,
+          channel.lastReadAt
+        );
+
+    const activityRow = await this.db.getFirstAsync<{ last_activity_at: number | null }>(
+      'SELECT MAX(created_at) AS last_activity_at FROM messages WHERE conversation_id = ?',
+      conversationId
+    );
+
+    const lastUserRow = await this.db.getFirstAsync<{ id: number }>(
+      `SELECT id FROM messages
+       WHERE conversation_id = ? AND role = 'user'
+       ORDER BY id DESC LIMIT 1`,
+      conversationId
+    );
+    const trailingRows = await this.db.getAllAsync<{ meta: string | null }>(
+      `SELECT meta FROM messages
+       WHERE conversation_id = ? AND role = 'assistant' AND id > ?
+       ORDER BY id DESC LIMIT 20`,
+      conversationId,
+      lastUserRow?.id ?? 0
+    );
+    const awaitingReply = trailingRows.filter((row) => {
+      if (!row.meta) {
+        return false;
+      }
+
+      try {
+        const meta = JSON.parse(row.meta) as { expectsReply?: unknown; buddy?: unknown };
+        return meta.expectsReply === true && !meta.buddy;
+      } catch {
+        return false;
+      }
+    }).length;
+
+    return {
+      openTasks,
+      pendingApprovals,
+      awaitingReply,
+      unread: unreadRow?.count ?? 0,
+      lastActivityAt: activityRow?.last_activity_at ?? null,
+    };
+  }
+
   /**
    * The first active channel bound to a plugin. Plugins post into one stable
    * channel; a second binding is never created silently.
@@ -205,6 +543,7 @@ export class SqliteChannelStore {
     const name = normalizeChannelName(input.name);
     assertValidName(name);
     const pluginId = normalizeChannelPluginId(input.pluginId);
+    const ownerAgentId = normalizeChannelOwnerAgentId(input.ownerAgentId);
     const onlyBoundPluginTools = normalizeChannelOnlyBoundPluginTools(
       input.onlyBoundPluginTools
     );
@@ -243,15 +582,16 @@ export class SqliteChannelStore {
 
       await this.db.runAsync(
         `INSERT INTO channels
-           (id, user_id, name, icon, purpose, plugin_id, only_bound_plugin_tools,
-            position, muted, last_read_at, archived_at, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, NULL, ?)`,
+           (id, user_id, name, icon, purpose, plugin_id, owner_agent_id,
+            only_bound_plugin_tools, position, muted, last_read_at, archived_at, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, NULL, ?)`,
         id,
         userId,
         name,
         icon,
         purpose,
         pluginId,
+        ownerAgentId,
         onlyBoundPluginTools ? 1 : 0,
         position?.next_position ?? 0,
         now
@@ -281,6 +621,7 @@ export class SqliteChannelStore {
     const name = normalizeChannelName(input.name);
     assertValidName(name);
     const pluginId = normalizeChannelPluginId(input.pluginId);
+    const ownerAgentId = normalizeChannelOwnerAgentId(input.ownerAgentId);
     const onlyBoundPluginTools = normalizeChannelOnlyBoundPluginTools(
       input.onlyBoundPluginTools
     );
@@ -339,15 +680,16 @@ export class SqliteChannelStore {
 
       await this.db.runAsync(
         `INSERT INTO channels
-           (id, user_id, name, icon, purpose, plugin_id, only_bound_plugin_tools,
-            position, muted, last_read_at, archived_at, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, NULL, ?)`,
+           (id, user_id, name, icon, purpose, plugin_id, owner_agent_id,
+            only_bound_plugin_tools, position, muted, last_read_at, archived_at, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, NULL, ?)`,
         id,
         userId,
         name,
         icon,
         purpose,
         pluginId,
+        ownerAgentId,
         onlyBoundPluginTools ? 1 : 0,
         position?.next_position ?? 0,
         now
@@ -394,6 +736,7 @@ export class SqliteChannelStore {
     const hasIcon = input.icon !== undefined;
     const hasPurpose = input.purpose !== undefined;
     const hasPlugin = input.pluginId !== undefined;
+    const hasOwner = input.ownerAgentId !== undefined;
     const hasOnlyBoundPluginTools = input.onlyBoundPluginTools !== undefined;
     const name = hasName ? normalizeChannelName(input.name ?? '') : null;
 
@@ -464,6 +807,15 @@ export class SqliteChannelStore {
         await this.db.runAsync(
           'UPDATE channels SET plugin_id = ? WHERE id = ? AND user_id = ?',
           normalizeChannelPluginId(input.pluginId),
+          channelId,
+          userId
+        );
+      }
+
+      if (hasOwner) {
+        await this.db.runAsync(
+          'UPDATE channels SET owner_agent_id = ? WHERE id = ? AND user_id = ?',
+          normalizeChannelOwnerAgentId(input.ownerAgentId),
           channelId,
           userId
         );

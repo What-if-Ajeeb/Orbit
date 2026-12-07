@@ -75,6 +75,10 @@ export const DEFAULT_ALLOWED_TOOLS = [
   'memory_remember',
   'memory_recall',
   'memory_forget',
+  // Read-only channel digests for status answers; never message bodies.
+  'channels_status',
+  // Owner-gated raw peek (tool itself enforces ownership); last resort reads.
+  'channel_peek',
 ];
 
 function clampText(value: unknown, max: number): string {

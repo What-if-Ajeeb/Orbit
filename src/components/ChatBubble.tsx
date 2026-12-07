@@ -283,6 +283,32 @@ export const ChatBubble = memo(function ChatBubble({
               <Ionicons name="chevron-forward" size={15} color={colors.accent} />
             </Pressable>
           ) : null}
+          {!isUser && message.statusOverview && message.statusOverview.channels.length > 0 ? (
+            <View style={styles.statusChips}>
+              {message.statusOverview.channels.map((channel) => (
+                <Pressable
+                  key={channel.channelId}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Open #${channel.name}`}
+                  hitSlop={6}
+                  onPress={() => router.push(channel.deepLink as Href)}
+                  style={({ pressed }) => [
+                    styles.statusChip,
+                    pressed && styles.pluginPostLinkPressed,
+                  ]}
+                >
+                  <Ionicons
+                    name="chatbubbles-outline"
+                    size={12}
+                    color={colors.accent}
+                  />
+                  <Text numberOfLines={1} style={styles.statusChipText}>
+                    {`#${channel.name}`}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
           {hasAttachments ? (
             <View style={styles.attachments}>
               {attachments.map((attachment) => (
@@ -596,6 +622,28 @@ const makeStyles = ({ colors }: AppTheme) =>
     color: colors.accent,
     fontSize: 13,
     fontWeight: '600',
+  },
+  statusChips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+    marginTop: spacing.sm,
+  },
+  statusChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    maxWidth: '100%',
+    minHeight: 32,
+    borderRadius: radius.pill,
+    backgroundColor: colors.accentSoft,
+    paddingHorizontal: spacing.sm,
+  },
+  statusChipText: {
+    color: colors.accent,
+    fontSize: 12,
+    fontWeight: '700',
+    flexShrink: 1,
   },
   monitorBadge: {
     borderRadius: radius.pill,

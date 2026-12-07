@@ -19,6 +19,7 @@ function intentKindForTool(toolName: string): HybridIntentKind {
   if (toolName === 'create_task') return 'task.create';
   if (toolName === 'list_tasks') return 'task.list';
   if (toolName === 'complete_task') return 'task.complete';
+  if (toolName === 'channels_status') return 'status.overview';
   if (toolName === 'web_search' || toolName.endsWith('search_web')) return 'web.search';
   return 'unknown';
 }

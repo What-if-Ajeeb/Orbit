@@ -169,8 +169,12 @@ jest.mock('expo-router', () => ({
   router: {
     navigate: (...args: unknown[]) => mockNavigate(...args),
     replace: (...args: unknown[]) => mockReplace(...args),
+    push: jest.fn(),
   },
   usePathname: () => '/settings',
+  useFocusEffect: (callback: () => unknown) => {
+    require('react').useEffect(callback, []);
+  },
 }));
 
 jest.mock('react-native-safe-area-context', () => ({
@@ -411,6 +415,7 @@ describe('AppSidebar', () => {
         icon: null,
         purpose: null,
         pluginId: null,
+        ownerAgentId: null,
         onlyBoundPluginTools: false,
       });
     });
@@ -450,6 +455,7 @@ describe('AppSidebar', () => {
         icon: null,
         purpose: null,
         pluginId: null,
+        ownerAgentId: null,
         onlyBoundPluginTools: false,
       });
     });

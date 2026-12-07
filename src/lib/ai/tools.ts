@@ -11,6 +11,8 @@ import type { AgentIdentity } from '../permissions/types';
 import { COMPUTER_EXECUTE_TOOL } from '../permissions/computer-tool';
 import { AGENT_ACTION_PROPOSE_TOOL } from './agent-action-tools';
 import { MEMORY_TOOLS } from '../memory/tools';
+import { CHANNELS_STATUS_TOOLS } from '../channels/status-tools';
+import { CHANNEL_PEEK_TOOLS } from '../channels/peek-tools';
 import { SKILL_PROPOSE_TOOL } from '../skills/propose-tool';
 import { DELEGATE_TASK_TOOL } from '../subagents/delegate-tool';
 import '../connections/tools';
@@ -28,6 +30,8 @@ for (const tool of [
   SKILL_PROPOSE_TOOL,
   DELEGATE_TASK_TOOL,
   ...MEMORY_TOOLS,
+  ...CHANNELS_STATUS_TOOLS,
+  ...CHANNEL_PEEK_TOOLS,
   ...buildDemandTools(),
 ]) {
   if (!agentToolRegistry.get(tool.definition.name)) {

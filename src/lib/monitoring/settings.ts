@@ -70,6 +70,7 @@ export function normalizeMonitorSettings(value: unknown): MonitorSettings {
       SOURCES.map((source) => [source, sources[source] !== false])
     ) as Record<MonitorSource, boolean>,
     aiBrief: raw.aiBrief === true,
+    aiChannelDigests: raw.aiChannelDigests === true,
     pausedUntil:
       typeof raw.pausedUntil === 'number' && Number.isFinite(raw.pausedUntil)
         ? raw.pausedUntil

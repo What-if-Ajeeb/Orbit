@@ -106,7 +106,40 @@ Implemented behavior:
   home screen offers **Add as channel** (or **Open channel** once bound), and a
   master chat's overflow menu offers **Save as channel**, which promotes that
   conversation into a channel with the editor sheet and makes the thread the
-  channel's single conversation in the same transaction.
+  channel's single conversation in the same transaction. Schema v29 adds an
+  owning agent per channel (`owner_agent_id`, null = Master; specialists are
+  validated against the built-in agent ids) and a stored `channel_status`
+  digest row per channel: a system-computed one-line summary plus counts of
+  open user-visible tasks, pending approvals, replies awaiting the user and
+  unread activity. Digests are refreshed when a channel turn ends, when a
+  linked task changes status, after plugin posts, and by a stale sweep on app
+  start (rows older than 6 h or missing). They contain counts only — never
+  message bodies or tool payloads — and other channels' threads are never
+  read to build them. The `source` column exists for a future approved AI
+  summary mode; it is always `'system'` today. Status questions ("kal kya
+  karna tha", "aaj ka kaam", "what's pending", bare "pending"/"status") are
+  answered deterministically with no AI call: the `channels_status` tool
+  (read-only, core tool set, digests only) returns a capped overview —
+  12 channels, 160 characters per channel line — and the reply renders
+  tappable **Open #channel** chips plus a “Summarize my status with AI”
+  follow-up that re-runs the same facts through the model for that one turn.
+  Due today/tomorrow legacy tasks, calendar events and unlinked scheduled
+  agent tasks (next run within 24 h) appear only in the all-channels (Main)
+  scope, never in agent or single-channel scopes, and aggregated answers are
+  posted only in the asking thread. A channel is answered by its owner agent
+  (Master when unowned): the owner's instructions, memory and tool access
+  apply, set through the editor sheet's Agent picker under More. The agent
+  screen carries a collapsed-by-default “N channels” section listing owned
+  channels with their digests, and sidebar channel rows show a pending
+  digest as their subtitle (unread dots unchanged). Two owner-scoped reads
+  exist beyond digests: `channel_peek` returns a channel's recent messages
+  (max 20, secrets redacted) only to the agent that owns the channel, and
+  `memory_recall` lets Master — only Master — read another agent's memories
+  by naming `agentId`. AI digest rewrites are opt-in (`aiChannelDigests`,
+  off by default): after turns with real content, an auxiliary-model rewrite
+  may replace the summary text (counts stay system-verified, `source='ai'`),
+  rate-limited to one per channel per hour, falling back to the system line
+  on any failure.
   Existing pinned plugins migrate once at schema v22, and the legacy SecureStore
   key remains a read-only migration source.
 

@@ -5,6 +5,7 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AgentChatView } from '@/components/AgentChatView';
+import { AgentChannelsSection } from '@/components/agents/AgentChannelsSection';
 import { EmptyState } from '@/components/EmptyState';
 import { GlassBackdrop } from '@/components/GlassBackdrop';
 import { ScreenHeader } from '@/components/ScreenHeader';
@@ -81,7 +82,13 @@ export default function AgentChatScreen() {
     );
   }
 
-  return <AgentChatView agent={agent} agentId={agent.id} />;
+  return (
+    <AgentChatView
+      agent={agent}
+      agentId={agent.id}
+      headerAccessory={<AgentChannelsSection agentId={agent.id} />}
+    />
+  );
 }
 
 const makeStyles = ({ colors }: AppTheme) =>

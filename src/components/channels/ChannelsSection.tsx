@@ -22,6 +22,7 @@ import { ChannelEditorSheet } from './ChannelEditorSheet';
 import { ChannelGlyph } from './ChannelGlyph';
 import { ChannelPluginSheet } from './ChannelPluginSheet';
 import { useChannelPlugins } from './useChannelPlugins';
+import { useChannelDigests } from './useChannelDigests';
 
 type ChannelsSectionProps = {
   collapsed?: boolean;
@@ -87,6 +88,7 @@ function MainRow({
 
 type ChannelRowProps = {
   channel: Channel;
+  digestSummary?: string | null;
   icon?: keyof typeof Ionicons.glyphMap | null;
   index: number;
   count: number;
@@ -99,6 +101,7 @@ type ChannelRowProps = {
 
 function ChannelRow({
   channel,
+  digestSummary = null,
   icon,
   index,
   count,
@@ -214,7 +217,14 @@ function ChannelRow({
             >
               {channel.name}
             </Text>
-            {channel.purpose ? (
+            {digestSummary && digestSummary !== 'Nothing pending' ? (
+              <Text
+                numberOfLines={1}
+                style={[styles.rowPurpose, active && styles.rowPurposeActive]}
+              >
+                {digestSummary}
+              </Text>
+            ) : channel.purpose ? (
               <Text
                 numberOfLines={1}
                 style={[styles.rowPurpose, active && styles.rowPurposeActive]}
@@ -289,6 +299,7 @@ export function ChannelsSection({
     () => new Map(plugins.map((plugin) => [plugin.id, plugin])),
     [plugins]
   );
+  const digests = useChannelDigests(collapsed ? [] : channels);
   const mainActive = pathname === '/chat';
   const actionsChannel =
     channels.find((channel) => channel.id === actionsChannelId) ?? null;
@@ -385,6 +396,7 @@ export function ChannelsSection({
           <ChannelRow
             key={channel.id}
             channel={channel}
+            digestSummary={digests[channel.id] ?? null}
             icon={channel.icon ?? plugin?.icon ?? null}
             index={index}
             count={channels.length}
@@ -432,19 +444,20 @@ export function ChannelsSection({
             editor.mode === 'create' ? editor.initialPluginId : null
           }
           onClose={() => setEditor(null)}
-          onSubmit={async ({ name, icon, purpose, pluginId, onlyBoundPluginTools }) => {
+          onSubmit={async ({ name, icon, purpose, pluginId, ownerAgentId, onlyBoundPluginTools }) => {
             if (editor.mode === 'edit') {
               await updateChannel(editor.channel.id, {
                 name,
                 icon,
                 purpose,
                 pluginId,
+                ownerAgentId,
                 onlyBoundPluginTools,
               });
               return;
             }
 
-            const created = await createChannel({ name, icon, purpose, pluginId, onlyBoundPluginTools });
+            const created = await createChannel({ name, icon, purpose, pluginId, ownerAgentId, onlyBoundPluginTools });
             onNavigate(channelHref(created.id));
           }}
         />

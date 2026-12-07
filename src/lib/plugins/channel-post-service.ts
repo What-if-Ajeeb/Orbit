@@ -216,6 +216,12 @@ async function deliver(input: {
     JSON.stringify(recordChannelPost(state, now, dedupeKey))
   );
 
+  try {
+    await channels.refreshChannelDigest(userId, channel.id, now);
+  } catch (error) {
+    console.warn('Could not refresh the channel digest after a plugin post.', error);
+  }
+
   if (deps.notify) {
     try {
       const settings = await deps.loadSettings?.();

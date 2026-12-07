@@ -530,6 +530,7 @@ export function AgentChatView({
     user,
     agent,
     scopeAgentId,
+    channelId: channel?.id ?? null,
     store,
     activeIdRef,
     onConversationCreated: (conversation) => {
@@ -823,6 +824,13 @@ mainChannelIndex:
       lastAssistantIndex >= 0 && !isSending
         ? suggestFollowUps(visibleMessages[lastAssistantIndex], recentUserPrompts)
         : [];
+    const lastAssistantMessage =
+      lastAssistantIndex >= 0 ? visibleMessages[lastAssistantIndex] : null;
+    const statusFollowUps =
+      lastAssistantMessage?.statusOverview &&
+      lastAssistantMessage.statusOverview.channels.length > 0
+        ? ['Summarize my status with AI', ...followUps]
+        : followUps;
 
     const result: ChatRow[] = visibleMessages.map((message, index) => {
       const welcome = message.kind === 'welcome' ? message.welcome : undefined;
@@ -840,7 +848,7 @@ mainChannelIndex:
         suggestions: welcome
           ? welcome.starters
           : index === lastAssistantIndex
-            ? followUps
+            ? statusFollowUps
             : [],
       };
     });

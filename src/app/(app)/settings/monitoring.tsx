@@ -398,6 +398,28 @@ export default function MonitoringSettingsScreen() {
             </View>
           }
         />
+        <SettingsRow
+          icon={ShieldCheck}
+          title="AI channel summaries"
+          description="Optional and off by default. Rewrites channel digest lines with the auxiliary model; counts stay system-verified."
+          value={settings.aiChannelDigests ? 'On' : 'Off'}
+          role="switch"
+          checked={settings.aiChannelDigests}
+          disabled={saving}
+          showChevron={false}
+          onPress={() => update({ ...settings, aiChannelDigests: !settings.aiChannelDigests })}
+          right={
+            <View pointerEvents="none">
+              <Switch
+                value={settings.aiChannelDigests}
+                trackColor={{ false: colors.surfaceAlt, true: colors.accentSoft }}
+                thumbColor={settings.aiChannelDigests ? colors.accent : colors.textFaint}
+                ios_backgroundColor={colors.surfaceAlt}
+                accessibilityLabel="AI channel summaries"
+              />
+            </View>
+          }
+        />
       </SettingsGroup>
 
       <SettingsGroup title="Activity">

@@ -537,6 +537,27 @@ describe('SQLite chat store', () => {
     expect(messages[1].pluginPost).toEqual({ title: 'Second', url: null });
   });
 
+  it('round-trips status overview chips and strips unsafe links', async () => {
+    const db = makeDb();
+    const store = createSqliteChatStore(db);
+    const conversation = await store.createConversation(1, 'New chat', 'master');
+
+    await store.addMessage(1, conversation.id, 'assistant', '#Design — 2 open tasks', [], [], {
+      statusOverview: {
+        channels: [
+          { channelId: 'ch_1', name: 'Design', deepLink: '/channels/ch_1' },
+          { channelId: 'ch_2', name: 'Evil', deepLink: 'https://evil.example/ch_2' },
+        ],
+      },
+    });
+
+    const messages = await store.listMessages(1, conversation.id);
+
+    expect(messages[0].statusOverview).toEqual({
+      channels: [{ channelId: 'ch_1', name: 'Design', deepLink: '/channels/ch_1' }],
+    });
+  });
+
   it('updates the title on the first user message and deletes scoped data', async () => {
     const db = makeDb();
     const store = createSqliteChatStore(db);

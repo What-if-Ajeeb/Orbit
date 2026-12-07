@@ -62,6 +62,8 @@ export type MonitorSettings = {
   thresholds: MonitorThresholds;
   sources: Record<MonitorSource, boolean>;
   aiBrief: boolean;
+  /** Opt-in AI rewrite of channel digest lines. Off by default. */
+  aiChannelDigests: boolean;
   /** Epoch millis; scans and notifications are paused until then. */
   pausedUntil: number | null;
 };
@@ -82,6 +84,7 @@ export const DEFAULT_MONITOR_SETTINGS: MonitorSettings = {
     gmail: false,
   },
   aiBrief: false,
+  aiChannelDigests: false,
   pausedUntil: null,
 };
 

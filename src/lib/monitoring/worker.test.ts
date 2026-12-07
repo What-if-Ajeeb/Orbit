@@ -31,6 +31,7 @@ const mocks = vi.hoisted(() => ({
     thresholds: { approvalHours: 6, questionHours: 24 },
     sources: { tasks: true, agent: true, chats: true, calendar: false, gmail: false },
     aiBrief: false,
+    aiChannelDigests: false,
     pausedUntil: null,
   })),
   readPower: vi.fn(async (): Promise<MonitorPowerState | null> => null),
