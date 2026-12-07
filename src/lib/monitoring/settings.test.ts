@@ -97,6 +97,7 @@ describe('monitoring settings', () => {
       thresholds: { approvalHours: 1, questionHours: 168 },
       sources: { tasks: true, agent: true, chats: true, calendar: false, gmail: false },
       aiBrief: false,
+      aiChannelDigests: false,
       pausedUntil: null,
     });
 

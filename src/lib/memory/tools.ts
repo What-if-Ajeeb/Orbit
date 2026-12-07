@@ -91,13 +91,18 @@ const recallTool: AgentTool = {
   meta: { source: 'builtin' },
   definition: {
     name: MEMORY_RECALL_TOOL_NAME,
-    description: 'Recall memories for this user, agent, and optionally an explicit scope or project.',
+    description:
+      'Recall memories for this user, agent, and optionally an explicit scope or project. Only Master may set agentId to read another agent’s memories.',
     parameters: {
       type: 'object',
       properties: {
         key: { type: 'string' },
         scope: { type: 'string', enum: [...MEMORY_SCOPES] },
         project_id: { type: 'string' },
+        agentId: {
+          type: 'string',
+          description: 'Agent whose memories to read. Defaults to the asking agent; only Master may name another agent.',
+        },
         limit: { type: 'number' },
       },
       additionalProperties: false,
@@ -106,11 +111,21 @@ const recallTool: AgentTool = {
   timeoutMs: 10_000,
   async execute(context, args) {
     try {
+      const askingAgentId = context.agent?.id ?? 'master';
+      const requestedAgentId = stringArg(args.agentId);
+
+      if (requestedAgentId && requestedAgentId !== askingAgentId && askingAgentId !== 'master') {
+        return {
+          content: toolFail('Only Master can read another agent’s memories.'),
+          trace: '',
+        };
+      }
+
       const projectId = stringArg(args.project_id);
       const scope = optionalScopeArg(args.scope);
       const entries = await new MemoryStore(context.db).recall({
         userId: context.userId,
-        agentId: context.agent?.id ?? 'master',
+        agentId: requestedAgentId || askingAgentId,
         projectId: projectId || null,
         scope,
         key: stringArg(args.key) || undefined,

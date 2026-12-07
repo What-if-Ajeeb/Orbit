@@ -751,6 +751,24 @@ export function classifyToolAction(input: ClassifyInput): ClassifiedPermissionAc
     });
   }
 
+  if (name === 'channel_peek') {
+    return makeAction(input, {
+      category: 'database_operations',
+      risk: 'low',
+      title: 'Read recent messages of an owned channel',
+      summary:
+        'This reads the latest messages of a channel on this device. The tool itself only allows the agent that owns the channel to peek.',
+      actions: ['Read recent channel messages on this device'],
+      target: { kind: 'resource', label: 'Orbit channels', detail: 'On this device' },
+      reason: 'The owning agent needs recent channel context to answer accurately.',
+      scopeKey: `channel_peek:${input.projectId}`,
+      resourceKey: `channel_peek:${input.projectId}`,
+      reversible: true,
+      autoApprove: true,
+      metadata: { localOnly: true, noNetwork: true },
+    });
+  }
+
   if (name === 'channels_status') {
     return makeAction(input, {
       category: 'database_operations',

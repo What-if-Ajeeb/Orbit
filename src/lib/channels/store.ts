@@ -362,6 +362,53 @@ export class SqliteChannelStore {
     return refreshed;
   }
 
+  /**
+   * Replaces the summary of an existing digest row with an AI rewrite,
+   * keeping the system-verified counts. Returns null when no row exists
+   * yet (callers refresh first). Rate limiting lives in the AI service.
+   */
+  async recordAiChannelDigest(
+    userId: number,
+    channelId: string,
+    summary: string,
+    now: number = Date.now()
+  ): Promise<ChannelStatus | null> {
+    const clean = summary.replace(/\s+/g, ' ').trim().slice(0, 300);
+
+    if (!clean) {
+      return null;
+    }
+
+    return runInTransaction(this.db, async () => {
+      const existing = await this.db.getFirstAsync<ChannelStatusRow>(
+        `SELECT ${CHANNEL_STATUS_COLUMNS} FROM channel_status
+         WHERE channel_id = ? AND user_id = ?`,
+        channelId,
+        userId
+      );
+
+      if (!existing) {
+        return null;
+      }
+
+      await this.db.runAsync(
+        `UPDATE channel_status SET summary = ?, source = 'ai', updated_at = ?
+         WHERE channel_id = ? AND user_id = ?`,
+        clean,
+        now,
+        channelId,
+        userId
+      );
+
+      return {
+        ...toChannelStatus(existing),
+        summary: clean,
+        source: 'ai' as const,
+        updatedAt: now,
+      };
+    });
+  }
+
   private async loadChannelDigestFacts(channel: Channel): Promise<ChannelDigestFacts> {
     const conversationId = channel.conversationId;
 

@@ -17,6 +17,7 @@ import type { ChatMessage, ChatMessageMeta, ChatStore, Conversation, ToolExecuti
 import { toChatAttachments, toLlmAttachments } from '@/lib/chat-attachments';
 import type { MainChannelIndexEntry } from '@/lib/channels/prompt';
 import { getChannelStore } from '@/lib/channels/store';
+import { maybeBuildAiChannelDigest } from '@/lib/channels/digest-ai';
 import {
   cancelledTaskId,
   createStreamBatcher,
@@ -587,6 +588,11 @@ mainChannelIndex: context.mainChannelIndex,
           void getChannelStore(db)
             .refreshChannelDigest(user.id, channelId)
             .catch(() => undefined);
+
+          // Opt-in AI rewrite, only after a turn that produced text.
+          if (streamRef.current.trim()) {
+            void maybeBuildAiChannelDigest(db, user.id, channelId).catch(() => undefined);
+          }
         }
 
         if (completionHoldRef.current && !keepCompletionHold) {

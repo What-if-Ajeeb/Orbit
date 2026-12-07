@@ -124,6 +124,16 @@ function defaultRules(): ToolPolicyRule[] {
       sandbox: {},
     },
     {
+      id: 'policy.channels.peek',
+      name: 'Peek at owned channel',
+      description: 'Reading recent messages of a channel the asking agent owns is allowed; ownership is enforced by the tool.',
+      match: 'exact',
+      pattern: 'channel_peek',
+      decision: 'allow',
+      enabled: true,
+      sandbox: {},
+    },
+    {
       id: 'policy.channels.status',
       name: 'Read channel status',
       description: 'Reading channel digests (counts only, no message bodies) is allowed.',

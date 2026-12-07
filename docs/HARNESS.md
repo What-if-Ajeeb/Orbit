@@ -131,7 +131,15 @@ Implemented behavior:
   apply, set through the editor sheet's Agent picker under More. The agent
   screen carries a collapsed-by-default “N channels” section listing owned
   channels with their digests, and sidebar channel rows show a pending
-  digest as their subtitle (unread dots unchanged).
+  digest as their subtitle (unread dots unchanged). Two owner-scoped reads
+  exist beyond digests: `channel_peek` returns a channel's recent messages
+  (max 20, secrets redacted) only to the agent that owns the channel, and
+  `memory_recall` lets Master — only Master — read another agent's memories
+  by naming `agentId`. AI digest rewrites are opt-in (`aiChannelDigests`,
+  off by default): after turns with real content, an auxiliary-model rewrite
+  may replace the summary text (counts stay system-verified, `source='ai'`),
+  rate-limited to one per channel per hour, falling back to the system line
+  on any failure.
   Existing pinned plugins migrate once at schema v22, and the legacy SecureStore
   key remains a read-only migration source.
 
