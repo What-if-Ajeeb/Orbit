@@ -17,7 +17,7 @@ import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
 import { loadAiSettings, isAiConfigured } from '@/lib/ai/settings';
 import { ChannelError, getChannelStore, type Channel } from '@/lib/channels';
 import { getChatStore } from '@/lib/chat';
-import { MASTER_AGENT } from '@/lib/permissions/agents';
+import { channelOwnerAgent } from '@/lib/permissions/agents';
 import { ensureWelcomeMessage } from '@/lib/welcome';
 import { spacing, typography } from '@/theme';
 
@@ -151,7 +151,7 @@ export default function ChannelScreen() {
     return (
       <AgentChatView
         key={state.channel.id}
-        agent={MASTER_AGENT}
+        agent={channelOwnerAgent(state.channel.ownerAgentId)}
         showAddMenu
         channel={{
           id: state.channel.id,

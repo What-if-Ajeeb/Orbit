@@ -51,6 +51,19 @@ export const SPECIALIST_AGENTS: AgentIdentity[] = [
 
 export const BUILT_IN_AGENTS: AgentIdentity[] = [MASTER_AGENT, ...SPECIALIST_AGENTS];
 
+/** Built-in agent by id; unknown or empty ids fall back to Master. */
+export function getBuiltInAgent(id: string | null | undefined): AgentIdentity {
+  return BUILT_IN_AGENTS.find((agent) => agent.id === id) ?? MASTER_AGENT;
+}
+
+/**
+ * The agent that answers a channel: its owning specialist, or Master when
+ * the channel has no owner (`ownerAgentId` null).
+ */
+export function channelOwnerAgent(ownerAgentId: string | null | undefined): AgentIdentity {
+  return getBuiltInAgent(ownerAgentId);
+}
+
 const AGENT_ROW = 'id, user_id, name, role, description, icon';
 
 type AgentRow = {

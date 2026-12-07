@@ -312,19 +312,20 @@ export function ChatChannelsBar({ activeChannelId = null }: ChatChannelsBarProps
           initialName={editor.mode === 'edit' ? editor.channel.name : ''}
           initialPluginId={null}
           onClose={() => setEditor(null)}
-          onSubmit={async ({ name, icon, purpose, pluginId, onlyBoundPluginTools }) => {
+          onSubmit={async ({ name, icon, purpose, pluginId, ownerAgentId, onlyBoundPluginTools }) => {
             if (editor.mode === 'edit') {
               await updateChannel(editor.channel.id, {
                 name,
                 icon,
                 purpose,
                 pluginId,
+                ownerAgentId,
                 onlyBoundPluginTools,
               });
               return;
             }
 
-            const created = await createChannel({ name, icon, purpose, pluginId, onlyBoundPluginTools });
+            const created = await createChannel({ name, icon, purpose, pluginId, ownerAgentId, onlyBoundPluginTools });
             haptic('success');
             router.navigate(channelHref(created.id));
           }}

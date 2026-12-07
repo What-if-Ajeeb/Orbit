@@ -87,6 +87,7 @@ jest.mock('@/context/channels', () => ({
 }));
 
 jest.mock('@/components/channels/useChannelPlugins', () => ({
+  pluginIcon: () => 'person-outline',
   useChannelPlugins: () => [{ id: 'mail', name: 'Mail', icon: 'mail-outline' }],
 }));
 
@@ -172,6 +173,7 @@ describe('ChatChannelsBar', () => {
         icon: null,
         purpose: null,
         pluginId: null,
+        ownerAgentId: null,
         onlyBoundPluginTools: false,
       });
     });
@@ -213,6 +215,7 @@ describe('ChatChannelsBar', () => {
         icon: 'color-palette-outline',
         purpose: 'Design system and launch copy',
         pluginId: null,
+        ownerAgentId: null,
         onlyBoundPluginTools: false,
       });
     });

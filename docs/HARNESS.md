@@ -126,7 +126,12 @@ Implemented behavior:
   Due today/tomorrow legacy tasks, calendar events and unlinked scheduled
   agent tasks (next run within 24 h) appear only in the all-channels (Main)
   scope, never in agent or single-channel scopes, and aggregated answers are
-  posted only in the asking thread.
+  posted only in the asking thread. A channel is answered by its owner agent
+  (Master when unowned): the owner's instructions, memory and tool access
+  apply, set through the editor sheet's Agent picker under More. The agent
+  screen carries a collapsed-by-default “N channels” section listing owned
+  channels with their digests, and sidebar channel rows show a pending
+  digest as their subtitle (unread dots unchanged).
   Existing pinned plugins migrate once at schema v22, and the legacy SecureStore
   key remains a read-only migration source.
 

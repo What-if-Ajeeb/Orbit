@@ -54,6 +54,7 @@ jest.mock('@/context/channels', () => ({
 }));
 
 jest.mock('./useChannelPlugins', () => ({
+  pluginIcon: () => 'person-outline',
   useChannelPlugins: () => [
     { id: 'mail', name: 'Mail', icon: 'mail-outline' },
     { id: 'calendar', name: 'Calendar', icon: 'calendar-outline' },
@@ -139,6 +140,7 @@ describe('ChannelEditorSheet', () => {
         icon: null,
         purpose: null,
         pluginId: null,
+        ownerAgentId: null,
         onlyBoundPluginTools: false,
       });
     });
@@ -165,6 +167,7 @@ describe('ChannelEditorSheet', () => {
         icon: 'rocket-outline',
         purpose: 'Track launch notes.',
         pluginId: 'mail',
+        ownerAgentId: null,
         onlyBoundPluginTools: false,
       });
     });
@@ -194,6 +197,7 @@ describe('ChannelEditorSheet', () => {
         icon: null,
         purpose: null,
         pluginId: 'mail',
+        ownerAgentId: null,
         onlyBoundPluginTools: true,
       });
     });
@@ -239,6 +243,7 @@ describe('ChannelEditorSheet', () => {
         icon: 'mail-outline',
         purpose: null,
         pluginId: 'mail',
+        ownerAgentId: null,
         onlyBoundPluginTools: false,
       });
     });
@@ -261,7 +266,32 @@ describe('ChannelEditorSheet', () => {
         icon: null,
         purpose: null,
         pluginId: 'mail',
+        ownerAgentId: null,
         onlyBoundPluginTools: true,
+      });
+    });
+  });
+
+  it('submits the selected specialist owner and defaults to Master', async () => {
+    const { view, onSubmit } = await renderSheet();
+
+    await type(view.getByLabelText('Channel name'), 'Owned');
+    await press(view.getByLabelText('More channel options'));
+    expect(
+      view.getByLabelText('Owned by Master Agent').props.accessibilityState.selected
+    ).toBe(true);
+
+    await press(view.getByLabelText('Owned by Research Agent'));
+    await press(view.getByLabelText('Create channel'));
+
+    await waitFor(() => {
+      expect(onSubmit).toHaveBeenCalledWith({
+        name: 'Owned',
+        icon: null,
+        purpose: null,
+        pluginId: null,
+        ownerAgentId: 'research',
+        onlyBoundPluginTools: false,
       });
     });
   });
