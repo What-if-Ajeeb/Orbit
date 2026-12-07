@@ -5,6 +5,7 @@ import type { ToolExecutionEvent } from '../chat-store';
 import type { ArtifactRef } from '../artifacts/types';
 import type { LlmAttachment } from '../ai/types';
 import type { HybridTaskState } from '../hybrid-agent/types';
+import type { MainChannelIndexEntry } from '../channels/prompt';
 
 export type AgentTaskKind = 'turn' | 'tool' | 'workflow' | 'subagent' | 'scheduled';
 
@@ -170,6 +171,8 @@ export type RuntimeTurnInput = {
   creatorMode?: boolean;
   /** Bounded, user-written channel purpose; context only, never a grant. */
   channelPurpose?: string | null;
+  /** Main-only compact channel index; context only, never a grant. */
+  mainChannelIndex?: readonly MainChannelIndexEntry[] | null;
   onTextDelta?: (delta: string) => void;
   onToolEvent?: (event: ToolExecutionEvent) => void;
   signal?: AbortSignal;

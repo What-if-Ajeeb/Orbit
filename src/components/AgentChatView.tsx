@@ -145,6 +145,8 @@ type AgentChatViewProps = {
   detail?: TaskDetailHeaderInfo | null;
   /** Channels lock one persistent conversation and use a Slack-style header. */
   channel?: ChannelChatHeader | null;
+  /** Main chat only: include the compact named-channel index in prompt context. */
+  includeMainChannelIndex?: boolean;
   /** Chats and channels render the topic switcher under the header row. */
   headerAccessory?: ReactNode;
 };
@@ -378,6 +380,7 @@ export function AgentChatView({
   showAddMenu = false,
   detail = null,
   channel = null,
+  includeMainChannelIndex = false,
   headerAccessory = null,
 }: AgentChatViewProps) {
   const { colors } = useAppTheme();
@@ -390,7 +393,7 @@ export function AgentChatView({
   const { user } = useSession();
   const { open: openSidebar } = useSidebar();
   const { layout: responsive } = useTabletLayout();
-  const { markChannelRead } = useChannels();
+  const { channels, markChannelRead } = useChannels();
   const isLandscape = responsive.layoutWidth > responsive.layoutHeight;
   const scopeAgentId = agentId ?? agent.id;
   const isChannelChat = channel !== null;
@@ -525,6 +528,8 @@ export function AgentChatView({
       projectLabel: selectedProject?.label ?? WORKSPACE_PROJECT_LABEL,
       creatorMode: allowCreatorMode && creatorMode,
       channelPurpose: channel?.purpose ?? null,
+      mainChannelIndex:
+        includeMainChannelIndex && !channel ? (channels ?? []) : null,
     }),
   });
   const {

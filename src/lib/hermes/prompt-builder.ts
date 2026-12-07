@@ -2,7 +2,11 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { buildSystemPrompt, type BuddyPromptContext } from '../ai/prompt';
 import { hashChain } from '../agent-runtime/hash';
-import { formatChannelPurposeSection } from '../channels/prompt';
+import {
+  formatChannelPurposeSection,
+  formatMainChannelIndexSection,
+  type MainChannelIndexEntry,
+} from '../channels/prompt';
 import { buildMemoryPromptSection } from '../memory/prompt';
 import type { SkillManifest } from '../skills/manifest';
 
@@ -48,6 +52,8 @@ export async function buildHermesPromptBundle(input: {
   buddyCtx?: BuddyPromptContext;
   /** User-written channel background; bounded and subordinated to safety. */
   channelPurpose?: string | null;
+  /** Main-only compact channel index; ignored when a channel purpose is active. */
+  mainChannelIndex?: readonly MainChannelIndexEntry[] | null;
   instructions?: string;
   memoryNotes?: string;
   verifiedResults?: string[];
@@ -127,15 +133,18 @@ export async function buildHermesPromptBundle(input: {
 
   // Context sits after the stable safety prompt and before tool/skill sections.
   // A channel purpose can bias the work, but it can never grant itself tools,
-  // approvals or sandbox exceptions.
+  // approvals or sandbox exceptions. In Main, the compact channel index takes
+  // the same context slot; an active channel purpose always takes precedence.
   const channelSection = formatChannelPurposeSection(input.channelPurpose);
+  const contextSection =
+    channelSection ?? formatMainChannelIndexSection(input.mainChannelIndex);
   let system = stablePrefix;
-  const channelIncluded =
-    channelSection !== null &&
-    stablePrefix.length + channelSection.length + 2 <= MAX_PROMPT_CHARS;
+  const channelContextIncluded =
+    contextSection !== null &&
+    stablePrefix.length + contextSection.length + 2 <= MAX_PROMPT_CHARS;
 
-  if (channelIncluded && channelSection) {
-    system = `${stablePrefix}\n\n${channelSection}`;
+  if (channelContextIncluded && contextSection) {
+    system = `${stablePrefix}\n\n${contextSection}`;
   }
 
   const tiers: HermesPromptTier[] = ['identity', 'context', 'memory', 'volatile'];
@@ -147,7 +156,7 @@ export async function buildHermesPromptBundle(input: {
 
   const fingerprint = hashChain({
     stablePrefix,
-    ...(channelIncluded && channelSection ? { channelSection } : {}),
+    ...(channelContextIncluded && contextSection ? { channelSection: contextSection } : {}),
     memorySnapshot: snapshot.fingerprint,
     verifiedResults,
     skillEntries,

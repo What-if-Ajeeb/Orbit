@@ -13,6 +13,7 @@ export default function ChatScreen() {
       agent={MASTER_AGENT}
       allowCreatorMode
       showAddMenu
+      includeMainChannelIndex
       headerAccessory={<ChatChannelsBar />}
     />
   );

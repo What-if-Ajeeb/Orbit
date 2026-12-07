@@ -15,6 +15,7 @@ import {
 import type { AgentIdentity } from '@/lib/permissions';
 import type { ChatMessage, ChatMessageMeta, ChatStore, Conversation, ToolExecutionEvent } from '@/lib/chat';
 import { toChatAttachments, toLlmAttachments } from '@/lib/chat-attachments';
+import type { MainChannelIndexEntry } from '@/lib/channels/prompt';
 import {
   cancelledTaskId,
   createStreamBatcher,
@@ -105,6 +106,7 @@ export type UseChatTurnOptions = {
     projectLabel: string;
     creatorMode: boolean;
     channelPurpose: string | null;
+    mainChannelIndex: readonly MainChannelIndexEntry[] | null;
   };
 };
 
@@ -389,6 +391,7 @@ export function useChatTurn({
           projectLabel: context.projectLabel,
           creatorMode: context.creatorMode,
           channelPurpose: context.channelPurpose,
+          mainChannelIndex: context.mainChannelIndex,
           signal: controller.signal,
           onTextDelta: (delta) => {
             batcherRef.current?.append(delta);
