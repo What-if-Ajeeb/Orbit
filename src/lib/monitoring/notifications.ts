@@ -33,6 +33,21 @@ function clockMinutes(value: string): number {
   return match ? Number(match[1]) * 60 + Number(match[2]) : -1;
 }
 
+/** Local-clock quiet window check, including windows that cross midnight. */
+export function isInQuietHours(now: number, quietHours?: QuietHours): boolean {
+  if (!quietHours?.enabled) return false;
+
+  const start = clockMinutes(quietHours.start);
+  const end = clockMinutes(quietHours.end);
+  if (start < 0 || end < 0 || start === end) return false;
+
+  const date = new Date(now);
+  const current = date.getHours() * 60 + date.getMinutes();
+  return start < end
+    ? current >= start && current < end
+    : current >= start || current < end;
+}
+
 /**
  * Quiet hours suppress delivery, so a brief notification that would fire inside
  * the quiet window moves to the end of that window instead. The brief itself is

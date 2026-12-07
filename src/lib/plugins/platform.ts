@@ -1,6 +1,9 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { agentToolRegistry } from '@/lib/ai/tool-registry';
+import { getUserForSession } from '@/lib/auth';
+import { getStoredSessionToken } from '@/lib/session-storage';
+import { loadMonitorSettings } from '@/lib/monitoring/settings';
 import {
   refreshMcpTools,
   setMcpToolGate,
@@ -13,6 +16,8 @@ import { getMobileSandboxManager } from '@/lib/sandbox/manager';
 import { installSandboxMcpFetch } from '@/lib/sandbox/mcp-fetch';
 
 import { pluginApprovalService } from './approvals';
+import { presentPluginPostNotification } from './channel-post-notifications';
+import { createPluginChannelPostHandler } from './channel-post-service';
 import {
   CORE_PLUGIN_IDS,
   DIAGNOSTICS_MANIFEST,
@@ -176,6 +181,35 @@ export class PluginPlatformRuntime {
       this.snapshot = null;
       this.snapshotVersion += 1;
       this.emitChange();
+    });
+
+    const handleChannelPost = createPluginChannelPostHandler({
+      db: this.db,
+      persistence: this.persistence,
+      getPlugin: (pluginId) => {
+        const record = this.registry.getRecord(pluginId);
+        return record
+          ? { manifest: record.manifest, trustLevel: record.trustLevel }
+          : null;
+      },
+      hasPostPermission: (pluginId) =>
+        this.permissions.has(pluginId, 'notifications.post'),
+      resolveUserId: async () => {
+        const token = await getStoredSessionToken();
+        if (!token) return null;
+        const user = await getUserForSession(this.db, token);
+        return user?.id ?? null;
+      },
+      requestChannel: (input) =>
+        pluginApprovalService.requestChannel(input),
+      loadSettings: loadMonitorSettings,
+      notify: presentPluginPostNotification,
+    });
+
+    this.events.subscribe('system', 'channel.post', (event) => {
+      void handleChannelPost(event).catch((error) => {
+        this.logger('Plugin channel post failed.', error);
+      });
     });
 
     getMobileSandboxManager().onAudit((record) => {

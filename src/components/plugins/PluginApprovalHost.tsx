@@ -89,6 +89,7 @@ function PluginApprovalDialog({
   const insets = useSafeAreaInsets();
   const disabled = busy !== null;
   const install = request.kind === 'install' ? request : null;
+  const channel = request.kind === 'channel' ? request : null;
 
   return (
     <Modal
@@ -122,9 +123,11 @@ function PluginApprovalDialog({
                 name={
                   install
                     ? 'extension-puzzle-outline'
-                    : request.kind === 'tool'
-                      ? 'flash-outline'
-                      : 'shield-checkmark-outline'
+                    : channel
+                      ? 'albums-outline'
+                      : request.kind === 'tool'
+                        ? 'flash-outline'
+                        : 'shield-checkmark-outline'
                 }
                 size={21}
                 color={colors.accent}
@@ -134,9 +137,11 @@ function PluginApprovalDialog({
               <Text style={styles.eyebrow}>
                 {install
                   ? 'PLUGIN INSTALL APPROVAL'
-                  : request.kind === 'tool'
-                    ? 'PLUGIN TOOL APPROVAL'
-                    : 'PLUGIN PERMISSION REQUEST'}
+                  : channel
+                    ? 'PLUGIN CHANNEL REQUEST'
+                    : request.kind === 'tool'
+                      ? 'PLUGIN TOOL APPROVAL'
+                      : 'PLUGIN PERMISSION REQUEST'}
               </Text>
               <Text style={styles.title}>{request.pluginName}</Text>
               <Text style={styles.subtitle}>
@@ -208,6 +213,20 @@ function PluginApprovalDialog({
               </View>
             ) : null}
 
+            {channel ? (
+              <View style={styles.installBlock}>
+                <Text style={styles.sectionLabel}>NEW CHANNEL</Text>
+                <Text style={styles.detailText}>
+                  “{channel.channelName}” will be created for this plugin’s posts.
+                </Text>
+                <Text style={styles.detailText}>
+                  Posts appear as assistant messages in that channel. You can mute
+                  or archive it like any other channel, and creating it grants no
+                  tools or permissions.
+                </Text>
+              </View>
+            ) : null}
+
             {request.permissions.length > 0 ? (
               <View style={styles.permissionList}>
                 <Text style={styles.sectionLabel}>REQUESTED ACCESS</Text>
@@ -246,7 +265,9 @@ function PluginApprovalDialog({
                   ? install.requiresUpdate
                     ? 'Approving updates only this reviewed plugin and grants only the listed permissions to it. Nothing is downloaded or installed for other plugins.'
                     : 'Approving installs only this reviewed plugin and grants only the listed permissions to it. Nothing is downloaded or installed for other plugins.'
-                  : "Approving grants only the listed permissions to this plugin. It never grants agent tool permissions or access to other plugins' data."}
+                  : channel
+                    ? 'Approving creates one local channel for this plugin. It does not grant agent tool permissions or access to other plugins’ data.'
+                    : "Approving grants only the listed permissions to this plugin. It never grants agent tool permissions or access to other plugins' data."}
               </Text>
             </View>
           </ScrollView>
@@ -258,9 +279,11 @@ function PluginApprovalDialog({
                   ? install.requiresUpdate
                     ? 'Update & grant'
                     : 'Install & grant'
-                  : request.kind === 'tool'
-                    ? 'Run once'
-                    : 'Allow'
+                  : channel
+                    ? 'Create channel'
+                    : request.kind === 'tool'
+                      ? 'Run once'
+                      : 'Allow'
               }
               onPress={onAllow}
               loading={busy === 'allow'}

@@ -19,6 +19,18 @@ export type PluginToolApprovalInput = {
   reason: string;
 };
 
+export type PluginChannelApprovalInput = {
+  kind: 'channel';
+  pluginId: string;
+  pluginName: string;
+  trustLevel: PluginTrustLevel;
+  /** Name proposed for the local channel bound to this plugin. */
+  channelName: string;
+  /** Empty by design: creating a channel grants no permissions. */
+  permissions: PluginPermission[];
+  reason: string;
+};
+
 /** Host-neutral, read-only facts shown before an install is authorized. */
 export type PluginInstallInspection = {
   pluginId: string;
@@ -81,6 +93,7 @@ export type PluginInstallApprovalInput = {
 export type PluginApprovalInput =
   | PluginPermissionApprovalInput
   | PluginToolApprovalInput
+  | PluginChannelApprovalInput
   | PluginInstallApprovalInput;
 
 export type PluginApprovalRequest = PluginApprovalInput & {
@@ -190,6 +203,13 @@ export class PluginApprovalService {
     options?: number | ApprovalRequestOptions
   ): Promise<boolean> {
     return this.enqueue({ ...input, kind: 'tool' }, options);
+  }
+
+  requestChannel(
+    input: Omit<PluginChannelApprovalInput, 'kind'>,
+    options?: number | ApprovalRequestOptions
+  ): Promise<boolean> {
+    return this.enqueue({ ...input, kind: 'channel' }, options);
   }
 
   requestInstall(

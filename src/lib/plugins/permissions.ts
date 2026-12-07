@@ -58,6 +58,13 @@ export const PLUGIN_PERMISSION_META: Record<
     risk: 'medium',
     sensitive: false,
   },
+  'notifications.post': {
+    permission: 'notifications.post',
+    label: 'Post in channels',
+    description: 'Post plain-text update cards into the channel bound to this plugin.',
+    risk: 'medium',
+    sensitive: false,
+  },
   'camera.access': {
     permission: 'camera.access',
     label: 'Camera',

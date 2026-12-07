@@ -175,6 +175,32 @@ export class SqliteChannelStore {
     return this.readChannel(userId, channelId);
   }
 
+  /**
+   * The first active channel bound to a plugin. Plugins post into one stable
+   * channel; a second binding is never created silently.
+   */
+  async findChannelByPluginId(
+    userId: number,
+    pluginId: string
+  ): Promise<Channel | null> {
+    const normalized = normalizeChannelPluginId(pluginId);
+
+    if (!normalized) {
+      return null;
+    }
+
+    const row = await this.db.getFirstAsync<ChannelRow>(
+      `${CHANNEL_SELECT}
+       WHERE c.user_id = ? AND c.plugin_id = ? AND c.archived_at IS NULL
+       ORDER BY c.created_at ASC
+       LIMIT 1`,
+      userId,
+      normalized
+    );
+
+    return row ? toChannel(row) : null;
+  }
+
   async createChannel(userId: number, input: ChannelInput): Promise<Channel> {
     const name = normalizeChannelName(input.name);
     assertValidName(name);

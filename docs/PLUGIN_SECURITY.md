@@ -260,7 +260,10 @@ registry and approval host.
   permissions, but they do gate which entry-point kinds and plugin ids may be
   registered.
 - `events.emits` and `events.listens` constrain SDK event use; there is no
-  arbitrary event-name API.
+  arbitrary event-name API. `channel.post` is host-only and cannot be
+  subscribed to.
+- Channel posts are plain text, length-capped, rate-limited, deduplicated and
+  bound to one user-approved channel. They never enter agent context.
 - UI contributions are limited to Orbit-owned renderers; there is no
   declarative view DSL or remote renderer.
 - Legacy hook scripts are disabled and must not be used as an extension path.

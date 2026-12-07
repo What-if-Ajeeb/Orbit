@@ -14,6 +14,12 @@ export type OrbitEventMap = {
     granted: boolean;
   };
   'plugin.action': { pluginId: string; actionId: string; event: string };
+  /**
+   * Posts a small plain-text update into the channel bound to the emitting
+   * plugin. The host validates the origin, body length, and deep link before
+   * writing an assistant row; it never runs the agent.
+   */
+  'channel.post': { title: string; body: string; url?: string };
   'user.authenticated': { userId: number; name: string };
   'user.signedOut': { userId: number | null };
   'task.created': { taskId: number; title: string };

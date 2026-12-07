@@ -54,10 +54,19 @@ export type ChatWelcomeMeta = {
   starters: string[];
 };
 
+export type ChatPluginPostMeta = {
+  title: string;
+  /** Validated `/plugin/<pluginId>` deep link, or null for a plain post. */
+  url: string | null;
+};
+
 export type ChatMessageMeta = {
   /** Marks a locally generated row that must never reach the agent prompt. */
-  kind?: 'welcome' | 'brief' | 'alert';
+  kind?: 'welcome' | 'brief' | 'alert' | 'plugin_post';
   welcome?: ChatWelcomeMeta;
+  /** Plugin that posted a `plugin_post` row. */
+  pluginId?: string;
+  pluginPost?: ChatPluginPostMeta;
   /** Set by local monitoring rows that are waiting for a user reply. */
   expectsReply?: boolean;
   /** Shows the AI badge on an opt-in AI-generated brief. */
@@ -314,6 +323,31 @@ function parseWelcomeMeta(meta: string | null): ChatWelcomeMeta | undefined {
   return { trigger, starters };
 }
 
+function parsePluginPostMeta(meta: string | null): ChatPluginPostMeta | undefined {
+  const value = parseMeta(meta).pluginPost;
+
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return undefined;
+  }
+
+  const candidate = value as { title?: unknown; url?: unknown };
+  const title = typeof candidate.title === 'string' ? candidate.title.trim() : '';
+
+  if (!title) {
+    return undefined;
+  }
+
+  return {
+    title: title.slice(0, 120),
+    url:
+      typeof candidate.url === 'string' &&
+      candidate.url.startsWith('/plugin/') &&
+      candidate.url.length <= 300
+        ? candidate.url
+        : null,
+  };
+}
+
 function parseAgentVerification(meta: string | null): AgentTaskVerification | null {
   const value = parseMeta(meta).verification;
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
@@ -434,9 +468,15 @@ function toMessage(row: MessageRow): ChatMessage {
     feedback:
       meta.feedback === 'like' || meta.feedback === 'dislike' ? meta.feedback : undefined,
     kind:
-      meta.kind === 'welcome' || meta.kind === 'brief' || meta.kind === 'alert'
+      meta.kind === 'welcome' ||
+      meta.kind === 'brief' ||
+      meta.kind === 'alert' ||
+      meta.kind === 'plugin_post'
         ? meta.kind
         : undefined,
+    pluginId:
+      typeof meta.pluginId === 'string' ? meta.pluginId.slice(0, 120) : undefined,
+    pluginPost: parsePluginPostMeta(row.meta),
     welcome: parseWelcomeMeta(row.meta),
     expectsReply: meta.expectsReply === true,
     aiGenerated: meta.aiGenerated === true,
@@ -543,6 +583,26 @@ function buildMessageMeta(
     };
   } else if (extra.kind === 'brief' || extra.kind === 'alert') {
     metaPayload.kind = extra.kind;
+  } else if (
+    extra.kind === 'plugin_post' &&
+    extra.pluginId &&
+    extra.pluginPost
+  ) {
+    const title = extra.pluginPost.title.trim().slice(0, 120);
+
+    if (title) {
+      metaPayload.kind = 'plugin_post';
+      metaPayload.pluginId = extra.pluginId.slice(0, 120);
+      metaPayload.pluginPost = {
+        title,
+        url:
+          typeof extra.pluginPost.url === 'string' &&
+          extra.pluginPost.url.startsWith('/plugin/') &&
+          extra.pluginPost.url.length <= 300
+            ? extra.pluginPost.url
+            : null,
+      };
+    }
   }
 
   if (extra.expectsReply === true) {

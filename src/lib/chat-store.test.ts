@@ -508,6 +508,35 @@ describe('SQLite chat store', () => {
     expect(messages[1].buddy).toEqual({ source: 'ai', offline: false });
   });
 
+  it('round-trips a plugin post marker and strips unsafe links', async () => {
+    const db = makeDb();
+    const store = createSqliteChatStore(db);
+    const conversation = await store.createConversation(1, 'New chat', 'master');
+
+    await store.addMessage(1, conversation.id, 'assistant', 'Release 42 is ready.', [], [], {
+      kind: 'plugin_post',
+      pluginId: 'ci.plugin',
+      pluginPost: { title: 'Build finished', url: '/plugin/ci.plugin?screen=builds' },
+    });
+    await store.addMessage(1, conversation.id, 'assistant', 'No link.', [], [], {
+      kind: 'plugin_post',
+      pluginId: 'ci.plugin',
+      pluginPost: { title: 'Second', url: 'https://evil.example/plugin/ci.plugin' },
+    });
+
+    const messages = await store.listMessages(1, conversation.id);
+
+    expect(messages[0]).toMatchObject({
+      kind: 'plugin_post',
+      pluginId: 'ci.plugin',
+      pluginPost: {
+        title: 'Build finished',
+        url: '/plugin/ci.plugin?screen=builds',
+      },
+    });
+    expect(messages[1].pluginPost).toEqual({ title: 'Second', url: null });
+  });
+
   it('updates the title on the first user message and deletes scoped data', async () => {
     const db = makeDb();
     const store = createSqliteChatStore(db);
