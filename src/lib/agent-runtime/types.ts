@@ -199,6 +199,8 @@ export type RuntimeTurnResult = {
   toolEvents: ToolExecutionEvent[];
   /** Files the chat layer should hand to the system share sheet. */
   fileExports?: RuntimeFileExport[];
+  /** Open-channel chips derived from a `channels_status` call this turn. */
+  statusOverview?: import('../channels/status').StatusOverviewChips;
   mode: 'ai' | 'local' | 'system';
   taskId: string;
   status: AgentTaskStatus;

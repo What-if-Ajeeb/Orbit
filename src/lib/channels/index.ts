@@ -32,6 +32,25 @@ export {
   type ChannelDigestFacts,
 } from './digest';
 export {
+  STATUS_OVERVIEW_CHANNEL_LINE_MAX,
+  STATUS_OVERVIEW_DUE_LIMIT,
+  STATUS_OVERVIEW_MAX_CHANNELS,
+  STATUS_OVERVIEW_SCHEDULED_LIMIT,
+  buildStatusOverview,
+  channelDeepLink,
+  deriveStatusScope,
+  formatStatusOverview,
+  parseStatusScopeArg,
+  statusOverviewChips,
+  statusOverviewChipsFromContent,
+  type StatusDueItem,
+  type StatusOverview,
+  type StatusOverviewChannel,
+  type StatusOverviewChips,
+  type StatusOverviewScope,
+  type StatusScheduledItem,
+} from './status';
+export {
   CHANNEL_PURPOSE_PROMPT_LABEL,
   MAIN_CHANNEL_INDEX_LABEL,
   MAIN_CHANNEL_INDEX_MAX_CHARS,

@@ -50,6 +50,7 @@ export const TURN_CORE_TOOL_NAMES = [
   'complete_task',
   'update_task',
   'delete_task',
+  'channels_status',
   'artifact_create',
   'artifact_update',
   'artifact_edit',

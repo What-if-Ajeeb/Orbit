@@ -1745,6 +1745,37 @@ describe('AgentChatView', () => {
     expect(input.history[input.history.length - 1].content).toBe(suggestion);
   });
 
+  it('offers Summarize my status with AI after a status overview answer', async () => {
+    seedConversation([
+      { id: 1, role: 'user', content: 'aaj ka kaam', traces: [], artifacts: [], createdAt: 1 },
+      {
+        id: 2,
+        role: 'assistant',
+        content: '#Design — 2 open tasks',
+        traces: [],
+        artifacts: [],
+        createdAt: 2,
+        statusOverview: {
+          channels: [
+            { channelId: 'ch_design', name: 'Design', deepLink: '/channels/ch_design' },
+          ],
+        },
+      },
+    ]);
+
+    const view = await render(<AgentChatView agent={AGENT} />);
+
+    await waitFor(() =>
+      expect(view.getByLabelText('Suggested follow-up: Summarize my status with AI')).toBeTruthy()
+    );
+
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Suggested follow-up: Summarize my status with AI'));
+    });
+
+    await waitFor(() => expect(mockAgent.runAgent).toHaveBeenCalledTimes(1));
+  });
+
   it('starts a new chat from the header', async () => {
     seedConversation([
       { id: 1, role: 'user', content: 'Question', traces: [], artifacts: [], createdAt: 1 },

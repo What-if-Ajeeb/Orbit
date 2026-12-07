@@ -13,6 +13,7 @@ export type {
   ChatMessage,
   ChatMessageMeta,
   ChatRole,
+  ChatStatusOverviewMeta,
   ChatStore,
   ChatWelcomeMeta,
   Conversation,

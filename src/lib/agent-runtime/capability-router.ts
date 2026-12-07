@@ -50,6 +50,33 @@ function numericTaskId(text: string): number | null {
 }
 
 /**
+ * Status-overview questions answer from stored digests with no AI call.
+ * Patterns stay narrow (Hinglish + English): a bare "pending"/"status", or a
+ * today/kal pending question. Ordinary asks that merely mention pending or
+ * status words ("pending wali file bhej do", "aaj ke email kya hain?") must
+ * not match.
+ */
+const STATUS_INTENT_PATTERNS: readonly RegExp[] = [
+  /^pending[?.!]*$/,
+  /^status[?.!]*$/,
+  /\bkal kya karna tha\b/,
+  /\baaj (?:ka|ki) (?:kaam|status|plan|list)\b/,
+  /\baaj kya (?:pending|baki|baaki)(?: hai)?\b/,
+  /\bkya (?:pending|baki|baaki) hai\b/,
+  /\bwhat'?s pending\b/,
+  /\bwhat do i have today\b/,
+  /\bwhat(?:'s| is) my status\b/,
+  /\b(?:aaj|today)(?: ka)? (?:status|pending)\b/,
+];
+
+export function isStatusIntentText(text: string): boolean {
+  const normalizedText = normalize(text)
+    .replace(/[’]/g, "'")
+    .toLowerCase();
+  return STATUS_INTENT_PATTERNS.some((pattern) => pattern.test(normalizedText));
+}
+
+/**
  * Conservative deterministic router. It only claims a route when the request
  * has an unambiguous verb and the target tool is registered and allowed for the
  * active agent. Everything else goes to the LLM with the discovered notes.
@@ -134,6 +161,22 @@ export function routeDeterministically(input: {
           limit: 10,
         }),
       ],
+      reply: '',
+      traces: [],
+    };
+  }
+
+  if (isStatusIntentText(text)) {
+    if (!canUse('channels_status', input.agentConfig)) {
+      return {
+        kind: 'denied',
+        reason: 'channels_status is not enabled for this agent.',
+        toolName: 'channels_status',
+      };
+    }
+    return {
+      kind: 'handled',
+      calls: [plan('channels_status', {})],
       reply: '',
       traces: [],
     };

@@ -60,6 +60,11 @@ export type ChatPluginPostMeta = {
   url: string | null;
 };
 
+export type ChatStatusOverviewMeta = {
+  /** Channel chips rendered under a deterministic status answer. */
+  channels: { channelId: string; name: string; deepLink: string }[];
+};
+
 export type ChatMessageMeta = {
   /** Marks a locally generated row that must never reach the agent prompt. */
   kind?: 'welcome' | 'brief' | 'alert' | 'plugin_post';
@@ -67,6 +72,8 @@ export type ChatMessageMeta = {
   /** Plugin that posted a `plugin_post` row. */
   pluginId?: string;
   pluginPost?: ChatPluginPostMeta;
+  /** Channel chips for a deterministic status-overview answer. */
+  statusOverview?: ChatStatusOverviewMeta;
   /** Set by local monitoring rows that are waiting for a user reply. */
   expectsReply?: boolean;
   /** Shows the AI badge on an opt-in AI-generated brief. */
@@ -323,6 +330,54 @@ function parseWelcomeMeta(meta: string | null): ChatWelcomeMeta | undefined {
   return { trigger, starters };
 }
 
+function normalizeStatusOverviewMeta(value: unknown): ChatStatusOverviewMeta | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return undefined;
+  }
+
+  const channels = (value as { channels?: unknown }).channels;
+
+  if (!Array.isArray(channels)) {
+    return undefined;
+  }
+
+  const normalized = channels
+    .slice(0, 12)
+    .flatMap((entry) => {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+        return [];
+      }
+
+      const candidate = entry as { channelId?: unknown; name?: unknown; deepLink?: unknown };
+      const name = typeof candidate.name === 'string' ? candidate.name.trim() : '';
+
+      if (
+        typeof candidate.channelId !== 'string' ||
+        !candidate.channelId.trim() ||
+        !name ||
+        typeof candidate.deepLink !== 'string' ||
+        !candidate.deepLink.startsWith('/channels/') ||
+        candidate.deepLink.length > 300
+      ) {
+        return [];
+      }
+
+      return [
+        {
+          channelId: candidate.channelId.slice(0, 120),
+          name: name.slice(0, 80),
+          deepLink: candidate.deepLink,
+        },
+      ];
+    });
+
+  return normalized.length > 0 ? { channels: normalized } : undefined;
+}
+
+function parseStatusOverviewMeta(meta: string | null): ChatStatusOverviewMeta | undefined {
+  return normalizeStatusOverviewMeta(parseMeta(meta).statusOverview);
+}
+
 function parsePluginPostMeta(meta: string | null): ChatPluginPostMeta | undefined {
   const value = parseMeta(meta).pluginPost;
 
@@ -477,6 +532,7 @@ function toMessage(row: MessageRow): ChatMessage {
     pluginId:
       typeof meta.pluginId === 'string' ? meta.pluginId.slice(0, 120) : undefined,
     pluginPost: parsePluginPostMeta(row.meta),
+    statusOverview: parseStatusOverviewMeta(row.meta),
     welcome: parseWelcomeMeta(row.meta),
     expectsReply: meta.expectsReply === true,
     aiGenerated: meta.aiGenerated === true,
@@ -602,6 +658,14 @@ function buildMessageMeta(
             ? extra.pluginPost.url
             : null,
       };
+    }
+  }
+
+  if (extra.statusOverview) {
+    const statusOverview = normalizeStatusOverviewMeta(extra.statusOverview);
+
+    if (statusOverview) {
+      metaPayload.statusOverview = statusOverview;
     }
   }
 

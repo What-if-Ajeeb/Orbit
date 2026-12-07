@@ -116,7 +116,17 @@ Implemented behavior:
   start (rows older than 6 h or missing). They contain counts only — never
   message bodies or tool payloads — and other channels' threads are never
   read to build them. The `source` column exists for a future approved AI
-  summary mode; it is always `'system'` today.
+  summary mode; it is always `'system'` today. Status questions ("kal kya
+  karna tha", "aaj ka kaam", "what's pending", bare "pending"/"status") are
+  answered deterministically with no AI call: the `channels_status` tool
+  (read-only, core tool set, digests only) returns a capped overview —
+  12 channels, 160 characters per channel line — and the reply renders
+  tappable **Open #channel** chips plus a “Summarize my status with AI”
+  follow-up that re-runs the same facts through the model for that one turn.
+  Due today/tomorrow legacy tasks, calendar events and unlinked scheduled
+  agent tasks (next run within 24 h) appear only in the all-channels (Main)
+  scope, never in agent or single-channel scopes, and aggregated answers are
+  posted only in the asking thread.
   Existing pinned plugins migrate once at schema v22, and the legacy SecureStore
   key remains a read-only migration source.
 

@@ -751,6 +751,24 @@ export function classifyToolAction(input: ClassifyInput): ClassifiedPermissionAc
     });
   }
 
+  if (name === 'channels_status') {
+    return makeAction(input, {
+      category: 'database_operations',
+      risk: 'low',
+      title: 'Read channel status digests',
+      summary:
+        'This reads compact per-channel counts (open tasks, approvals waiting, unread) stored on this device. It never reads message bodies or other channels’ message content.',
+      actions: ['Read channel digest summaries on this device'],
+      target: { kind: 'resource', label: 'Orbit channels', detail: 'On this device' },
+      reason: 'The agent needs a factual status overview to answer.',
+      scopeKey: `channels_status:${input.projectId}`,
+      resourceKey: `channels_status:${input.projectId}`,
+      reversible: true,
+      autoApprove: true,
+      metadata: { localOnly: true, noNetwork: true },
+    });
+  }
+
   if (SAFE_TASK_TOOLS.has(name)) {
     return makeAction(input, {
       category: 'database_operations',

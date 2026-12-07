@@ -124,6 +124,16 @@ function defaultRules(): ToolPolicyRule[] {
       sandbox: {},
     },
     {
+      id: 'policy.channels.status',
+      name: 'Read channel status',
+      description: 'Reading channel digests (counts only, no message bodies) is allowed.',
+      match: 'exact',
+      pattern: 'channels_status',
+      decision: 'allow',
+      enabled: true,
+      sandbox: {},
+    },
+    {
       id: 'policy.task.complete',
       name: 'Complete task',
       description: 'Marking tasks complete is allowed.',

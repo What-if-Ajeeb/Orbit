@@ -6,6 +6,7 @@ import type {
   RuntimeTurnResult,
 } from '../agent-runtime/types';
 import type { ArtifactRef } from '../artifacts/types';
+import type { StatusOverviewChips } from '../channels/status';
 import type { ToolExecutionEvent } from '../chat-store';
 import type { HybridTaskState } from './types';
 
@@ -23,6 +24,7 @@ export type FinalizeTurnResult = {
   providerFallback?: RuntimeTurnResult['providerFallback'];
   /** Cleanup failures are surfaced but never lose the response. */
   cleanupErrors?: string[];
+  statusOverview?: StatusOverviewChips;
 };
 
 /** Pure final-result builder; caller still persists `updateAgentTaskStatus`. */
@@ -40,6 +42,7 @@ export function buildTurnResult(input: {
   providerFallback?: RuntimeTurnResult['providerFallback'];
   cleanupErrors?: string[];
   toolCalls?: RuntimeToolCall[];
+  statusOverview?: StatusOverviewChips;
 }): FinalizeTurnResult {
   const result: FinalizeTurnResult = {
     reply: input.reply,
@@ -56,6 +59,9 @@ export function buildTurnResult(input: {
   if (input.fileExports && input.fileExports.length > 0) result.fileExports = input.fileExports;
   if (input.providerFallback) result.providerFallback = input.providerFallback;
   if (input.cleanupErrors && input.cleanupErrors.length > 0) result.cleanupErrors = input.cleanupErrors;
+  if (input.statusOverview && input.statusOverview.channels.length > 0) {
+    result.statusOverview = input.statusOverview;
+  }
 
   return result;
 }

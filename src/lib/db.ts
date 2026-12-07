@@ -1765,6 +1765,29 @@ export async function migrateDbIfNeeded(
       });
     }
 
+    // channels_status joins the default selected toolset. Existing agent
+    // configs could not have toggled it before this version, so append it once.
+    const agentConfigTables = await db.getAllAsync<{ name: string }>(
+      `SELECT name FROM sqlite_master
+       WHERE type = 'table' AND name = 'agent_configs'`
+    );
+
+    if (agentConfigTables.length > 0) {
+      await db.execAsync(`
+        UPDATE agent_configs
+        SET allowed_tools = (
+          SELECT json_group_array(name)
+          FROM (
+            SELECT value AS name FROM json_each(agent_configs.allowed_tools)
+            UNION SELECT 'channels_status'
+          )
+        )
+        WHERE tool_access_mode <> 'all'
+          AND json_valid(allowed_tools)
+          AND json_type(allowed_tools) = 'array';
+      `);
+    }
+
     currentDbVersion = 29;
   }
 

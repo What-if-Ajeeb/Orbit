@@ -113,6 +113,7 @@ export type HybridIntentKind =
   | 'task.create'
   | 'task.list'
   | 'task.complete'
+  | 'status.overview'
   | 'memory.remember'
   | 'memory.recall'
   | 'memory.forget'

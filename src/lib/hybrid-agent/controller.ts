@@ -26,6 +26,11 @@ import {
 import { getActiveBuddy } from '../buddy/store';
 import type { ToolExecutionEvent } from '../chat-store';
 import { getChatStore } from '../chat';
+import {
+  formatStatusOverview,
+  statusOverviewChipsFromContent,
+  type StatusOverview,
+} from '../channels/status';
 import { buildCordisTools } from '../cordis-tools';
 import { EventStore } from '../events';
 import {
@@ -258,6 +263,16 @@ function deterministicReply(call: RuntimeToolCall): string {
       return `I’ve prepared the email${target ? ` to ${target}` : ''}. Review it and tap Send Email.`;
     }
     return 'I’ve prepared an approval card. Review the exact details before confirming.';
+  }
+
+  if (call.toolName === 'channels_status') {
+    const overview = parsed.overview as StatusOverview | undefined;
+
+    if (overview && Array.isArray(overview.channels)) {
+      return formatStatusOverview(overview);
+    }
+
+    return 'I could not read the channel status.';
   }
 
   if (!call.verification.verified) {
@@ -1431,6 +1446,12 @@ mainChannelIndex: input.mainChannelIndex,
     providerFallback,
     cleanupErrors,
     toolCalls: runtimeCalls,
+    statusOverview: (() => {
+      const call = [...runtimeCalls]
+        .reverse()
+        .find((entry) => entry.toolName === 'channels_status' && entry.success);
+      return call ? statusOverviewChipsFromContent(call.content) ?? undefined : undefined;
+    })(),
   });
 }
 
