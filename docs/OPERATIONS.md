@@ -19,20 +19,20 @@ If any step fails, fix the error and restart from step 2. Do not skip checks to 
 
 When a feature touches more than one file (e.g., adding a new screen), follow this order:
 
-1. **Lib layer first** — Add or modify libraries under `src/lib/` (types, stores, registries, clients).
+1. **Layer first** — Add or modify domain code under `src/engine/` (types, stores, registries, clients), infrastructure under `src/platform/`, and UI under `src/features/` or `src/shared/`.
 2. **Components second** — Add or modify shared components under `src/components/`.
 3. **Screens last** — Add or modify screens under `src/app/(app)/`.
-4. **Routes & navigation** — Wire new screens into `src/app/(app)/_layout.tsx` tabs and `src/components/AppSidebar.tsx` drawer entries.
+4. **Routes & navigation** — Wire new screens into `src/app/(app)/_layout.tsx` tabs and `src/features/navigation/ui/AppSidebar.tsx` drawer entries.
 5. **Docs** — Update `README.md` and `docs/HARNESS.md` if user-facing behavior changes.
 
 ### Example flow: Adding a new settings screen
 
 ```
-src/lib/settings.ts          → New settings storage functions
-src/components/SettingCard.tsx → Reusable UI component
+src/features/settings/ui/SettingsScreen.tsx → Shared settings UI
+src/features/settings/ui/SettingCard.tsx → Reusable UI component
 src/app/(app)/settings.tsx   → Wire into existing settings screen
 src/app/(app)/_layout.tsx    → Add tab route
-src/components/AppSidebar.tsx → Add drawer item
+src/features/navigation/ui/AppSidebar.tsx → Add drawer item
 README.md                    → Document new feature
 ```
 
@@ -52,7 +52,7 @@ Never fix a bug by suppressing a type error with `any` or `// @ts-ignore` unless
 
 ### Database migrations (SQLite)
 
-Orbit uses `expo-sqlite` with a versioned schema in `src/lib/db.ts`.
+Orbit uses `expo-sqlite` with a versioned schema in `src/platform/database/db.ts`.
 
 When changing the database:
 
@@ -86,9 +86,9 @@ When renaming modules or moving code:
 ## 4.1 Plugin platform changes
 
 Plugin-platform work is a multi-file change: validation/lifecycle code lives in
-`src/lib/plugins/`, React state in `src/context/plugins.tsx`, UI in
-`src/components/plugins/`, `src/app/(app)/plugins/` and
-`src/app/(app)/plugin/[pluginId].tsx`, and schema in `src/lib/db.ts` (database
+`src/engine/plugins/`, React state in `src/features/plugins/state/context.tsx`, UI in
+`src/features/plugins/ui/`, `src/app/(app)/plugins/` and
+`src/app/(app)/plugin/[pluginId].tsx`, and schema in `src/platform/database/db.ts` (database
 version 12). Treat it like any other refactor: edit, then run typecheck, lint,
 Vitest and Android export before committing.
 
@@ -118,7 +118,7 @@ Implemented behavior to preserve when editing:
   grant plus fresh resource-bound approval; program-backed tool definitions are
   rejected. MCP tool transport stays host-side because the isolated core has no
   network API.
-- Demand-based installation (`src/lib/plugins/demand.ts` and `demand-runtime.ts`)
+- Demand-based installation (`src/engine/plugins/demand.ts` and `demand-runtime.ts`)
   is a planning layer over the same registry. It searches only the bundled
   trusted catalog and user-configured MCP servers, validates manifest/trust/
   compatibility/dependencies/permissions, and requires an `install` approval in
@@ -129,7 +129,7 @@ Implemented behavior to preserve when editing:
   approval dialog. Approval cancellation is default-deny, and a failed request
   disables only the plugins that request just installed; it never uninstalls.
 - Agent tool calls run through one monotonic pipeline in
-  `src/lib/permissions/executor.ts`: classify → authorize → pre-execute checks
+  `src/engine/permissions/executor.ts`: classify → authorize → pre-execute checks
   → guard → execute → post-execute → finalize. Denials are irreversible and a
   consumed one-time grant cannot authorize another run. The pipeline snapshot
   is included in the tool result and the permission audit.
@@ -159,7 +159,7 @@ npm test
 npx expo export --platform android --no-bytecode
 ```
 
-The Vitest suite includes plugin tests under `src/lib/plugins/__tests__/`. Do
+The Vitest suite includes plugin tests under `src/engine/plugins/__tests__/`. Do
 not claim those tests passed unless you ran them and checked the result.
 
 ## 5. Testing & Verification Commands
@@ -264,13 +264,13 @@ git push -u origin HEAD
 
 | Area | Typical files |
 |---|---|
-| AI provider/tool/chat seams | `src/lib/ai/*.ts`, `src/lib/harness/*`, `src/lib/mcp/*` |
-| Plugin platform | `src/lib/plugins/*`, `src/context/plugins.tsx`, `src/components/plugins/*`, `src/app/(app)/plugins/*`, `examples/example-plugin/*`, `docs/PLUGIN_*.md` |
-| Database | `src/lib/db.ts`, `src/lib/plugin-store.ts`, `src/lib/events.ts`, `src/lib/telemetry.ts` |
+| AI provider/tool/chat seams | `src/engine/ai/*.ts`, `src/engine/harness/*`, `src/engine/mcp/*` |
+| Plugin platform | `src/engine/plugins/*`, `src/features/plugins/state/context.tsx`, `src/features/plugins/ui/*`, `src/app/(app)/plugins/*`, `examples/example-plugin/*`, `docs/PLUGIN_*.md` |
+| Database | `src/platform/database/db.ts`, `src/engine/plugins/plugin-store.ts`, `src/engine/agent-runtime/events.ts`, `src/lib/telemetry.ts` |
 | Screens | `src/app/(app)/*.tsx` |
 | Components | `src/components/*.tsx` |
-| Navigation | `src/app/(app)/_layout.tsx`, `src/components/AppSidebar.tsx` |
-| Theme | `src/theme.ts`, `src/context/theme.tsx` |
+| Navigation | `src/app/(app)/_layout.tsx`, `src/features/navigation/ui/AppSidebar.tsx` |
+| Theme | `src/shared/theme/theme.ts`, `src/shared/theme/context.tsx` |
 | Docs | `README.md`, `docs/HARNESS.md`, `docs/OPERATIONS.md` |
 
 ## 9. Emergencies

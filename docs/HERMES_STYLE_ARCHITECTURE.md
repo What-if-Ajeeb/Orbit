@@ -9,7 +9,7 @@ interruption-safe, and observable — while every privileged action still ends a
 
 Non-negotiables inherited from `docs/OPERATIONS.md` and `docs/HARNESS.md`:
 
-- Expo Router screens stay in `src/app/`; non-route code stays in `src/lib/`.
+- Expo Router screens stay in `src/app/`; non-route code lives in `src/features/`, `src/engine/`, `src/platform/` or `src/shared/` (see `docs/ARCHITECTURE.md`).
 - No guest code, shell, `eval`, Node runtime, PTC, or downloaded code loader.
 - Skills remain declarative data-only manifests.
 - AI never grants permission, changes policy, or bypasses the sandbox.
@@ -24,31 +24,31 @@ Hermes is a Python desktop/server agent. ORBIT is an offline-first mobile app
 with an existing Cordis plugin spine, SQLite store, permission ledger, Rust
 sandbox core, and WorkManager scheduler. Rewriting those boundaries would break
 the product. The Hermes patterns are therefore introduced as a thin, typed
-layer under `src/lib/hermes/` that **reads** existing registries and **feeds**
+layer under `src/engine/hermes/` that **reads** existing registries and **feeds**
 the existing hybrid controller. Nothing in this layer executes a capability.
 
 ## 2. Reference mapping
 
 | Hermes subsystem | Hermes implementation | ORBIT equivalent / target |
 | --- | --- | --- |
-| Agent facade | `AIAgent` / `run_agent.py` | `runAgentTurn()` in `src/lib/hybrid-agent/controller.ts`, re-exported through `src/lib/ai/agent.ts` and `src/lib/agent-runtime/orchestrator.ts` |
+| Agent facade | `AIAgent` / `run_agent.py` | `runAgentTurn()` in `src/engine/hybrid-agent/controller.ts`, re-exported through `src/engine/ai/agent.ts` and `src/engine/agent-runtime/orchestrator.ts` |
 | System-first loop | `conversation_loop.py`, tool dispatch before final reply | Deterministic intent router → bounded planner → `executeCapabilityCall()` → verification → optional AI |
 | AI on demand | model call only when loop needs language | `ai-router.ts` gates on intent + configuration; small talk is now deferred to the deterministic path (Phase 1) |
-| Prompt assembly | stable → context → volatile tiers, frozen snapshot | `src/lib/hermes/prompt-builder.ts` builds a bounded `HermesPromptBundle` once per turn with a fingerprint; volatile timestamp is fixed at turn start |
-| Provider resolution | `runtime_provider.py` maps provider/model to api mode + credentials | `src/lib/hermes/provider-runtime.ts` maps `AiSettings` to a route (`chat-completions`, `gemini`, `ollama`, or `system`) plus a bounded fallback chain; `provider-fallback.ts` tries that one provider at most once and emits allowlisted diagnostics; secrets never enter events |
-| Tool registry | import-time self-registration, toolsets, `check_fn` gating | Existing `agentToolRegistry`, `buildCapabilityCatalog()`, agent allowlists, grants; `src/lib/hermes/toolsets.ts` groups them into availability-filtered toolsets |
+| Prompt assembly | stable → context → volatile tiers, frozen snapshot | `src/engine/hermes/prompt-builder.ts` builds a bounded `HermesPromptBundle` once per turn with a fingerprint; volatile timestamp is fixed at turn start |
+| Provider resolution | `runtime_provider.py` maps provider/model to api mode + credentials | `src/engine/hermes/provider-runtime.ts` maps `AiSettings` to a route (`chat-completions`, `gemini`, `ollama`, or `system`) plus a bounded fallback chain; `provider-fallback.ts` tries that one provider at most once and emits allowlisted diagnostics; secrets never enter events |
+| Tool registry | import-time self-registration, toolsets, `check_fn` gating | Existing `agentToolRegistry`, `buildCapabilityCatalog()`, agent allowlists, grants; `src/engine/hermes/toolsets.ts` groups them into availability-filtered toolsets |
 | Tools + approval | `tools/approval.py`, dangerous-command detection | `policyEngine`, `risk-controller.ts`, exact `ApprovalBinding`, `secureExecuteTool()`, Rust sandbox gate |
-| Skills | `SKILL.md`, progressive disclosure, conditional activation, bundles, write approval | `src/lib/skills/manifest.ts` (strictly data-only), lifecycle versions; `src/lib/hermes/skill-catalog.ts` adds level‑0 index / level‑1 skill / level‑2 capability disclosure and toolset-based visibility |
-| Memory | bounded `MEMORY.md` + `USER.md`, frozen snapshot, write approval | `src/lib/memory/store.ts` taxonomy + `prompt.ts` bounded section; Phase 1 freezes one snapshot per turn; Phase 2 adds char-budgeted `agent`/`user` stores and staged writes |
+| Skills | `SKILL.md`, progressive disclosure, conditional activation, bundles, write approval | `src/engine/skills/manifest.ts` (strictly data-only), lifecycle versions; `src/engine/hermes/skill-catalog.ts` adds level‑0 index / level‑1 skill / level‑2 capability disclosure and toolset-based visibility |
+| Memory | bounded `MEMORY.md` + `USER.md`, frozen snapshot, write approval | `src/engine/memory/store.ts` taxonomy + `prompt.ts` bounded section; Phase 1 freezes one snapshot per turn; Phase 2 adds char-budgeted `agent`/`user` stores and staged writes |
 | Session search | SQLite FTS5, no LLM summarization | Phase 2: bounded keyword search over existing message rows; no embedding or cloud dependency |
-| Cron | JSON jobs with attached skills and platform delivery | `src/lib/agent-runtime/scheduler.ts` + WorkManager (15-minute inexact minimum); jobs call the same controller with narrow grants; validated `skillBundleIds` are disclosure-only and delivery stages are hash-audited. Native task modules load through `background-task-runtime.ts`, so a build without them skips background scheduling instead of crashing startup |
-| Subagents | isolated forks, explicit tools, own budgets | `src/lib/subagents/*`; grants are explicit and never inherited from the parent |
+| Cron | JSON jobs with attached skills and platform delivery | `src/engine/agent-runtime/scheduler.ts` + WorkManager (15-minute inexact minimum); jobs call the same controller with narrow grants; validated `skillBundleIds` are disclosure-only and delivery stages are hash-audited. Native task modules load through `background-task-runtime.ts`, so a build without them skips background scheduling instead of crashing startup |
+| Subagents | isolated forks, explicit tools, own budgets | `src/engine/subagents/*`; grants are explicit and never inherited from the parent |
 | Observability | tool callbacks, logs, trajectories | `ToolExecutionEvent` stream, `recordHybridEvent()` hash-chained audit ledger, redacted traces |
 
 ## 3. Target module map
 
 ```text
-src/lib/hermes/                  # new, read-only architecture layer
+src/engine/hermes/                  # new, read-only architecture layer
   types.ts                       # prompt bundle, provider route, toolset, skill index
   prompt-builder.ts              # stable tiers → frozen bundle, bounded size
   provider-runtime.ts            # provider/model → adapter route + system fallback
@@ -64,17 +64,17 @@ src/lib/hermes/                  # new, read-only architecture layer
   index.ts                       # public surface
   hermes.test.ts                 # deterministic contract tests
 
-src/lib/hybrid-agent/            # unchanged authority for state, risk, approval
+src/engine/hybrid-agent/            # unchanged authority for state, risk, approval
   controller.ts                  # consumes hermes prompt/routes; owns transitions
   ai-router.ts                   # gates model use; system deferral lives here too
   intent-router.ts               # deterministic first pass, never calls an LLM
   approvals.ts / dispatcher.ts   # exact bindings and single dispatch boundary
 
-src/lib/harness/hermes.ts        # pure Hermes contract disclosure in snapshots
-src/lib/skills.ts / memory / ai / harness / sandbox   # existing sources of truth
+src/engine/harness/hermes.ts        # pure Hermes contract disclosure in snapshots
+src/engine/skills.ts / memory / ai / harness / sandbox   # existing sources of truth
 ```
 
-`src/lib/hermes/` must never import `secureExecuteTool()` directly and must
+`src/engine/hermes/` must never import `secureExecuteTool()` directly and must
 never perform a network call. It only describes and bounds what the controller
 may already do through the canonical boundary.
 
@@ -112,7 +112,7 @@ later verification outcome.
 Four rules keep a weak or drifting model from stalling the turn:
 
 - **One availability rule.** `isActiveGrant()` / `hasActiveGrant()`
-  (`src/lib/agent-runtime/grants.ts`) is the only definition of a live grant.
+  (`src/engine/agent-runtime/grants.ts`) is the only definition of a live grant.
   The capability catalog, toolset availability and the execution gate all call
   it, so the model is never offered a tool the executor will refuse.
 - **Spelling repair, never substitution.** `repairToolName()` fixes case,
@@ -125,7 +125,7 @@ Four rules keep a weak or drifting model from stalling the turn:
   validation, the turn stops with a user-visible note instead of spending the
   remaining rounds on a transcript that cannot advance.
 
-`src/lib/ai/tool-wiring.test.ts` enforces the registration half: every built-in
+`src/engine/ai/tool-wiring.test.ts` enforces the registration half: every built-in
 registers, every allowlisted tool exists, and every registered tool has an
 explicit decision about who may call it.
 

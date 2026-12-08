@@ -1,13 +1,13 @@
 # Plugin SDK surface
 
-`createPluginSdk()` in `src/lib/plugins/sdk.ts` creates the only object passed to
+`createPluginSdk()` in `src/engine/plugins/sdk.ts` creates the only object passed to
 a reviewed built-in plugin implementation. Third-party plugins are declarative
 and do not import or receive this SDK. The runtime passes a narrow adapter; it
 does not pass the database, Cordis context, app state, raw `fetch`, router,
 `process`, `globalThis` or a code loader.
 
 `BUILTIN_IMPLEMENTATIONS['orbit-diagnostics']` and the reviewed native plugin
-definitions in `src/lib/plugins/native/` are the only sources of implementation
+definitions in `src/engine/plugins/native/` are the only sources of implementation
 code in this tree. `definePlugin(manifest, implementation)` is a helper for
 keeping a built-in manifest and implementation together; native plugins use
 `NATIVE_PLUGIN_DEFINITIONS` and `registerNativePluginImplementations()` instead.
@@ -208,5 +208,5 @@ event listeners. It does not delete settings or KV data.
 - No arbitrary native UI renderer; contributions come from the manifest and
   Orbit-owned screens.
 
-Plugin-specific Vitest files live under `src/lib/plugins/__tests__/`. This page
+Plugin-specific Vitest files live under `src/engine/plugins/__tests__/`. This page
 describes the implementation only; it does not assert test results.

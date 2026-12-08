@@ -9,7 +9,7 @@ explicit registries Orbit already uses, plus a read-only snapshot that powers th
 
 > **Cordis spine (Phase 1 in progress):** Orbit now mounts the vendored **Cordis**
 > plugin tree (`cordis` package, see `vendor/README.md` and
-> `src/lib/harness/spine/`). The five Orbit plugins below are available on the
+> `src/engine/harness/spine/`). The five Orbit plugins below are available on the
 > context: `session`, `tools`, `llm`, `mcp`, `agent`. Static APIs are unchanged
 > while onboarding.
 
@@ -50,7 +50,7 @@ plugins. The agent only knows the registries.
 
 ## Plugin platform (separate lifecycle layer)
 
-`src/lib/plugins/` and `src/context/plugins.tsx` add a second, manifest-driven
+`src/engine/plugins/` and `src/features/plugins/state/context.tsx` add a second, manifest-driven
 plugin layer. It is distinct from the four harness seams above: it owns its own
 lifecycle, permission grants, SQLite tables and Plugin Manager UI. The Cordis
 core services listed in the note at the top are adopted as read-only records;
@@ -71,9 +71,9 @@ Implemented behavior:
   The tool gate is installed in the constructor and denies tools until records
   are synced; it requires both `mcp.connect` and `ai.invoke`, and revocations are
   sticky across re-sync.
-- `src/lib/cordis-tools.ts` exposes read-only `cordis_plugin_list`,
+- `src/engine/harness/cordis-tools.ts` exposes read-only `cordis_plugin_list`,
   `cordis_plugin_inspect` and `cordis_plugin_permission_audit` agent tools.
-- `src/lib/plugins/demand.ts` resolves a task into the minimum trusted plugin
+- `src/engine/plugins/demand.ts` resolves a task into the minimum trusted plugin
   plan. `orbit_plugin_discover` is read-only; `orbit_plugin_request` asks the
   existing `PluginApprovalService` for explicit consent before calling
   `PluginRegistry.install`, `update`, `enable` or permission grants. Reused,
@@ -83,7 +83,7 @@ Implemented behavior:
   hook rows are never evaluated, and failed `executeHook()` results are ignored
   by the agent.
 - Ten reviewed native plugins ship as canonical manifests paired with host code
-  in `src/lib/plugins/native/`. Bootstrap installs and enables them once on
+  in `src/engine/plugins/native/`. Bootstrap installs and enables them once on
   supported platforms through the same `PluginRegistry`; declared permissions
   are granted from the trusted `core` source, while sensitive tool calls still
   require fresh per-call approval. They add no second runtime, plugin store,
@@ -153,7 +153,7 @@ unsupported capabilities unimplemented:
 | `orbit.builtin.files` | `files_list`, `files_read`, `files_create`, `files_write`, `files_restore_version`, `files_remove`, `files_trash_list` | User-scoped artifacts and trash metadata; no raw filesystem paths. Mutations approved. |
 | `orbit.builtin.browser` | `browser_open_link` | Approved `http`, `https` or `mailto` OS handoff; no fetcher, automation or arbitrary-URL WebView. |
 | `orbit.builtin.code` | `code_solve_dsa`, `code_explain_code`, `code_teach_concept`, `code_debug_code`, `code_analyze_complexity`, `code_learning_mode` | Education-only tutor using the existing AI provider; DSA, explanation, debugging, complexity and guided learning. No editor, file editing, execution, terminal or sandbox coding. |
-| `orbit.builtin.tasks` | `tasks_list`, `tasks_stats`, `tasks_create`, `tasks_update`, `tasks_complete`, `tasks_delete` | Wraps `src/lib/tasks.ts`; reminder sync and buddy rewards stay owned there. Mutations approved. |
+| `orbit.builtin.tasks` | `tasks_list`, `tasks_stats`, `tasks_create`, `tasks_update`, `tasks_complete`, `tasks_delete` | Wraps `src/engine/tasks/tasks.ts`; reminder sync and buddy rewards stay owned there. Mutations approved. |
 | `orbit.builtin.projects` | `projects_workspace_summary`, `projects_scopes`, `projects_workflow_runs` | Read-only aggregation over chats, tasks, artifacts and workflows; no separate projects table. |
 | `orbit.builtin.buddy` | `buddy_list`, `buddy_activities`, `buddy_inventory`, `buddy_evolution_options`, `buddy_set_active`, `buddy_evolve` | Existing buddy store and rules; reads avoid creating a starter buddy. Mutations approved. |
 | `orbit.builtin.mcp` | `mcp_status`, `mcp_servers`, `mcp_sync` | Existing mirror introspection and approved re-sync; no second transport or gate. |
@@ -235,7 +235,7 @@ Current limitations: third-party plugins are declarative only (no downloaded
 code execution), no remote marketplace or unknown-manifest fetch, `notifications`/`credentials` SDK adapters
 are unavailable, there is no SDK file API or `sdk.mcp`, and toolbar/context
 actions have no global host. Plugin-specific
-Vitest files exist under `src/lib/plugins/__tests__/`; no results are asserted
+Vitest files exist under `src/engine/plugins/__tests__/`; no results are asserted
 here. See [`docs/PLUGIN_ARCHITECTURE.md`](PLUGIN_ARCHITECTURE.md) and the related
 `docs/PLUGIN_*.md` files for the implemented details.
 
@@ -243,28 +243,28 @@ here. See [`docs/PLUGIN_ARCHITECTURE.md`](PLUGIN_ARCHITECTURE.md) and the relate
 
 ```text
 chat.tsx / agents/[agentId]/index.tsx
-  └─ AgentChatView                     src/components/AgentChatView.tsx
-       └─ runAgent()                   src/lib/ai/agent.ts
-            ├─ loadAgentConfig()       src/lib/agent-settings.ts
+  └─ AgentChatView                     src/features/chat/ui/AgentChatView.tsx
+       └─ runAgent()                   src/engine/ai/agent.ts
+            ├─ loadAgentConfig()       src/engine/agent-runtime/agent-settings.ts
             │    └─ filterAllowedTools()
-            ├─ offline local mode      src/lib/ai/local-agent.ts
+            ├─ offline local mode      src/engine/ai/local-agent.ts
             │    (no provider configured)
             └─ configured provider (cloud or local server)
-                 ├─ ensureMcpTools()   src/lib/mcp/registry.ts
-                 │    └─ Streamable HTTP src/lib/mcp/client.ts
-                 ├─ buildSystemPrompt() src/lib/ai/prompt.ts
+                 ├─ ensureMcpTools()   src/engine/mcp/registry.ts
+                 │    └─ Streamable HTTP src/engine/mcp/client.ts
+                 ├─ buildSystemPrompt() src/engine/ai/prompt.ts
                  │    └─ agent instructions + memory
-                 ├─ requestCompletion() src/lib/ai/providers.ts
+                 ├─ requestCompletion() src/engine/ai/providers.ts
                  │    └─ provider adapter aiProviderRegistry
                  └─ tool loop (max 6)
-                      └─ secureExecuteTool() src/lib/permissions/executor.ts
+                      └─ secureExecuteTool() src/engine/permissions/executor.ts
                            ├─ classify + ask  permissionManager
                            ├─ revalidate      grants / emergency stop
                            └─ executeTool()  agentToolRegistry
-                                ├─ task tools src/lib/ai/task-tools.ts
+                                ├─ task tools src/engine/ai/task-tools.ts
                                 ├─ computer   permission/computer-tool.ts
-                                ├─ google_*/slack_* src/lib/connections/tools.ts
-                                └─ mcp__ tools src/lib/mcp/registry.ts
+                                ├─ google_*/slack_* src/platform/connections/tools.ts
+                                └─ mcp__ tools src/engine/mcp/registry.ts
 ```
 
 The chat store is resolved separately by the screens through `getChatStore(db)`, so
@@ -277,11 +277,11 @@ metadata (attachments and tool events), and agent configs live in SQLite v13.
 `/agents/<id>` screen render it with a different identity and scope; it loads only
 conversations for that agent, sends the agent id to `runAgent`, and persists tool
 events with the assistant message. Attachments are converted in
-`src/lib/chat-attachments.ts`: picked image bytes stay in memory for the current
+`src/features/chat/state/chat-attachments.ts`: picked image bytes stay in memory for the current
 request, and only redacted text previews and metadata reach SQLite or history.
 The Master Agent composer adds an in-place "Add to chat" sheet for camera,
 photos, files, project scope and Web Search. Project scope uses the existing
-stable scopes in `src/lib/project-scopes.ts` (no second projects table), and the
+stable scopes in `src/engine/chat/project-scopes.ts` (no second projects table), and the
 Web Search toggle persists with AI settings while also updating the built-in
 skill and that agent's tool allowlist. Connectors reopen the existing
 connections screen; grants and approvals are unchanged. The shared footer hides
@@ -291,7 +291,7 @@ subtitle. History and New chat stay one tap away, while the overflow menu keeps
 rename, delete, tools and creator mode without changing approval semantics. The
 empty state offers tappable starter prompts that begin a normal turn.
 
-Per-agent instructions, memory, and tool patterns come from `src/lib/agent-settings.ts`.
+Per-agent instructions, memory, and tool patterns come from `src/engine/agent-runtime/agent-settings.ts`.
 The default is `selected` mode with a small safe allowlist. `runAgent` filters every
 registered tool through that allowlist before the model sees it, denies unauthorized
 model-issued calls, and forwards its `AbortController` signal into tool execution.
@@ -299,10 +299,10 @@ Streaming text and tool events are rendered live; the final persisted reply is l
 back into the visible message list so it survives the end of the stream.
 
 Google and Slack tools are side-effect registrations from
-`src/lib/connections/tools.ts` into the existing `agentToolRegistry`. They call the
-real Gmail/Drive/Slack wrappers in `src/lib/connections/api.ts`, using
-OAuth tokens obtained by `src/lib/connections/google.ts` and
-`src/lib/connections/slack.ts` and stored per user in SecureStore. Slack uses a
+`src/platform/connections/tools.ts` into the existing `agentToolRegistry`. They call the
+real Gmail/Drive/Slack wrappers in `src/platform/connections/api.ts`, using
+OAuth tokens obtained by `src/platform/connections/google.ts` and
+`src/platform/connections/slack.ts` and stored per user in SecureStore. Slack uses a
 PKCE public-client flow with only the `channels:read` user scope for its read-only
 public-channel tool; no history scopes are requested. Provider callbacks use a
 hosted HTTPS URL that forwards to the app scheme, OAuth state and PKCE are checked
@@ -346,7 +346,7 @@ aiProviderRegistry.register({
 });
 ```
 
-Presets in `src/lib/ai/settings.ts` point at an adapter id. Adding a preset is a
+Presets in `src/engine/ai/settings.ts` point at an adapter id. Adding a preset is a
 settings change; adding a protocol is a one-file plugin.
 
 ## Model-agnostic routing
@@ -415,14 +415,14 @@ agentToolRegistry.register({
 });
 ```
 
-Built-in tools are registered from `src/lib/ai/tools.ts` when the module loads.
+Built-in tools are registered from `src/engine/ai/tools.ts` when the module loads.
 MCP tools are registered dynamically in the same registry, which is why the agent
 needs no special case for them.
 
 ## Permission boundary
 
 `agentToolRegistry` is a registry, not an approval system. The agent loop calls
-`secureExecuteTool()` from `src/lib/permissions/executor.ts` for every tool, and
+`secureExecuteTool()` from `src/engine/permissions/executor.ts` for every tool, and
 that boundary is the only path from the model to an implementation.
 
 ```text
@@ -510,7 +510,7 @@ server with its sync state. **Sync MCP** reconnects servers; row taps deep-link 
 Settings.
 
 The snapshot is built by `buildHarnessSnapshot()` and loaded by
-`loadHarnessSnapshot()` in `src/lib/harness/index.ts`.
+`loadHarnessSnapshot()` in `src/engine/harness/index.ts`.
 
 ## Verification
 
@@ -525,7 +525,7 @@ npx expo export --platform android --no-bytecode
 ```
 
 The Vitest suite includes the plugin-specific tests under
-`src/lib/plugins/__tests__/`. This document does not assert their results.
+`src/engine/plugins/__tests__/`. This document does not assert their results.
 
 ## Invariants
 
@@ -546,7 +546,7 @@ These are product rules, not just implementation details:
 
 ## Hybrid autonomous agent
 
-`src/lib/hybrid-agent/` owns the central turn loop. It follows
+`src/engine/hybrid-agent/` owns the central turn loop. It follows
 SYSTEM-FIRST → AI-ON-Demand → RISK-Based Autonomy: a deterministic router and
 bounded planner run before any model call; AI may propose capabilities but never
 grants permission, changes policy, or bypasses the sandbox. Every capability —
@@ -568,7 +568,7 @@ invalidate it. Startup/background recovery requeues only work with no recorded
 side effects; anything else is blocked for review and pending approvals are
 never auto-approved.
 
-`src/lib/hermes/` is the read-only Hermes-style architecture layer: frozen
+`src/engine/hermes/` is the read-only Hermes-style architecture layer: frozen
 prompt tiers, provider route resolution, availability-filtered toolsets, and
 progressive skill disclosure. Small talk and acknowledgements are answered by
 the deterministic path even when a provider is configured, so ordinary
@@ -590,24 +590,24 @@ audit ledger, and the harness snapshot exposes read-only Hermes contracts
 ## File map
 
 ```text
-src/lib/harness/
+src/engine/harness/
   index.ts            plugin facade, snapshot builder, built-in imports
   types.ts            HarnessPlugin, HarnessSnapshot, counts
-src/lib/ai/
+src/engine/ai/
   provider-registry.ts
   providers.ts        openai-compatible + gemini adapters
   tool-registry.ts
   task-tools.ts       built-in task tools
   tools.ts            registers built-ins, agent-facing helpers
-src/lib/chat.ts       chat store registry + SQLite default
-src/lib/permissions/
+src/features/chat/state/chat.ts       chat store registry + SQLite default
+src/engine/permissions/
   manager.ts          consent state, grants, emergency stop
   executor.ts         mandatory secure tool boundary
   classifier.ts       risk + action preview mapping
   store.ts            SQLite requests, grants, audit, devices
   devices.ts          Desktop Companion pairing + execution
   computer-tool.ts    computer_execute tool
-src/lib/mcp/
+src/engine/mcp/
   client.ts           Streamable HTTP client
   registry.ts         mirrors MCP tools, TTLs, statuses
   settings.ts         server config in SecureStore

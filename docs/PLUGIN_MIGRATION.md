@@ -5,7 +5,7 @@ plan for future releases.
 
 ## Database schema
 
-The v12 migration in `src/lib/db.ts` creates `plugin_records`,
+The v12 migration in `src/platform/database/db.ts` creates `plugin_records`,
 `plugin_versions`, `plugin_dependencies`, `plugin_permissions`,
 `plugin_permission_audit`, `plugin_install_history`, `plugin_settings`,
 `plugin_kv`, `plugin_backups` and `plugin_meta`. The older `plugins` and
@@ -97,7 +97,7 @@ not auto-resumed.
 
 ## Legacy hook scripts
 
-Hook rows in the old `hooks` table are data only. `src/lib/hooks.ts` no longer
+Hook rows in the old `hooks` table are data only. `src/engine/agent-runtime/hook-engine.ts` no longer
 uses `new Function`; `runHookCode()` always throws `Legacy hook code execution
 is disabled. Use a declarative plugin instead.` `executeHook()` records each
 failed execution, but the AI agent does not inspect the returned executions, so
@@ -116,5 +116,5 @@ No hook script behavior is migrated or executed.
   be in the bundled catalog and installed through the UI.
 - Legacy `plugins` rows themselves are not deleted.
 
-Plugin-specific Vitest files exist under `src/lib/plugins/__tests__/`. This
+Plugin-specific Vitest files exist under `src/engine/plugins/__tests__/`. This
 document describes migration code only; it does not assert test results.

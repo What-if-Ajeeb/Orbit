@@ -1,8 +1,8 @@
 # Plugin manifest (implementation reference)
 
 This document describes the version-1 JSON manifest validated by
-`validateManifest()` in `src/lib/plugins/manifest.ts` and normalized into
-`PluginManifest` (`src/lib/plugins/types.ts`). The canonical example is
+`validateManifest()` in `src/engine/plugins/manifest.ts` and normalized into
+`PluginManifest` (`src/engine/plugins/types.ts`). The canonical example is
 `examples/example-plugin/manifest.json`.
 
 Validation is strict about unknown **top-level** fields: any key outside the

@@ -41,6 +41,18 @@ Full policy: `docs/GIT_WORKFLOW.md`. Hooks and branch protection block direct `m
 - Import `Link`, `router`, and `useLocalSearchParams` from `expo-router`.
 - Docs: https://docs.expo.dev/router/introduction.md
 
+## Architecture rules
+
+The code is organized in one-way layers: `app -> features -> (engine, platform) -> shared`.
+Full contract: `docs/ARCHITECTURE.md` · conventions: `docs/architecture/CONVENTIONS.md` ·
+decision record: `docs/adr/0001-layered-feature-slices.md`.
+
+- Put product screens in `src/features/<slice>/ui/` and keep `src/app/` routes thin.
+- Import another feature only through its `index.ts`.
+- `engine/` is UI-free: never import `react` or `react-native` there.
+- `shared/` imports nothing else from `src/`.
+- Run `npm run arch:check` before pushing; it fails on new boundary violations.
+
 ## Building with EAS
 
 Use EAS to build, sign, and submit the app in the cloud (`eas build`, `eas submit`) and to ship over-the-air updates (`eas update`) — no local Xcode or Android Studio required. Run EAS CLI as `bunx eas-cli <command>` in Bun projects, or `npx eas-cli@latest <command>` otherwise; substitute that for bare `eas` in docs examples.
@@ -67,13 +79,13 @@ Most requests belong on rung 2 or 4. Adding a built-in tool is the last rung, no
 
 **Skill or tool?** A skill when the capability is instructions plus commands over tools that already exist. A tool when it needs an API key, custom binary processing, streaming, or a native module.
 
-**Checklist** (all steps required — `src/lib/ai/tool-wiring.test.ts` fails until the decisions are explicit):
+**Checklist** (all steps required — `src/engine/ai/tool-wiring.test.ts` fails until the decisions are explicit):
 
-1. Define the `AgentTool` in `src/lib/<area>/<name>-tools.ts` — `{ definition: { name, description, parameters }, execute }`. Optional `timeoutMs` and `meta.source`.
-2. Register it: add it to the array in `src/lib/ai/tools.ts` (or export a side-effect module imported there).
-3. Decide who may call it: add the name to `DEFAULT_ALLOWED_TOOLS` in `src/lib/agent-settings.ts`, or to `INTENTIONALLY_NOT_DEFAULT` in `src/lib/ai/tool-wiring.test.ts`.
-4. Decide how risky it is: a rule in `defaultRules()` in `src/lib/policy.ts` (default is `allow`) and, if needed, a category in `src/lib/permissions/classifier.ts` / `catalog.ts`.
-5. Group it: a rule in `TOOLSET_RULES` in `src/lib/hermes/toolsets.ts`.
+1. Define the `AgentTool` in `src/engine/<area>/<name>-tools.ts` — `{ definition: { name, description, parameters }, execute }`. Optional `timeoutMs` and `meta.source`.
+2. Register it: add it to the array in `src/engine/ai/tools.ts` (or export a side-effect module imported there).
+3. Decide who may call it: add the name to `DEFAULT_ALLOWED_TOOLS` in `src/engine/agent-runtime/agent-settings.ts`, or to `INTENTIONALLY_NOT_DEFAULT` in `src/engine/ai/tool-wiring.test.ts`.
+4. Decide how risky it is: a rule in `defaultRules()` in `src/engine/ai/policy.ts` (default is `allow`) and, if needed, a category in `src/engine/permissions/classifier.ts` / `catalog.ts`.
+5. Group it: a rule in `TOOLSET_RULES` in `src/engine/hermes/toolsets.ts`.
 6. Test it against a real database, not a mocked executor.
 
 You do **not** edit the agent loop, the dispatcher or `secureExecuteTool()` — they are tool-agnostic.

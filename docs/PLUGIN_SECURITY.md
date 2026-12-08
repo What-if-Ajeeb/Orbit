@@ -19,7 +19,7 @@ mount or execute them again.
 
 ## Legacy hook scripts are disabled
 
-`src/lib/hooks.ts` no longer uses `new Function`. `HookEngine.runHookCode()`
+`src/engine/agent-runtime/hook-engine.ts` no longer uses `new Function`. `HookEngine.runHookCode()`
 always throws:
 
 ```text
@@ -57,9 +57,9 @@ execution. Revoking a permission stops an active plugin.
 
 ## Approval UI
 
-`src/components/plugins/PluginApprovalHost.tsx` is the global modal surface for
+`src/features/plugins/ui/PluginApprovalHost.tsx` is the global modal surface for
 permission requests and sensitive plugin tools. Requests come from the
-host-neutral queue in `src/lib/plugins/approvals.ts`:
+host-neutral queue in `src/engine/plugins/approvals.ts`:
 
 - one modal is shown at a time; later requests are queued;
 - **Allow** or **Deny** resolves only the pending request;
@@ -83,7 +83,7 @@ permissions and sandbox warning. The action is **Install & grant** or
 untouched. There is no bulk approval.
 
 Every agent tool call also passes through one monotonic pipeline in
-`src/lib/permissions/executor.ts`: classify → authorize → pre-execute checks →
+`src/engine/permissions/executor.ts`: classify → authorize → pre-execute checks →
 guard → execute → post-execute → finalize. A denial cannot be reversed, a
 consumed one-time grant cannot authorize another run, and the pipeline snapshot
 is written to both the tool result and the permission audit. Tool bodies get one
@@ -93,7 +93,7 @@ otherwise falls back to the category default. A limit returns structured
 
 ## Demand installation boundaries
 
-`src/lib/plugins/demand.ts` never downloads code or manifests. It searches only
+`src/engine/plugins/demand.ts` never downloads code or manifests. It searches only
 the bundled trusted catalog (verified `official`/`verified` publishers) and
 enabled, user-configured MCP servers. A candidate must pass `validateManifest()`,
 compatibility checks, dependency version checks, and an entry-point trust check
@@ -113,7 +113,7 @@ next round. If the approved plugin contributes no tool, the result says so.
 Plugin tools are registered only while a plugin is `starting`/`running`, and
 only if the manifest declares `ai.invoke` and the grant is active. The exposed
 name is `plugin__<slug>__<name>` and collisions with existing agent tools are
-rejected. `buildPluginAgentTool()` in `src/lib/plugins/tools.ts` enforces:
+rejected. `buildPluginAgentTool()` in `src/engine/plugins/tools.ts` enforces:
 
 - the plugin must still be `running` and the grant still active on every call;
 - input arguments must pass the conservative JSON Schema subset validator;
@@ -123,13 +123,13 @@ rejected. `buildPluginAgentTool()` in `src/lib/plugins/tools.ts` enforces:
 - a timeout clamped to 1–60 seconds (default 15 s).
 
 `cordis_plugin_list`, `cordis_plugin_inspect` and
-`cordis_plugin_permission_audit` in `src/lib/cordis-tools.ts` are read-only.
+`cordis_plugin_permission_audit` in `src/engine/harness/cordis-tools.ts` are read-only.
 `orbit_plugin_discover` and `orbit_plugin_request` do not install, approve or
 execute anything directly; a request is only a proposal to the user-gated plugin
 approval surface. No agent tool can grant a permission or execute plugin code
 without that surface and the runtime's per-call checks.
 
-MCP execution remains under `src/lib/mcp/registry.ts`. Each configured server
+MCP execution remains under `src/engine/mcp/registry.ts`. Each configured server
 is mirrored as a synthetic `mcp.server.<slug>` plugin. The plugin runtime
 installs `mcpPluginAllowsTool()` as the gate in its constructor, so MCP tools are
 default-denied from the moment the platform object exists, before bootstrap and
@@ -155,7 +155,7 @@ SDK file API.
 ## Lifecycle, hooks and timeouts
 
 Plugin lifecycle hooks run only when a reviewed built-in implementation supplies
-the corresponding function. `withTimeout()` in `src/lib/plugins/async.ts` uses a
+the corresponding function. `withTimeout()` in `src/engine/plugins/async.ts` uses a
 hard timeout (5,000 ms for normal hooks, 2,000 ms for `onError`) and rejects
 even if the underlying implementation ignores aborts. Failures record error and
 health state, emit `plugin.error`, and abort the operation except where shutdown
@@ -169,7 +169,7 @@ Disabling unregisters tools and disposes event subscriptions.
 ## Persistence boundaries
 
 Only `SqlitePluginPersistence` touches plugin-specific tables, created by the
-v12 migration in `src/lib/db.ts`: `plugin_records`, `plugin_versions`,
+v12 migration in `src/platform/database/db.ts`: `plugin_records`, `plugin_versions`,
 `plugin_dependencies`, `plugin_permissions`, `plugin_permission_audit`,
 `plugin_install_history`, `plugin_settings`, `plugin_kv`, `plugin_backups` and
 `plugin_meta`. Legacy rows from the old `plugins` table are imported once as
@@ -267,5 +267,5 @@ registry and approval host.
 - UI contributions are limited to Orbit-owned renderers; there is no
   declarative view DSL or remote renderer.
 - Legacy hook scripts are disabled and must not be used as an extension path.
-- Plugin-specific Vitest files exist under `src/lib/plugins/__tests__/`; no
+- Plugin-specific Vitest files exist under `src/engine/plugins/__tests__/`; no
   test results are asserted in this document.
