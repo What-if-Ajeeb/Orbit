@@ -60,7 +60,7 @@ Implemented behavior:
 
 - Version 1 JSON manifests are validated; the bundled catalog includes the
   Cordis core service metadata, built-in diagnostics, ten reviewed ORBIT native
-  plugins and `plugins/example-plugin`.
+  plugins and `examples/example-plugin`.
 - Install, enable, disable, update and uninstall are explicit state transitions
   with dependency checks, lifecycle hook timeouts, update backups and rollback.
 - Permissions are default-deny and flow through `PluginApprovalHost`; there is no

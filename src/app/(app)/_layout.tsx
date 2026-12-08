@@ -13,11 +13,10 @@ import {
   useNavigationFooter,
 } from '@/features/navigation';
 import { PermissionHost } from '@/features/permissions';
-import { PluginApprovalHost } from '@/features/plugins';
+import { PluginApprovalHost , PluginPlatformProvider } from '@/features/plugins';
 import { BuddyReactionProvider } from '@/features/buddy';
 import { ChannelsProvider } from '@/features/channels';
 import { SidebarProvider } from '@/shared/shell/sidebar-context';
-import { PluginPlatformProvider } from '@/features/plugins';
 import { TabletLayoutProvider, useTabletLayout } from '@/platform/layout/tablet-layout-context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { setOrbitDb } from '@/engine/harness/plugins/orbit-session';

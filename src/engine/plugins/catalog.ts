@@ -1,4 +1,4 @@
-import exampleManifest from '../../../plugins/example-plugin/manifest.json';
+import exampleManifest from '../../../examples/example-plugin/manifest.json';
 
 import type { PluginRegistry } from '@/engine/plugins/registry';
 import {

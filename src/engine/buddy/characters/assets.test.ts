@@ -10,7 +10,7 @@ import { createSvgLoader } from '@/engine/buddy/characters/core/loader';
 import { applyExpression, parseCharacterSvg } from '@/engine/buddy/characters/core/parts';
 import { getAllCharacterRigs } from '@/engine/buddy/characters/rigs';
 
-const CHARACTER_ROOT = path.resolve(process.cwd(), 'orbit-buddy/characters');
+const CHARACTER_ROOT = path.resolve(process.cwd(), 'assets/buddy/characters');
 const rigs = getAllCharacterRigs();
 
 function assetFileForForm(speciesId: string, key: string): string {

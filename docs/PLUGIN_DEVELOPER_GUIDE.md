@@ -9,7 +9,7 @@ or downloaded code execution.
 ### Declarative plugins
 
 Third-party plugins are manifests with no executable code. The canonical example
-is `plugins/example-plugin/`:
+is `examples/example-plugin/`:
 
 - `manifest.json` — a version-1 manifest;
 - `README.md` — user-facing install instructions.
@@ -60,7 +60,7 @@ granted.
 
 ## Build a declarative plugin
 
-1. Copy the structure of `plugins/example-plugin/`.
+1. Copy the structure of `examples/example-plugin/`.
 2. Give it a unique `pluginId` that does not use a reserved prefix
    (`orbit.core.`, `orbit.builtin.`, `orbit.mcp.`, `system.`, `core.`).
 3. Set `manifestVersion: 1`, a valid semver `version`, author, publisher,

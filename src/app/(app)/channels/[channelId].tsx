@@ -4,21 +4,18 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, AppState, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AgentChatView } from '@/features/chat';
+import { AgentChatView , ChatChannelsBar , ensureWelcomeMessage } from '@/features/chat';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
 import { SidebarButton } from '@/features/navigation';
-import { ChatChannelsBar } from '@/features/chat';
-import { useChannelPlugins } from '@/features/channels';
+import { useChannelPlugins , useChannels } from '@/features/channels';
 import { useSession } from '@/platform/auth/context';
-import { useChannels } from '@/features/channels';
 import { useSidebar } from '@/shared/shell/sidebar-context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { loadAiSettings, isAiConfigured } from '@/engine/ai/settings';
 import { ChannelError, getChannelStore, type Channel } from '@/engine/channels/index';
 import { getChatStore } from '@/engine/chat/chat';
 import { channelOwnerAgent } from '@/engine/permissions/agents';
-import { ensureWelcomeMessage } from '@/features/chat';
 import { spacing, typography } from '@/shared/theme/theme';
 
 type ChannelScreenState =

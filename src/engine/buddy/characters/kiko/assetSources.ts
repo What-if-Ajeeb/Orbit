@@ -1,14 +1,14 @@
-import baseSvg from '../../../../../orbit-buddy/characters/kiko/base.svg';
-import expressionsSvg from '../../../../../orbit-buddy/characters/kiko/expressions.svg';
-import animationsSvg from '../../../../../orbit-buddy/characters/kiko/animations.svg';
-import vulpixieSvg from '../../../../../orbit-buddy/characters/kiko/evolution-vulpixie.svg';
-import aetherSvg from '../../../../../orbit-buddy/characters/kiko/evolution-aether.svg';
-import flareonixSvg from '../../../../../orbit-buddy/characters/kiko/evolution-flareonix.svg';
-import stormlynxSvg from '../../../../../orbit-buddy/characters/kiko/evolution-stormlynx.svg';
-import sylviaSvg from '../../../../../orbit-buddy/characters/kiko/evolution-sylvia.svg';
-import eclipseonSvg from '../../../../../orbit-buddy/characters/kiko/evolution-eclipseon.svg';
-import shinySvg from '../../../../../orbit-buddy/characters/kiko/shiny-form.svg';
-import mythicalSvg from '../../../../../orbit-buddy/characters/kiko/mythical-form.svg';
+import baseSvg from '../../../../../assets/buddy/characters/kiko/base.svg';
+import expressionsSvg from '../../../../../assets/buddy/characters/kiko/expressions.svg';
+import animationsSvg from '../../../../../assets/buddy/characters/kiko/animations.svg';
+import vulpixieSvg from '../../../../../assets/buddy/characters/kiko/evolution-vulpixie.svg';
+import aetherSvg from '../../../../../assets/buddy/characters/kiko/evolution-aether.svg';
+import flareonixSvg from '../../../../../assets/buddy/characters/kiko/evolution-flareonix.svg';
+import stormlynxSvg from '../../../../../assets/buddy/characters/kiko/evolution-stormlynx.svg';
+import sylviaSvg from '../../../../../assets/buddy/characters/kiko/evolution-sylvia.svg';
+import eclipseonSvg from '../../../../../assets/buddy/characters/kiko/evolution-eclipseon.svg';
+import shinySvg from '../../../../../assets/buddy/characters/kiko/shiny-form.svg';
+import mythicalSvg from '../../../../../assets/buddy/characters/kiko/mythical-form.svg';
 
 export type KikoAssetKey =
   | 'base' | 'expressions' | 'animations'

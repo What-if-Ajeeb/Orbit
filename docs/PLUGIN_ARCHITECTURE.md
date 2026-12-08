@@ -46,7 +46,7 @@ not block rendering, and exposes snapshots through
    that were both `enabled` and active are returned as resumable ids.
 3. Register the bundled catalog: five Cordis core service manifests, the
    built-in diagnostics manifest, ten ORBIT native manifests and
-   `plugins/example-plugin/manifest.json`. Registering a catalog entry makes it
+   `examples/example-plugin/manifest.json`. Registering a catalog entry makes it
    available; it does not install it.
 4. Register reviewed host code: diagnostics from `BUILTIN_IMPLEMENTATIONS` and
    the native plugins from `registerNativePluginImplementations()`. Third-party

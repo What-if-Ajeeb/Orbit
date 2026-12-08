@@ -21,6 +21,6 @@
     "jest.setup.ts",
     "**/*.rn.test.ts",
     "**/*.rn.test.tsx",
-    "plugins/__tests__"
+    "config-plugins/__tests__"
   ]
 }

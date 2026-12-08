@@ -20,7 +20,7 @@ import { SettingsSection } from '@/features/settings';
 import { SidebarButton } from '@/features/navigation';
 import { StatusPill, type StatusTone } from '@/shared/ui/StatusPill';
 import { AddChannelButton } from '@/features/channels';
-import { usePluginPlatform, usePluginPlatformError, usePluginSnapshot } from '@/features/plugins';
+import { usePluginPlatform, usePluginPlatformError, usePluginSnapshot , SmartPluginActivity , usePluginActions } from '@/features/plugins';
 import { useSidebar } from '@/shared/shell/sidebar-context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { PLUGIN_PERMISSION_META } from '@/engine/plugins/permissions';
@@ -30,8 +30,6 @@ import type {
 } from '@/engine/plugins/types';
 import { layout, radius, spacing, typography } from '@/shared/theme/theme';
 
-import { SmartPluginActivity } from '@/features/plugins';
-import { usePluginActions } from '@/features/plugins';
 
 type Filter = 'all' | 'installed' | 'available' | 'updates';
 

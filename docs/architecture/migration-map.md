@@ -997,3 +997,16 @@ consumers only need a helper from; split the slice or move the helper to its rea
 - Jest config now maps `lucide-react-native` to its CJS build and transforms
   `standard-navigation` (both ESM-only under the RN resolver); `expo-speech-recognition`
   is mocked in `jest.setup.ts` because the barrel graph can reach voice input.
+
+## Phase 3 executed (root cleanup)
+
+| Old | New | References updated |
+| --- | --- | --- |
+| `orbit-buddy/` | `assets/buddy/` | 16 species asset modules, kiko `assetSources.ts`, `assets.test.ts`, `RigCharacterAvatar.rn.test.tsx`, `scripts/generate-buddy-assets.py`, buddy README, roster comment. The `orbit-buddy-<species>.png` share filename is user-visible and intentionally unchanged. |
+| `plugins/with*.js`, `plugins/__tests__` | `config-plugins/` | `app.json`, `app.config.js`, `tsconfig.json`, `vitest.config.mts` |
+| `plugins/example-plugin` | `examples/example-plugin` | `engine/plugins/catalog.ts`, README, HARNESS/PLUGIN_*/OPERATIONS docs |
+| `lockllm/` | `tools/lockllm/` | none found |
+| `docs/file_...png` | `docs/assets/qr-code.png` | none; identified as a QR code |
+| `packages/orbit/bhutu-app` comment | engine path | comment only |
+
+Verification after the cleanup: tsc PASS, lint PASS (4 documented boundary warnings), arch:check PASS (0 new, 34 known), Vitest 187/1339 PASS, Jest 39/262 PASS, Android export PASS (Metro resolves the relocated SVGs).

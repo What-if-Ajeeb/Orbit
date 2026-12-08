@@ -9,12 +9,11 @@ import {
   View,
 } from 'react-native';
 
-import { BuddyDetailHeader } from '@/features/buddy';
+import { BuddyDetailHeader , useRouteBuddy } from '@/features/buddy';
 import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
 import { GlassView } from '@/shared/ui/GlassView';
 import { useSession } from '@/platform/auth/context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
-import { useRouteBuddy } from '@/features/buddy';
 import {
   listBuddyAchievements,
   listCharacterUnlocks,

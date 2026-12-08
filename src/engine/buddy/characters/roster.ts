@@ -19,7 +19,7 @@ import { defineCharacterRig } from '@/engine/buddy/characters/defineRig';
  * Original asset-driven rigs for the 15 Buddy species beyond Kiko.
  *
  * Every entry uses the same layer contract documented in
- * orbit-buddy/characters/README.md. Kiko keeps its bespoke renderer because it
+ * assets/buddy/characters/README.md. Kiko keeps its bespoke renderer because it
  * has extra evolution branches; these rigs share RigCharacterAvatar.
  */
 export const RAVEN_RIG = defineCharacterRig({

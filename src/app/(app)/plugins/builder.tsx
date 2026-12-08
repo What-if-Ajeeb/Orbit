@@ -28,8 +28,7 @@ import {
   BuilderJsonField,
   BuilderStepper,
   BuilderToggleRow,
-} from '@/features/plugins';
-import { usePluginPlatform, usePluginSnapshot } from '@/features/plugins';
+ usePluginPlatform, usePluginSnapshot } from '@/features/plugins';
 import { useSidebar } from '@/shared/shell/sidebar-context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import {

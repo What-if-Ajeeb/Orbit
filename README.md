@@ -333,7 +333,7 @@ approval dialog; trust levels do not grant permissions and gate built-in entry p
 What is implemented today:
 
 - Declarative version-1 manifests with no downloaded JavaScript. See
-  `plugins/example-plugin/manifest.json`.
+  `examples/example-plugin/manifest.json`.
 - A bundled catalog with the Cordis core service metadata, built-in diagnostics,
   ten reviewed ORBIT native plugins and the example plugin. Catalog registration
   is not installation.

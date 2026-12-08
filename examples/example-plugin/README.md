@@ -8,7 +8,7 @@ ORBIT validates the manifest, asks the user to approve the declared permissions
 and renders the approved contributions through its own screens.
 
 ```text
-plugins/example-plugin/
+examples/example-plugin/
 ├── manifest.json   ← canonical plugin manifest
 └── README.md       ← this file
 ```

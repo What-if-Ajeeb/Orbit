@@ -3,8 +3,7 @@ import { useRouter, type Href } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { useChannelDigests } from '@/features/channels';
-import { useChannels } from '@/features/channels';
+import { useChannelDigests , useChannels } from '@/features/channels';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { layout, radius, spacing, typography } from '@/shared/theme/theme';
 

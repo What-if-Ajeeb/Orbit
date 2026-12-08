@@ -64,7 +64,7 @@ the display name `<Base> ✦`.
 
 Kiko (`fox`) keeps its bespoke `KikoAvatar` renderer and its larger documented
 evolution tree; see `src/lib/buddy/species.ts` and
-`orbit-buddy/characters/kiko/`.
+`assets/buddy/characters/kiko/`.
 
 ## Regenerating
 

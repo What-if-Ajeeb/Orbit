@@ -27,7 +27,7 @@ jest.mock('react-native-svg', () => {
 // than the default Jest timeout on CI hardware.
 jest.setTimeout(20000);
 
-const CHARACTER_ROOT = path.resolve(process.cwd(), 'orbit-buddy/characters');
+const CHARACTER_ROOT = path.resolve(process.cwd(), 'assets/buddy/characters');
 
 function assetFile(speciesId: string, key: string): string {
   const dir = speciesId === 'fox' ? 'kiko' : speciesId;
