@@ -1,7 +1,7 @@
 import { formatForModel, getTimeZone } from '@/shared/utils/dates';
-import type { UserBuddy } from '@/lib/buddy/types';
-import { buildPersonalityPrompt } from '@/lib/buddy/personality';
-import { getForm, getSpecies } from '@/lib/buddy/species';
+import type { UserBuddy } from '@/engine/buddy/types';
+import { buildPersonalityPrompt } from '@/engine/buddy/personality';
+import { getForm, getSpecies } from '@/engine/buddy/species';
 
 export type BuddyPromptContext = {
   buddy: UserBuddy;

@@ -9,21 +9,21 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FormError } from '@/shared/ui/FormError';
 import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
 import { GlassView } from '@/shared/ui/GlassView';
-import { SidebarButton } from '@/components/SidebarButton';
+import { SidebarButton } from '@/features/navigation';
 import { Skeleton } from '@/shared/ui/Skeleton';
-import { TaskItem } from '@/components/TaskItem';
+import { TaskItem } from '@/features/tasks';
 import { useSession } from '@/platform/auth/context';
-import { usePluginSnapshot } from '@/context/plugins';
+import { usePluginSnapshot } from '@/features/plugins';
 import { useSidebar } from '@/shared/shell/sidebar-context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
-import { useBottomContentInset } from '@/hooks/useBottomContentInset';
+import { useBottomContentInset } from '@/features/navigation';
 import { useReducedMotion } from '@/shared/hooks/useReducedMotion';
 import { isAiConfigured, loadAiSettings } from '@/engine/ai/settings';
 import { haptic } from '@/platform/haptics/haptics';
 import { animateNextLayout } from '@/shared/utils/layout-animation';
 import { loadMonitorSettings } from '@/engine/monitoring/settings';
 import { DIAGNOSTICS_PLUGIN_ID } from '@/engine/plugins/builtins';
-import { completeTask, getTaskStats, listTasks, reopenTask, type Task, type TaskStats } from '@/lib/tasks';
+import { completeTask, getTaskStats, listTasks, reopenTask, type Task, type TaskStats } from '@/engine/tasks/tasks';
 import { fonts, layout, radius, spacing } from '@/shared/theme/theme';
 
 function getGreeting(): string {

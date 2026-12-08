@@ -8,7 +8,7 @@ import {
   type PropsWithChildren,
 } from 'react';
 
-import { usePluginSnapshot } from '@/context/plugins';
+import { usePluginSnapshot } from '@/features/plugins';
 import {
   BOTTOM_NAV_DEFAULT_IDS,
   BOTTOM_NAV_SLOT_COUNT,

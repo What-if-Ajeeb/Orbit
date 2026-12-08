@@ -1,4 +1,4 @@
-import type { ChatStore } from '@/lib/chat-store';
+import type { ChatStore } from '@/engine/chat/chat-store';
 import { redactSecrets, truncate } from '@/engine/permissions/redact';
 
 import type { HermesSessionHit } from '@/engine/hermes/types';

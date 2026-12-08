@@ -44,13 +44,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SettingsGroup , SettingsHeader , SettingsRow , SettingsSearch } from '@/features/settings';
 import { useSession } from '@/platform/auth/context';
-import { usePluginSnapshot } from '@/context/plugins';
+import { usePluginSnapshot } from '@/features/plugins';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { isAiConfigured, loadAiSettings, type AiSettings } from '@/engine/ai/settings';
 import {
   loadBuddyReactionMode,
   type BuddyReactionMode,
-} from '@/lib/buddy/reaction-settings';
+} from '@/engine/buddy/reaction-settings';
 import { loadMonitorSettings } from '@/engine/monitoring/settings';
 import {
   getNotificationPermission,

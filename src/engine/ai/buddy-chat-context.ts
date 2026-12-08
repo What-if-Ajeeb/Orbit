@@ -6,8 +6,8 @@
  * optional redacted preview of the assistant's last reply are rendered here.
  */
 
-import { reactionToolCategory } from '@/lib/buddy/engine/reaction-text';
-import type { BuddyAgentEvent } from '@/lib/buddy/events';
+import { reactionToolCategory } from '@/engine/buddy/engine/reaction-text';
+import type { BuddyAgentEvent } from '@/engine/buddy/events';
 import { redactSecrets } from '@/engine/permissions/redact';
 
 export const MAX_BUDDY_CONTEXT_EVENTS = 10;

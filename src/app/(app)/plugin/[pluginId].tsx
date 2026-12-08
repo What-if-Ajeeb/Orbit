@@ -15,11 +15,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
 import { GlassView } from '@/shared/ui/GlassView';
-import { PluginSettingsForm } from '@/components/plugins/PluginSettingsForm';
+import { PluginSettingsForm } from '@/features/plugins';
 import { ScreenHeader } from '@/shared/ui/ScreenHeader';
-import { SidebarButton } from '@/components/SidebarButton';
-import { useChannels } from '@/context/channels';
-import { usePluginPlatform, usePluginSnapshot } from '@/context/plugins';
+import { SidebarButton } from '@/features/navigation';
+import { useChannels } from '@/features/channels';
+import { usePluginPlatform, usePluginSnapshot } from '@/features/plugins';
 import { useSidebar } from '@/shared/shell/sidebar-context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { DIAGNOSTICS_PLUGIN_ID } from '@/engine/plugins/builtins';

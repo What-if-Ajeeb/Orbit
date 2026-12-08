@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { UserBuddy } from '@/lib/buddy/types';
+import type { UserBuddy } from '@/engine/buddy/types';
 import type { AiSettings } from '@/engine/ai/settings';
 import type { LlmMessage, LlmToolDefinition } from '@/engine/ai/types';
 

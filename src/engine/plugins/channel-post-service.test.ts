@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { getChannelStore } from '@/lib/channels/store';
-import { createSqliteChatStore } from '@/lib/chat-store';
+import { getChannelStore } from '@/engine/channels/store';
+import { createSqliteChatStore } from '@/engine/chat/chat-store';
 import { migrateDbIfNeeded } from '@/platform/database/db';
 import { openTestDatabase } from '@/testing/node-sqlite';
 
@@ -12,7 +12,7 @@ import type { PluginManifest, PluginTrustLevel } from '@/engine/plugins/types';
 import { makeManifest } from '@/engine/plugins/__tests__/helpers';
 
 vi.mock('react-native', () => ({ Platform: { OS: 'web' } }));
-vi.mock('@/lib/buddy/rewards', () => ({
+vi.mock('@/engine/buddy/rewards', () => ({
   rewardChatMessage: vi.fn(async () => undefined),
 }));
 

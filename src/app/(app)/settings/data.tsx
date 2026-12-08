@@ -6,7 +6,7 @@ import { Alert } from 'react-native';
 
 import { SettingsFeedback , SettingsGroup , SettingsRow , SettingsScreen } from '@/features/settings';
 import { useSession } from '@/platform/auth/context';
-import { getChatStore, type Conversation } from '@/lib/chat';
+import { getChatStore, type Conversation } from '@/engine/chat/chat';
 
 export default function DataSettingsScreen() {
   const db = useSQLiteContext();

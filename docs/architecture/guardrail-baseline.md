@@ -81,3 +81,30 @@ pre-existing cycles and legacy-layout edges.
 - `engine/calendar/*` and `engine/agent-runtime/workflows.ts` were reclassified from
   features after the boundary check found engine consumers. They add no new
   violation class beyond the entries above.
+
+## After Phase 2d slices (permissions, plugins, tasks, channels)
+
+- `platform-imports-no-up: platform/database/migrations/channel-migration.ts -> engine/channels/types.ts`.
+  Known layering tension: the DB migration seeds channels and needs channel name helpers.
+  Proposed fix (logic change, separate task): inject the migration from the channels
+  module at startup instead of importing it from the database layer.
+- `no-circular`: the pre-existing engine cycle cluster (plugins platform/catalog/native
+  <-> agent runtime <-> workflow <-> controller <-> tools) re-keyed to new paths. Not new.
+- ESLint boundary warnings are warn-only with no baseline mechanism; current count is
+  recorded here and should only decrease. They are the engine->react-native imports plus
+  legacy paths that still have to move (buddy, chat, hooks).
+
+## After buddy + chat slices (Phase 2d complete)
+
+Final engine/slice migration state: every planned slice has moved. Baseline composition:
+
+| Rule | Count | Nature |
+| --- | ---: | --- |
+| `engine-has-no-react` | 18 | `react-native`/`react` runtime imports in engine modules (Platform, providers, notification adapters) — needs inversion |
+| `no-circular` | 14 edges | the pre-existing engine cycle cluster, re-keyed by path |
+| `platform-imports-no-up` | 1 | the documented channel-migration edge |
+| `LEGACY-engine-no-react` | 1 | `src/lib/notifications.ts`, deferred (type-only upward imports) |
+
+ESLint boundary warnings (warn-only, no baseline mechanism): 64 warnings, 0 errors.
+`orbit-greeting` was reclassified from `features/chat` to `engine/chat` after three engine
+consumers were found; the feature index no longer re-exports it.

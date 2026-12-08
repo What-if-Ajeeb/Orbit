@@ -9,7 +9,7 @@ import {
   unverified,
   verifyToolCall,
 } from '@/engine/agent-runtime/verification';
-import type { ToolExecutionEvent } from '@/lib/chat-store';
+import type { ToolExecutionEvent } from '@/engine/chat/chat-store';
 import { policyEngine, type PolicyDecision, type PolicyEvaluation } from '@/engine/ai/policy';
 import type { AgentIdentity } from '@/engine/permissions/types';
 import { secureExecuteTool } from '@/engine/permissions/executor';

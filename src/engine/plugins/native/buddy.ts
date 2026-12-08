@@ -9,7 +9,7 @@ import {
   setActiveBuddy,
   tryEvolve,
   type UserBuddy,
-} from '@/lib/buddy';
+} from '@/engine/buddy/index';
 
 import { seedPluginManifest } from '@/engine/plugins/manifest-seed';
 import type {

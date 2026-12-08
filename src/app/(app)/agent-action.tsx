@@ -5,10 +5,10 @@ import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AgentActionCard } from '@/components/actions/AgentActionCard';
+import { AgentActionCard } from '@/features/chat';
 import { useSession } from '@/platform/auth/context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
-import { useBottomContentInset } from '@/hooks/useBottomContentInset';
+import { useBottomContentInset } from '@/features/navigation';
 import { getAgentAction } from '@/engine/agent-actions/service';
 import type { AgentActionRecord } from '@/engine/agent-actions/types';
 import { layout, radius, spacing } from '@/shared/theme/theme';

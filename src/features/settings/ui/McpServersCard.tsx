@@ -1,4 +1,4 @@
-import { usePluginPlatform } from '@/context/plugins';
+import { usePluginPlatform } from '@/features/plugins';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect } from 'expo-router';

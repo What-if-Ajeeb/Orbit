@@ -19,13 +19,13 @@ import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
 import { GlassView } from '@/shared/ui/GlassView';
 import { ScreenHeader } from '@/shared/ui/ScreenHeader';
 import { SettingsSection } from '@/features/settings';
-import { SidebarButton } from '@/components/SidebarButton';
+import { SidebarButton } from '@/features/navigation';
 import { StatusPill, type StatusTone } from '@/shared/ui/StatusPill';
-import { usePluginPlatform, usePluginSnapshot } from '@/context/plugins';
+import { usePluginPlatform, usePluginSnapshot } from '@/features/plugins';
 import { useSidebar } from '@/shared/shell/sidebar-context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
-import { useBuilderDrafts } from '@/components/plugins/useBuilderDrafts';
-import { useBuilderLogs } from '@/components/plugins/useBuilderLogs';
+import { useBuilderDrafts } from '@/features/plugins';
+import { useBuilderLogs } from '@/features/plugins';
 import {
   disableBuilderPlugin,
   enableBuilderPlugin,

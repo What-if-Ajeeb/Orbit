@@ -13,10 +13,10 @@ import { requestCompletionWithSystemFallback } from '@/engine/hermes/provider-fa
 import { buildBuddyChatContext } from '@/engine/ai/buddy-chat-context';
 import { isAiConfigured, loadAiSettings, type AiSettings } from '@/engine/ai/settings';
 import type { LlmMessage } from '@/engine/ai/types';
-import { getPersonality } from '@/lib/buddy/personality';
-import { getForm, getSpecies } from '@/lib/buddy/species';
-import type { BuddyAgentEvent } from '@/lib/buddy/events';
-import type { UserBuddy } from '@/lib/buddy/types';
+import { getPersonality } from '@/engine/buddy/personality';
+import { getForm, getSpecies } from '@/engine/buddy/species';
+import type { BuddyAgentEvent } from '@/engine/buddy/events';
+import type { UserBuddy } from '@/engine/buddy/types';
 
 export type BuddyChatInput = {
   buddy: UserBuddy;

@@ -6,8 +6,8 @@ import type {
   RuntimeTurnResult,
 } from '@/engine/agent-runtime/types';
 import type { ArtifactRef } from '@/engine/artifacts/types';
-import type { StatusOverviewChips } from '@/lib/channels/status';
-import type { ToolExecutionEvent } from '@/lib/chat-store';
+import type { StatusOverviewChips } from '@/engine/channels/status';
+import type { ToolExecutionEvent } from '@/engine/chat/chat-store';
 import type { HybridTaskState } from '@/engine/hybrid-agent/types';
 
 export type FinalizeTurnResult = {

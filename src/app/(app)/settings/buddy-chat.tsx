@@ -5,7 +5,7 @@ import { Switch, View } from 'react-native';
 
 import { SettingsFeedback , SettingsGroup , SettingsRow , SettingsScreen } from '@/features/settings';
 import { useAppTheme } from '@/shared/theme/context';
-import { loadBuddyChatContextEnabled, saveBuddyChatContextEnabled } from '@/lib/buddy/chat-settings';
+import { loadBuddyChatContextEnabled, saveBuddyChatContextEnabled } from '@/engine/buddy/chat-settings';
 
 /** Opt-in for the only Buddy path that may see any current-chat information. */
 export default function BuddyChatSettingsScreen() {

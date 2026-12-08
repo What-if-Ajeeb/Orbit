@@ -18,13 +18,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { FormError } from '@/shared/ui/FormError';
 import { ScreenHeader } from '@/shared/ui/ScreenHeader';
-import { SidebarButton } from '@/components/SidebarButton';
+import { SidebarButton } from '@/features/navigation';
 import { Skeleton } from '@/shared/ui/Skeleton';
 import { TextField } from '@/shared/ui/TextField';
 import { useSession } from '@/platform/auth/context';
 import { useSidebar } from '@/shared/shell/sidebar-context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
-import { useBottomContentInset } from '@/hooks/useBottomContentInset';
+import { useBottomContentInset } from '@/features/navigation';
 import { useEntrance, usePressScale } from '@/shared/hooks/useMotion';
 import { useReducedMotion } from '@/shared/hooks/useReducedMotion';
 import {

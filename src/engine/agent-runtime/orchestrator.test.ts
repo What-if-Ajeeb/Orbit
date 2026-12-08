@@ -72,7 +72,7 @@ vi.mock('@/engine/ai/tool-registry', () => ({
   agentToolRegistry: mocks.registry,
   toolFail: (message: string) => JSON.stringify({ ok: false, error: message }),
 }));
-vi.mock('@/lib/buddy/store', () => ({ getActiveBuddy: async () => null }));
+vi.mock('@/engine/buddy/store', () => ({ getActiveBuddy: async () => null }));
 vi.mock('@/engine/harness/cordis-tools', () => ({ buildCordisTools: () => [] }));
 vi.mock('@/engine/agent-runtime/events', () => ({
   EventStore: class {

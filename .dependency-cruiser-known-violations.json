@@ -71,6 +71,34 @@
   },
   {
     "type": "dependency",
+    "from": "src/engine/buddy/chat-settings.ts",
+    "to": "node_modules/react-native/types_generated/index.d.ts",
+    "unresolvedTo": "react-native",
+    "dependencyTypes": [
+      "npm",
+      "import"
+    ],
+    "rule": {
+      "severity": "warn",
+      "name": "engine-has-no-react"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/engine/buddy/reaction-settings.ts",
+    "to": "node_modules/react-native/types_generated/index.d.ts",
+    "unresolvedTo": "react-native",
+    "dependencyTypes": [
+      "npm",
+      "import"
+    ],
+    "rule": {
+      "severity": "warn",
+      "name": "engine-has-no-react"
+    }
+  },
+  {
+    "type": "dependency",
     "from": "src/engine/harness/spine/boot.tsx",
     "to": "node_modules/react/index.js",
     "unresolvedTo": "react",
@@ -225,48 +253,6 @@
   },
   {
     "type": "dependency",
-    "from": "src/lib/bottom-navigation-storage.ts",
-    "to": "node_modules/react-native/types_generated/index.d.ts",
-    "unresolvedTo": "react-native",
-    "dependencyTypes": [
-      "npm",
-      "import"
-    ],
-    "rule": {
-      "severity": "warn",
-      "name": "LEGACY-engine-no-react"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/lib/buddy/chat-settings.ts",
-    "to": "node_modules/react-native/types_generated/index.d.ts",
-    "unresolvedTo": "react-native",
-    "dependencyTypes": [
-      "npm",
-      "import"
-    ],
-    "rule": {
-      "severity": "warn",
-      "name": "LEGACY-engine-no-react"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/lib/buddy/reaction-settings.ts",
-    "to": "node_modules/react-native/types_generated/index.d.ts",
-    "unresolvedTo": "react-native",
-    "dependencyTypes": [
-      "npm",
-      "import"
-    ],
-    "rule": {
-      "severity": "warn",
-      "name": "LEGACY-engine-no-react"
-    }
-  },
-  {
-    "type": "dependency",
     "from": "src/lib/notifications.ts",
     "to": "node_modules/react-native/types_generated/index.d.ts",
     "unresolvedTo": "react-native",
@@ -277,139 +263,6 @@
     "rule": {
       "severity": "warn",
       "name": "LEGACY-engine-no-react"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/lib/pinned-plugins.ts",
-    "to": "node_modules/react-native/types_generated/index.d.ts",
-    "unresolvedTo": "react-native",
-    "dependencyTypes": [
-      "npm",
-      "import"
-    ],
-    "rule": {
-      "severity": "warn",
-      "name": "LEGACY-engine-no-react"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/hooks/useBottomContentInset.ts",
-    "to": "src/context/navigation-footer.tsx",
-    "unresolvedTo": "@/context/navigation-footer",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "warn",
-      "name": "LEGACY-shared-no-outside"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/hooks/useChatTurn.ts",
-    "to": "src/lib/buddy/events.ts",
-    "unresolvedTo": "@/lib/buddy/events",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "warn",
-      "name": "LEGACY-shared-no-outside"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/hooks/useChatTurn.ts",
-    "to": "src/lib/channels/digest-ai.ts",
-    "unresolvedTo": "@/lib/channels/digest-ai",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "warn",
-      "name": "LEGACY-shared-no-outside"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/hooks/useChatTurn.ts",
-    "to": "src/lib/channels/store.ts",
-    "unresolvedTo": "@/lib/channels/store",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "warn",
-      "name": "LEGACY-shared-no-outside"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/hooks/useChatTurn.ts",
-    "to": "src/lib/chat-attachments.ts",
-    "unresolvedTo": "@/lib/chat-attachments",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "warn",
-      "name": "LEGACY-shared-no-outside"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/hooks/useChatTurn.ts",
-    "to": "src/lib/chat-turn.ts",
-    "unresolvedTo": "@/lib/chat-turn",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "warn",
-      "name": "LEGACY-shared-no-outside"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/hooks/useRouteBuddy.ts",
-    "to": "src/lib/buddy/index.ts",
-    "unresolvedTo": "@/lib/buddy",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "warn",
-      "name": "LEGACY-shared-no-outside"
     }
   },
   {
@@ -639,6 +492,145 @@
       },
       {
         "name": "src/engine/ai/tools.ts",
+        "dependencyTypes": [
+          "aliased",
+          "aliased-tsconfig",
+          "aliased-tsconfig-paths",
+          "local",
+          "import"
+        ]
+      }
+    ]
+  },
+  {
+    "type": "cycle",
+    "from": "src/engine/chat/project-scopes.ts",
+    "to": "src/engine/agent-runtime/workflows.ts",
+    "unresolvedTo": "@/engine/agent-runtime/workflows",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-tsconfig",
+      "aliased-tsconfig-paths",
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "warn",
+      "name": "no-circular"
+    },
+    "cycle": [
+      {
+        "name": "src/engine/agent-runtime/workflows.ts",
+        "dependencyTypes": [
+          "aliased",
+          "aliased-tsconfig",
+          "aliased-tsconfig-paths",
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "src/engine/ai/agent.ts",
+        "dependencyTypes": [
+          "aliased",
+          "aliased-tsconfig",
+          "aliased-tsconfig-paths",
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "src/engine/agent-runtime/orchestrator.ts",
+        "dependencyTypes": [
+          "aliased",
+          "aliased-tsconfig",
+          "aliased-tsconfig-paths",
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "src/engine/hybrid-agent/controller.ts",
+        "dependencyTypes": [
+          "aliased",
+          "aliased-tsconfig",
+          "aliased-tsconfig-paths",
+          "local",
+          "export"
+        ]
+      },
+      {
+        "name": "src/engine/ai/tools.ts",
+        "dependencyTypes": [
+          "aliased",
+          "aliased-tsconfig",
+          "aliased-tsconfig-paths",
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "src/engine/plugins/demand-tools.ts",
+        "dependencyTypes": [
+          "aliased",
+          "aliased-tsconfig",
+          "aliased-tsconfig-paths",
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "src/engine/plugins/demand-runtime.ts",
+        "dependencyTypes": [
+          "aliased",
+          "aliased-tsconfig",
+          "aliased-tsconfig-paths",
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "src/engine/plugins/platform.ts",
+        "dependencyTypes": [
+          "aliased",
+          "aliased-tsconfig",
+          "aliased-tsconfig-paths",
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "src/engine/plugins/builtins.ts",
+        "dependencyTypes": [
+          "aliased",
+          "aliased-tsconfig",
+          "aliased-tsconfig-paths",
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "src/engine/plugins/native/index.ts",
+        "dependencyTypes": [
+          "aliased",
+          "aliased-tsconfig",
+          "aliased-tsconfig-paths",
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "src/engine/plugins/native/projects.ts",
+        "dependencyTypes": [
+          "aliased",
+          "aliased-tsconfig",
+          "aliased-tsconfig-paths",
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "src/engine/chat/project-scopes.ts",
         "dependencyTypes": [
           "aliased",
           "aliased-tsconfig",
@@ -1554,145 +1546,6 @@
   },
   {
     "type": "cycle",
-    "from": "src/engine/plugins/native/projects.ts",
-    "to": "src/lib/project-scopes.ts",
-    "unresolvedTo": "@/lib/project-scopes",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "warn",
-      "name": "no-circular"
-    },
-    "cycle": [
-      {
-        "name": "src/lib/project-scopes.ts",
-        "dependencyTypes": [
-          "aliased",
-          "aliased-tsconfig",
-          "aliased-tsconfig-paths",
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "src/engine/agent-runtime/workflows.ts",
-        "dependencyTypes": [
-          "aliased",
-          "aliased-tsconfig",
-          "aliased-tsconfig-paths",
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "src/engine/ai/agent.ts",
-        "dependencyTypes": [
-          "aliased",
-          "aliased-tsconfig",
-          "aliased-tsconfig-paths",
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "src/engine/agent-runtime/orchestrator.ts",
-        "dependencyTypes": [
-          "aliased",
-          "aliased-tsconfig",
-          "aliased-tsconfig-paths",
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "src/engine/hybrid-agent/controller.ts",
-        "dependencyTypes": [
-          "aliased",
-          "aliased-tsconfig",
-          "aliased-tsconfig-paths",
-          "local",
-          "export"
-        ]
-      },
-      {
-        "name": "src/engine/ai/tools.ts",
-        "dependencyTypes": [
-          "aliased",
-          "aliased-tsconfig",
-          "aliased-tsconfig-paths",
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "src/engine/plugins/demand-tools.ts",
-        "dependencyTypes": [
-          "aliased",
-          "aliased-tsconfig",
-          "aliased-tsconfig-paths",
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "src/engine/plugins/demand-runtime.ts",
-        "dependencyTypes": [
-          "aliased",
-          "aliased-tsconfig",
-          "aliased-tsconfig-paths",
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "src/engine/plugins/platform.ts",
-        "dependencyTypes": [
-          "aliased",
-          "aliased-tsconfig",
-          "aliased-tsconfig-paths",
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "src/engine/plugins/builtins.ts",
-        "dependencyTypes": [
-          "aliased",
-          "aliased-tsconfig",
-          "aliased-tsconfig-paths",
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "src/engine/plugins/native/index.ts",
-        "dependencyTypes": [
-          "aliased",
-          "aliased-tsconfig",
-          "aliased-tsconfig-paths",
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "src/engine/plugins/native/projects.ts",
-        "dependencyTypes": [
-          "aliased",
-          "aliased-tsconfig",
-          "aliased-tsconfig-paths",
-          "local",
-          "import"
-        ]
-      }
-    ]
-  },
-  {
-    "type": "cycle",
     "from": "src/engine/plugins/platform.ts",
     "to": "src/engine/plugins/catalog.ts",
     "unresolvedTo": "@/engine/plugins/catalog",
@@ -1928,5 +1781,82 @@
         ]
       }
     ]
+  },
+  {
+    "type": "cycle",
+    "from": "src/features/chat/index.ts",
+    "to": "src/features/chat/ui/AgentChatView.tsx",
+    "unresolvedTo": "./ui/AgentChatView",
+    "dependencyTypes": [
+      "local",
+      "export"
+    ],
+    "rule": {
+      "severity": "warn",
+      "name": "no-circular"
+    },
+    "cycle": [
+      {
+        "name": "src/features/chat/ui/AgentChatView.tsx",
+        "dependencyTypes": [
+          "local",
+          "export"
+        ]
+      },
+      {
+        "name": "src/features/chat/ui/ChatBubble.tsx",
+        "dependencyTypes": [
+          "aliased",
+          "aliased-tsconfig",
+          "aliased-tsconfig-paths",
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "src/features/tasks/index.ts",
+        "dependencyTypes": [
+          "aliased",
+          "aliased-tsconfig",
+          "aliased-tsconfig-paths",
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "src/features/tasks/ui/TaskDetail.tsx",
+        "dependencyTypes": [
+          "local",
+          "export"
+        ]
+      },
+      {
+        "name": "src/features/chat/index.ts",
+        "dependencyTypes": [
+          "aliased",
+          "aliased-tsconfig",
+          "aliased-tsconfig-paths",
+          "local",
+          "import"
+        ]
+      }
+    ]
+  },
+  {
+    "type": "dependency",
+    "from": "src/platform/database/migrations/channel-migration.ts",
+    "to": "src/engine/channels/types.ts",
+    "unresolvedTo": "@/engine/channels/types",
+    "dependencyTypes": [
+      "aliased",
+      "aliased-tsconfig",
+      "aliased-tsconfig-paths",
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "warn",
+      "name": "platform-imports-no-up"
+    }
   }
 ]

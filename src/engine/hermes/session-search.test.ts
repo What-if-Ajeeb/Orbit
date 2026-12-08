@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { createSqliteChatStore } from '@/lib/chat-store';
+import { createSqliteChatStore } from '@/engine/chat/chat-store';
 import { createTestDatabase, type TestDatabase } from '@/testing/node-sqlite';
 
 import { formatSessionHits, normalizeSessionQuery, searchHermesSession } from '@/engine/hermes/session-search';
 
-vi.mock('@/lib/buddy/rewards', () => ({ rewardChatMessage: vi.fn(async () => undefined) }));
+vi.mock('@/engine/buddy/rewards', () => ({ rewardChatMessage: vi.fn(async () => undefined) }));
 
 let db: TestDatabase;
 

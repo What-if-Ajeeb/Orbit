@@ -1,9 +1,9 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-import { getChatStore } from '@/lib/chat';
-import { getChannelStore } from '@/lib/channels/store';
-import { channelNameKey, fitChannelName } from '@/lib/channels/types';
-import type { ChatMessage } from '@/lib/chat-store';
+import { getChatStore } from '@/engine/chat/chat';
+import { getChannelStore } from '@/engine/channels/store';
+import { channelNameKey, fitChannelName } from '@/engine/channels/types';
+import type { ChatMessage } from '@/engine/chat/chat-store';
 
 export const MONITOR_CHANNEL_NAME = 'Orbit Monitor';
 

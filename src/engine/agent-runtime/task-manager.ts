@@ -7,8 +7,8 @@ import type {
   HybridAuditEvent,
   HybridTaskState,
 } from '@/engine/hybrid-agent/types';
-import { publishTaskLifecycleEvent } from '@/lib/buddy/event-sources';
-import { getChannelStore } from '@/lib/channels/store';
+import { publishTaskLifecycleEvent } from '@/engine/buddy/event-sources';
+import { getChannelStore } from '@/engine/channels/store';
 import { runInTransaction } from '@/platform/database/db-transaction';
 
 import { hashChain, stableJson } from '@/engine/agent-runtime/hash';

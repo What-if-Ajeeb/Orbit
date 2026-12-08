@@ -1,5 +1,5 @@
 import { isAiConfigured, PROVIDER_PRESETS, type AiSettings } from '@/engine/ai/settings';
-import { ORBIT_SHORT_GREETING } from '@/lib/orbit-greeting';
+import { ORBIT_SHORT_GREETING } from '@/engine/chat/orbit-greeting';
 
 import type { ProviderKind, ProviderRoute } from '@/engine/hermes/types';
 

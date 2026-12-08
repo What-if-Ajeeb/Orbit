@@ -980,3 +980,20 @@ guardrail baseline as platform-adapter debt.
 
 Pattern refined: a feature's `index.ts` must not re-export heavy UI that unrelated
 consumers only need a helper from; split the slice or move the helper to its real owner.
+
+### Phase 2d batch: permissions, plugins, tasks, channels
+
+- `permissions`: 3 dialogs -> `features/permissions/ui/`; index exposes PermissionHost and
+  CompanionPairingModal (PermissionDialog is internal).
+- `plugins`: UI + provider + pinned list -> `features/plugins/`; the runtime stays in
+  `engine/plugins`. `AddChannelButton` moved on to `features/channels` (it is channel UI and
+  created a plugins<->channels cycle). `pinned-plugins.ts` moved to `platform/database`
+  because only `db.ts` uses it.
+- `tasks`: `tasks.ts` + `task-workspace.ts` -> `engine/tasks/` (engine tools consume them);
+  task components -> `features/tasks/ui/`.
+- `channels`: domain/store/tools -> `engine/channels/`; UI and provider -> `features/channels/`.
+- Known edge kept in the baseline: `platform/database/migrations/channel-migration.ts ->
+  engine/channels/types.ts`. Proper fix is injecting the migration from the channels module.
+- Jest config now maps `lucide-react-native` to its CJS build and transforms
+  `standard-navigation` (both ESM-only under the RN resolver); `expo-speech-recognition`
+  is mocked in `jest.setup.ts` because the barrel graph can reach voice input.

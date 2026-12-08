@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 
-import { TaskDetail } from '@/components/tasks/TaskDetail';
+import { TaskDetail } from '@/features/tasks';
 
 /** Dedicated mobile detail route. Tablet/web uses the same component inline. */
 export default function TaskDetailScreen() {

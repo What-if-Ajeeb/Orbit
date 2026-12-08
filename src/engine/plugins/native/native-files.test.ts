@@ -9,7 +9,7 @@ vi.mock('expo-linking', () => ({ openURL: vi.fn(async () => undefined) }));
 vi.mock('@/engine/permissions/devices', () => ({
   listPairedDevices: vi.fn(async () => []),
 }));
-vi.mock('@/lib/tasks', () => ({
+vi.mock('@/engine/tasks/tasks', () => ({
   listTasks: vi.fn(async () => []),
   getTaskStats: vi.fn(async () => ({
     openCount: 0,
@@ -26,7 +26,7 @@ vi.mock('@/lib/tasks', () => ({
 vi.mock('@/engine/agent-actions/service', () => ({
   AGENT_ACTION_PROJECT_ID: 'orbit-agent-actions',
 }));
-vi.mock('@/lib/chat', () => ({
+vi.mock('@/engine/chat/chat', () => ({
   getChatStore: () => ({ listConversations: vi.fn(async () => []) }),
 }));
 vi.mock('@/engine/agent-runtime/workflows', () => ({
@@ -39,7 +39,7 @@ vi.mock('@/engine/agent-runtime/workflows', () => ({
     }
   },
 }));
-vi.mock('@/lib/buddy', () => ({
+vi.mock('@/engine/buddy/index', () => ({
   listUserBuddies: vi.fn(async () => []),
   getUserBuddy: vi.fn(async () => null),
   listBuddyActivities: vi.fn(async () => []),

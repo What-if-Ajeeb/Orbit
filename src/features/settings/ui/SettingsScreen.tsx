@@ -9,7 +9,7 @@ import {
   View,
 } from 'react-native';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
-import { useBottomContentInset } from '@/hooks/useBottomContentInset';
+import { useBottomContentInset } from '@/features/navigation';
 import { layout, spacing, typography } from '@/shared/theme/theme';
 
 import { SettingsHeader } from '@/features/settings/ui/SettingsHeader';

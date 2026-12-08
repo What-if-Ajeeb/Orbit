@@ -79,7 +79,7 @@ jest.mock('@/platform/layout/tablet-layout-context', () => ({
   }),
 }));
 
-jest.mock('@/lib/tasks', () => ({
+jest.mock('@/engine/tasks/tasks', () => ({
   listTasks: (...args: unknown[]) => mockListTasks(...args),
   completeTask: (...args: unknown[]) => mockCompleteTask(...args),
 }));

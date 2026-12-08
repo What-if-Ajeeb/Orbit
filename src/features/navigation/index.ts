@@ -1,9 +1,11 @@
 /** Public API of the navigation slice. */
-export { BottomNavigationProvider, useBottomNavigation } from './state/bottom-navigation-context';
+export { useBottomContentInset } from './hooks/useBottomContentInset';
 export { BOTTOM_NAV_SLOT_COUNT, BottomNavDestination } from './state/bottom-navigation';
+export { BottomNavigationProvider, useBottomNavigation } from './state/bottom-navigation-context';
 export { NavigationFooterProvider, useNavigationFooter } from './state/navigation-footer';
 export { AppSidebar } from './ui/AppSidebar';
 export { BottomNavigationBar } from './ui/BottomNavigation';
 export { NavigationFooter } from './ui/NavigationFooter';
 export { OrientationController } from './ui/OrientationController';
+export { SidebarButton } from './ui/SidebarButton';
 export { TabletShell } from './ui/TabletShell';

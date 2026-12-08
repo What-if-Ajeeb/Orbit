@@ -8,7 +8,7 @@ import {
   type Task,
   type TaskPriority,
   type TaskStatus,
-} from '@/lib/tasks';
+} from '@/engine/tasks/tasks';
 
 import { seedPluginManifest } from '@/engine/plugins/manifest-seed';
 import type {

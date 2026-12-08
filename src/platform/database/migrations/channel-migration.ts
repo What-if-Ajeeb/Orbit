@@ -6,7 +6,7 @@ import {
   channelNameKey,
   fitChannelName,
   normalizeChannelName,
-} from '@/lib/channels/types';
+} from '@/engine/channels/types';
 
 export type LegacyChannelSeed = {
   pluginId: string;

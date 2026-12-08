@@ -9,12 +9,12 @@ import {
   View,
 } from 'react-native';
 
-import { BuddyDetailHeader } from '@/components/buddy/BuddyDetailHeader';
+import { BuddyDetailHeader } from '@/features/buddy';
 import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
 import { GlassView } from '@/shared/ui/GlassView';
 import { useSession } from '@/platform/auth/context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
-import { useRouteBuddy } from '@/hooks/useRouteBuddy';
+import { useRouteBuddy } from '@/features/buddy';
 import {
   listBuddyAchievements,
   listCharacterUnlocks,
@@ -22,8 +22,8 @@ import {
   xpProgress,
   type BuddyAchievementRecord,
   type BuddyCharacterUnlockRecord,
-} from '@/lib/buddy';
-import { DAILY_REWARD_CAPS, REWARDS } from '@/lib/buddy/reward-policy';
+} from '@/engine/buddy/index';
+import { DAILY_REWARD_CAPS, REWARDS } from '@/engine/buddy/reward-policy';
 import { spacing } from '@/shared/theme/theme';
 
 const ACTION_LABELS: Record<string, string> = {

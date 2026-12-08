@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { BuddyAvatar } from '@/components/buddy/BuddyAvatar';
+import { BuddyAvatar } from '@/features/buddy';
 import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
 import { useSession } from '@/platform/auth/context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
@@ -27,7 +27,7 @@ import {
   listUserBuddies,
   type BuddyCharacterUnlockRecord,
   type UserBuddy,
-} from '@/lib/buddy';
+} from '@/engine/buddy/index';
 import { radius, spacing } from '@/shared/theme/theme';
 
 type Filter = 'all' | 'owned' | 'unlocked' | 'shiny' | 'mythical';

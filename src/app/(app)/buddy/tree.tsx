@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
 import { GlassView } from '@/shared/ui/GlassView';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
-import { getSpecies, type BuddyForm } from '@/lib/buddy';
+import { getSpecies, type BuddyForm } from '@/engine/buddy/index';
 import { radius, spacing } from '@/shared/theme/theme';
 
 function FormNode({ form, isRoot }: { form: BuddyForm; isRoot?: boolean }) {

@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { appendAgentTaskEvent } from '@/engine/agent-runtime/task-manager';
-import { grantBuddyReward } from '@/lib/buddy/reward-ledger';
-import { createSqliteChatStore } from '@/lib/chat-store';
+import { grantBuddyReward } from '@/engine/buddy/reward-ledger';
+import { createSqliteChatStore } from '@/engine/chat/chat-store';
 import { createTestDatabase } from '@/testing/node-sqlite';
 import { ActivityStore } from '@/engine/safety/activity';
 

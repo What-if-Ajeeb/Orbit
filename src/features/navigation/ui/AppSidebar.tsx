@@ -20,12 +20,12 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Brand } from '@/shared/ui/Brand';
-import { ChannelsSection } from '@/components/channels/ChannelsSection';
+import { ChannelsSection } from '@/features/channels';
 import { useSession } from '@/platform/auth/context';
-import { usePluginSnapshot } from '@/context/plugins';
+import { usePluginSnapshot } from '@/features/plugins';
 import { useSidebar } from '@/shared/shell/sidebar-context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
-import { getChatStore, type Conversation } from '@/lib/chat';
+import { getChatStore, type Conversation } from '@/engine/chat/chat';
 import { fonts, layout, motion, radius, spacing, typography } from '@/shared/theme/theme';
 
 type NavItem = {
