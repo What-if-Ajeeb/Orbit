@@ -15,10 +15,8 @@ export { default as NavigationSettingsScreen } from './ui/NavigationSettingsScre
 export { default as NotificationsSettingsScreen } from './ui/NotificationsSettingsScreen';
 export { SettingsFeedback } from './ui/SettingsFeedback';
 export { SettingsGroup } from './ui/SettingsGroup';
-export { SettingsHeader } from './ui/SettingsHeader';
 export { SettingsNavRow } from './ui/SettingsNavRow';
 export { SettingsRow } from './ui/SettingsRow';
 export { SettingsScreen } from './ui/SettingsScreen';
-export { SettingsSearch } from './ui/SettingsSearch';
 export { SettingsSection } from './ui/SettingsSection';
 export { default as SkillsSettingsScreen } from './ui/SkillsSettingsScreen';

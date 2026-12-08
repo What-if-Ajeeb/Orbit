@@ -164,7 +164,7 @@ jest.mock('@/features/tasks/ui/TaskPulse', () => {
   return { TaskPulse: () => ReactModule.createElement(Text, null, 'PULSE_MOCK') };
 });
 
-const TasksScreen = require('@/app/(app)/(tabs)/tasks').default as () => React.ReactElement;
+const TasksScreen = require('@/features/tasks/ui/TasksTabScreen').default as () => React.ReactElement;
 
 async function renderScreen() {
   const view = render(<TasksScreen />);
