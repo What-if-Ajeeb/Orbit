@@ -22,10 +22,7 @@ import { SegmentedButtons } from 'react-native-paper';
 
 import { Button } from '@/shared/ui/Button';
 import { GlassView } from '@/shared/ui/GlassView';
-import { SettingsFeedback } from '@/components/settings/SettingsFeedback';
-import { SettingsGroup } from '@/components/settings/SettingsGroup';
-import { SettingsRow } from '@/components/settings/SettingsRow';
-import { SettingsScreen } from '@/components/settings/SettingsScreen';
+import { SettingsFeedback , SettingsGroup , SettingsRow , SettingsScreen } from '@/features/settings';
 import { StatusPill, type StatusTone } from '@/shared/ui/StatusPill';
 import { TextField } from '@/shared/ui/TextField';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';

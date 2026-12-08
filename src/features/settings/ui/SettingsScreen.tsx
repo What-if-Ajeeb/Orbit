@@ -12,7 +12,7 @@ import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { useBottomContentInset } from '@/hooks/useBottomContentInset';
 import { layout, spacing, typography } from '@/shared/theme/theme';
 
-import { SettingsHeader } from './SettingsHeader';
+import { SettingsHeader } from '@/features/settings/ui/SettingsHeader';
 
 type SettingsScreenProps = PropsWithChildren<{
   title: string;

@@ -17,7 +17,7 @@ import { Button } from '@/shared/ui/Button';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { FormError } from '@/shared/ui/FormError';
 import { GlassView } from '@/shared/ui/GlassView';
-import { SettingsSection } from '@/components/SettingsSection';
+import { SettingsSection } from '@/features/settings/ui/SettingsSection';
 import { StatusPill, type StatusTone } from '@/shared/ui/StatusPill';
 import { TextField } from '@/shared/ui/TextField';
 import {

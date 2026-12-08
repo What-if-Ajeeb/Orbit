@@ -6,10 +6,7 @@ import { Alert, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Button } from '@/shared/ui/Button';
 import { GlassView } from '@/shared/ui/GlassView';
-import { SettingsFeedback } from '@/components/settings/SettingsFeedback';
-import { SettingsGroup } from '@/components/settings/SettingsGroup';
-import { SettingsRow } from '@/components/settings/SettingsRow';
-import { SettingsScreen } from '@/components/settings/SettingsScreen';
+import { SettingsFeedback , SettingsGroup , SettingsRow , SettingsScreen } from '@/features/settings';
 import { useSession } from '@/platform/auth/context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import {

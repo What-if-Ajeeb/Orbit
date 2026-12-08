@@ -18,7 +18,7 @@ import { GlassView } from '@/shared/ui/GlassView';
 import { PluginSettingsForm } from '@/components/plugins/PluginSettingsForm';
 import { usePluginActions } from '@/components/plugins/usePluginActions';
 import { ScreenHeader } from '@/shared/ui/ScreenHeader';
-import { SettingsSection } from '@/components/SettingsSection';
+import { SettingsSection } from '@/features/settings';
 import { SidebarButton } from '@/components/SidebarButton';
 import { StatusPill, type StatusTone } from '@/shared/ui/StatusPill';
 import { usePluginSnapshot } from '@/context/plugins';

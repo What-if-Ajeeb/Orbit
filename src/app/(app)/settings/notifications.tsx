@@ -3,10 +3,7 @@ import { Bell, BellRing, Clock, Settings, ShieldCheck } from 'lucide-react-nativ
 import { useCallback, useState } from 'react';
 import { Linking, Platform, StyleSheet, Switch, Text, View } from 'react-native';
 
-import { SettingsFeedback } from '@/components/settings/SettingsFeedback';
-import { SettingsGroup } from '@/components/settings/SettingsGroup';
-import { SettingsRow } from '@/components/settings/SettingsRow';
-import { SettingsScreen } from '@/components/settings/SettingsScreen';
+import { SettingsFeedback , SettingsGroup , SettingsRow , SettingsScreen } from '@/features/settings';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import {
   getExactAlarmPermission,

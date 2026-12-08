@@ -42,10 +42,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { SettingsGroup } from '@/components/settings/SettingsGroup';
-import { SettingsHeader } from '@/components/settings/SettingsHeader';
-import { SettingsRow } from '@/components/settings/SettingsRow';
-import { SettingsSearch } from '@/components/settings/SettingsSearch';
+import { SettingsGroup , SettingsHeader , SettingsRow , SettingsSearch } from '@/features/settings';
 import { useSession } from '@/platform/auth/context';
 import { usePluginSnapshot } from '@/context/plugins';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';

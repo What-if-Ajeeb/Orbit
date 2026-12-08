@@ -4,9 +4,7 @@ import { useCallback, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 
-import { SettingsGroup } from '@/components/settings/SettingsGroup';
-import { SettingsRow } from '@/components/settings/SettingsRow';
-import { SettingsScreen } from '@/components/settings/SettingsScreen';
+import { SettingsGroup , SettingsRow , SettingsScreen } from '@/features/settings';
 import { useSession } from '@/platform/auth/context';
 import { useStyles, type AppTheme } from '@/shared/theme/context';
 import { formatRelativeTime, toMonitorRunRow } from '@/engine/monitoring/log';

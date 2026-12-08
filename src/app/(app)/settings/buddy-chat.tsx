@@ -3,10 +3,7 @@ import { MessagesSquare } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { Switch, View } from 'react-native';
 
-import { SettingsFeedback } from '@/components/settings/SettingsFeedback';
-import { SettingsGroup } from '@/components/settings/SettingsGroup';
-import { SettingsRow } from '@/components/settings/SettingsRow';
-import { SettingsScreen } from '@/components/settings/SettingsScreen';
+import { SettingsFeedback , SettingsGroup , SettingsRow , SettingsScreen } from '@/features/settings';
 import { useAppTheme } from '@/shared/theme/context';
 import { loadBuddyChatContextEnabled, saveBuddyChatContextEnabled } from '@/lib/buddy/chat-settings';
 

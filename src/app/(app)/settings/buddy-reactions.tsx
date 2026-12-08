@@ -3,9 +3,7 @@ import { SegmentedButtons } from 'react-native-paper';
 import { useCallback, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { SettingsFeedback } from '@/components/settings/SettingsFeedback';
-import { SettingsGroup } from '@/components/settings/SettingsGroup';
-import { SettingsScreen } from '@/components/settings/SettingsScreen';
+import { SettingsFeedback , SettingsGroup , SettingsScreen } from '@/features/settings';
 import { useBuddyReactions } from '@/context/buddy-reactions';
 import { useStyles } from '@/shared/theme/context';
 import {

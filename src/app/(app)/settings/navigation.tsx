@@ -16,9 +16,7 @@ import {
   type BottomNavDestination,
 } from '@/features/navigation';
 import { Button } from '@/shared/ui/Button';
-import { SettingsFeedback } from '@/components/settings/SettingsFeedback';
-import { SettingsGroup } from '@/components/settings/SettingsGroup';
-import { SettingsScreen } from '@/components/settings/SettingsScreen';
+import { SettingsFeedback , SettingsGroup , SettingsScreen } from '@/features/settings';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { layout, radius, spacing, typography } from '@/shared/theme/theme';
 

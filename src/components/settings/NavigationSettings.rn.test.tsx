@@ -83,7 +83,7 @@ jest.mock('expo-router', () => ({
   usePathname: () => '/settings/navigation',
 }));
 
-jest.mock('@/components/settings/SettingsScreen', () => {
+jest.mock('@/features/settings/ui/SettingsScreen', () => {
   const ReactModule = require('react');
 
   return {
@@ -92,7 +92,7 @@ jest.mock('@/components/settings/SettingsScreen', () => {
   };
 });
 
-jest.mock('@/components/settings/SettingsGroup', () => {
+jest.mock('@/features/settings/ui/SettingsGroup', () => {
   const ReactModule = require('react');
 
   return {
@@ -101,7 +101,7 @@ jest.mock('@/components/settings/SettingsGroup', () => {
   };
 });
 
-jest.mock('@/components/settings/SettingsFeedback', () => ({
+jest.mock('@/features/settings/ui/SettingsFeedback', () => ({
   SettingsFeedback: () => null,
 }));
 

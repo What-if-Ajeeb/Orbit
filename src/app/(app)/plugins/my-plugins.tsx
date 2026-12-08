@@ -18,7 +18,7 @@ import { EmptyState } from '@/shared/ui/EmptyState';
 import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
 import { GlassView } from '@/shared/ui/GlassView';
 import { ScreenHeader } from '@/shared/ui/ScreenHeader';
-import { SettingsSection } from '@/components/SettingsSection';
+import { SettingsSection } from '@/features/settings';
 import { SidebarButton } from '@/components/SidebarButton';
 import { StatusPill, type StatusTone } from '@/shared/ui/StatusPill';
 import { usePluginPlatform, usePluginSnapshot } from '@/context/plugins';

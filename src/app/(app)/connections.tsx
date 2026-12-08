@@ -15,7 +15,7 @@ import { Button } from '@/shared/ui/Button';
 import { FormError } from '@/shared/ui/FormError';
 import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
 import { GlassView } from '@/shared/ui/GlassView';
-import { McpServersCard } from '@/components/McpServersCard';
+import { McpServersCard } from '@/features/settings';
 import { ScreenHeader } from '@/shared/ui/ScreenHeader';
 import { SidebarButton } from '@/components/SidebarButton';
 import { Skeleton } from '@/shared/ui/Skeleton';
