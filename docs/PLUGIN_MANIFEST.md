@@ -3,7 +3,7 @@
 This document describes the version-1 JSON manifest validated by
 `validateManifest()` in `src/lib/plugins/manifest.ts` and normalized into
 `PluginManifest` (`src/lib/plugins/types.ts`). The canonical example is
-`plugins/example-plugin/manifest.json`.
+`examples/example-plugin/manifest.json`.
 
 Validation is strict about unknown **top-level** fields: any key outside the
 allowed list is an error, except `$schema`, which is ignored. Nested objects

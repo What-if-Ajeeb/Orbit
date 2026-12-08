@@ -21,7 +21,7 @@ module.exports = ({ config }) => {
       ...(config.android || {}),
       versionCode: versionCodeFromVersion(appJson.expo.version),
     },
-    plugins: [...(appJson.expo.plugins || []), './plugins/withReleaseSigning.js'],
+    plugins: [...(appJson.expo.plugins || []), './config-plugins/withReleaseSigning.js'],
   };
 
   return { ...config, ...appJson, expo };

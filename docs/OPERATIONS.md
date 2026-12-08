@@ -265,7 +265,7 @@ git push -u origin HEAD
 | Area | Typical files |
 |---|---|
 | AI provider/tool/chat seams | `src/lib/ai/*.ts`, `src/lib/harness/*`, `src/lib/mcp/*` |
-| Plugin platform | `src/lib/plugins/*`, `src/context/plugins.tsx`, `src/components/plugins/*`, `src/app/(app)/plugins/*`, `plugins/example-plugin/*`, `docs/PLUGIN_*.md` |
+| Plugin platform | `src/lib/plugins/*`, `src/context/plugins.tsx`, `src/components/plugins/*`, `src/app/(app)/plugins/*`, `examples/example-plugin/*`, `docs/PLUGIN_*.md` |
 | Database | `src/lib/db.ts`, `src/lib/plugin-store.ts`, `src/lib/events.ts`, `src/lib/telemetry.ts` |
 | Screens | `src/app/(app)/*.tsx` |
 | Components | `src/components/*.tsx` |

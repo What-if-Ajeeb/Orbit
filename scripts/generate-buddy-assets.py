@@ -8,7 +8,7 @@ stage-specific overlays; shiny forms use a documented alternate palette.
 """
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent / "orbit-buddy" / "characters"
+ROOT = Path(__file__).resolve().parent.parent / "assets" / "buddy" / "characters"
 
 
 def defs(p):
@@ -737,7 +737,7 @@ def asset_ts(species: str) -> str:
     spec = SPECS[species]
     alt_id = ALT_FORMS[species][0]
     const_name = species.replace("-", "_").upper()
-    prefix = "../../../../../orbit-buddy/characters/" + species
+    prefix = "../../../../../assets/buddy/characters/" + species
     imports = [
         ("baseSvg", "base.svg"),
         ("stage2Svg", "evolution-stage2.svg"),

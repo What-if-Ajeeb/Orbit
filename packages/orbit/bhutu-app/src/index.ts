@@ -8,7 +8,7 @@ import { OrbitTools } from '@/engine/harness/plugins/orbit-tools';
 
 /**
  * Standalone plugin factory: mounts Orbit's five spine plugins. The in-app
- * boot (`src/lib/harness/spine/boot.tsx`) already mounts the same plugins.
+ * boot (`src/engine/harness/spine/boot.tsx`) already mounts the same plugins.
  */
 export async function OrbitApp(ctx: Context): Promise<void> {
   await ctx.use(OrbitSession);

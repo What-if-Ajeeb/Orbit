@@ -77,7 +77,7 @@
           "microphonePermission": "ORBIT uses the microphone for voice input in chat."
         }
       ],
-      "./plugins/withLocalhostCleartext.js",
+      "./config-plugins/withLocalhostCleartext.js",
       "expo-asset",
       [
         "expo-build-properties",

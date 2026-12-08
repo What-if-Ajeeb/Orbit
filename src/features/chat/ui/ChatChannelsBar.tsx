@@ -12,12 +12,7 @@ import {
   Text,
 } from 'react-native';
 
-import { ChannelActionsSheet } from '@/features/channels';
-import { ChannelEditorSheet } from '@/features/channels';
-import { ChannelGlyph } from '@/features/channels';
-import { ChannelPluginSheet } from '@/features/channels';
-import { useChannelPlugins } from '@/features/channels';
-import { useChannels } from '@/features/channels';
+import { ChannelActionsSheet , ChannelEditorSheet , ChannelGlyph , ChannelPluginSheet , useChannelPlugins , useChannels } from '@/features/channels';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { useReducedMotion } from '@/shared/hooks/useReducedMotion';
 import { useEntrance, usePressScale, usePulse } from '@/shared/hooks/useMotion';

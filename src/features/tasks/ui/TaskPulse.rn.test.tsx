@@ -75,7 +75,7 @@ jest.mock('@/engine/monitoring/pulse-data', () => ({
   refreshPulseBrief: (...args: unknown[]) => mockRefreshPulseBrief(...args),
 }));
 
-const { TaskPulse } = require('@/features/tasks/ui/TaskPulse') as typeof import('@/features/tasks/ui/TaskPulse');
+const { TaskPulse } = require('./TaskPulse') as typeof import('./TaskPulse');
 
 function settings(overrides: Partial<MonitorSettings> = {}): MonitorSettings {
   return {
