@@ -3,9 +3,9 @@ name: Android
 # Orbit Android pipeline (Expo SDK 58 / RN 0.88)
 #
 # Triggers:
-#   - push main / PR   → build + CI artifacts only
-#   - push tag v*      → build + publish GitHub Release (tag must match app version)
-#   - workflow_dispatch → artifact-only unless publish_release is checked
+#   - push main / PR   → debug APK artifact only
+#   - push tag v*      → debug APK + release APK/AAB, then publish GitHub Release
+#   - workflow_dispatch → debug APK only unless publish_release is checked
 #
 # Publishing a release is as simple as:
 #   git tag -a v1.10.6 -m "Orbit v1.10.6" && git push origin v1.10.6
@@ -293,6 +293,8 @@ jobs:
           ./gradlew assembleDebug --no-daemon
 
       - name: Build release APK + AAB
+        # Only when a release will be published: normal runs ship the debug APK.
+        if: steps.release.outputs.publish == 'true'
         run: |
           set -euo pipefail
           cd android
@@ -304,10 +306,15 @@ jobs:
           set -euo pipefail
           mkdir -p artifacts
           cp android/app/build/outputs/apk/debug/app-debug.apk artifacts/ORBIT-debug.apk
-          cp android/app/build/outputs/apk/release/app-release.apk artifacts/ORBIT-release.apk
-          cp android/app/build/outputs/bundle/release/app-release.aab artifacts/ORBIT-release.aab
+          files=(ORBIT-debug.apk)
 
-          for f in ORBIT-debug.apk ORBIT-release.apk ORBIT-release.aab; do
+          if [ "${{ steps.release.outputs.publish }}" = "true" ]; then
+            cp android/app/build/outputs/apk/release/app-release.apk artifacts/ORBIT-release.apk
+            cp android/app/build/outputs/bundle/release/app-release.aab artifacts/ORBIT-release.aab
+            files+=(ORBIT-release.apk ORBIT-release.aab)
+          fi
+
+          for f in "${files[@]}"; do
             if [ ! -s "artifacts/$f" ]; then
               echo "::error::Missing or empty: $f"
               exit 1
@@ -316,14 +323,14 @@ jobs:
           done
 
           # The sandbox native core must ship in every Android artifact.
-          for f in ORBIT-debug.apk ORBIT-release.apk ORBIT-release.aab; do
+          for f in "${files[@]}"; do
             if ! unzip -l "artifacts/$f" | grep -q 'liborbit_sandbox_core.so'; then
               echo "::error::$f is missing liborbit_sandbox_core.so"
               exit 1
             fi
           done
 
-          (cd artifacts && sha256sum ORBIT-debug.apk ORBIT-release.apk ORBIT-release.aab > SHA256SUMS.txt)
+          (cd artifacts && sha256sum "${files[@]}" > SHA256SUMS.txt)
 
           {
             echo "commit=$GITHUB_SHA"
