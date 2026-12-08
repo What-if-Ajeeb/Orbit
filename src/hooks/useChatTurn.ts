@@ -6,7 +6,7 @@ import { runAgent, type AgentResult } from '@/engine/ai/agent';
 import { userContentWithAttachmentFallback } from '@/engine/ai/attachment-content';
 import type { LlmAttachment } from '@/engine/ai/types';
 import { isAiConfigured, loadAiSettings, type AiSettings } from '@/engine/ai/settings';
-import { shareArtifactFile } from '@/lib/artifacts/export';
+import { shareArtifactFile } from '@/engine/artifacts/export';
 import {
   dropHeldTaskCompletions,
   holdTaskCompletions,

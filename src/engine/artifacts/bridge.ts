@@ -1,7 +1,7 @@
 import {
   ARTIFACT_KV_KEY_MAX_CHARS,
   ARTIFACT_KV_VALUE_MAX_CHARS,
-} from './types';
+} from '@/engine/artifacts/types';
 
 const SOURCE = 'orbit-artifact';
 const MAX_BRIDGE_MESSAGE_LENGTH = 500;

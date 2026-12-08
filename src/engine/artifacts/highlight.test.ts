@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { highlightCodeLine } from './highlight';
+import { highlightCodeLine } from '@/engine/artifacts/highlight';
 
 describe('artifact code highlighting', () => {
   it('marks keywords, numbers and capitalized types', () => {

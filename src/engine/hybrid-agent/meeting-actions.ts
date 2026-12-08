@@ -4,7 +4,7 @@ import {
   formatCalendarEventWhen,
   searchCalendarEvents,
   type CalendarEvent,
-} from '@/lib/calendar';
+} from '@/engine/calendar/calendar';
 import { parseTaskText } from '@/shared/utils/dates';
 
 import type { HybridCapabilityCall, HybridIntent } from '@/engine/hybrid-agent/types';

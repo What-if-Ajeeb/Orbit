@@ -71,8 +71,8 @@ const mocks = vi.hoisted(() => ({
   trashList: vi.fn(),
 }));
 
-vi.mock('@/lib/artifacts', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/lib/artifacts')>();
+vi.mock('@/engine/artifacts/index', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/engine/artifacts/index')>();
 
   class ArtifactStore {
     constructor(private db: SQLiteDatabase) {}

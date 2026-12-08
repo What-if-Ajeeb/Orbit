@@ -6,7 +6,7 @@ export type {
   ArtifactSummary,
   ArtifactType,
   ArtifactVersion,
-} from './types';
+} from '@/engine/artifacts/types';
 export {
   ARTIFACT_CONTENT_MAX,
   ARTIFACT_KV_KEY_MAX_CHARS,
@@ -17,16 +17,16 @@ export {
   artifactTypeLabel,
   isArtifactType,
   newArtifactId,
-} from './types';
-export { ArtifactStore, applyExactEdits, type ArtifactEdit, type CreateArtifactInput } from './store';
+} from '@/engine/artifacts/types';
+export { ArtifactStore, applyExactEdits, type ArtifactEdit, type CreateArtifactInput } from '@/engine/artifacts/store';
 export {
   ARTIFACT_STORAGE_BRIDGE_JS,
   buildStorageReplyScript,
   parseArtifactBridgeMessage,
   type ArtifactBridgeMessage,
   type ArtifactStorageReply,
-} from './bridge';
-export { escapeHtml, markdownToHtml, sanitizeUrl } from './markdown';
+} from '@/engine/artifacts/bridge';
+export { escapeHtml, markdownToHtml, sanitizeUrl } from '@/engine/artifacts/markdown';
 export {
   artifactExtension,
   artifactFileName,
@@ -35,8 +35,8 @@ export {
   shareArtifactFile,
   type ArtifactExportInput,
   type PreparedArtifactFile,
-} from './export';
-export { highlightCodeLine, type CodeToken, type CodeTokenKind } from './highlight';
+} from '@/engine/artifacts/export';
+export { highlightCodeLine, type CodeToken, type CodeTokenKind } from '@/engine/artifacts/highlight';
 export {
   ARTIFACT_CDNJS_HOST,
   ARTIFACT_CSP,
@@ -46,4 +46,4 @@ export {
   injectCsp,
   type PreviewOptions,
   type PreviewTheme,
-} from './preview';
+} from '@/engine/artifacts/preview';

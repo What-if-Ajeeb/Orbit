@@ -1,5 +1,5 @@
 import { AGENT_ACTION_PROJECT_ID } from '@/engine/agent-actions/service';
-import { ArtifactStore } from '@/lib/artifacts';
+import { ArtifactStore } from '@/engine/artifacts/index';
 import { getChatStore } from '@/lib/chat';
 import { MASTER_AGENT } from '@/engine/permissions/agents';
 import { redactSecrets } from '@/engine/permissions/redact';

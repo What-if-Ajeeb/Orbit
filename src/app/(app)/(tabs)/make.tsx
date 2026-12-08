@@ -1,4 +1,4 @@
-import { ArtifactsBrowser } from '@/components/artifacts/ArtifactsBrowser';
+import { ArtifactsBrowser } from '@/features/artifacts';
 import { MakeStarters } from '@/features/make';
 
 /**

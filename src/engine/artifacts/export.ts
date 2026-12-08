@@ -1,4 +1,4 @@
-import type { ArtifactType } from './types';
+import type { ArtifactType } from '@/engine/artifacts/types';
 
 /**
  * Helpers for exporting an artifact as a real file. Native modules are loaded

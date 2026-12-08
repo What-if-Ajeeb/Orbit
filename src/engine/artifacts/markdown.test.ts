@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { escapeHtml, markdownToHtml, sanitizeUrl } from './markdown';
+import { escapeHtml, markdownToHtml, sanitizeUrl } from '@/engine/artifacts/markdown';
 
 describe('markdown artifact rendering', () => {
   it('escapes raw HTML before applying any markdown', () => {

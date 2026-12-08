@@ -13,13 +13,13 @@ import {
   searchCalendarEvents,
   updateCalendarEvent,
   type CalendarEvent,
-} from '@/lib/calendar';
-import { importCalendarIcs, prepareCalendarIcsExport } from '@/lib/calendar-ics';
+} from '@/engine/calendar/calendar';
+import { importCalendarIcs, prepareCalendarIcsExport } from '@/engine/calendar/calendar-ics';
 import {
   isCalendarExportIntent,
   isCalendarIcsAttachment,
   isCalendarImportIntent,
-} from '@/lib/calendar-ics-intent';
+} from '@/engine/calendar/calendar-ics-intent';
 import { addDays, formatDue, parseTaskText, startOfDay } from '@/shared/utils/dates';
 import { completeTask, createTask, listTasks } from '@/lib/tasks';
 import type { LlmAttachment } from '@/engine/ai/types';
@@ -486,7 +486,7 @@ async function importCalendarAttachment(
         const granted = await requestNotificationPermission();
 
         if (granted) {
-          const { rebuildCalendarReminders } = await import('@/lib/calendar-reminders');
+          const { rebuildCalendarReminders } = await import('@/engine/calendar/calendar-reminders');
           await rebuildCalendarReminders(db, userId);
         }
       } catch (error) {

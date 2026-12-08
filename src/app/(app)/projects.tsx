@@ -21,7 +21,7 @@ import { useSession } from '@/platform/auth/context';
 import { useSidebar } from '@/shared/shell/sidebar-context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { useBottomContentInset } from '@/hooks/useBottomContentInset';
-import { artifactTypeLabel, ArtifactStore, type ArtifactSummary } from '@/lib/artifacts';
+import { artifactTypeLabel, ArtifactStore, type ArtifactSummary } from '@/engine/artifacts/index';
 import { getChatStore, type Conversation } from '@/lib/chat';
 import { MASTER_AGENT } from '@/engine/permissions/index';
 import { listTasks, type Task } from '@/lib/tasks';

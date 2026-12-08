@@ -4,7 +4,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { migrateDbIfNeeded } from '@/platform/database/db';
 import { openTestDatabase } from '@/testing/node-sqlite';
-import { createCalendarEvent, searchCalendarEvents } from '@/lib/calendar';
+import { createCalendarEvent, searchCalendarEvents } from '@/engine/calendar/calendar';
 import { runLocalAgent } from '@/engine/ai/local-agent';
 import { ORBIT_SHORT_GREETING } from '@/lib/orbit-greeting';
 
@@ -20,7 +20,7 @@ vi.mock('@/lib/buddy/rewards', () => ({
   rewardTaskComplete: vi.fn(async () => undefined),
 }));
 
-vi.mock('@/lib/calendar-reminders', () => ({
+vi.mock('@/engine/calendar/calendar-reminders', () => ({
   rebuildCalendarReminders: vi.fn(async () => undefined),
 }));
 

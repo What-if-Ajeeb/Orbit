@@ -6,7 +6,7 @@ import {
   artifactMimeType,
   prepareArtifactExport,
   shareArtifactFile,
-} from './export';
+} from '@/engine/artifacts/export';
 
 interface MockDir {
   segments: unknown[];

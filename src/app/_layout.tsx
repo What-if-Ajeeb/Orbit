@@ -183,7 +183,7 @@ function CalendarReminderRecovery() {
       running = true;
 
       try {
-        const { rebuildCalendarReminders } = await import('@/lib/calendar-reminders');
+        const { rebuildCalendarReminders } = await import('@/engine/calendar/calendar-reminders');
 
         if (cancelled) return;
         await rebuildCalendarReminders(db, userId);

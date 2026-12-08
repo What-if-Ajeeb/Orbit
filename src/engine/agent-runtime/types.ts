@@ -2,7 +2,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import type { AgentIdentity } from '@/engine/permissions/types';
 import type { ToolExecutionEvent } from '@/lib/chat-store';
-import type { ArtifactRef } from '@/lib/artifacts/types';
+import type { ArtifactRef } from '@/engine/artifacts/types';
 import type { LlmAttachment } from '@/engine/ai/types';
 import type { HybridTaskState } from '@/engine/hybrid-agent/types';
 import type { MainChannelIndexEntry } from '@/lib/channels/prompt';

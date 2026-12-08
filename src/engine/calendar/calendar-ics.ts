@@ -22,7 +22,7 @@ import {
   zonedDateTimeToUtcMs,
   type CalendarEvent,
   type CreateCalendarEventInput,
-} from './calendar';
+} from '@/engine/calendar/calendar';
 
 const MINUTE_MS = 60 * 1000;
 

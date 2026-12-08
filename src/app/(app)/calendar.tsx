@@ -22,7 +22,7 @@ import {
   formatCalendarEventWhen,
   searchCalendarEvents,
   type CalendarEvent,
-} from '@/lib/calendar';
+} from '@/engine/calendar/calendar';
 import { radius, spacing } from '@/shared/theme/theme';
 
 const WINDOW_PAST_MS = CALENDAR_DAY_MS;

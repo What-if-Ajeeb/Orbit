@@ -1,4 +1,4 @@
-import type { ArtifactType } from '@/lib/artifacts/index';
+import type { ArtifactType } from '@/engine/artifacts/index';
 
 /**
  * Starter deliverables shown in Make. A template is only a starting point:

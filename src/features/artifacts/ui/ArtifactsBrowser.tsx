@@ -33,7 +33,7 @@ import {
   type ArtifactFilter,
   type ArtifactSummary,
   type ArtifactType,
-} from '@/lib/artifacts';
+} from '@/engine/artifacts/index';
 import { formatDateTime } from '@/shared/utils/dates';
 import { haptic } from '@/platform/haptics/haptics';
 import { animateNextLayout } from '@/shared/utils/layout-animation';

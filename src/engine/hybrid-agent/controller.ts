@@ -14,7 +14,7 @@ import {
   isCalendarExportIntent,
   isCalendarIcsAttachment,
   isCalendarImportIntent,
-} from '@/lib/calendar-ics-intent';
+} from '@/engine/calendar/calendar-ics-intent';
 import { hasOrbitGreeting } from '@/lib/orbit-greeting';
 import { agentToolRegistry, listAgentTools } from '@/engine/ai/tools';
 import type { LlmMessage } from '@/engine/ai/types';
@@ -427,7 +427,7 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
   const stateIsBlocked = (): boolean => (runtimeState.value as HybridTaskState) === 'BLOCKED';
   const toolEvents: ToolExecutionEvent[] = [];
   const traces: string[] = [];
-  const artifactRefs = new Map<string, import('@/lib/artifacts/types').ArtifactRef>();
+  const artifactRefs = new Map<string, import('@/engine/artifacts/types').ArtifactRef>();
   const runtimeCalls: RuntimeToolCall[] = [];
   let manifests: SkillManifest[] = [];
   let catalog: CapabilityDescriptor[] = [];

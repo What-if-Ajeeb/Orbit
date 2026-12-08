@@ -4,8 +4,8 @@ import {
   ARTIFACT_STORAGE_BRIDGE_JS,
   buildStorageReplyScript,
   parseArtifactBridgeMessage,
-} from './bridge';
-import { ARTIFACT_KV_KEY_MAX_CHARS, ARTIFACT_KV_VALUE_MAX_CHARS } from './types';
+} from '@/engine/artifacts/bridge';
+import { ARTIFACT_KV_KEY_MAX_CHARS, ARTIFACT_KV_VALUE_MAX_CHARS } from '@/engine/artifacts/types';
 
 describe('artifact bridge messages', () => {
   it('keeps the existing error message shape', () => {

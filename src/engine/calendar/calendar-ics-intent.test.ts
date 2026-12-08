@@ -6,7 +6,7 @@ import {
   isCalendarImportIntent,
   isIcsFileName,
   isIcsMimeType,
-} from './calendar-ics-intent';
+} from '@/engine/calendar/calendar-ics-intent';
 
 describe('calendar file detection', () => {
   it('recognizes calendar MIME types and extensions', () => {

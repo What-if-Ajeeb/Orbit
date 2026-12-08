@@ -5,7 +5,7 @@ import type {
   RuntimeToolCall,
   RuntimeTurnResult,
 } from '@/engine/agent-runtime/types';
-import type { ArtifactRef } from '@/lib/artifacts/types';
+import type { ArtifactRef } from '@/engine/artifacts/types';
 import type { StatusOverviewChips } from '@/lib/channels/status';
 import type { ToolExecutionEvent } from '@/lib/chat-store';
 import type { HybridTaskState } from '@/engine/hybrid-agent/types';

@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { shareArtifactFile } from '../artifacts/export';
+import { shareArtifactFile } from '@/engine/artifacts/export';
 import type { UserBuddy } from './types';
 import { buddyCardFileName, shareBuddyCard } from './share';
 
-vi.mock('../artifacts/export', () => ({
+vi.mock('@/engine/artifacts/export', () => ({
   shareArtifactFile: vi.fn(async () => undefined),
 }));
 

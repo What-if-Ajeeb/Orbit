@@ -1,7 +1,7 @@
 import {
   cancelCalendarEventReminder,
   syncCalendarEventReminder,
-} from '@/lib/calendar-reminders';
+} from '@/engine/calendar/calendar-reminders';
 import {
   CalendarError,
   addDaysToDateKey,
@@ -18,7 +18,7 @@ import {
   timeZoneDateKey,
   updateCalendarEvent,
   type CalendarEvent,
-} from '@/lib/calendar';
+} from '@/engine/calendar/calendar';
 import { toolFail, toolOk, type AgentTool } from '@/engine/ai/tool-registry';
 
 function asString(value: unknown): string {

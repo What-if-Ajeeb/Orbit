@@ -15,7 +15,7 @@ import {
   type ArtifactSummary,
   type ArtifactType,
   type ArtifactVersion,
-} from './types';
+} from '@/engine/artifacts/types';
 
 type ArtifactRow = {
   id: string;

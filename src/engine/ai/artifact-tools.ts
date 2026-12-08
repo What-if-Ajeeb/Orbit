@@ -1,5 +1,5 @@
-import { ArtifactStore } from '@/lib/artifacts/store';
-import { isArtifactType, type ArtifactRef, type ArtifactType } from '@/lib/artifacts/types';
+import { ArtifactStore } from '@/engine/artifacts/store';
+import { isArtifactType, type ArtifactRef, type ArtifactType } from '@/engine/artifacts/types';
 import { toolFail, toolOk, type AgentTool } from '@/engine/ai/tool-registry';
 
 /** Longest content artifact_read returns to the model. */

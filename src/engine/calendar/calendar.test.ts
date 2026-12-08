@@ -19,7 +19,7 @@ import {
   utcStartToDateKey,
   zonedDateTimeToUtcMs,
   type CalendarEvent,
-} from './calendar';
+} from '@/engine/calendar/calendar';
 
 type TestDb = ReturnType<typeof openTestDatabase>;
 

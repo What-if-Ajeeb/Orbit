@@ -1,4 +1,4 @@
-import { ArtifactsBrowser } from '@/components/artifacts/ArtifactsBrowser';
+import { ArtifactsBrowser } from '@/features/artifacts';
 
 /** Library of artifacts the agent has created for this user. */
 export default function ArtifactsScreen() {

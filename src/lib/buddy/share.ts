@@ -6,7 +6,7 @@
  * chat messages or progression values are included.
  */
 
-import { shareArtifactFile } from '../artifacts/export';
+import { shareArtifactFile } from '@/engine/artifacts/export';
 import type { UserBuddy } from './types';
 
 export function buddyCardFileName(buddy: UserBuddy): string {

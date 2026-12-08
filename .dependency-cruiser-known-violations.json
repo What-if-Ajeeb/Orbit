@@ -57,6 +57,20 @@
   },
   {
     "type": "dependency",
+    "from": "src/engine/artifacts/export.ts",
+    "to": "node_modules/react-native/types_generated/index.d.ts",
+    "unresolvedTo": "react-native",
+    "dependencyTypes": [
+      "npm",
+      "dynamic-import"
+    ],
+    "rule": {
+      "severity": "warn",
+      "name": "engine-has-no-react"
+    }
+  },
+  {
+    "type": "dependency",
     "from": "src/engine/harness/spine/boot.tsx",
     "to": "node_modules/react/index.js",
     "unresolvedTo": "react",
@@ -211,20 +225,6 @@
   },
   {
     "type": "dependency",
-    "from": "src/lib/artifacts/export.ts",
-    "to": "node_modules/react-native/types_generated/index.d.ts",
-    "unresolvedTo": "react-native",
-    "dependencyTypes": [
-      "npm",
-      "dynamic-import"
-    ],
-    "rule": {
-      "severity": "warn",
-      "name": "LEGACY-engine-no-react"
-    }
-  },
-  {
-    "type": "dependency",
     "from": "src/lib/bottom-navigation-storage.ts",
     "to": "node_modules/react-native/types_generated/index.d.ts",
     "unresolvedTo": "react-native",
@@ -298,23 +298,6 @@
     "from": "src/hooks/useBottomContentInset.ts",
     "to": "src/context/navigation-footer.tsx",
     "unresolvedTo": "@/context/navigation-footer",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "warn",
-      "name": "LEGACY-shared-no-outside"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/hooks/useChatTurn.ts",
-    "to": "src/lib/artifacts/export.ts",
-    "unresolvedTo": "@/lib/artifacts/export",
     "dependencyTypes": [
       "aliased",
       "aliased-tsconfig",

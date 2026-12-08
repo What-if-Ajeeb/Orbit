@@ -4,8 +4,8 @@ import { File } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 
 import type { LlmAttachment } from '@/engine/ai/types';
-import { CALENDAR_ICS_MAX_CHARS } from './calendar-ics';
-import { isCalendarIcsAttachment } from './calendar-ics-intent';
+import { CALENDAR_ICS_MAX_CHARS } from '@/engine/calendar/calendar-ics';
+import { isCalendarIcsAttachment } from '@/engine/calendar/calendar-ics-intent';
 import type { ChatAttachment } from './chat';
 import { redactSecrets } from '@/engine/permissions/redact';
 

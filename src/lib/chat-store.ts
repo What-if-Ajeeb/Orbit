@@ -2,7 +2,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { runInTransaction } from '@/platform/database/db-transaction';
 import { rewardChatMessage } from './buddy/rewards';
-import { isArtifactType, type ArtifactRef, type ArtifactType } from './artifacts/types';
+import { isArtifactType, type ArtifactRef, type ArtifactType } from '@/engine/artifacts/types';
 import type { AgentTaskVerification } from '@/engine/agent-runtime/types';
 
 export type ChatRole = 'user' | 'assistant';

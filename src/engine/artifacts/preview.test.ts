@@ -8,7 +8,7 @@ import {
   buildPreviewDocument,
   injectCsp,
   type PreviewTheme,
-} from './preview';
+} from '@/engine/artifacts/preview';
 
 const theme = {
   isLight: false,

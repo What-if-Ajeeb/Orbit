@@ -1,4 +1,4 @@
-import { artifactTypeLabel, isArtifactType } from '@/lib/artifacts/types';
+import { artifactTypeLabel, isArtifactType } from '@/engine/artifacts/types';
 
 /** Human labels for artifact operations shown while a tool call is running. */
 const ARTIFACT_LABELS: Record<string, string> = {

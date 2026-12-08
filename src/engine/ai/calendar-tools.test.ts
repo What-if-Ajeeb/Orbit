@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { migrateDbIfNeeded } from '@/platform/database/db';
 import { openTestDatabase } from '@/testing/node-sqlite';
-import { searchCalendarEvents } from '@/lib/calendar';
+import { searchCalendarEvents } from '@/engine/calendar/calendar';
 
 import { CALENDAR_TOOLS } from '@/engine/ai/calendar-tools';
 

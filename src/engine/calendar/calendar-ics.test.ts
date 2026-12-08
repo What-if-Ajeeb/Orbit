@@ -8,14 +8,14 @@ import {
   getDeviceTimeZone,
   getCalendarEvent,
   zonedDateTimeToUtcMs,
-} from './calendar';
+} from '@/engine/calendar/calendar';
 import {
   buildCalendarIcs,
   escapeIcsText,
   foldIcsLine,
   importCalendarIcs,
   prepareCalendarIcsExport,
-} from './calendar-ics';
+} from '@/engine/calendar/calendar-ics';
 
 const mocks = vi.hoisted(() => ({
   writes: [] as string[],

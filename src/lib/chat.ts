@@ -6,7 +6,7 @@ import {
   type ChatRole,
   type ChatStore,
 } from './chat-store';
-import type { ArtifactRef } from './artifacts/types';
+import type { ArtifactRef } from '@/engine/artifacts/types';
 
 export type {
   ChatAttachment,
@@ -22,7 +22,7 @@ export type {
   ToolExecutionStatus,
   WelcomeTrigger,
 } from './chat-store';
-export type { ArtifactRef } from './artifacts/types';
+export type { ArtifactRef } from '@/engine/artifacts/types';
 export { createSqliteChatStore, escapeLikePattern } from './chat-store';
 
 /**

@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
 
-import type { CalendarEvent } from './calendar';
+import type { CalendarEvent } from '@/engine/calendar/calendar';
 import type { Task } from './tasks';
 
 export const REMINDER_CHANNEL_ID = 'reminders';

@@ -41,11 +41,11 @@ import {
   type ArtifactDetail,
   type ArtifactStorageReply,
   type CodeTokenKind,
-} from '@/lib/artifacts';
+} from '@/engine/artifacts/index';
 import {
   ARTIFACT_ERROR_BRIDGE_JS,
   buildPreviewDocument,
-} from '@/lib/artifacts/preview';
+} from '@/engine/artifacts/preview';
 import { loadAiSettings } from '@/engine/ai/settings';
 import { formatDateTime } from '@/shared/utils/dates';
 import { fonts, radius, spacing } from '@/shared/theme/theme';

@@ -8,11 +8,11 @@ import {
   dateKeyToUtcStart,
   getCalendarEvent,
   updateCalendarEvent,
-} from './calendar';
+} from '@/engine/calendar/calendar';
 import {
   rebuildCalendarReminders,
   syncCalendarEventReminder,
-} from './calendar-reminders';
+} from '@/engine/calendar/calendar-reminders';
 
 const mocks = vi.hoisted(() => ({
   requestNotificationPermission: vi.fn(async () => true),
@@ -21,7 +21,7 @@ const mocks = vi.hoisted(() => ({
   getScheduledReminderIds: vi.fn(async () => new Set<string>()),
 }));
 
-vi.mock('./notifications', () => mocks);
+vi.mock('@/lib/notifications', () => mocks);
 
 type TestDb = ReturnType<typeof openTestDatabase>;
 

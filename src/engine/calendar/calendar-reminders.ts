@@ -10,7 +10,7 @@ import {
   type CalendarEvent,
   type CalendarOccurrence,
   type CalendarOccurrenceExpansion,
-} from './calendar';
+} from '@/engine/calendar/calendar';
 import { runInTransaction } from '@/platform/database/db-transaction';
 
 const MINUTE_MS = 60 * 1000;
@@ -117,7 +117,7 @@ export async function syncCalendarEventReminder(
     return event;
   }
 
-  const notifications = await import('./notifications');
+  const notifications = await import('@/lib/notifications');
 
   if (event.notificationId) {
     await notifications.cancelCalendarReminder(event.notificationId);
@@ -151,7 +151,7 @@ export async function cancelCalendarEventReminder(
     return;
   }
 
-  const notifications = await import('./notifications');
+  const notifications = await import('@/lib/notifications');
   await notifications.cancelCalendarReminder(notificationId);
 }
 
@@ -171,7 +171,7 @@ export async function rebuildCalendarReminders(
     return;
   }
 
-  const notifications = await import('./notifications');
+  const notifications = await import('@/lib/notifications');
   const scheduled = await notifications.getScheduledReminderIds();
 
   for (const event of events) {

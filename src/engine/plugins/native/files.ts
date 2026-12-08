@@ -3,7 +3,7 @@ import {
   ARTIFACT_TITLE_MAX,
   ArtifactStore,
   isArtifactType,
-} from '@/lib/artifacts';
+} from '@/engine/artifacts/index';
 import { SafetyTrash } from '@/engine/safety/trash';
 
 import { seedPluginManifest } from '@/engine/plugins/manifest-seed';

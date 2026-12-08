@@ -1,7 +1,7 @@
 import type { AppColors } from '@/shared/theme/theme';
 
-import { escapeHtml, markdownToHtml } from './markdown';
-import type { ArtifactType } from './types';
+import { escapeHtml, markdownToHtml } from '@/engine/artifacts/markdown';
+import type { ArtifactType } from '@/engine/artifacts/types';
 
 /**
  * Content Security Policy injected by the app as the first element of

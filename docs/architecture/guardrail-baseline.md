@@ -71,3 +71,13 @@ is an inversion (logic), not a move:
 
 No other new violation appeared; the remaining baseline entries are the
 pre-existing cycles and legacy-layout edges.
+
+## Additions after Phase 2d slices
+
+- `engine/artifacts/export.ts` imports `Share` from `react-native` dynamically.
+  Pre-existing (it lived in `src/lib` before), listed as engine debt; the fix is to
+  move the sharing adapter to `platform/`.
+
+- `engine/calendar/*` and `engine/agent-runtime/workflows.ts` were reclassified from
+  features after the boundary check found engine consumers. They add no new
+  violation class beyond the entries above.

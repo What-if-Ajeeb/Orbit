@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import { artifactTestDb } from '@/testing/artifact-db';
 
-import { ArtifactStore, applyExactEdits } from './store';
+import { ArtifactStore, applyExactEdits } from '@/engine/artifacts/store';
 import {
   ARTIFACT_CONTENT_MAX,
   ARTIFACT_KV_KEY_MAX_CHARS,
   ARTIFACT_KV_TOTAL_MAX_CHARS,
   ARTIFACT_KV_VALUE_MAX_CHARS,
-} from './types';
+} from '@/engine/artifacts/types';
 
 describe('applyExactEdits', () => {
   it('applies ordered, unique replacements', () => {

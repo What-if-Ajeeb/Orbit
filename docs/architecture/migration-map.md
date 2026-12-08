@@ -945,3 +945,23 @@ immediately exposed two engine modules (`agent-runtime/scheduler.ts`,
 are engine domain logic, so the file moved to `engine/agent-runtime/workflows.ts`
 and the empty feature slice was removed. The `/workflows` route stays UI in `app/`.
 Lesson applied: classify by actual imports, not by the feature's name.
+
+### Phase 2d: calendar correction
+
+`calendar`, `calendar-ics`, `calendar-ics-intent` and `calendar-reminders` were planned
+as `features/calendar/state/`, but `engine/ai/calendar-tools.ts` imports the domain
+(`@/lib/calendar`, `@/lib/calendar-reminders`). Engine may not depend on a feature, so
+they moved to `engine/calendar/` (+ tests). The calendar UI route stays in `app/`
+until the route-slimming pass.
+
+Pattern confirmed across workflows and calendar: a domain module consumed by engine
+tools is engine, even when a feature of the same name exists. Feature slices hold
+UI, hooks and view state.
+
+### Phase 2d: artifacts
+
+`src/lib/artifacts/*` moved to `engine/artifacts/` (engine tools, the turn finalizer and
+task types consume it). `ArtifactsBrowser.tsx` moved to `features/artifacts/ui/` with an
+`index.ts`; the `/artifacts` and `/make` routes import it through the slice API.
+`engine/artifacts/export.ts` keeps a dynamic `react-native` Share import, recorded in the
+guardrail baseline as platform-adapter debt.

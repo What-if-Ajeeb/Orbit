@@ -14,7 +14,7 @@ import {
 import { FormError } from '@/shared/ui/FormError';
 import { useSession } from '@/platform/auth/context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
-import { ArtifactStore, artifactTypeLabel } from '@/lib/artifacts';
+import { ArtifactStore, artifactTypeLabel } from '@/engine/artifacts/index';
 import { MAKE_TEMPLATES, type MakeTemplate } from '@/features/make/state/templates';
 import { fonts, radius, spacing } from '@/shared/theme/theme';
 

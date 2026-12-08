@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { ARTIFACT_CONTENT_MAX, isArtifactType } from '@/lib/artifacts/types';
+import { ARTIFACT_CONTENT_MAX, isArtifactType } from '@/engine/artifacts/types';
 import { MAKE_TEMPLATES, getMakeTemplate } from '@/features/make/state/templates';
 
 const FIXED_DATE = new Date(2026, 11, 2, 12, 0, 0);
