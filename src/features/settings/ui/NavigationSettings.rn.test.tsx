@@ -2,7 +2,7 @@
 import React from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 
-import NavigationSettingsScreen from '@/app/(app)/settings/navigation';
+import NavigationSettingsScreen from '@/features/settings/ui/NavigationSettingsScreen';
 
 jest.setTimeout(30000);
 
