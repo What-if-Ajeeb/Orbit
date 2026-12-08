@@ -2,7 +2,7 @@
 import React from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 
-import { TabletContextPanel } from './TabletContextPanel';
+import { TabletContextPanel } from '@/features/navigation/ui/TabletContextPanel';
 
 jest.setTimeout(30000);
 

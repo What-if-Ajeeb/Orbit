@@ -3,8 +3,8 @@ import { type PropsWithChildren } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { TabletContextPanel } from '@/components/TabletContextPanel';
-import { TabletSidebar } from '@/components/TabletSidebar';
+import { TabletContextPanel } from '@/features/navigation/ui/TabletContextPanel';
+import { TabletSidebar } from '@/features/navigation/ui/TabletSidebar';
 import { useTabletLayout } from '@/platform/layout/tablet-layout-context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { layout, radius, spacing } from '@/shared/theme/theme';

@@ -3,7 +3,7 @@ import React from 'react';
 import { View } from 'react-native';
 import { act, fireEvent, render } from '@testing-library/react-native';
 
-import { TabletShell } from './TabletShell';
+import { TabletShell } from '@/features/navigation/ui/TabletShell';
 
 jest.setTimeout(30000);
 
@@ -45,7 +45,7 @@ jest.mock('@/platform/layout/tablet-layout-context', () => ({
   }),
 }));
 
-jest.mock('@/components/TabletSidebar', () => {
+jest.mock('@/features/navigation/ui/TabletSidebar', () => {
   const ReactModule = require('react');
 
   return {
@@ -54,7 +54,7 @@ jest.mock('@/components/TabletSidebar', () => {
   };
 });
 
-jest.mock('@/components/TabletContextPanel', () => {
+jest.mock('@/features/navigation/ui/TabletContextPanel', () => {
   const ReactModule = require('react');
 
   return {

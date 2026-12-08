@@ -3,7 +3,7 @@ import React from 'react';
 import { Alert, Animated } from 'react-native';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 
-import { AppSidebar, getInitials, PRIMARY_NAV_ITEMS, SidebarContent } from './AppSidebar';
+import { AppSidebar, getInitials, PRIMARY_NAV_ITEMS, SidebarContent } from '@/features/navigation/ui/AppSidebar';
 
 const mockClose = jest.fn();
 const mockOpen = jest.fn();

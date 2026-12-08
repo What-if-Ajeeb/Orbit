@@ -2,9 +2,9 @@
 import React from 'react';
 import { render } from '@testing-library/react-native';
 
-import { NavigationFooterProvider } from '@/context/navigation-footer';
+import { NavigationFooterProvider } from '@/features/navigation/state/navigation-footer';
 
-import { NavigationFooter } from './NavigationFooter';
+import { NavigationFooter } from '@/features/navigation/ui/NavigationFooter';
 
 let mockPathname = '/tasks';
 let mockSearchParams: Record<string, string> = {};
@@ -106,7 +106,7 @@ jest.mock('expo-router', () => ({
   useGlobalSearchParams: () => mockSearchParams,
 }));
 
-jest.mock('@/context/bottom-navigation', () => ({
+jest.mock('@/features/navigation/state/bottom-navigation-context', () => ({
   useBottomNavigation: () => ({ slots: mockSlots }),
 }));
 

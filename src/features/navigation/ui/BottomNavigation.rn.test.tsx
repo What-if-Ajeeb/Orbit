@@ -10,7 +10,7 @@ import {
   BottomNavigation,
   BottomNavigationBar,
   bottomNavReserve,
-} from './BottomNavigation';
+} from '@/features/navigation/ui/BottomNavigation';
 
 // First render starts the navigation entrance animation; cold module startup is
 // slower on CI than the default 5s.
@@ -119,7 +119,7 @@ jest.mock('expo-router', () => ({
   usePathname: () => '/chat',
 }));
 
-jest.mock('@/context/bottom-navigation', () => ({
+jest.mock('@/features/navigation/state/bottom-navigation-context', () => ({
   useBottomNavigation: () => ({ slots: mockSlots }),
 }));
 

@@ -70,7 +70,7 @@ jest.mock('@/shared/theme/context', () => {
   };
 });
 
-jest.mock('@/context/bottom-navigation', () => ({
+jest.mock('@/features/navigation/state/bottom-navigation-context', () => ({
   useBottomNavigation: (...args: unknown[]) => mockUseBottomNavigation(...args),
 }));
 

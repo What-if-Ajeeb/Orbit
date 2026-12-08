@@ -1,6 +1,6 @@
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useNavigationFooter } from '@/context/navigation-footer';
+import { useNavigationFooter } from '@/features/navigation';
 import { spacing } from '@/shared/theme/theme';
 
 /**

@@ -2,9 +2,9 @@ import { createContext, useContext, useMemo, type PropsWithChildren } from 'reac
 import { useGlobalSearchParams, usePathname } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { bottomNavReserve } from '@/components/BottomNavigation';
+import { bottomNavReserve } from '@/features/navigation/ui/BottomNavigation';
 import { useTabletLayout } from '@/platform/layout/tablet-layout-context';
-import { isBottomNavRoute, type BottomNavChatParams } from '@/lib/bottom-navigation';
+import { isBottomNavRoute, type BottomNavChatParams } from '@/features/navigation/state/bottom-navigation';
 
 type NavigationFooterContextValue = {
   /** Whether the shared floating footer is currently mounted. */

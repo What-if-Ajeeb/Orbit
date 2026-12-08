@@ -5,7 +5,7 @@ import {
   loadBottomNavIds,
   normalizeStoredNavIds,
   saveBottomNavIds,
-} from './bottom-navigation-storage';
+} from '@/features/navigation/state/bottom-navigation-storage';
 
 vi.mock('react-native', () => ({ Platform: { OS: 'web' } }));
 

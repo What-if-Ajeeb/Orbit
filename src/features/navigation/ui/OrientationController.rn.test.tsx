@@ -1,7 +1,7 @@
 import React from 'react';
 import { render, waitFor } from '@testing-library/react-native';
 
-import { OrientationController } from './OrientationController';
+import { OrientationController } from '@/features/navigation/ui/OrientationController';
 
 const mockLockAsync = jest.fn(async () => undefined);
 const mockUnlockAsync = jest.fn(async () => undefined);

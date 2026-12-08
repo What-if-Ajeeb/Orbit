@@ -5,7 +5,7 @@ import { render } from '@testing-library/react-native';
 
 import { layout, spacing } from '@/shared/theme/theme';
 
-import { TabletSidebar } from './TabletSidebar';
+import { TabletSidebar } from '@/features/navigation/ui/TabletSidebar';
 
 const EXPECTED_RAIL_WIDTH = layout.touchTarget + 8 + spacing.sm * 2;
 
@@ -49,7 +49,7 @@ jest.mock('@/platform/layout/tablet-layout-context', () => ({
   }),
 }));
 
-jest.mock('@/components/AppSidebar', () => {
+jest.mock('@/features/navigation/ui/AppSidebar', () => {
   const ReactModule = require('react');
   const { View: MockView } = require('react-native');
 
