@@ -16,7 +16,7 @@ import { AppState } from 'react-native';
 import { FatalErrorBoundary } from '@/platform/observability/ui/FatalErrorBoundary';
 import { FatalErrorScreen } from '@/platform/observability/ui/FatalErrorScreen';
 import { SessionProvider, useSession } from '@/platform/auth/context';
-import { OnboardingProvider, useOnboarding } from '@/context/onboarding';
+import { OnboardingProvider, useOnboarding } from '@/features/onboarding';
 import { ThemeProvider, useAppTheme } from '@/shared/theme/context';
 import { PaperThemeBridge } from '@/shared/ui/PaperThemeBridge';
 import { DATABASE_NAME, migrateDbIfNeeded } from '@/platform/database/db';

@@ -1,11 +1,11 @@
-import { OnboardingPage } from './OnboardingPage';
-import { OrbitGlow, OrbitHero } from './OrbitIllustration';
+import { OnboardingPage } from '@/features/onboarding/ui/OnboardingPage';
+import { OrbitGlow, OrbitHero } from '@/features/onboarding/ui/OrbitIllustration';
 import {
   ActionPlanPreview,
   ControlPreview,
   InsightCards,
   ProactivePreview,
-} from './OnboardingPreviews';
+} from '@/features/onboarding/ui/OnboardingPreviews';
 
 export function WelcomePage() {
   return (

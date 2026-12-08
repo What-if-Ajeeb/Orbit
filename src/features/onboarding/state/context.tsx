@@ -13,7 +13,7 @@ import {
   loadOnboardingFlag,
   persistOnboardingCompletion,
   resolveOnboardingState,
-} from '@/lib/onboarding';
+} from '@/features/onboarding/state/onboarding';
 
 type OnboardingContextValue = {
   /** True once the user has finished the current onboarding version. */

@@ -110,7 +110,7 @@ import {
 } from '@/lib/project-scopes';
 import type { ActivityRecord } from '@/engine/safety/types';
 import { useVoiceInput } from '@/platform/voice/voice-input';
-import { WELCOME_POLICY, ensureWelcomeMessage } from '@/lib/welcome';
+import { WELCOME_POLICY, ensureWelcomeMessage } from '@/features/chat';
 import { fonts, layout, radius, spacing } from '@/shared/theme/theme';
 
 export type TaskDetailAction = {

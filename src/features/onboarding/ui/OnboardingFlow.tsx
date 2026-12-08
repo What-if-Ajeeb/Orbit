@@ -3,11 +3,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, BackHandler, Easing } from 'react-native';
 
 import { useSession } from '@/platform/auth/context';
-import { useOnboarding } from '@/context/onboarding';
+import { useOnboarding } from '@/features/onboarding/state/context';
 import { useReducedMotion } from '@/shared/hooks/useReducedMotion';
-import { ONBOARDING_STEP_COUNT } from '@/lib/onboarding';
+import { ONBOARDING_STEP_COUNT } from '@/features/onboarding/state/onboarding';
 
-import { OnboardingContainer } from './OnboardingContainer';
+import { OnboardingContainer } from '@/features/onboarding/ui/OnboardingContainer';
 import {
   ActionPage,
   ControlPage,
@@ -15,7 +15,7 @@ import {
   ReadyPage,
   UnderstandPage,
   WelcomePage,
-} from './OnboardingPages';
+} from '@/features/onboarding/ui/OnboardingPages';
 
 const PAGES = [
   WelcomePage,

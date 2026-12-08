@@ -7,9 +7,9 @@ import { Brand } from '@/shared/ui/Brand';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { fonts, layout, radius, spacing, typography } from '@/shared/theme/theme';
 
-import { OnboardingBackdrop } from './OnboardingBackdrop';
-import { OnboardingNavigation } from './OnboardingNavigation';
-import { OnboardingProgress } from './OnboardingProgress';
+import { OnboardingBackdrop } from '@/features/onboarding/ui/OnboardingBackdrop';
+import { OnboardingNavigation } from '@/features/onboarding/ui/OnboardingNavigation';
+import { OnboardingProgress } from '@/features/onboarding/ui/OnboardingProgress';
 
 type OnboardingContainerProps = PropsWithChildren<{
   step: number;

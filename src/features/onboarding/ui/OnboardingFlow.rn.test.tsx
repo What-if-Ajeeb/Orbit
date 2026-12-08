@@ -2,7 +2,7 @@
 import React from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 
-import { OnboardingFlow } from './OnboardingFlow';
+import { OnboardingFlow } from '@/features/onboarding/ui/OnboardingFlow';
 
 // Rendering the full six-page flow is heavier than the average component test,
 // and the first case pays the cold-start cost in the full suite.
@@ -50,7 +50,7 @@ jest.mock('@/platform/auth/context', () => ({
   useSession: () => ({ user: null, isLoading: false }),
 }));
 
-jest.mock('@/context/onboarding', () => ({
+jest.mock('@/features/onboarding/state/context', () => ({
   useOnboarding: () => ({ completed: false, isLoading: false, complete: mockComplete }),
 }));
 
