@@ -13,37 +13,37 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Button } from '@/components/Button';
-import { EmptyState } from '@/components/EmptyState';
-import { FormError } from '@/components/FormError';
-import { GlassBackdrop } from '@/components/GlassBackdrop';
-import { GlassView } from '@/components/GlassView';
-import { ScreenHeader } from '@/components/ScreenHeader';
+import { Button } from '@/shared/ui/Button';
+import { EmptyState } from '@/shared/ui/EmptyState';
+import { FormError } from '@/shared/ui/FormError';
+import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
+import { GlassView } from '@/shared/ui/GlassView';
+import { ScreenHeader } from '@/shared/ui/ScreenHeader';
 import { SettingsNavRow } from '@/components/SettingsNavRow';
 import { SettingsSection } from '@/components/SettingsSection';
 import { SidebarButton } from '@/components/SidebarButton';
-import { StatusPill, type StatusTone } from '@/components/StatusPill';
+import { StatusPill, type StatusTone } from '@/shared/ui/StatusPill';
 import { usePluginActions } from '@/components/plugins/usePluginActions';
-import { useSession } from '@/context/auth';
+import { useSession } from '@/platform/auth/context';
 import { usePluginSnapshot } from '@/context/plugins';
-import { useSidebar } from '@/context/sidebar';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import { listAgentConfigs } from '@/lib/agent-settings';
-import { connectionLabel, connectionScopes, listGoogleConnectionStates } from '@/lib/connections/google';
+import { useSidebar } from '@/shared/shell/sidebar-context';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import { listAgentConfigs } from '@/engine/agent-runtime/agent-settings';
+import { connectionLabel, connectionScopes, listGoogleConnectionStates } from '@/platform/connections/google';
 import {
   listSlackConnectionStates,
   slackConnectionLabel,
   slackConnectionScopes,
-} from '@/lib/connections/slack';
-import { CONNECTION_IDS, type ConnectionId } from '@/lib/connections/types';
-import { RISK_META, permissionManager } from '@/lib/permissions';
+} from '@/platform/connections/slack';
+import { CONNECTION_IDS, type ConnectionId } from '@/platform/connections/types';
+import { RISK_META, permissionManager } from '@/engine/permissions/index';
 import type {
   PermissionDenialRecord,
   PermissionGrantRecord,
   PermissionPreferenceRecord,
-} from '@/lib/permissions';
-import { policyEngine, waitForPolicyHydration } from '@/lib/policy';
-import { radius, spacing, typography } from '@/theme';
+} from '@/engine/permissions/index';
+import { policyEngine, waitForPolicyHydration } from '@/engine/ai/policy';
+import { radius, spacing, typography } from '@/shared/theme/theme';
 
 function preferenceKey(
   preference: Pick<

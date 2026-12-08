@@ -1,11 +1,11 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import { useEntrance, usePressScale, usePulse } from '@/hooks/useMotion';
-import type { AgentTask } from '@/lib/agent-runtime/types';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import { useEntrance, usePressScale, usePulse } from '@/shared/hooks/useMotion';
+import type { AgentTask } from '@/engine/agent-runtime/types';
 import { describeAgentTask, statusLabel, toneForStatus, type TaskTone } from '@/lib/task-workspace';
-import { radius, spacing } from '@/theme';
+import { radius, spacing } from '@/shared/theme/theme';
 
 type Props = {
   task: AgentTask;

@@ -1,12 +1,12 @@
 import { useCallback, useState } from 'react';
 
 import { usePluginPlatform } from '@/context/plugins';
-import { pluginApprovalService } from '@/lib/plugins/approvals';
+import { pluginApprovalService } from '@/engine/plugins/approvals';
 import {
   MissingPluginPermissionsError,
   PLUGIN_PERMISSION_META,
-} from '@/lib/plugins/permissions';
-import type { PluginPermission } from '@/lib/plugins/types';
+} from '@/engine/plugins/permissions';
+import type { PluginPermission } from '@/engine/plugins/types';
 
 function messageOf(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;

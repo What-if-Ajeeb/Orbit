@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { useStyles, type AppTheme } from '@/context/theme';
+import { useStyles, type AppTheme } from '@/shared/theme/context';
 import type { ChatTurnFailure } from '@/lib/chat-turn';
-import { layout, radius, spacing } from '@/theme';
+import { layout, radius, spacing } from '@/shared/theme/theme';
 
 type TurnFailureProps = {
   failure: ChatTurnFailure;

@@ -1,13 +1,13 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-import { loadAiSettings, saveAiSettings, type AiSettings } from './ai/settings';
-import { loadAgentConfig, saveAgentConfig } from './agent-settings';
+import { loadAiSettings, saveAiSettings, type AiSettings } from '@/engine/ai/settings';
+import { loadAgentConfig, saveAgentConfig } from '@/engine/agent-runtime/agent-settings';
 import {
   getDefaultSkill,
   SkillStore,
   WEB_SEARCH_SKILL_ID,
   WEB_SEARCH_TOOL_NAME,
-} from './skills';
+} from '@/engine/skills/skills';
 
 /**
  * Chat-facing preference write. Web Search is a built-in skill plus one agent

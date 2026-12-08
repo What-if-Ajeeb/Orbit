@@ -11,7 +11,7 @@ import {
 } from 'react';
 import { AccessibilityInfo } from 'react-native';
 
-import { useSession } from '@/context/auth';
+import { useSession } from '@/platform/auth/context';
 import { getBuddyCharacterProfile } from '@/lib/buddy/characters/profiles';
 import { BuddyCooldowns } from '@/lib/buddy/engine/cooldowns';
 import { resolveReaction, type ReactionDecision } from '@/lib/buddy/engine/reactionEngine';

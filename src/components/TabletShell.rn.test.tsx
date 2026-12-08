@@ -24,7 +24,7 @@ jest.mock('@expo/vector-icons/Ionicons', () => {
   };
 });
 
-jest.mock('@/context/theme', () => {
+jest.mock('@/shared/theme/context', () => {
   const colors = { background: '#000', surface: '#111', border: '#333', accent: '#f80', accentSoft: '#421' };
 
   return {
@@ -37,7 +37,7 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 24, right: 24 }),
 }));
 
-jest.mock('@/context/tablet-layout', () => ({
+jest.mock('@/platform/layout/tablet-layout-context', () => ({
   useTabletLayout: () => ({
     layout: mockLayout,
     contextPanelOpen: mockLayout.contextPanelOpen,

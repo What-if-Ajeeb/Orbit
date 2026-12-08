@@ -11,31 +11,31 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Button } from '@/components/Button';
-import { FormError } from '@/components/FormError';
-import { GlassBackdrop } from '@/components/GlassBackdrop';
-import { GlassView } from '@/components/GlassView';
+import { Button } from '@/shared/ui/Button';
+import { FormError } from '@/shared/ui/FormError';
+import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
+import { GlassView } from '@/shared/ui/GlassView';
 import { McpServersCard } from '@/components/McpServersCard';
-import { ScreenHeader } from '@/components/ScreenHeader';
+import { ScreenHeader } from '@/shared/ui/ScreenHeader';
 import { SidebarButton } from '@/components/SidebarButton';
-import { Skeleton } from '@/components/Skeleton';
-import { useSession } from '@/context/auth';
-import { useSidebar } from '@/context/sidebar';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import { listConnectionActions } from '@/lib/connections/api';
+import { Skeleton } from '@/shared/ui/Skeleton';
+import { useSession } from '@/platform/auth/context';
+import { useSidebar } from '@/shared/shell/sidebar-context';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import { listConnectionActions } from '@/platform/connections/api';
 import {
   connectGoogle,
   disconnectGoogle,
   listGoogleConnectionStates,
   sanitizeConnectionMessage,
-} from '@/lib/connections/google';
+} from '@/platform/connections/google';
 import {
   connectSlack,
   disconnectSlack,
   listSlackConnectionStates,
-} from '@/lib/connections/slack';
-import type { ConnectionId, ConnectionState, ConnectionStatus } from '@/lib/connections/types';
-import { layout, radius, spacing } from '@/theme';
+} from '@/platform/connections/slack';
+import type { ConnectionId, ConnectionState, ConnectionStatus } from '@/platform/connections/types';
+import { layout, radius, spacing } from '@/shared/theme/theme';
 
 const STATUS_LABEL: Record<ConnectionStatus, string> = {
   not_configured: 'Setup needed',

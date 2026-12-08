@@ -14,12 +14,12 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Button } from '@/components/Button';
-import { FormError } from '@/components/FormError';
-import { TextField } from '@/components/TextField';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import { pairCompanion, type PairedDeviceRecord } from '@/lib/permissions';
-import { radius, spacing } from '@/theme';
+import { Button } from '@/shared/ui/Button';
+import { FormError } from '@/shared/ui/FormError';
+import { TextField } from '@/shared/ui/TextField';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import { pairCompanion, type PairedDeviceRecord } from '@/engine/permissions/index';
+import { radius, spacing } from '@/shared/theme/theme';
 
 type CompanionPairingModalProps = {
   visible: boolean;

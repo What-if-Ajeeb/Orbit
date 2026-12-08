@@ -24,10 +24,10 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { FormError } from '@/components/FormError';
-import { Skeleton } from '@/components/Skeleton';
-import { useSession } from '@/context/auth';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { FormError } from '@/shared/ui/FormError';
+import { Skeleton } from '@/shared/ui/Skeleton';
+import { useSession } from '@/platform/auth/context';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import {
   ArtifactStore,
   ARTIFACT_CONTENT_MAX,
@@ -41,14 +41,14 @@ import {
   type ArtifactDetail,
   type ArtifactStorageReply,
   type CodeTokenKind,
-} from '@/lib/artifacts';
+} from '@/engine/artifacts/index';
 import {
   ARTIFACT_ERROR_BRIDGE_JS,
   buildPreviewDocument,
-} from '@/lib/artifacts/preview';
-import { loadAiSettings } from '@/lib/ai/settings';
-import { formatDateTime } from '@/lib/dates';
-import { fonts, radius, spacing } from '@/theme';
+} from '@/engine/artifacts/preview';
+import { loadAiSettings } from '@/engine/ai/settings';
+import { formatDateTime } from '@/shared/utils/dates';
+import { fonts, radius, spacing } from '@/shared/theme/theme';
 
 type ViewerTab = 'preview' | 'code';
 

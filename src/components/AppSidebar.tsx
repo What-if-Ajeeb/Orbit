@@ -19,14 +19,14 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Brand } from '@/components/Brand';
+import { Brand } from '@/shared/ui/Brand';
 import { ChannelsSection } from '@/components/channels/ChannelsSection';
-import { useSession } from '@/context/auth';
+import { useSession } from '@/platform/auth/context';
 import { usePluginSnapshot } from '@/context/plugins';
-import { useSidebar } from '@/context/sidebar';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { useSidebar } from '@/shared/shell/sidebar-context';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { getChatStore, type Conversation } from '@/lib/chat';
-import { fonts, layout, motion, radius, spacing, typography } from '@/theme';
+import { fonts, layout, motion, radius, spacing, typography } from '@/shared/theme/theme';
 
 type NavItem = {
   label: string;
@@ -502,7 +502,10 @@ export function AppSidebar() {
   const openResponder = useMemo(
     () =>
       PanResponder.create({
-        onStartShouldSetPanResponder: (_event, gesture) => !isOpen && gesture.x0 <= 28,
+        // Never claim a touch on start: this 24px strip sits above every
+        // screen, so claiming on start would swallow taps meant for the UI
+        // underneath. A horizontal move still claims the gesture.
+        onStartShouldSetPanResponder: () => false,
         onMoveShouldSetPanResponder: (_event, gesture) =>
           !isOpen && gesture.dx > 8 && Math.abs(gesture.dx) > Math.abs(gesture.dy),
         onPanResponderMove: (_event, gesture) => {

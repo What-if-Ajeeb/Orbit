@@ -13,26 +13,26 @@ import {
   View,
 } from 'react-native';
 
-import { Button } from '@/components/Button';
-import { FormError } from '@/components/FormError';
-import { GlassView } from '@/components/GlassView';
-import { Skeleton } from '@/components/Skeleton';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import { formatRelativeTime } from '@/lib/monitoring/log';
+import { Button } from '@/shared/ui/Button';
+import { FormError } from '@/shared/ui/FormError';
+import { GlassView } from '@/shared/ui/GlassView';
+import { Skeleton } from '@/shared/ui/Skeleton';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import { formatRelativeTime } from '@/engine/monitoring/log';
 import {
   loadPulseSnapshot,
   refreshPulseBrief,
   type PulseSnapshot,
-} from '@/lib/monitoring/pulse-data';
-import { isWithinQuietHours, localDayKey } from '@/lib/monitoring/rules';
+} from '@/engine/monitoring/pulse-data';
+import { isWithinQuietHours, localDayKey } from '@/engine/monitoring/rules';
 import type {
   BriefGroup,
   BriefItem,
   MonitorSource,
   MonitorSourceStatus,
   StoredBrief,
-} from '@/lib/monitoring/types';
-import { fonts, radius, spacing, typography } from '@/theme';
+} from '@/engine/monitoring/types';
+import { fonts, radius, spacing, typography } from '@/shared/theme/theme';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 

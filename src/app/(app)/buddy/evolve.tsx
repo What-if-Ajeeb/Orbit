@@ -14,10 +14,10 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BuddyAvatar } from '@/components/buddy/BuddyAvatar';
-import { GlassBackdrop } from '@/components/GlassBackdrop';
-import { GlassView } from '@/components/GlassView';
-import { useSession } from '@/context/auth';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
+import { GlassView } from '@/shared/ui/GlassView';
+import { useSession } from '@/platform/auth/context';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import {
   canEvolveTo,
   getForm,
@@ -26,7 +26,7 @@ import {
   tryEvolve,
   type UserBuddy,
 } from '@/lib/buddy';
-import { radius, spacing } from '@/theme';
+import { radius, spacing } from '@/shared/theme/theme';
 
 export default function EvolveScreen() {
   const { colors } = useAppTheme();
@@ -58,7 +58,9 @@ export default function EvolveScreen() {
   }, [db, id, user]);
 
   useEffect(() => {
-    void load();
+    void load().catch((error: unknown) => {
+      console.warn('Could not load evolution data.', error);
+    });
   }, [load]);
 
   async function handleEvolve(targetFormId: string) {

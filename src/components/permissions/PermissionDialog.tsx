@@ -14,10 +14,10 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Brand } from '@/components/Brand';
-import { Button } from '@/components/Button';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import { formatRelative } from '@/lib/dates';
+import { Brand } from '@/shared/ui/Brand';
+import { Button } from '@/shared/ui/Button';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import { formatRelative } from '@/shared/utils/dates';
 import {
   CATEGORY_META,
   RISK_META,
@@ -25,8 +25,8 @@ import {
   type PermissionDecisionOption,
   type PermissionRequestRecord,
   type RiskLevel,
-} from '@/lib/permissions';
-import { radius, spacing } from '@/theme';
+} from '@/engine/permissions/index';
+import { radius, spacing } from '@/shared/theme/theme';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 

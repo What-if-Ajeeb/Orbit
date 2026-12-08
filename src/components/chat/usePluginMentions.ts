@@ -1,11 +1,11 @@
 import { useMemo } from 'react';
 
 import { usePluginSnapshot } from '@/context/plugins';
-import { agentToolRegistry } from '@/lib/ai/tool-registry';
+import { agentToolRegistry } from '@/engine/ai/tool-registry';
 import {
   buildPluginMentionCandidates,
   type PluginMentionCandidate,
-} from '@/lib/plugins/mentions';
+} from '@/engine/plugins/mentions';
 
 /**
  * Installed plugins that can contribute tools to a turn. The snapshot drives

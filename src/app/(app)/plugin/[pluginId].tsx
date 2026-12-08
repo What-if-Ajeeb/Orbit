@@ -13,19 +13,19 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { GlassBackdrop } from '@/components/GlassBackdrop';
-import { GlassView } from '@/components/GlassView';
+import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
+import { GlassView } from '@/shared/ui/GlassView';
 import { PluginSettingsForm } from '@/components/plugins/PluginSettingsForm';
-import { ScreenHeader } from '@/components/ScreenHeader';
+import { ScreenHeader } from '@/shared/ui/ScreenHeader';
 import { SidebarButton } from '@/components/SidebarButton';
 import { useChannels } from '@/context/channels';
 import { usePluginPlatform, usePluginSnapshot } from '@/context/plugins';
-import { useSidebar } from '@/context/sidebar';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import { DIAGNOSTICS_PLUGIN_ID } from '@/lib/plugins/builtins';
-import { PLUGIN_PERMISSION_META } from '@/lib/plugins/permissions';
-import type { PluginNavigationContribution } from '@/lib/plugins/platform';
-import { radius, spacing } from '@/theme';
+import { useSidebar } from '@/shared/shell/sidebar-context';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import { DIAGNOSTICS_PLUGIN_ID } from '@/engine/plugins/builtins';
+import { PLUGIN_PERMISSION_META } from '@/engine/plugins/permissions';
+import type { PluginNavigationContribution } from '@/engine/plugins/platform';
+import { radius, spacing } from '@/shared/theme/theme';
 
 export default function PluginHomeScreen() {
   const params = useLocalSearchParams<{ pluginId?: string; screen?: string }>();

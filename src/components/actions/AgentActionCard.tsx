@@ -13,8 +13,8 @@ import {
   View,
 } from 'react-native';
 
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import { useSession } from '@/context/auth';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import { useSession } from '@/platform/auth/context';
 import {
   approveAction,
   cancelAction,
@@ -24,9 +24,9 @@ import {
   getAgentAction,
   rejectAction,
   requestActionApproval,
-} from '@/lib/agent-actions/service';
-import type { AgentActionRecord, AgentActionStatus } from '@/lib/agent-actions/types';
-import { radius, spacing } from '@/theme';
+} from '@/engine/agent-actions/service';
+import type { AgentActionRecord, AgentActionStatus } from '@/engine/agent-actions/types';
+import { radius, spacing } from '@/shared/theme/theme';
 
 import { EmailCard } from './EmailCard';
 import { MeetingCard } from './MeetingCard';

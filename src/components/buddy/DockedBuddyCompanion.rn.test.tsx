@@ -18,7 +18,7 @@ jest.mock('./BuddyAvatar', () => {
   };
 });
 
-jest.mock('@/context/theme', () => {
+jest.mock('@/shared/theme/context', () => {
   const colors = {
     background: '#fff',
     surface: '#fff',

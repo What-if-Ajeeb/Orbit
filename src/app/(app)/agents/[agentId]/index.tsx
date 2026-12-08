@@ -5,17 +5,17 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AgentChatView } from '@/components/AgentChatView';
-import { AgentChannelsSection } from '@/components/agents/AgentChannelsSection';
-import { EmptyState } from '@/components/EmptyState';
-import { GlassBackdrop } from '@/components/GlassBackdrop';
-import { ScreenHeader } from '@/components/ScreenHeader';
+import { AgentChannelsSection } from '@/features/agents';
+import { EmptyState } from '@/shared/ui/EmptyState';
+import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
+import { ScreenHeader } from '@/shared/ui/ScreenHeader';
 import { SidebarButton } from '@/components/SidebarButton';
-import { useSession } from '@/context/auth';
-import { useSidebar } from '@/context/sidebar';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import { resolveAgentIdentity } from '@/lib/permissions/agents';
-import type { AgentIdentity } from '@/lib/permissions';
-import { spacing } from '@/theme';
+import { useSession } from '@/platform/auth/context';
+import { useSidebar } from '@/shared/shell/sidebar-context';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import { resolveAgentIdentity } from '@/engine/permissions/agents';
+import type { AgentIdentity } from '@/engine/permissions/index';
+import { spacing } from '@/shared/theme/theme';
 
 export default function AgentChatScreen() {
   const { colors } = useAppTheme();
@@ -42,6 +42,9 @@ export default function AgentChatScreen() {
         if (active) {
           setAgent(found);
         }
+      })
+      .catch((error: unknown) => {
+        console.warn('Could not resolve the agent.', error);
       })
       .finally(() => {
         if (active) {

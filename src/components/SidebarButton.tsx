@@ -1,5 +1,5 @@
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import { useTabletLayout } from '@/context/tablet-layout';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import { useTabletLayout } from '@/platform/layout/tablet-layout-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Pressable, StyleSheet, type ViewStyle } from 'react-native';
 

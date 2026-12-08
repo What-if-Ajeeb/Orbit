@@ -1,7 +1,7 @@
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useNavigationFooter } from '@/context/navigation-footer';
-import { spacing } from '@/theme';
+import { spacing } from '@/shared/theme/theme';
 
 /**
  * Bottom padding for scroll/content inside a screen.

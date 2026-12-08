@@ -1,10 +1,10 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import { formatRelative } from '@/lib/dates';
-import type { ActivityRecord, ActivityStatus } from '@/lib/safety/types';
-import { radius, spacing } from '@/theme';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import { formatRelative } from '@/shared/utils/dates';
+import type { ActivityRecord, ActivityStatus } from '@/engine/safety/types';
+import { radius, spacing } from '@/shared/theme/theme';
 
 type Tone = 'accent' | 'success' | 'warning' | 'danger' | 'muted';
 

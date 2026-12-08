@@ -38,11 +38,11 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 
-jest.mock('@/hooks/useReducedMotion', () => ({
+jest.mock('@/shared/hooks/useReducedMotion', () => ({
   useReducedMotion: () => true,
 }));
 
-jest.mock('@/hooks/useMotion', () => ({
+jest.mock('@/shared/hooks/useMotion', () => ({
   useEntrance: () => ({}),
   usePressScale: () => ({
     animatedStyle: {},
@@ -52,7 +52,7 @@ jest.mock('@/hooks/useMotion', () => ({
   usePulse: () => 1,
 }));
 
-jest.mock('@/context/theme', () => {
+jest.mock('@/shared/theme/context', () => {
   const colors = {
     background: '#111',
     surface: '#1a1a1a',

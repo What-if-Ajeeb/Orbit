@@ -11,24 +11,24 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Button } from '@/components/Button';
-import { EmptyState } from '@/components/EmptyState';
-import { GlassBackdrop } from '@/components/GlassBackdrop';
-import { GlassView } from '@/components/GlassView';
-import { ScreenHeader } from '@/components/ScreenHeader';
+import { Button } from '@/shared/ui/Button';
+import { EmptyState } from '@/shared/ui/EmptyState';
+import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
+import { GlassView } from '@/shared/ui/GlassView';
+import { ScreenHeader } from '@/shared/ui/ScreenHeader';
 import { SettingsSection } from '@/components/SettingsSection';
 import { SidebarButton } from '@/components/SidebarButton';
-import { StatusPill, type StatusTone } from '@/components/StatusPill';
+import { StatusPill, type StatusTone } from '@/shared/ui/StatusPill';
 import { AddChannelButton } from '@/components/plugins/AddChannelButton';
 import { usePluginPlatform, usePluginPlatformError, usePluginSnapshot } from '@/context/plugins';
-import { useSidebar } from '@/context/sidebar';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import { PLUGIN_PERMISSION_META } from '@/lib/plugins/permissions';
+import { useSidebar } from '@/shared/shell/sidebar-context';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import { PLUGIN_PERMISSION_META } from '@/engine/plugins/permissions';
 import type {
   PluginSummary,
   PluginTrustLevel,
-} from '@/lib/plugins/types';
-import { layout, radius, spacing, typography } from '@/theme';
+} from '@/engine/plugins/types';
+import { layout, radius, spacing, typography } from '@/shared/theme/theme';
 
 import { SmartPluginActivity } from '@/components/plugins/SmartPluginActivity';
 import { usePluginActions } from '@/components/plugins/usePluginActions';

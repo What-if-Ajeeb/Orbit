@@ -10,28 +10,28 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Button } from '@/components/Button';
-import { FormError } from '@/components/FormError';
-import { GlassBackdrop } from '@/components/GlassBackdrop';
-import { GlassView } from '@/components/GlassView';
-import { ScreenHeader } from '@/components/ScreenHeader';
+import { Button } from '@/shared/ui/Button';
+import { FormError } from '@/shared/ui/FormError';
+import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
+import { GlassView } from '@/shared/ui/GlassView';
+import { ScreenHeader } from '@/shared/ui/ScreenHeader';
 import { SidebarButton } from '@/components/SidebarButton';
-import { Skeleton } from '@/components/Skeleton';
-import { useSession } from '@/context/auth';
-import { useSidebar } from '@/context/sidebar';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { Skeleton } from '@/shared/ui/Skeleton';
+import { useSession } from '@/platform/auth/context';
+import { useSidebar } from '@/shared/shell/sidebar-context';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import {
   connectGoogle,
   listGoogleConnectionStates,
   sanitizeConnectionMessage,
-} from '@/lib/connections/google';
+} from '@/platform/connections/google';
 import {
   connectSlack,
   listSlackConnectionStates,
-} from '@/lib/connections/slack';
-import { listConnectionActions } from '@/lib/connections/api';
-import type { ConnectionId, ConnectionState } from '@/lib/connections/types';
-import { fonts, layout, radius, spacing, typography } from '@/theme';
+} from '@/platform/connections/slack';
+import { listConnectionActions } from '@/platform/connections/api';
+import type { ConnectionId, ConnectionState } from '@/platform/connections/types';
+import { fonts, layout, radius, spacing, typography } from '@/shared/theme/theme';
 
 type AppCard = {
   id: ConnectionId;

@@ -3,9 +3,9 @@ import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SidebarContent } from '@/components/AppSidebar';
-import { useTabletLayout } from '@/context/tablet-layout';
-import { useStyles, type AppTheme } from '@/context/theme';
-import { layout as themeLayout, spacing } from '@/theme';
+import { useTabletLayout } from '@/platform/layout/tablet-layout-context';
+import { useStyles, type AppTheme } from '@/shared/theme/context';
+import { layout as themeLayout, spacing } from '@/shared/theme/theme';
 
 const COLLAPSED_RAIL_WIDTH = themeLayout.touchTarget + 8 + spacing.sm * 2;
 

@@ -5,21 +5,21 @@ import { ActivityIndicator, AppState, StyleSheet, Text, View } from 'react-nativ
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AgentChatView } from '@/components/AgentChatView';
-import { EmptyState } from '@/components/EmptyState';
-import { GlassBackdrop } from '@/components/GlassBackdrop';
+import { EmptyState } from '@/shared/ui/EmptyState';
+import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
 import { SidebarButton } from '@/components/SidebarButton';
 import { ChatChannelsBar } from '@/components/chat/ChatChannelsBar';
 import { useChannelPlugins } from '@/components/channels/useChannelPlugins';
-import { useSession } from '@/context/auth';
+import { useSession } from '@/platform/auth/context';
 import { useChannels } from '@/context/channels';
-import { useSidebar } from '@/context/sidebar';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import { loadAiSettings, isAiConfigured } from '@/lib/ai/settings';
+import { useSidebar } from '@/shared/shell/sidebar-context';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import { loadAiSettings, isAiConfigured } from '@/engine/ai/settings';
 import { ChannelError, getChannelStore, type Channel } from '@/lib/channels';
 import { getChatStore } from '@/lib/chat';
-import { channelOwnerAgent } from '@/lib/permissions/agents';
+import { channelOwnerAgent } from '@/engine/permissions/agents';
 import { ensureWelcomeMessage } from '@/lib/welcome';
-import { spacing, typography } from '@/theme';
+import { spacing, typography } from '@/shared/theme/theme';
 
 type ChannelScreenState =
   | { status: 'loading' }

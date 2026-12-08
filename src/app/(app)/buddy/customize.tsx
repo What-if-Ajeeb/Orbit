@@ -13,10 +13,10 @@ import {
 
 import { BuddyAvatar } from '@/components/buddy/BuddyAvatar';
 import { BuddyDetailHeader } from '@/components/buddy/BuddyDetailHeader';
-import { GlassBackdrop } from '@/components/GlassBackdrop';
-import { GlassView } from '@/components/GlassView';
-import { useSession } from '@/context/auth';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
+import { GlassView } from '@/shared/ui/GlassView';
+import { useSession } from '@/platform/auth/context';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { useRouteBuddy } from '@/hooks/useRouteBuddy';
 import {
   BUDDY_ACCESSORIES,
@@ -25,7 +25,7 @@ import {
   setBuddyNickname,
   type BuddyAccessory,
 } from '@/lib/buddy';
-import { radius, spacing } from '@/theme';
+import { radius, spacing } from '@/shared/theme/theme';
 
 export default function BuddyCustomizeScreen() {
   const { colors } = useAppTheme();

@@ -1,12 +1,12 @@
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { useBump } from '@/hooks/useMotion';
-import { formatDue, isPast } from '@/lib/dates';
+import { useBump } from '@/shared/hooks/useMotion';
+import { formatDue, isPast } from '@/shared/utils/dates';
 import type { Task } from '@/lib/tasks';
-import { radius, spacing } from '@/theme';
+import { radius, spacing } from '@/shared/theme/theme';
 
 
 type TaskItemProps = {

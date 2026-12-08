@@ -1,8 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import { layout, radius, spacing } from '@/theme';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import { layout, radius, spacing } from '@/shared/theme/theme';
 
 type ChatOptionsMenuProps = {
   visible: boolean;

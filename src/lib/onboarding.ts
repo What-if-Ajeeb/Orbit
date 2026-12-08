@@ -1,4 +1,4 @@
-import { getSessionValue, removeSessionValue, setSessionValue } from './session-storage';
+import { getSessionValue, removeSessionValue, setSessionValue } from '@/platform/storage/session-storage';
 
 /**
  * Version the flag so a future flow can use a new key instead of inheriting an

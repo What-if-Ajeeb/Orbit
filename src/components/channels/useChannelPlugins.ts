@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useMemo } from 'react';
 
 import { usePluginSnapshot } from '@/context/plugins';
-import { isInstalledPluginStatus } from '@/lib/plugins/status';
+import { isInstalledPluginStatus } from '@/engine/plugins/status';
 
 export type ChannelPluginOption = {
   id: string;

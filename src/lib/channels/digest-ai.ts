@@ -1,6 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-import { loadMonitorSettings } from '../monitoring/settings';
+import { loadMonitorSettings } from '@/engine/monitoring/settings';
 
 import { getChannelStore } from './store';
 import type { ChannelStatus } from './types';
@@ -20,8 +20,8 @@ async function defaultGenerate(input: {
   systemSummary: string;
 }): Promise<string> {
   const [{ loadAiSettings, isAiConfigured }, { requestCompletion }] = await Promise.all([
-    import('../ai/settings'),
-    import('../ai/providers'),
+    import('@/engine/ai/settings'),
+    import('@/engine/ai/providers'),
   ]);
   const aiSettings = await loadAiSettings();
 

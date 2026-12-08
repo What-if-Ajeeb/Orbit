@@ -10,15 +10,15 @@ import {
   View,
 } from 'react-native';
 
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import { useEntrance, usePressScale } from '@/hooks/useMotion';
-import { haptic } from '@/lib/haptics';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import { useEntrance, usePressScale } from '@/shared/hooks/useMotion';
+import { haptic } from '@/platform/haptics/haptics';
 import {
   TASK_WORKSPACE_TABS,
   type TaskSortMode,
   type TaskWorkspaceTab,
 } from '@/lib/task-workspace';
-import { radius, spacing } from '@/theme';
+import { radius, spacing } from '@/shared/theme/theme';
 
 type Props = {
   tab: TaskWorkspaceTab;

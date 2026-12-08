@@ -5,9 +5,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TabletContextPanel } from '@/components/TabletContextPanel';
 import { TabletSidebar } from '@/components/TabletSidebar';
-import { useTabletLayout } from '@/context/tablet-layout';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import { layout, radius, spacing } from '@/theme';
+import { useTabletLayout } from '@/platform/layout/tablet-layout-context';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import { layout, radius, spacing } from '@/shared/theme/theme';
 
 /**
  * Phones and tablet portrait keep the existing single-column shell. Landscape

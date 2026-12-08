@@ -11,7 +11,7 @@ import {
 } from 'react';
 import { AppState } from 'react-native';
 
-import { useSession } from '@/context/auth';
+import { useSession } from '@/platform/auth/context';
 import {
   getChannelStore,
   type Channel,

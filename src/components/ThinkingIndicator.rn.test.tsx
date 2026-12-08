@@ -3,7 +3,7 @@ import { render } from '@testing-library/react-native';
 
 import { ThinkingIndicator } from './ThinkingIndicator';
 
-jest.mock('@/context/theme', () => {
+jest.mock('@/shared/theme/context', () => {
   const colors = {
     accent: '#f00',
     textMuted: '#aaa',
@@ -23,7 +23,7 @@ jest.mock('@/context/theme', () => {
   };
 });
 
-jest.mock('@/hooks/useReducedMotion', () => ({
+jest.mock('@/shared/hooks/useReducedMotion', () => ({
   useReducedMotion: () => true,
 }));
 

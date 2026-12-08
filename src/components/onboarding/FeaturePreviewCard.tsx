@@ -1,8 +1,8 @@
 import type { LucideIcon } from 'lucide-react-native';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import { radius, spacing } from '@/theme';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import { radius, spacing } from '@/shared/theme/theme';
 
 type FeaturePreviewCardProps = {
   icon: LucideIcon;

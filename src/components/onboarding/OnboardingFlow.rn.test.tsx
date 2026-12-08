@@ -27,8 +27,8 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 
-jest.mock('@/context/theme', () => {
-  const { lightColors, lightGlass, lightGlassShadow } = require('@/theme');
+jest.mock('@/shared/theme/context', () => {
+  const { lightColors, lightGlass, lightGlassShadow } = require('@/shared/theme/theme');
   const theme = {
     colors: lightColors,
     glass: lightGlass,
@@ -46,7 +46,7 @@ jest.mock('@/context/theme', () => {
   };
 });
 
-jest.mock('@/context/auth', () => ({
+jest.mock('@/platform/auth/context', () => ({
   useSession: () => ({ user: null, isLoading: false }),
 }));
 
@@ -54,11 +54,11 @@ jest.mock('@/context/onboarding', () => ({
   useOnboarding: () => ({ completed: false, isLoading: false, complete: mockComplete }),
 }));
 
-jest.mock('@/hooks/useReducedMotion', () => ({
+jest.mock('@/shared/hooks/useReducedMotion', () => ({
   useReducedMotion: () => true,
 }));
 
-jest.mock('@/components/Brand', () => {
+jest.mock('@/shared/ui/Brand', () => {
   const { View } = require('react-native');
   return { Brand: () => <View testID="brand-mark" /> };
 });

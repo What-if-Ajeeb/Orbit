@@ -2,9 +2,9 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import type { ToolExecutionEvent } from '@/lib/chat';
-import { layout, radius, spacing } from '@/theme';
+import { layout, radius, spacing } from '@/shared/theme/theme';
 
 type ToolStatusListProps = {
   events: ToolExecutionEvent[];

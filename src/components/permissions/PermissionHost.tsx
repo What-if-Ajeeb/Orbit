@@ -1,12 +1,12 @@
 import { useCallback, useState, useSyncExternalStore } from 'react';
 
 import { PermissionDialog } from '@/components/permissions/PermissionDialog';
-import { useSession } from '@/context/auth';
+import { useSession } from '@/platform/auth/context';
 import {
   permissionManager,
   type PermissionDecisionOption,
   type PermissionRequestRecord,
-} from '@/lib/permissions';
+} from '@/engine/permissions/index';
 
 const subscribe = (listener: () => void) => permissionManager.subscribe(listener);
 const getSnapshot = () => permissionManager.getState();

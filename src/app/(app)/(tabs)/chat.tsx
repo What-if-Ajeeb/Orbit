@@ -1,6 +1,6 @@
 import { AgentChatView } from '@/components/AgentChatView';
 import { ChatChannelsBar } from '@/components/chat/ChatChannelsBar';
-import { MASTER_AGENT } from '@/lib/permissions/agents';
+import { MASTER_AGENT } from '@/engine/permissions/agents';
 
 /**
  * Chats keeps one continuous master thread plus topic channels. Channels reuse

@@ -3,9 +3,9 @@ import { useEffect, useRef, type PropsWithChildren } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Brand } from '@/components/Brand';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import { fonts, layout, radius, spacing, typography } from '@/theme';
+import { Brand } from '@/shared/ui/Brand';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import { fonts, layout, radius, spacing, typography } from '@/shared/theme/theme';
 
 import { OnboardingBackdrop } from './OnboardingBackdrop';
 import { OnboardingNavigation } from './OnboardingNavigation';

@@ -3,11 +3,11 @@ import * as DocumentPicker from 'expo-document-picker';
 import { File } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 
-import type { LlmAttachment } from './ai/types';
-import { CALENDAR_ICS_MAX_CHARS } from './calendar-ics';
-import { isCalendarIcsAttachment } from './calendar-ics-intent';
+import type { LlmAttachment } from '@/engine/ai/types';
+import { CALENDAR_ICS_MAX_CHARS } from '@/engine/calendar/calendar-ics';
+import { isCalendarIcsAttachment } from '@/engine/calendar/calendar-ics-intent';
 import type { ChatAttachment } from './chat';
-import { redactSecrets } from './permissions/redact';
+import { redactSecrets } from '@/engine/permissions/redact';
 
 export const MAX_ATTACHMENTS = 4;
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;

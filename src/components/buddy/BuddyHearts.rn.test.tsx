@@ -4,11 +4,11 @@ import { render } from '@testing-library/react-native';
 
 let mockReducedMotion = false;
 
-jest.mock('@/hooks/useReducedMotion', () => ({
+jest.mock('@/shared/hooks/useReducedMotion', () => ({
   useReducedMotion: () => mockReducedMotion,
 }));
 
-jest.mock('@/context/theme', () => ({
+jest.mock('@/shared/theme/context', () => ({
   useOptionalAppTheme: () => ({ colors: { accent: '#c65f2e' } }),
 }));
 

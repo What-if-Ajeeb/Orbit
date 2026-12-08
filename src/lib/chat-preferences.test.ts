@@ -1,9 +1,9 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { loadAiSettings } from './ai/settings';
+import { loadAiSettings } from '@/engine/ai/settings';
 import { setWebSearchPreference } from './chat-preferences';
-import { WEB_SEARCH_SKILL_ID, WEB_SEARCH_TOOL_NAME } from './skills';
+import { WEB_SEARCH_SKILL_ID, WEB_SEARCH_TOOL_NAME } from '@/engine/skills/skills';
 
 vi.mock('react-native', () => ({ Platform: { OS: 'web' } }));
 vi.mock('expo-crypto', () => ({ randomUUID: () => 'uuid-1' }));

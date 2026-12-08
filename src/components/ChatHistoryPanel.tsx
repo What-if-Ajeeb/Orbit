@@ -1,4 +1,4 @@
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState } from 'react';
 import {
@@ -15,8 +15,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { Conversation } from '@/lib/chat';
-import { formatRelative } from '@/lib/dates';
-import { radius, spacing } from '@/theme';
+import { formatRelative } from '@/shared/utils/dates';
+import { radius, spacing } from '@/shared/theme/theme';
 
 
 type ChatHistoryPanelProps = {

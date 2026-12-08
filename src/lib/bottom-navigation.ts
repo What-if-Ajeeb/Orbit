@@ -1,6 +1,6 @@
 import type { Href } from 'expo-router';
 
-import type { PluginNavigationContribution } from '@/lib/plugins/platform';
+import type { PluginNavigationContribution } from '@/engine/plugins/platform';
 
 export const BOTTOM_NAV_SLOT_COUNT = 3;
 

@@ -13,9 +13,9 @@ import {
 } from 'react-native';
 
 import { useChannels } from '@/context/channels';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import type { Channel } from '@/lib/channels';
-import { layout, radius, spacing, typography } from '@/theme';
+import { layout, radius, spacing, typography } from '@/shared/theme/theme';
 
 import { ChannelActionsSheet } from './ChannelActionsSheet';
 import { ChannelEditorSheet } from './ChannelEditorSheet';

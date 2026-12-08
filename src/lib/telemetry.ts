@@ -1,5 +1,5 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
-import type { PolicyDecision } from './policy';
+import type { PolicyDecision } from '@/engine/ai/policy';
 
 export type ToolTelemetry = {
   toolName: string;

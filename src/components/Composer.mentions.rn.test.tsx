@@ -3,8 +3,8 @@ import React from 'react';
 import { fireEvent, render } from '@testing-library/react-native';
 
 import { Composer } from '@/components/Composer';
-import type { PluginMentionCandidate } from '@/lib/plugins/mentions';
-import type { VoiceInput } from '@/lib/voice-input';
+import type { PluginMentionCandidate } from '@/engine/plugins/mentions';
+import type { VoiceInput } from '@/platform/voice/voice-input';
 
 jest.setTimeout(30_000);
 
@@ -19,7 +19,7 @@ jest.mock('@expo/vector-icons/Ionicons', () => {
   };
 });
 
-jest.mock('@/context/theme', () => {
+jest.mock('@/shared/theme/context', () => {
   const colors = {
     background: '#fff',
     surface: '#fff',
@@ -50,7 +50,7 @@ jest.mock('@/components/channels/useChannelPlugins', () => ({
   pluginIcon: () => 'extension-puzzle-outline',
 }));
 
-jest.mock('@/hooks/useMotion', () => ({
+jest.mock('@/shared/hooks/useMotion', () => ({
   usePressScale: () => ({
     animatedStyle: {},
     onPressIn: jest.fn(),
@@ -59,7 +59,7 @@ jest.mock('@/hooks/useMotion', () => ({
   usePulse: () => new (require('react-native').Animated.Value)(1),
 }));
 
-jest.mock('@/lib/haptics', () => ({ haptic: jest.fn() }));
+jest.mock('@/platform/haptics/haptics', () => ({ haptic: jest.fn() }));
 
 const voice: VoiceInput = {
   available: false,

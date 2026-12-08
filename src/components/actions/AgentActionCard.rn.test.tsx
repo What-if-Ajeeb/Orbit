@@ -3,14 +3,14 @@ import React from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 
 import { AgentActionCard } from './AgentActionCard';
-import * as actionService from '@/lib/agent-actions/service';
+import * as actionService from '@/engine/agent-actions/service';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 jest.setTimeout(30_000);
 
 const mockPush = jest.fn();
 
-jest.mock('@/lib/agent-actions/service', () => ({
+jest.mock('@/engine/agent-actions/service', () => ({
   getAgentAction: jest.fn(),
   requestActionApproval: jest.fn(),
   approveAction: jest.fn(),
@@ -40,7 +40,7 @@ jest.mock('expo-clipboard', () => ({
   setStringAsync: jest.fn().mockResolvedValue(undefined),
 }));
 
-jest.mock('@/context/auth', () => ({
+jest.mock('@/platform/auth/context', () => ({
   useSession: () => ({ user: { id: 7, name: 'Test User' } }),
 }));
 
@@ -56,7 +56,7 @@ jest.mock('@expo/vector-icons/Ionicons', () => {
   };
 });
 
-jest.mock('@/context/theme', () => {
+jest.mock('@/shared/theme/context', () => {
   const colors = {
     surface: '#111',
     surfaceAlt: '#222',

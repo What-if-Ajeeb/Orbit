@@ -78,6 +78,7 @@ export function RigCharacterAvatar({
   );
 
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const petTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastTap = useRef(0);
   const lastLongPress = useRef(0);
   const pettingRef = useRef(false);
@@ -114,11 +115,14 @@ export function RigCharacterAvatar({
       try {
         const Battery: any = await import('expo-battery');
         const low = await Battery.isLowPowerModeEnabledAsync();
-        if (mounted) setBatterySaver(!!low);
+        // No await between this check and the listener assignment, so an
+        // unmount cannot slip in and leak the subscription.
+        if (!mounted) return;
+        setBatterySaver(!!low);
         powerSub =
-          Battery.addLowPowerModeListener?.(({ lowPowerMode }: { lowPowerMode: boolean }) =>
-            setBatterySaver(!!lowPowerMode)
-          ) ?? null;
+          Battery.addLowPowerModeListener?.(({ lowPowerMode }: { lowPowerMode: boolean }) => {
+            if (mounted) setBatterySaver(!!lowPowerMode);
+          }) ?? null;
       } catch {
         // expo-battery is optional at runtime.
       }
@@ -349,16 +353,27 @@ export function RigCharacterAvatar({
         }
       },
       onPanResponderRelease: () => {
-        if (pettingRef.current) {
-          pettingRef.current = false;
-          setTimeout(() => setAnimState('idle'), 350);
-        }
+        if (!pettingRef.current) return;
+        pettingRef.current = false;
+        if (petTimer.current) clearTimeout(petTimer.current);
+        petTimer.current = setTimeout(() => {
+          petTimer.current = null;
+          setAnimState('idle');
+        }, 350);
       },
       onPanResponderTerminate: () => {
         pettingRef.current = false;
       },
     })
   ).current;
+
+  // The pet-idle delay must not fire after unmount or after a newer interaction.
+  useEffect(
+    () => () => {
+      if (petTimer.current) clearTimeout(petTimer.current);
+    },
+    []
+  );
 
   const parts = useMemo(() => {
     if (!xml || !rig) return null;

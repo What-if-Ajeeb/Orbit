@@ -1,6 +1,6 @@
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { getAppContext, type AppContextResult } from '@/lib/harness/spine/context';
+import { getAppContext, type AppContextResult } from '@/engine/harness/spine/context';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import {
@@ -13,12 +13,12 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { FormError } from '@/components/FormError';
-import { GlassBackdrop } from '@/components/GlassBackdrop';
-import { GlassView } from '@/components/GlassView';
-import { ScreenHeader } from '@/components/ScreenHeader';
+import { FormError } from '@/shared/ui/FormError';
+import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
+import { GlassView } from '@/shared/ui/GlassView';
+import { ScreenHeader } from '@/shared/ui/ScreenHeader';
 import { SidebarButton } from '@/components/SidebarButton';
-import { useSidebar } from '@/context/sidebar';
+import { useSidebar } from '@/shared/shell/sidebar-context';
 import {
   loadHarnessSnapshot,
   refreshMcpTools,
@@ -26,8 +26,8 @@ import {
   type HarnessPluginKind,
   type HarnessPluginState,
   type HarnessSnapshot,
-} from '@/lib/harness';
-import { radius, spacing, type AppColors } from '@/theme';
+} from '@/engine/harness/index';
+import { radius, spacing, type AppColors } from '@/shared/theme/theme';
 
 
 const KIND_ICONS: Record<HarnessPluginKind, keyof typeof Ionicons.glyphMap> = {

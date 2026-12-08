@@ -1,6 +1,6 @@
 // Keep this first: it installs a global error handler before the heavy native
 // modules below are evaluated, so import-time crashes are visible on the phone.
-import { getEarlyStartupErrors } from '@/lib/early-startup-errors';
+import { getEarlyStartupErrors } from '@/platform/observability/early-startup-errors';
 
 import { Inter_400Regular } from '@expo-google-fonts/inter/400Regular';
 import { Inter_500Medium } from '@expo-google-fonts/inter/500Medium';
@@ -13,13 +13,13 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 
-import { FatalErrorBoundary } from '@/components/FatalErrorBoundary';
-import { FatalErrorScreen } from '@/components/FatalErrorScreen';
-import { SessionProvider, useSession } from '@/context/auth';
+import { FatalErrorBoundary } from '@/platform/observability/ui/FatalErrorBoundary';
+import { FatalErrorScreen } from '@/platform/observability/ui/FatalErrorScreen';
+import { SessionProvider, useSession } from '@/platform/auth/context';
 import { OnboardingProvider, useOnboarding } from '@/context/onboarding';
-import { ThemeProvider, useAppTheme } from '@/context/theme';
-import { PaperThemeBridge } from '@/context/paper';
-import { DATABASE_NAME, migrateDbIfNeeded } from '@/lib/db';
+import { ThemeProvider, useAppTheme } from '@/shared/theme/context';
+import { PaperThemeBridge } from '@/shared/ui/PaperThemeBridge';
+import { DATABASE_NAME, migrateDbIfNeeded } from '@/platform/database/db';
 import {
   clearDiagnosticReport,
   clearLaunchMarker,
@@ -31,8 +31,8 @@ import {
   markUiReady,
   reportDiagnostic,
   subscribeUiReady,
-} from '@/lib/diagnostics';
-import { HarnessProvider } from '@/lib/harness/spine/boot';
+} from '@/platform/observability/diagnostics';
+import { HarnessProvider } from '@/engine/harness/spine/boot';
 import { configureNotifications } from '@/lib/notifications';
 
 void SplashScreen.preventAutoHideAsync();
@@ -96,7 +96,7 @@ async function initializeDatabase(db: SQLiteDatabase): Promise<void> {
     markStartupStage('Database ready');
     // Retired Google Calendar tokens and monitor cache are removed in the
     // background; calendar data is now local-only and must not block boot.
-    void import('@/lib/connections/legacy-calendar-cleanup')
+    void import('@/platform/connections/legacy-calendar-cleanup')
       .then(({ cleanupLegacyGoogleCalendar }) => cleanupLegacyGoogleCalendar(db))
       .catch((error: unknown) => {
         reportDiagnostic('Legacy calendar cleanup', error);
@@ -183,7 +183,7 @@ function CalendarReminderRecovery() {
       running = true;
 
       try {
-        const { rebuildCalendarReminders } = await import('@/lib/calendar-reminders');
+        const { rebuildCalendarReminders } = await import('@/engine/calendar/calendar-reminders');
 
         if (cancelled) return;
         await rebuildCalendarReminders(db, userId);
@@ -232,7 +232,7 @@ function AgentRuntimeRecovery() {
       try {
         markStartupStage('Agent recovery import started');
         const { recoverAgentRuntimeOnStartup } = await import(
-          '@/lib/agent-runtime/scheduler'
+          '@/engine/agent-runtime/scheduler'
         );
         if (cancelled) return;
         markStartupStage('Agent recovery running');
@@ -260,7 +260,7 @@ function SandboxLifecycle() {
     return () => {
       void (async () => {
         try {
-          const { disposeMobileSandboxManager } = await import('@/lib/sandbox/manager');
+          const { disposeMobileSandboxManager } = await import('@/engine/sandbox/manager');
           await disposeMobileSandboxManager();
         } catch {
           // The service may already be gone during shutdown; cleanup is best effort.

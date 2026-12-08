@@ -10,14 +10,14 @@ import {
 } from 'react-native';
 
 import { BottomNavigationBar } from '@/components/BottomNavigation';
-import { Button } from '@/components/Button';
+import { Button } from '@/shared/ui/Button';
 import { SettingsFeedback } from '@/components/settings/SettingsFeedback';
 import { SettingsGroup } from '@/components/settings/SettingsGroup';
 import { SettingsScreen } from '@/components/settings/SettingsScreen';
 import { useBottomNavigation } from '@/context/bottom-navigation';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { BOTTOM_NAV_SLOT_COUNT, type BottomNavDestination } from '@/lib/bottom-navigation';
-import { layout, radius, spacing, typography } from '@/theme';
+import { layout, radius, spacing, typography } from '@/shared/theme/theme';
 
 function navIcon(icon: string): keyof typeof Ionicons.glyphMap {
   return icon in Ionicons.glyphMap

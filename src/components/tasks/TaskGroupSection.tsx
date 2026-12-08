@@ -1,9 +1,9 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import type { AgentTask } from '@/lib/agent-runtime/types';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import type { AgentTask } from '@/engine/agent-runtime/types';
 import type { TaskGroup, TaskTone } from '@/lib/task-workspace';
-import { spacing } from '@/theme';
+import { spacing } from '@/shared/theme/theme';
 
 import { AgentTaskRow } from './AgentTaskRow';
 

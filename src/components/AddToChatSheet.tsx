@@ -11,10 +11,10 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { MAX_ATTACHMENTS } from '@/lib/chat-attachments';
 import type { ChatProjectScope } from '@/lib/project-scopes';
-import { fonts, radius, spacing } from '@/theme';
+import { fonts, radius, spacing } from '@/shared/theme/theme';
 
 type AddToChatSheetProps = {
   visible: boolean;

@@ -18,12 +18,12 @@ import { ChannelGlyph } from '@/components/channels/ChannelGlyph';
 import { ChannelPluginSheet } from '@/components/channels/ChannelPluginSheet';
 import { useChannelPlugins } from '@/components/channels/useChannelPlugins';
 import { useChannels } from '@/context/channels';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { useEntrance, usePressScale, usePulse } from '@/hooks/useMotion';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import { useReducedMotion } from '@/shared/hooks/useReducedMotion';
+import { useEntrance, usePressScale, usePulse } from '@/shared/hooks/useMotion';
 import type { Channel } from '@/lib/channels';
-import { haptic } from '@/lib/haptics';
-import { fonts, layout, radius, spacing } from '@/theme';
+import { haptic } from '@/platform/haptics/haptics';
+import { fonts, layout, radius, spacing } from '@/shared/theme/theme';
 
 type ChatChannelsBarProps = {
   /** The channel currently open, or null for the main continuous thread. */

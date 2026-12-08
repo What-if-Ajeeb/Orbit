@@ -4,27 +4,27 @@ import { useCallback, useState, useSyncExternalStore } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Button } from '@/components/Button';
-import { EmptyState } from '@/components/EmptyState';
-import { FormError } from '@/components/FormError';
-import { GlassBackdrop } from '@/components/GlassBackdrop';
-import { GlassView } from '@/components/GlassView';
-import { ScreenHeader } from '@/components/ScreenHeader';
+import { Button } from '@/shared/ui/Button';
+import { EmptyState } from '@/shared/ui/EmptyState';
+import { FormError } from '@/shared/ui/FormError';
+import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
+import { GlassView } from '@/shared/ui/GlassView';
+import { ScreenHeader } from '@/shared/ui/ScreenHeader';
 import { SidebarButton } from '@/components/SidebarButton';
-import { StatusPill, type StatusTone } from '@/components/StatusPill';
-import { useSession } from '@/context/auth';
-import { useSidebar } from '@/context/sidebar';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { StatusPill, type StatusTone } from '@/shared/ui/StatusPill';
+import { useSession } from '@/platform/auth/context';
+import { useSidebar } from '@/shared/shell/sidebar-context';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import {
   CATEGORY_META,
   RISK_META,
   permissionManager,
   type PermissionDecisionOption,
   type PermissionRequestRecord,
-} from '@/lib/permissions';
-import { pluginApprovalService, type PluginApprovalRequest } from '@/lib/plugins/approvals';
-import { PLUGIN_PERMISSION_META } from '@/lib/plugins/permissions';
-import { fonts, radius, spacing, typography } from '@/theme';
+} from '@/engine/permissions/index';
+import { pluginApprovalService, type PluginApprovalRequest } from '@/engine/plugins/approvals';
+import { PLUGIN_PERMISSION_META } from '@/engine/plugins/permissions';
+import { fonts, radius, spacing, typography } from '@/shared/theme/theme';
 
 const subscribePermissions = (listener: () => void) => permissionManager.subscribe(listener);
 const getPermissionSnapshot = () => permissionManager.getState();

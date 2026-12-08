@@ -8,9 +8,9 @@ import {
   Text,
   View,
 } from 'react-native';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { useBottomContentInset } from '@/hooks/useBottomContentInset';
-import { layout, spacing, typography } from '@/theme';
+import { layout, spacing, typography } from '@/shared/theme/theme';
 
 import { SettingsHeader } from './SettingsHeader';
 

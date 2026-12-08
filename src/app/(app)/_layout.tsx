@@ -13,13 +13,13 @@ import { BuddyReactionProvider } from '@/context/buddy-reactions';
 import { BottomNavigationProvider } from '@/context/bottom-navigation';
 import { ChannelsProvider } from '@/context/channels';
 import { NavigationFooterProvider, useNavigationFooter } from '@/context/navigation-footer';
-import { SidebarProvider } from '@/context/sidebar';
+import { SidebarProvider } from '@/shared/shell/sidebar-context';
 import { PluginPlatformProvider } from '@/context/plugins';
-import { TabletLayoutProvider, useTabletLayout } from '@/context/tablet-layout';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import { setOrbitDb } from '@/lib/harness/plugins/orbit-session';
-import { permissionManager } from '@/lib/permissions';
-import { SafetyTrash } from '@/lib/safety/trash';
+import { TabletLayoutProvider, useTabletLayout } from '@/platform/layout/tablet-layout-context';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import { setOrbitDb } from '@/engine/harness/plugins/orbit-session';
+import { permissionManager } from '@/engine/permissions/index';
+import { SafetyTrash } from '@/engine/safety/trash';
 
 function NotificationRedirect() {
   useEffect(() => {

@@ -2,10 +2,10 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Clipboard from 'expo-clipboard';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import { announce } from '@/lib/announcements';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import { announce } from '@/platform/observability/announcements';
 import { parseChatMarkdown, type ChatMarkdownSpan } from '@/lib/chat-markdown';
-import { fonts, radius, spacing } from '@/theme';
+import { fonts, radius, spacing } from '@/shared/theme/theme';
 
 type MarkdownTextProps = {
   content: string;

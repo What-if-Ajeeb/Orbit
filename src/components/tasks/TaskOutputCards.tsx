@@ -4,14 +4,14 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import { useSession } from '@/context/auth';
-import type { AgentTask } from '@/lib/agent-runtime/types';
-import { ArtifactStore } from '@/lib/artifacts/store';
-import { artifactTypeLabel, type ArtifactRef } from '@/lib/artifacts/types';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import { useSession } from '@/platform/auth/context';
+import type { AgentTask } from '@/engine/agent-runtime/types';
+import { ArtifactStore } from '@/engine/artifacts/store';
+import { artifactTypeLabel, type ArtifactRef } from '@/engine/artifacts/types';
 import type { ToolExecutionEvent } from '@/lib/chat';
 import { statusLabel } from '@/lib/task-workspace';
-import { radius, spacing } from '@/theme';
+import { radius, spacing } from '@/shared/theme/theme';
 
 function utf8Length(input: string): number {
   let size = 0;

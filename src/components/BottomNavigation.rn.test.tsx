@@ -2,7 +2,7 @@
 import React from 'react';
 import { act, fireEvent, render } from '@testing-library/react-native';
 
-import { spacing } from '@/theme';
+import { spacing } from '@/shared/theme/theme';
 
 import {
   BOTTOM_NAV_PILL_HEIGHT,
@@ -78,7 +78,7 @@ jest.mock('@expo/vector-icons/Ionicons', () => {
   };
 });
 
-jest.mock('@/context/theme', () => {
+jest.mock('@/shared/theme/context', () => {
   const colors = {
     background: '#000',
     surface: '#111',
@@ -161,6 +161,20 @@ describe('BottomNavigation', () => {
     });
 
     expect(mockNavigate).toHaveBeenCalledWith('/workflows');
+  });
+
+  it('opens each slot’s own destination', async () => {
+    const view = await render(<BottomNavigation />);
+
+    for (const slot of mockSlots) {
+      mockNavigate.mockClear();
+
+      await act(async () => {
+        fireEvent.press(view.getByLabelText(`Open ${slot.destination.label}`));
+      });
+
+      expect(mockNavigate).toHaveBeenCalledWith(slot.destination.href);
+    }
   });
 
   it('renders a floating pill lifted above the bottom safe area', async () => {

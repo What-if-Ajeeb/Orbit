@@ -3,7 +3,7 @@ import React from 'react';
 import { Alert, Animated } from 'react-native';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 
-import { AppSidebar, getInitials, SidebarContent } from './AppSidebar';
+import { AppSidebar, getInitials, PRIMARY_NAV_ITEMS, SidebarContent } from './AppSidebar';
 
 const mockClose = jest.fn();
 const mockOpen = jest.fn();
@@ -99,7 +99,7 @@ jest.mock('@expo/vector-icons/Ionicons', () => {
   };
 });
 
-jest.mock('@/components/Brand', () => {
+jest.mock('@/shared/ui/Brand', () => {
   const ReactModule = require('react');
 
   return {
@@ -107,7 +107,7 @@ jest.mock('@/components/Brand', () => {
   };
 });
 
-jest.mock('@/context/theme', () => {
+jest.mock('@/shared/theme/context', () => {
   const colors = {
     background: '#000',
     surface: '#111',
@@ -134,7 +134,7 @@ jest.mock('@/context/theme', () => {
   };
 });
 
-jest.mock('@/context/auth', () => ({
+jest.mock('@/platform/auth/context', () => ({
   useSession: () => ({
     user: { id: 1, name: 'Ajeeb', email: 'ajeeb@example.com' },
     accounts: [{ id: 1, name: 'Ajeeb', email: 'ajeeb@example.com' }],
@@ -142,7 +142,7 @@ jest.mock('@/context/auth', () => ({
   }),
 }));
 
-jest.mock('@/context/sidebar', () => ({
+jest.mock('@/shared/shell/sidebar-context', () => ({
   useSidebar: () => ({
     isOpen: mockSidebarOpen,
     open: (...args: unknown[]) => mockOpen(...args),
@@ -185,7 +185,7 @@ jest.mock('@/lib/chat', () => ({
   getChatStore: () => mockChatStore,
 }));
 
-jest.mock('@/hooks/useReducedMotion', () => ({
+jest.mock('@/shared/hooks/useReducedMotion', () => ({
   useReducedMotion: () => false,
 }));
 
@@ -331,12 +331,38 @@ describe('AppSidebar', () => {
     expect(mockClose).toHaveBeenCalled();
   });
 
+  it('opens each primary destination from its own row', async () => {
+    const view = await render(<AppSidebar />);
+    await act(async () => {});
+
+    for (const item of PRIMARY_NAV_ITEMS) {
+      mockNavigate.mockClear();
+      await act(async () => {
+        fireEvent.press(view.getByText(item.label));
+      });
+      expect(mockNavigate).toHaveBeenCalledWith(item.href);
+    }
+    view.unmount();
+  });
+
   it('exposes an edge swipe zone while collapsed', async () => {
     mockSidebarOpen = false;
     const view = await render(<AppSidebar />);
     await act(async () => {});
 
     expect(view.getByLabelText('Swipe right to open navigation')).toBeTruthy();
+  });
+
+  it('never claims a touch on start in the edge zone, so taps reach the screen beneath', async () => {
+    mockSidebarOpen = false;
+    const view = await render(<AppSidebar />);
+    await act(async () => {});
+
+    const zone = view.getByLabelText('Swipe right to open navigation');
+
+    // Claiming the responder on start would swallow taps inside the 24px
+    // strip; the swipe must be claimed on move instead.
+    expect(zone.props.onStartShouldSetResponder({})).toBe(false);
   });
 
   it('shows a channels empty state with a New channel action', async () => {

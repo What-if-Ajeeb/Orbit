@@ -7,8 +7,8 @@ import { SettingsFeedback } from '@/components/settings/SettingsFeedback';
 import { SettingsGroup } from '@/components/settings/SettingsGroup';
 import { SettingsRow } from '@/components/settings/SettingsRow';
 import { SettingsScreen } from '@/components/settings/SettingsScreen';
-import { useAppTheme } from '@/context/theme';
-import { loadAiSettings, setArtifactCdnjsAllowed } from '@/lib/ai/settings';
+import { useAppTheme } from '@/shared/theme/context';
+import { loadAiSettings, setArtifactCdnjsAllowed } from '@/engine/ai/settings';
 
 /** Artifact preview options. Network access stays blocked unless explicitly enabled here. */
 export default function ArtifactSettingsScreen() {

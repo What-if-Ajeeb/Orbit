@@ -1,8 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { StyleSheet, Text } from 'react-native';
 
-import { useAppTheme } from '@/context/theme';
-import { fonts } from '@/theme';
+import { useAppTheme } from '@/shared/theme/context';
+import { fonts } from '@/shared/theme/theme';
 
 type ChannelGlyphProps = {
   /** A resolved Ionicons key. Unknown/missing icons fall back to "#". */

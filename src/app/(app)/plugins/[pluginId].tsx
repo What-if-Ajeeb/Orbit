@@ -12,31 +12,31 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { EmptyState } from '@/components/EmptyState';
-import { GlassBackdrop } from '@/components/GlassBackdrop';
-import { GlassView } from '@/components/GlassView';
+import { EmptyState } from '@/shared/ui/EmptyState';
+import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
+import { GlassView } from '@/shared/ui/GlassView';
 import { PluginSettingsForm } from '@/components/plugins/PluginSettingsForm';
 import { usePluginActions } from '@/components/plugins/usePluginActions';
-import { ScreenHeader } from '@/components/ScreenHeader';
+import { ScreenHeader } from '@/shared/ui/ScreenHeader';
 import { SettingsSection } from '@/components/SettingsSection';
 import { SidebarButton } from '@/components/SidebarButton';
-import { StatusPill, type StatusTone } from '@/components/StatusPill';
+import { StatusPill, type StatusTone } from '@/shared/ui/StatusPill';
 import { usePluginSnapshot } from '@/context/plugins';
-import { useSidebar } from '@/context/sidebar';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import { formatRelative } from '@/lib/dates';
+import { useSidebar } from '@/shared/shell/sidebar-context';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import { formatRelative } from '@/shared/utils/dates';
 import {
   PLUGIN_PERMISSION_META,
   isSensitivePermission,
-} from '@/lib/plugins/permissions';
+} from '@/engine/plugins/permissions';
 import type {
   InstallHistoryRecord,
   PermissionAuditRecord,
   PluginPermission,
   PluginSummary,
   PluginTrustLevel,
-} from '@/lib/plugins/types';
-import { radius, spacing, typography } from '@/theme';
+} from '@/engine/plugins/types';
+import { radius, spacing, typography } from '@/shared/theme/theme';
 
 const TRUST_COPY: Record<PluginTrustLevel, string> = {
   official: 'Reviewed and shipped with ORBIT.',

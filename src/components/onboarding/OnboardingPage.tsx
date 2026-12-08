@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 
-import { useStyles, type AppTheme } from '@/context/theme';
-import { fonts, spacing, typography } from '@/theme';
+import { useStyles, type AppTheme } from '@/shared/theme/context';
+import { fonts, spacing, typography } from '@/shared/theme/theme';
 
 type OnboardingPageProps = {
   eyebrow?: string;

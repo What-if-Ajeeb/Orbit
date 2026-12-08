@@ -9,8 +9,8 @@ import {
   View,
 } from 'react-native';
 
-import { useStyles, type AppTheme } from '@/context/theme';
-import { layout, radius, spacing, typography } from '@/theme';
+import { useStyles, type AppTheme } from '@/shared/theme/context';
+import { layout, radius, spacing, typography } from '@/shared/theme/theme';
 
 type ChatRenameDialogProps = {
   visible: boolean;

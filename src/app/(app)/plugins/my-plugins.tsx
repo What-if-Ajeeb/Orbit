@@ -13,17 +13,17 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Button } from '@/components/Button';
-import { EmptyState } from '@/components/EmptyState';
-import { GlassBackdrop } from '@/components/GlassBackdrop';
-import { GlassView } from '@/components/GlassView';
-import { ScreenHeader } from '@/components/ScreenHeader';
+import { Button } from '@/shared/ui/Button';
+import { EmptyState } from '@/shared/ui/EmptyState';
+import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
+import { GlassView } from '@/shared/ui/GlassView';
+import { ScreenHeader } from '@/shared/ui/ScreenHeader';
 import { SettingsSection } from '@/components/SettingsSection';
 import { SidebarButton } from '@/components/SidebarButton';
-import { StatusPill, type StatusTone } from '@/components/StatusPill';
+import { StatusPill, type StatusTone } from '@/shared/ui/StatusPill';
 import { usePluginPlatform, usePluginSnapshot } from '@/context/plugins';
-import { useSidebar } from '@/context/sidebar';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { useSidebar } from '@/shared/shell/sidebar-context';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { useBuilderDrafts } from '@/components/plugins/useBuilderDrafts';
 import { useBuilderLogs } from '@/components/plugins/useBuilderLogs';
 import {
@@ -32,11 +32,11 @@ import {
   exportBuilderManifest,
   prepareBuilderDraftForPublish,
   uninstallBuilderPlugin,
-} from '@/lib/plugins/builder-service';
-import { validateAndBuild, type BuilderDraft } from '@/lib/plugins/builder';
-import type { PluginSummary } from '@/lib/plugins/types';
-import { formatRelative } from '@/lib/dates';
-import { layout, radius, spacing, typography } from '@/theme';
+} from '@/engine/plugins/builder-service';
+import { validateAndBuild, type BuilderDraft } from '@/engine/plugins/builder';
+import type { PluginSummary } from '@/engine/plugins/types';
+import { formatRelative } from '@/shared/utils/dates';
+import { layout, radius, spacing, typography } from '@/shared/theme/theme';
 
 const INSTALLED_STATUSES = new Set([
   'installed',

@@ -1,16 +1,16 @@
-import { useStyles, type AppTheme } from '@/context/theme';
+import { useStyles, type AppTheme } from '@/shared/theme/context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Link, router } from 'expo-router';
 import { useRef, useState } from 'react';
 import { StyleSheet, Text, View, type TextInputInstance } from 'react-native';
 
-import { AuthShell } from '@/components/AuthShell';
-import { Button } from '@/components/Button';
-import { FormError } from '@/components/FormError';
-import { TextField } from '@/components/TextField';
-import { useSession } from '@/context/auth';
-import { MIN_PASSWORD_LENGTH } from '@/lib/auth';
-import { spacing } from '@/theme';
+import { AuthShell } from '@/shared/ui/AuthShell';
+import { Button } from '@/shared/ui/Button';
+import { FormError } from '@/shared/ui/FormError';
+import { TextField } from '@/shared/ui/TextField';
+import { useSession } from '@/platform/auth/context';
+import { MIN_PASSWORD_LENGTH } from '@/platform/auth/auth';
+import { spacing } from '@/shared/theme/theme';
 
 
 export default function SignUpScreen() {

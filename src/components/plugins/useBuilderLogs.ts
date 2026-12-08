@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { usePluginPlatform } from '@/context/plugins';
-import type { BuilderLog } from '@/lib/plugins/builder';
-import { clearBuilderLogs, loadBuilderLogs } from '@/lib/plugins/builder-store';
+import type { BuilderLog } from '@/engine/plugins/builder';
+import { clearBuilderLogs, loadBuilderLogs } from '@/engine/plugins/builder-store';
 
 export type BuilderLogsState = {
   logs: BuilderLog[];
@@ -37,7 +37,9 @@ export function useBuilderLogs(pluginId: string): BuilderLogsState {
   }, [platform.persistence, pluginId]);
 
   useEffect(() => {
-    void reload();
+    void reload().catch((error: unknown) => {
+      console.warn('Could not load builder logs.', error);
+    });
   }, [reload]);
 
   const clear = useCallback(async () => {

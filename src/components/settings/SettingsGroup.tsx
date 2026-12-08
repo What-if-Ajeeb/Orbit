@@ -1,8 +1,8 @@
 import { Children, Fragment, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { useStyles, type AppTheme } from '@/context/theme';
-import { radius, spacing, typography } from '@/theme';
+import { useStyles, type AppTheme } from '@/shared/theme/context';
+import { radius, spacing, typography } from '@/shared/theme/theme';
 
 type SettingsGroupProps = {
   title?: string;

@@ -5,11 +5,11 @@ import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useBottomNavigation } from '@/context/bottom-navigation';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import { useEntrance, usePressScale } from '@/hooks/useMotion';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import { useEntrance, usePressScale } from '@/shared/hooks/useMotion';
 import { isNavPathActive, type BottomNavSlot } from '@/lib/bottom-navigation';
-import { haptic } from '@/lib/haptics';
-import { layout, radius, spacing, typography } from '@/theme';
+import { haptic } from '@/platform/haptics/haptics';
+import { layout, radius, spacing, typography } from '@/shared/theme/theme';
 
 /** Shared with the app layout so main-screen content is never covered by the pill. */
 export const BOTTOM_NAV_PILL_HEIGHT = layout.touchTarget + spacing.xs * 2;

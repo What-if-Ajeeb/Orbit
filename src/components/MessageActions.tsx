@@ -4,10 +4,10 @@ import * as Speech from 'expo-speech';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, Share, StyleSheet, View } from 'react-native';
 
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import { announce } from '@/lib/announcements';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import { announce } from '@/platform/observability/announcements';
 import type { ChatMessage } from '@/lib/chat';
-import { radius, spacing } from '@/theme';
+import { radius, spacing } from '@/shared/theme/theme';
 
 type MessageActionsProps = {
   message: ChatMessage;

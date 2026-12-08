@@ -1,4 +1,4 @@
-import Constants from 'expo-constants';
+import { APP_VERSION } from '@/shared/constants/app-version';
 import { router, useFocusEffect, type Href } from 'expo-router';
 import {
   Activity,
@@ -46,20 +46,20 @@ import { SettingsGroup } from '@/components/settings/SettingsGroup';
 import { SettingsHeader } from '@/components/settings/SettingsHeader';
 import { SettingsRow } from '@/components/settings/SettingsRow';
 import { SettingsSearch } from '@/components/settings/SettingsSearch';
-import { useSession } from '@/context/auth';
+import { useSession } from '@/platform/auth/context';
 import { usePluginSnapshot } from '@/context/plugins';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import { isAiConfigured, loadAiSettings, type AiSettings } from '@/lib/ai/settings';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import { isAiConfigured, loadAiSettings, type AiSettings } from '@/engine/ai/settings';
 import {
   loadBuddyReactionMode,
   type BuddyReactionMode,
 } from '@/lib/buddy/reaction-settings';
-import { loadMonitorSettings } from '@/lib/monitoring/settings';
+import { loadMonitorSettings } from '@/engine/monitoring/settings';
 import {
   getNotificationPermission,
   type NotificationPermissionState,
 } from '@/lib/notifications';
-import { fonts, layout, radius, spacing, typography } from '@/theme';
+import { fonts, layout, radius, spacing, typography } from '@/shared/theme/theme';
 
 type SettingsEntry = {
   id: string;
@@ -500,7 +500,7 @@ export default function SettingsScreen() {
 
   function showAbout() {
     Alert.alert(
-      `ORBIT ${Constants.expoConfig?.version ?? '1.10.6'}`,
+      `ORBIT ${APP_VERSION}`,
       'A local-first AI workspace.\n\nChats, tasks, permissions and account data stay on this device. AI requests go only to the provider you configure.',
       [
         {
@@ -587,7 +587,7 @@ export default function SettingsScreen() {
               ))}
 
               <Text style={styles.footer}>
-                ORBIT v{Constants.expoConfig?.version ?? '1.10.6'} · local-first
+                ORBIT v{APP_VERSION} · local-first
               </Text>
             </>
           ) : results.length > 0 ? (

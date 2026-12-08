@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { getSessionValue, removeSessionValue, setSessionValue } from '@/lib/session-storage';
+import { getSessionValue, removeSessionValue, setSessionValue } from '@/platform/storage/session-storage';
 
 export const CHAT_DRAFT_MAX_CHARS = 20_000;
 

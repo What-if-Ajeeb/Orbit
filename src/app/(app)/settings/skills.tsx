@@ -4,16 +4,16 @@ import { Sparkles, TriangleAlert } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 
-import { Button } from '@/components/Button';
+import { Button } from '@/shared/ui/Button';
 import { SettingsFeedback } from '@/components/settings/SettingsFeedback';
 import { SettingsGroup } from '@/components/settings/SettingsGroup';
 import { SettingsScreen } from '@/components/settings/SettingsScreen';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import {
   listRecentAgentSkillLifecycleEvents,
   type SkillLifecycleEvent,
   type SkillLifecycleEventKind,
-} from '@/lib/skills/history';
+} from '@/engine/skills/history';
 import {
   approveSkillProposal,
   listAgentAuthoredSkills,
@@ -21,8 +21,8 @@ import {
   rollbackAgentSkill,
   setAgentSkillEnabled,
   type AgentSkillSummary,
-} from '@/lib/skills/proposals';
-import { radius, spacing, typography } from '@/theme';
+} from '@/engine/skills/proposals';
+import { radius, spacing, typography } from '@/shared/theme/theme';
 
 const EVENT_LABEL: Record<SkillLifecycleEventKind, string> = {
   proposed: 'Proposed',

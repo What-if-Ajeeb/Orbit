@@ -17,7 +17,7 @@ jest.mock('@expo/vector-icons/Ionicons', () => {
   };
 });
 
-jest.mock('@/context/theme', () => {
+jest.mock('@/shared/theme/context', () => {
   const colors = {
     background: '#fff', surface: '#fff', surfaceAlt: '#f5f0ea', border: '#e6ded4',
     text: '#241f1b', textMuted: '#6f675f', textFaint: '#a49a90', accent: '#c65f2e',
@@ -41,7 +41,7 @@ jest.mock('expo-router', () => ({
   router: { navigate: (...args: unknown[]) => mockNavigate(...args), push: jest.fn(), back: jest.fn() },
 }));
 
-jest.mock('@/context/sidebar', () => ({ useSidebar: () => ({ open: jest.fn() }) }));
+jest.mock('@/shared/shell/sidebar-context', () => ({ useSidebar: () => ({ open: jest.fn() }) }));
 jest.mock('@/components/SidebarButton', () => ({ SidebarButton: () => null }));
 jest.mock('@/components/plugins/PluginSettingsForm', () => ({
   PluginSettingsForm: () => null,

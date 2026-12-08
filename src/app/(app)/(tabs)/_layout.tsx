@@ -1,6 +1,6 @@
 import { Tabs } from 'expo-router';
 
-import { useAppTheme } from '@/context/theme';
+import { useAppTheme } from '@/shared/theme/context';
 
 export default function TabLayout() {
   const { colors } = useAppTheme();

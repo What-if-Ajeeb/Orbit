@@ -7,7 +7,7 @@
  * written to chat, and never grants the Buddy agent powers.
  */
 
-import { requestBuddyCompletion } from '../ai/buddy-chat';
+import { requestBuddyCompletion } from '@/engine/ai/buddy-chat';
 import { getBuddyBones, getBuddyQuirkLine } from './bones';
 import { getForm } from './species';
 import type { UserBuddy } from './types';

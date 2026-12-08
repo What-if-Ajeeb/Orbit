@@ -57,6 +57,7 @@ export function KikoAvatar({ formId = 'fox_base', size = 280, state = 'idle', sp
   const jump = useRef(new Animated.Value(0)).current;
   const headTilt = useRef(new Animated.Value(0)).current;
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const petTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastTap = useRef(0);
   const lastLongPress = useRef(0);
   const pettingRef = useRef(false);
@@ -83,8 +84,13 @@ export function KikoAvatar({ formId = 'fox_base', size = 280, state = 'idle', sp
       try {
         const Battery: any = await import('expo-battery');
         const low = await Battery.isLowPowerModeEnabledAsync();
-        if (mounted) setBatterySaver(!!low);
-        powerSub = Battery.addLowPowerModeListener?.(({ lowPowerMode }: { lowPowerMode: boolean }) => setBatterySaver(!!lowPowerMode)) ?? null;
+        // No await between this check and the listener assignment, so an
+        // unmount cannot slip in and leak the subscription.
+        if (!mounted) return;
+        setBatterySaver(!!low);
+        powerSub = Battery.addLowPowerModeListener?.(({ lowPowerMode }: { lowPowerMode: boolean }) => {
+          if (mounted) setBatterySaver(!!lowPowerMode);
+        }) ?? null;
       } catch {
         // optional dependency behavior
       }
@@ -196,9 +202,19 @@ export function KikoAvatar({ formId = 'fox_base', size = 280, state = 'idle', sp
     onStartShouldSetPanResponder: () => false,
     onMoveShouldSetPanResponder: (_, g) => interactive && !reducedMotion && !paused && (Math.abs(g.dx) > 10 || Math.abs(g.dy) > 10),
     onPanResponderMove: (_, g) => { if (Math.abs(g.dx) + Math.abs(g.dy) > 22 && !pettingRef.current) { pettingRef.current = true; setState('petting'); } },
-    onPanResponderRelease: () => { if (pettingRef.current) { pettingRef.current = false; setTimeout(() => setState('idle'), 350); } },
+    onPanResponderRelease: () => {
+      if (!pettingRef.current) return;
+      pettingRef.current = false;
+      if (petTimer.current) clearTimeout(petTimer.current);
+      petTimer.current = setTimeout(() => { petTimer.current = null; setState('idle'); }, 350);
+    },
     onPanResponderTerminate: () => { pettingRef.current = false; },
   })).current;
+
+  // The pet-idle delay must not fire after unmount or after a newer interaction.
+  useEffect(() => () => {
+    if (petTimer.current) clearTimeout(petTimer.current);
+  }, []);
 
   const parts = useMemo(() => {
     if (!xml) return null;

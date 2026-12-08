@@ -14,13 +14,13 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Button } from '@/components/Button';
-import { GlassBackdrop } from '@/components/GlassBackdrop';
-import { GlassView } from '@/components/GlassView';
-import { ScreenHeader } from '@/components/ScreenHeader';
+import { Button } from '@/shared/ui/Button';
+import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
+import { GlassView } from '@/shared/ui/GlassView';
+import { ScreenHeader } from '@/shared/ui/ScreenHeader';
 import { SettingsSection } from '@/components/SettingsSection';
 import { SidebarButton } from '@/components/SidebarButton';
-import { TextField } from '@/components/TextField';
+import { TextField } from '@/shared/ui/TextField';
 import {
   BuilderChipGroup,
   BuilderFeedback,
@@ -30,8 +30,8 @@ import {
   BuilderToggleRow,
 } from '@/components/plugins/BuilderControls';
 import { usePluginPlatform, usePluginSnapshot } from '@/context/plugins';
-import { useSidebar } from '@/context/sidebar';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { useSidebar } from '@/shared/shell/sidebar-context';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import {
   BUILDER_ICON_CHOICES,
   createBuilderAction,
@@ -40,15 +40,15 @@ import {
   validateAndBuild,
   type BuilderAction,
   type BuilderDraft,
-} from '@/lib/plugins/builder';
+} from '@/engine/plugins/builder';
 import {
   exportBuilderManifest,
   installBuilderDraft,
   prepareBuilderDraftForPublish,
   previewBuilderManifest,
-} from '@/lib/plugins/builder-service';
-import { loadBuilderDrafts } from '@/lib/plugins/builder-store';
-import { PLUGIN_PERMISSION_META } from '@/lib/plugins/permissions';
+} from '@/engine/plugins/builder-service';
+import { loadBuilderDrafts } from '@/engine/plugins/builder-store';
+import { PLUGIN_PERMISSION_META } from '@/engine/plugins/permissions';
 import {
   PLUGIN_CAPABILITIES,
   PLUGIN_CATEGORIES,
@@ -56,10 +56,10 @@ import {
   type PluginCapability,
   type PluginCategory,
   type PluginPermission,
-} from '@/lib/plugins/types';
-import { formatRelative } from '@/lib/dates';
-import { layout, radius, spacing, typography } from '@/theme';
-import { editorText } from '@/lib/plugins/builder-editor';
+} from '@/engine/plugins/types';
+import { formatRelative } from '@/shared/utils/dates';
+import { layout, radius, spacing, typography } from '@/shared/theme/theme';
+import { editorText } from '@/engine/plugins/builder-editor';
 
 const STEPS = ['Basic Info', 'Configuration', 'Actions & Tools', 'Save & Install'];
 
@@ -196,7 +196,7 @@ export default function PluginBuilderScreen() {
     setSaving(true);
     setError(null);
     try {
-      const { saveBuilderDraft } = await import('@/lib/plugins/builder-store');
+      const { saveBuilderDraft } = await import('@/engine/plugins/builder-store');
       const saved = await saveBuilderDraft(platform.persistence, draft);
       setDraft(saved);
       setNotice(`Draft “${saved.name || saved.pluginId}” saved.`);
@@ -262,7 +262,7 @@ export default function PluginBuilderScreen() {
     try {
       const prepared = prepareBuilderDraftForPublish(draft);
       setDraft(prepared);
-      const { saveBuilderDraft } = await import('@/lib/plugins/builder-store');
+      const { saveBuilderDraft } = await import('@/engine/plugins/builder-store');
       await saveBuilderDraft(platform.persistence, prepared);
       setNotice(
         'Marked ready for review. Publishing requires a separate, reviewed submission.'

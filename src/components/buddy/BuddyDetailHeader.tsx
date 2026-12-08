@@ -3,8 +3,8 @@ import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import { spacing } from '@/theme';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import { spacing } from '@/shared/theme/theme';
 
 export function BuddyDetailHeader({ title }: { title: string }) {
   const { colors } = useAppTheme();

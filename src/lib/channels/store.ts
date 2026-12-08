@@ -1,7 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-import { runInTransaction } from '../db-transaction';
-import type { AgentTaskKind, AgentTaskStatus } from '../agent-runtime/types';
+import { runInTransaction } from '@/platform/database/db-transaction';
+import type { AgentTaskKind, AgentTaskStatus } from '@/engine/agent-runtime/types';
 import { isUserVisibleTask } from '../task-workspace';
 
 import {

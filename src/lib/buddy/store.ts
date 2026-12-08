@@ -1,7 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { randomUUID } from 'expo-crypto';
 
-import { runInTransaction } from '../db-transaction';
+import { runInTransaction } from '@/platform/database/db-transaction';
 import { rollStarterShiny } from './bones';
 import type { BuddyActivityLog, BuddyMood, EvolutionResult, UserBuddy } from './types';
 import { canEvolveTo, getDefaultActiveSpecies, getDefaultForm, getForm } from './species';

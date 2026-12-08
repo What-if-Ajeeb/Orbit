@@ -9,8 +9,8 @@ import {
   type TextInputInstance,
 } from 'react-native';
 
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import { radius, spacing, typography } from '@/theme';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import { radius, spacing, typography } from '@/shared/theme/theme';
 
 type SettingsSearchProps = {
   value: string;

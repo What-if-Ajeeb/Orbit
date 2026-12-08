@@ -13,13 +13,13 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { chatLink } from '@/components/AppSidebar';
-import { useSession } from '@/context/auth';
-import { useTabletLayout } from '@/context/tablet-layout';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import { formatDue } from '@/lib/dates';
-import { permissionManager } from '@/lib/permissions';
+import { useSession } from '@/platform/auth/context';
+import { useTabletLayout } from '@/platform/layout/tablet-layout-context';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import { formatDue } from '@/shared/utils/dates';
+import { permissionManager } from '@/engine/permissions/index';
 import { completeTask, listTasks, type Task } from '@/lib/tasks';
-import { fonts, layout, radius, spacing, typography } from '@/theme';
+import { fonts, layout, radius, spacing, typography } from '@/shared/theme/theme';
 
 const MIN_PANEL_WIDTH = 280;
 const MAX_PANEL_WIDTH = 480;

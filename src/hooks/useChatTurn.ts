@@ -2,17 +2,17 @@ import { useCallback, useEffect, useReducer, useRef, type MutableRefObject } fro
 import type { SQLiteDatabase } from 'expo-sqlite';
 import * as Crypto from 'expo-crypto';
 
-import { runAgent, type AgentResult } from '@/lib/ai/agent';
-import { userContentWithAttachmentFallback } from '@/lib/ai/attachment-content';
-import type { LlmAttachment } from '@/lib/ai/types';
-import { isAiConfigured, loadAiSettings, type AiSettings } from '@/lib/ai/settings';
-import { shareArtifactFile } from '@/lib/artifacts/export';
+import { runAgent, type AgentResult } from '@/engine/ai/agent';
+import { userContentWithAttachmentFallback } from '@/engine/ai/attachment-content';
+import type { LlmAttachment } from '@/engine/ai/types';
+import { isAiConfigured, loadAiSettings, type AiSettings } from '@/engine/ai/settings';
+import { shareArtifactFile } from '@/engine/artifacts/export';
 import {
   dropHeldTaskCompletions,
   holdTaskCompletions,
   releaseTaskCompletions,
 } from '@/lib/buddy/events';
-import type { AgentIdentity } from '@/lib/permissions';
+import type { AgentIdentity } from '@/engine/permissions/index';
 import type { ChatMessage, ChatMessageMeta, ChatStore, Conversation, ToolExecutionEvent } from '@/lib/chat';
 import { toChatAttachments, toLlmAttachments } from '@/lib/chat-attachments';
 import type { MainChannelIndexEntry } from '@/lib/channels/prompt';
@@ -31,8 +31,8 @@ import {
   type StreamBatcher,
   type TaskNotice,
 } from '@/lib/chat-turn';
-import type { AgentTaskStatus, AgentTaskVerification } from '@/lib/agent-runtime/types';
-import { expectsReplyFromReply } from '@/lib/monitoring/expects-reply';
+import type { AgentTaskStatus, AgentTaskVerification } from '@/engine/agent-runtime/types';
+import { expectsReplyFromReply } from '@/engine/monitoring/expects-reply';
 
 function historyAttachments(message: ChatMessage): LlmAttachment[] {
   return (message.attachments ?? []).map((attachment) => ({

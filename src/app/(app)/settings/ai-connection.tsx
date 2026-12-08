@@ -20,23 +20,23 @@ import {
 } from 'react-native';
 import { SegmentedButtons } from 'react-native-paper';
 
-import { Button } from '@/components/Button';
-import { GlassView } from '@/components/GlassView';
+import { Button } from '@/shared/ui/Button';
+import { GlassView } from '@/shared/ui/GlassView';
 import { SettingsFeedback } from '@/components/settings/SettingsFeedback';
 import { SettingsGroup } from '@/components/settings/SettingsGroup';
 import { SettingsRow } from '@/components/settings/SettingsRow';
 import { SettingsScreen } from '@/components/settings/SettingsScreen';
-import { StatusPill, type StatusTone } from '@/components/StatusPill';
-import { TextField } from '@/components/TextField';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { StatusPill, type StatusTone } from '@/shared/ui/StatusPill';
+import { TextField } from '@/shared/ui/TextField';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import {
   findOllamaModel,
   listOllamaModels,
   OLLAMA_DISCOVERY_TIMEOUT_MS,
   sameOllamaModel,
   type OllamaModel,
-} from '@/lib/ai/ollama';
-import { pingAi } from '@/lib/ai/providers';
+} from '@/engine/ai/ollama';
+import { pingAi } from '@/engine/ai/providers';
 import {
   applyConnectionMode,
   applyProviderPreset,
@@ -51,8 +51,8 @@ import {
   type AiConnectionMode,
   type AiProvider,
   type AiSettings,
-} from '@/lib/ai/settings';
-import { fonts, layout, radius, spacing, typography } from '@/theme';
+} from '@/engine/ai/settings';
+import { fonts, layout, radius, spacing, typography } from '@/shared/theme/theme';
 
 type DiscoveryStatus = 'idle' | 'loading' | 'success' | 'error';
 type DiscoveryResult = { models: OllamaModel[]; selectedModel: string };

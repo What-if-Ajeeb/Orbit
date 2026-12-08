@@ -1,4 +1,4 @@
-import type { AgentTask, AgentTaskStatus } from './agent-runtime/types';
+import type { AgentTask, AgentTaskStatus } from '@/engine/agent-runtime/types';
 import type { Task } from './tasks';
 
 export type TaskWorkspaceTab = 'active' | 'up-next' | 'pulse' | 'resolved';

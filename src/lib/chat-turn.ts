@@ -1,7 +1,7 @@
-import type { AgentTaskStatus } from '@/lib/agent-runtime/types';
+import type { AgentTaskStatus } from '@/engine/agent-runtime/types';
 import type { PickedAttachment } from '@/lib/chat-attachments';
 import type { ToolExecutionEvent } from '@/lib/chat';
-import type { HybridTaskState } from '@/lib/hybrid-agent/types';
+import type { HybridTaskState } from '@/engine/hybrid-agent/types';
 
 export type ChatTurnStatus =
   | 'idle'

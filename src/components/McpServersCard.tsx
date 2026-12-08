@@ -1,5 +1,5 @@
 import { usePluginPlatform } from '@/context/plugins';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
@@ -13,25 +13,25 @@ import {
   View,
 } from 'react-native';
 
-import { Button } from '@/components/Button';
-import { EmptyState } from '@/components/EmptyState';
-import { FormError } from '@/components/FormError';
-import { GlassView } from '@/components/GlassView';
+import { Button } from '@/shared/ui/Button';
+import { EmptyState } from '@/shared/ui/EmptyState';
+import { FormError } from '@/shared/ui/FormError';
+import { GlassView } from '@/shared/ui/GlassView';
 import { SettingsSection } from '@/components/SettingsSection';
-import { StatusPill, type StatusTone } from '@/components/StatusPill';
-import { TextField } from '@/components/TextField';
+import { StatusPill, type StatusTone } from '@/shared/ui/StatusPill';
+import { TextField } from '@/shared/ui/TextField';
 import {
   getMcpStatuses,
   getMcpToolCount,
   type McpServerSyncStatus,
-} from '@/lib/mcp/registry';
+} from '@/engine/mcp/registry';
 import {
   buildMcpServer,
   loadMcpServers,
   saveMcpServers,
   type McpServerConfig,
-} from '@/lib/mcp/settings';
-import { layout, radius, spacing, typography } from '@/theme';
+} from '@/engine/mcp/settings';
+import { layout, radius, spacing, typography } from '@/shared/theme/theme';
 
 type McpServersCardProps = {
   onNotice: (message: string) => void;

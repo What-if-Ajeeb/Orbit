@@ -1,6 +1,6 @@
-import type { AgentTool } from '../ai/tool-registry';
-import { toolFail, toolOk } from '../ai/tool-registry';
-import { redactSecrets, truncate } from '../permissions/redact';
+import type { AgentTool } from '@/engine/ai/tool-registry';
+import { toolFail, toolOk } from '@/engine/ai/tool-registry';
+import { redactSecrets, truncate } from '@/engine/permissions/redact';
 
 import { getChannelStore } from './store';
 

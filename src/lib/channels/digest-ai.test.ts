@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { migrateDbIfNeeded } from '@/lib/db';
+import { migrateDbIfNeeded } from '@/platform/database/db';
 import { openTestDatabase } from '@/testing/node-sqlite';
 
 import { maybeBuildAiChannelDigest } from './digest-ai';
@@ -11,7 +11,7 @@ vi.mock('expo-crypto', () => ({ randomUUID: () => 'uuid-1' }));
 
 let mockAiEnabled = false;
 
-vi.mock('../monitoring/settings', () => ({
+vi.mock('@/engine/monitoring/settings', () => ({
   loadMonitorSettings: async () => ({ aiChannelDigests: mockAiEnabled }),
 }));
 

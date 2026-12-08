@@ -72,7 +72,7 @@ jest.mock('@expo/vector-icons/Ionicons', () => {
   };
 });
 
-jest.mock('@/context/theme', () => {
+jest.mock('@/shared/theme/context', () => {
   const colors = {
     background: '#000',
     surface: '#111',
@@ -110,7 +110,7 @@ jest.mock('@/context/bottom-navigation', () => ({
   useBottomNavigation: () => ({ slots: mockSlots }),
 }));
 
-jest.mock('@/context/tablet-layout', () => ({
+jest.mock('@/platform/layout/tablet-layout-context', () => ({
   useTabletLayout: () => ({ layout: mockLayout }),
 }));
 
