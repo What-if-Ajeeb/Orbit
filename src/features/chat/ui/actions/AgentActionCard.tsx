@@ -28,6 +28,7 @@ import {
 import type { AgentActionRecord, AgentActionStatus } from '@/engine/agent-actions/types';
 import { radius, spacing } from '@/shared/theme/theme';
 
+import { ApprovalCardNote } from './ApprovalCardNote';
 import { EmailCard } from '@/features/chat/ui/actions/EmailCard';
 import { MeetingCard } from '@/features/chat/ui/actions/MeetingCard';
 
@@ -462,6 +463,7 @@ export function AgentActionCard({ actionId }: Props) {
           </View>
         </View>
       </Modal>
+      <ApprovalCardNote />
     </View>
   );
 }

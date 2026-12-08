@@ -301,10 +301,10 @@ describe('email action presentation', () => {
 
     await waitFor(() => expect(actionService.getAgentAction).toHaveBeenCalled());
     expect(view.getByText('person@example.com')).toBeTruthy();
-    expect(view.getByLabelText('View email')).toBeTruthy();
+    expect(view.getByLabelText('Preview email')).toBeTruthy();
 
     await act(async () => {
-      fireEvent.press(view.getByLabelText('View email'));
+      fireEvent.press(view.getByLabelText('Preview email'));
     });
     expect(view.getByText('Email preview')).toBeTruthy();
     expect(view.getByText(/You are invited to a meeting/)).toBeTruthy();
@@ -315,7 +315,7 @@ describe('email action presentation', () => {
 
     await waitFor(() => expect(actionService.getAgentAction).toHaveBeenCalled());
     await act(async () => {
-      fireEvent.press(view.getByLabelText('Send email'));
+      fireEvent.press(view.getByLabelText('Send email to person@example.com'));
     });
 
     await waitFor(() =>
