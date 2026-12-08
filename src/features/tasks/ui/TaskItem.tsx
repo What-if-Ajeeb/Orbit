@@ -129,20 +129,17 @@ export function TaskItem({ task, onToggle, onLongPress }: TaskItemProps) {
   );
 }
 
-const makeStyles = ({ colors, glass }: AppTheme) =>
+const makeStyles = ({ colors }: AppTheme) =>
   StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    backgroundColor: glass.fillSoft,
-    borderWidth: 1,
-    borderColor: glass.border,
-    borderTopColor: glass.borderBright,
-    borderRadius: radius.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
     paddingVertical: spacing.sm + 4,
-    paddingHorizontal: spacing.md,
-    minHeight: 64,
+    paddingHorizontal: spacing.xs,
+    minHeight: 56,
   },
   rowOverdue: {
     borderLeftWidth: 3,

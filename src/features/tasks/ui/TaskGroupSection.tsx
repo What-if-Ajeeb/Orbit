@@ -1,11 +1,12 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import type { AgentTask } from '@/engine/agent-runtime/types';
-import type { TaskGroup, TaskTone } from '@/engine/tasks/task-workspace';
+import type { TaskGroup } from '@/engine/tasks/task-workspace';
 import { spacing } from '@/shared/theme/theme';
 
-import { AgentTaskRow } from '@/features/tasks/ui/AgentTaskRow';
+import { AgentTaskRow } from './AgentTaskRow';
 
 type Props = {
   group: TaskGroup;
@@ -14,13 +15,6 @@ type Props = {
   onToggle: () => void;
   onOpenTask: (task: AgentTask) => void;
 };
-
-function toneColor(colors: AppTheme['colors'], tone: TaskTone): string {
-  if (tone === 'success') return colors.success;
-  if (tone === 'warning') return colors.warning;
-  if (tone === 'blue') return colors.blue;
-  return colors.textMuted;
-}
 
 export function TaskGroupSection({
   group,
@@ -32,6 +26,7 @@ export function TaskGroupSection({
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
   const visible = group.tasks.length > 0 && (!group.collapsible || expanded);
+  const itemWord = group.count === 1 ? 'item' : 'items';
 
   return (
     <View style={styles.section}>
@@ -39,9 +34,7 @@ export function TaskGroupSection({
         accessibilityRole={group.collapsible ? 'button' : undefined}
         accessibilityLabel={
           group.collapsible
-            ? `${group.title}, ${group.count} ${group.count === 1 ? 'task' : 'tasks'}. ${
-                expanded ? 'Collapse' : 'Expand'
-              }`
+            ? `${group.title}, ${group.count} ${itemWord}. ${expanded ? 'Collapse' : 'Expand'}`
             : undefined
         }
         accessibilityState={group.collapsible ? { expanded } : undefined}
@@ -49,25 +42,25 @@ export function TaskGroupSection({
         onPress={group.collapsible ? onToggle : undefined}
         style={({ pressed }) => [styles.header, group.collapsible && pressed && styles.pressed]}
       >
-        <View style={[styles.marker, { backgroundColor: toneColor(colors, group.tone) }]} />
         <Text accessibilityRole="header" style={styles.title}>
           {group.title}
         </Text>
-        <View style={styles.count}>
-          <Text style={styles.countText}>{group.count}</Text>
-        </View>
+        <Text style={styles.count}>{group.count}</Text>
         {group.collapsible ? (
-          <Text style={styles.chevron}>{expanded ? '⌄' : '›'}</Text>
+          <Ionicons
+            name={expanded ? 'chevron-down' : 'chevron-forward'}
+            size={16}
+            color={colors.textFaint}
+          />
         ) : null}
       </Pressable>
 
       {visible ? (
         <View style={styles.rows}>
-          {group.tasks.map((task, index) => (
+          {group.tasks.map((task) => (
             <AgentTaskRow
               key={task.id}
               task={task}
-              index={index}
               selected={task.id === selectedTaskId}
               onPress={() => onOpenTask(task)}
             />
@@ -81,52 +74,31 @@ export function TaskGroupSection({
 const makeStyles = ({ colors }: AppTheme) =>
   StyleSheet.create({
     section: {
-      gap: spacing.sm,
+      gap: 0,
     },
     header: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: spacing.sm,
-      paddingHorizontal: spacing.xs,
+      gap: spacing.xs,
       minHeight: 44,
+      paddingHorizontal: spacing.xs,
+      paddingTop: spacing.sm,
+      paddingBottom: spacing.xs,
     },
     pressed: {
       opacity: 0.7,
     },
-    marker: {
-      width: 7,
-      height: 7,
-      borderRadius: 4,
-    },
     title: {
-      flex: 1,
-      color: colors.text,
+      color: colors.textMuted,
       fontSize: 13,
-      fontWeight: '700',
-      letterSpacing: 0.4,
-      textTransform: 'uppercase',
+      fontWeight: '600',
     },
     count: {
-      minWidth: 22,
-      borderRadius: 11,
-      backgroundColor: colors.surfaceAlt,
-      paddingHorizontal: 6,
-      paddingVertical: 2,
-      alignItems: 'center',
-    },
-    countText: {
-      color: colors.textMuted,
-      fontSize: 11,
-      fontWeight: '700',
-    },
-    chevron: {
       color: colors.textFaint,
-      fontSize: 19,
-      lineHeight: 18,
-      minWidth: 18,
-      textAlign: 'center',
+      fontSize: 13,
+      fontWeight: '600',
     },
     rows: {
-      gap: 6,
+      gap: 0,
     },
   });

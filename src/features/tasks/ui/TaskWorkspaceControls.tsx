@@ -70,11 +70,8 @@ function TaskTab({
       onPressOut={press.onPressOut}
     >
       <Animated.View style={[styles.tab, press.animatedStyle]}>
-        <Animated.View
-          pointerEvents="none"
-          style={[StyleSheet.absoluteFill, styles.tabBackground, { opacity: progress }]}
-        />
         <Text style={[styles.tabText, selected && styles.tabTextSelected]}>{item.label}</Text>
+        <Animated.View pointerEvents="none" style={[styles.underline, { opacity: progress }]} />
       </Animated.View>
     </Pressable>
   );
@@ -210,32 +207,28 @@ const makeStyles = ({ colors }: AppTheme) =>
     tabs: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 3,
-      backgroundColor: colors.surfaceAlt,
-      borderRadius: radius.pill,
-      padding: 3,
+      gap: spacing.md,
     },
     tab: {
-      minHeight: 38,
+      minHeight: 48,
       justifyContent: 'center',
-      paddingHorizontal: 11,
-      paddingVertical: 8,
-      borderRadius: radius.pill,
-      overflow: 'hidden',
-    },
-    tabBackground: {
-      borderRadius: radius.pill,
-      borderWidth: 1,
-      borderColor: colors.border,
-      backgroundColor: colors.surface,
+      alignItems: 'center',
+      paddingVertical: spacing.sm,
     },
     tabText: {
       color: colors.textMuted,
-      fontSize: 12.5,
+      fontSize: 15,
       fontWeight: '600',
     },
     tabTextSelected: {
       color: colors.text,
+    },
+    underline: {
+      marginTop: 6,
+      height: 2,
+      width: '100%',
+      borderRadius: 1,
+      backgroundColor: colors.accent,
     },
     actions: {
       flexDirection: 'row',
