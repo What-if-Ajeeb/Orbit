@@ -1,4 +1,4 @@
-import type { ChatMessage, ChatStore, WelcomeTrigger } from '@/lib/chat';
+import type { ChatMessage, ChatStore, WelcomeTrigger } from '@/engine/chat/chat';
 
 /**
  * One switchboard for the locally generated welcome message. Product can turn

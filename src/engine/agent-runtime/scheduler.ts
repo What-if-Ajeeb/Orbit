@@ -3,7 +3,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { Platform } from 'react-native';
 
 import { loadAiSettings } from '@/engine/ai/settings';
-import { getChatStore } from '@/lib/chat';
+import { getChatStore } from '@/engine/chat/chat';
 import { DATABASE_NAME } from '@/platform/database/db';
 import {
   deliveryContentHash,

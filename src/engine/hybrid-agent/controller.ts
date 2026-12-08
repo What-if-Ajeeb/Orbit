@@ -15,22 +15,22 @@ import {
   isCalendarIcsAttachment,
   isCalendarImportIntent,
 } from '@/engine/calendar/calendar-ics-intent';
-import { hasOrbitGreeting } from '@/lib/orbit-greeting';
+import { hasOrbitGreeting } from '@/engine/chat/orbit-greeting';
 import { agentToolRegistry, listAgentTools } from '@/engine/ai/tools';
 import type { LlmMessage } from '@/engine/ai/types';
 import {
   publishAgentIdle,
   publishApprovalRequired,
   publishRuntimeEvent,
-} from '@/lib/buddy/event-sources';
-import { getActiveBuddy } from '@/lib/buddy/store';
-import type { ToolExecutionEvent } from '@/lib/chat-store';
-import { getChatStore } from '@/lib/chat';
+} from '@/engine/buddy/event-sources';
+import { getActiveBuddy } from '@/engine/buddy/store';
+import type { ToolExecutionEvent } from '@/engine/chat/chat-store';
+import { getChatStore } from '@/engine/chat/chat';
 import {
   formatStatusOverview,
   statusOverviewChipsFromContent,
   type StatusOverview,
-} from '@/lib/channels/status';
+} from '@/engine/channels/status';
 import { buildCordisTools } from '@/engine/harness/cordis-tools';
 import { EventStore } from '@/engine/agent-runtime/events';
 import {

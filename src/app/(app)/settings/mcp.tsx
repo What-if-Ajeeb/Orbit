@@ -1,8 +1,6 @@
 import { useState } from 'react';
 
-import { McpServersCard } from '@/components/McpServersCard';
-import { SettingsFeedback } from '@/components/settings/SettingsFeedback';
-import { SettingsScreen } from '@/components/settings/SettingsScreen';
+import { McpServersCard , SettingsFeedback , SettingsScreen } from '@/features/settings';
 
 export default function McpSettingsScreen() {
   const [notice, setNotice] = useState<string | null>(null);

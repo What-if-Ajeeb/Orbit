@@ -12,12 +12,12 @@ import {
   TabletShell,
   useNavigationFooter,
 } from '@/features/navigation';
-import { PermissionHost } from '@/components/permissions/PermissionHost';
-import { PluginApprovalHost } from '@/components/plugins/PluginApprovalHost';
-import { BuddyReactionProvider } from '@/context/buddy-reactions';
-import { ChannelsProvider } from '@/context/channels';
+import { PermissionHost } from '@/features/permissions';
+import { PluginApprovalHost } from '@/features/plugins';
+import { BuddyReactionProvider } from '@/features/buddy';
+import { ChannelsProvider } from '@/features/channels';
 import { SidebarProvider } from '@/shared/shell/sidebar-context';
-import { PluginPlatformProvider } from '@/context/plugins';
+import { PluginPlatformProvider } from '@/features/plugins';
 import { TabletLayoutProvider, useTabletLayout } from '@/platform/layout/tablet-layout-context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { setOrbitDb } from '@/engine/harness/plugins/orbit-session';

@@ -13,7 +13,7 @@ import '@/engine/ai/tools';
 import {
   getActiveChatStoreId,
   listChatStorePlugins,
-} from '@/lib/chat';
+} from '@/engine/chat/chat';
 import {
   getMcpStatuses,
   getMcpToolCount,
@@ -43,8 +43,8 @@ export {
   listChatStorePlugins,
   registerChatStorePlugin,
   setActiveChatStore,
-} from '@/lib/chat';
-export type { ChatStorePlugin } from '@/lib/chat';
+} from '@/engine/chat/chat';
+export type { ChatStorePlugin } from '@/engine/chat/chat';
 export { getMcpStatuses, getMcpToolCount, refreshMcpTools, syncMcpTools } from '@/engine/mcp/registry';
 
 function firstLine(text: string, max = 150): string {

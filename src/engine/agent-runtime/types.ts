@@ -1,11 +1,11 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import type { AgentIdentity } from '@/engine/permissions/types';
-import type { ToolExecutionEvent } from '@/lib/chat-store';
+import type { ToolExecutionEvent } from '@/engine/chat/chat-store';
 import type { ArtifactRef } from '@/engine/artifacts/types';
 import type { LlmAttachment } from '@/engine/ai/types';
 import type { HybridTaskState } from '@/engine/hybrid-agent/types';
-import type { MainChannelIndexEntry } from '@/lib/channels/prompt';
+import type { MainChannelIndexEntry } from '@/engine/channels/prompt';
 
 export type AgentTaskKind = 'turn' | 'tool' | 'workflow' | 'subagent' | 'scheduled';
 
@@ -200,7 +200,7 @@ export type RuntimeTurnResult = {
   /** Files the chat layer should hand to the system share sheet. */
   fileExports?: RuntimeFileExport[];
   /** Open-channel chips derived from a `channels_status` call this turn. */
-  statusOverview?: import('@/lib/channels/status').StatusOverviewChips;
+  statusOverview?: import('@/engine/channels/status').StatusOverviewChips;
   mode: 'ai' | 'local' | 'system';
   taskId: string;
   status: AgentTaskStatus;

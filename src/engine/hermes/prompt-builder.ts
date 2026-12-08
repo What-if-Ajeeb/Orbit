@@ -6,7 +6,7 @@ import {
   formatChannelPurposeSection,
   formatMainChannelIndexSection,
   type MainChannelIndexEntry,
-} from '@/lib/channels/prompt';
+} from '@/engine/channels/prompt';
 import { buildMemoryPromptSection } from '@/engine/memory/prompt';
 import type { SkillManifest } from '@/engine/skills/manifest';
 

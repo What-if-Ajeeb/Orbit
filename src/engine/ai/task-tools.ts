@@ -9,7 +9,7 @@ import {
   type Task,
   type TaskPriority,
   type TaskStatus,
-} from '@/lib/tasks';
+} from '@/engine/tasks/tasks';
 import { toolFail, toolOk, type AgentTool } from '@/engine/ai/tool-registry';
 
 function timestampToIso(value: number | null): string | null {

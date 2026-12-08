@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { BuddyAvatar } from '@/components/buddy/BuddyAvatar';
+import { BuddyAvatar } from '@/features/buddy';
 import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
 import { GlassView } from '@/shared/ui/GlassView';
 import { useSession } from '@/platform/auth/context';
@@ -25,7 +25,7 @@ import {
   getUserBuddy,
   tryEvolve,
   type UserBuddy,
-} from '@/lib/buddy';
+} from '@/engine/buddy/index';
 import { radius, spacing } from '@/shared/theme/theme';
 
 export default function EvolveScreen() {

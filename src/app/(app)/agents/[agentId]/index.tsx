@@ -4,12 +4,12 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AgentChatView } from '@/components/AgentChatView';
+import { AgentChatView } from '@/features/chat';
 import { AgentChannelsSection } from '@/features/agents';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
 import { ScreenHeader } from '@/shared/ui/ScreenHeader';
-import { SidebarButton } from '@/components/SidebarButton';
+import { SidebarButton } from '@/features/navigation';
 import { useSession } from '@/platform/auth/context';
 import { useSidebar } from '@/shared/shell/sidebar-context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';

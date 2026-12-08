@@ -1,17 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { migrateDbIfNeeded } from '@/platform/database/db';
-import { getChannelStore } from '@/lib/channels/store';
+import { getChannelStore } from '@/engine/channels/store';
 import { openTestDatabase } from '@/testing/node-sqlite';
 
 import { deliverMonitorMessage, ensureMonitorConversation, MONITOR_CHANNEL_NAME } from '@/engine/monitoring/delivery';
 
 vi.mock('react-native', () => ({ Platform: { OS: 'web' } }));
-vi.mock('@/lib/buddy/rewards', () => ({
+vi.mock('@/engine/buddy/rewards', () => ({
   rewardChatMessage: vi.fn(async () => undefined),
 }));
-vi.mock('@/lib/chat', async () => {
-  const { createSqliteChatStore } = await import('@/lib/chat-store');
+vi.mock('@/engine/chat/chat', async () => {
+  const { createSqliteChatStore } = await import('@/engine/chat/chat-store');
   return { getChatStore: (db: Parameters<typeof createSqliteChatStore>[0]) => createSqliteChatStore(db) };
 });
 

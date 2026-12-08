@@ -1,9 +1,7 @@
 import { Check, Moon, Smartphone, Sun, type LucideIcon } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';
 
-import { SettingsGroup } from '@/components/settings/SettingsGroup';
-import { SettingsRow } from '@/components/settings/SettingsRow';
-import { SettingsScreen } from '@/components/settings/SettingsScreen';
+import { SettingsGroup , SettingsRow , SettingsScreen } from '@/features/settings';
 import { useAppTheme, useStyles, type AppTheme, type ThemeMode } from '@/shared/theme/context';
 
 type ThemeOption = {

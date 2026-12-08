@@ -14,7 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSQLiteContext } from 'expo-sqlite';
 
 import { ScreenHeader } from '@/shared/ui/ScreenHeader';
-import { SidebarButton } from '@/components/SidebarButton';
+import { SidebarButton } from '@/features/navigation';
 import { useSession } from '@/platform/auth/context';
 import { useSidebar } from '@/shared/shell/sidebar-context';
 import { EventStore, type StoredEvent } from '@/engine/agent-runtime/events';

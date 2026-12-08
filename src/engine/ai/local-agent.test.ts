@@ -6,7 +6,7 @@ import { migrateDbIfNeeded } from '@/platform/database/db';
 import { openTestDatabase } from '@/testing/node-sqlite';
 import { createCalendarEvent, searchCalendarEvents } from '@/engine/calendar/calendar';
 import { runLocalAgent } from '@/engine/ai/local-agent';
-import { ORBIT_SHORT_GREETING } from '@/lib/orbit-greeting';
+import { ORBIT_SHORT_GREETING } from '@/engine/chat/orbit-greeting';
 
 const fileMocks = vi.hoisted(() => ({ writes: [] as string[] }));
 
@@ -16,7 +16,7 @@ vi.mock('@/lib/notifications', () => ({
   scheduleTaskReminder: vi.fn(async () => undefined),
 }));
 
-vi.mock('@/lib/buddy/rewards', () => ({
+vi.mock('@/engine/buddy/rewards', () => ({
   rewardTaskComplete: vi.fn(async () => undefined),
 }));
 

@@ -39,7 +39,7 @@ vi.mock('@/engine/ai/tools', async () => {
   }
   return { listAgentTools: () => agentToolRegistry.definitions() };
 });
-vi.mock('@/lib/chat', () => ({
+vi.mock('@/engine/chat/chat', () => ({
   getActiveChatStoreId: () => 'sqlite',
   listChatStorePlugins: () => [],
 }));

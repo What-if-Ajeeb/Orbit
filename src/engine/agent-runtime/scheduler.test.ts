@@ -69,7 +69,7 @@ vi.mock('@/engine/agent-runtime/background-task-runtime', () => ({
   },
 }));
 vi.mock('@/engine/ai/settings', () => ({ loadAiSettings: mocks.loadAiSettings }));
-vi.mock('@/lib/chat', () => ({ getChatStore: () => mocks.chatStore }));
+vi.mock('@/engine/chat/chat', () => ({ getChatStore: () => mocks.chatStore }));
 vi.mock('@/platform/database/db', () => ({ DATABASE_NAME: 'orbit-test.db' }));
 vi.mock('@/engine/permissions/agents', () => ({
   MASTER_AGENT: { id: 'master', name: 'Master', description: '' },

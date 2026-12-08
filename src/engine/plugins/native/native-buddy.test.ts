@@ -19,7 +19,7 @@ vi.mock('@/engine/permissions/devices', () => ({
 vi.mock('@/engine/agent-actions/service', () => ({
   AGENT_ACTION_PROJECT_ID: 'orbit-agent-actions',
 }));
-vi.mock('@/lib/chat', () => ({
+vi.mock('@/engine/chat/chat', () => ({
   getChatStore: () => ({ listConversations: vi.fn(async () => []) }),
 }));
 vi.mock('@/engine/agent-runtime/workflows', () => ({
@@ -32,7 +32,7 @@ vi.mock('@/engine/agent-runtime/workflows', () => ({
     }
   },
 }));
-vi.mock('@/lib/tasks', () => ({
+vi.mock('@/engine/tasks/tasks', () => ({
   listTasks: vi.fn(async () => []),
   getTaskStats: vi.fn(async () => ({
     openCount: 0,
@@ -67,7 +67,7 @@ const mocks = vi.hoisted(() => ({
   tryEvolve: vi.fn(),
 }));
 
-vi.mock('@/lib/buddy', () => mocks);
+vi.mock('@/engine/buddy/index', () => mocks);
 
 async function enableBuddy() {
   const confirmSensitiveTool = vi.fn(async () => true);

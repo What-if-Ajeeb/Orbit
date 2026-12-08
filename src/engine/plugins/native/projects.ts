@@ -1,10 +1,10 @@
 import { AGENT_ACTION_PROJECT_ID } from '@/engine/agent-actions/service';
 import { ArtifactStore } from '@/engine/artifacts/index';
-import { getChatStore } from '@/lib/chat';
+import { getChatStore } from '@/engine/chat/chat';
 import { MASTER_AGENT } from '@/engine/permissions/agents';
 import { redactSecrets } from '@/engine/permissions/redact';
-import { WORKSPACE_PROJECT_ID } from '@/lib/project-scopes';
-import { listTasks } from '@/lib/tasks';
+import { WORKSPACE_PROJECT_ID } from '@/engine/chat/project-scopes';
+import { listTasks } from '@/engine/tasks/tasks';
 import { WorkflowStore } from '@/engine/agent-runtime/workflows';
 
 import { seedPluginManifest } from '@/engine/plugins/manifest-seed';

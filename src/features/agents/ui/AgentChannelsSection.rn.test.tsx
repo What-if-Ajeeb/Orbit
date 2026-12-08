@@ -41,10 +41,10 @@ jest.mock('expo-router', () => ({
     require('react').useEffect(callback, []);
   },
 }));
-jest.mock('@/context/channels', () => ({
+jest.mock('@/features/channels/state/context', () => ({
   useChannels: () => ({ channels: mockChannels }),
 }));
-jest.mock('@/lib/channels', () => ({
+jest.mock('@/engine/channels/index', () => ({
   getChannelStore: () => ({
     getChannelDigest: async (_userId: number, channelId: string) =>
       channelId === 'ch_design'

@@ -1,5 +1,5 @@
-import { AgentChatView } from '@/components/AgentChatView';
-import { ChatChannelsBar } from '@/components/chat/ChatChannelsBar';
+import { AgentChatView } from '@/features/chat';
+import { ChatChannelsBar } from '@/features/chat';
 import { MASTER_AGENT } from '@/engine/permissions/agents';
 
 /**

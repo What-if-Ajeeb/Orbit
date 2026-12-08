@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ToolExecutionEvent } from '@/lib/chat-store';
+import type { ToolExecutionEvent } from '@/engine/chat/chat-store';
 import type { AgentIdentity } from '@/engine/permissions/types';
 import { secureExecuteTool } from '@/engine/permissions/executor';
 import { findSkillTool } from '@/engine/skills/manifest';

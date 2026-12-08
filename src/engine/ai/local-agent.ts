@@ -2,7 +2,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import type { AgentTaskVerification, RuntimeFileExport } from '@/engine/agent-runtime/types';
 import { verified } from '@/engine/agent-runtime/verification';
-import { ORBIT_SHORT_GREETING } from '@/lib/orbit-greeting';
+import { ORBIT_SHORT_GREETING } from '@/engine/chat/orbit-greeting';
 
 import {
   CALENDAR_HOUR_MS,
@@ -21,7 +21,7 @@ import {
   isCalendarImportIntent,
 } from '@/engine/calendar/calendar-ics-intent';
 import { addDays, formatDue, parseTaskText, startOfDay } from '@/shared/utils/dates';
-import { completeTask, createTask, listTasks } from '@/lib/tasks';
+import { completeTask, createTask, listTasks } from '@/engine/tasks/tasks';
 import type { LlmAttachment } from '@/engine/ai/types';
 
 export type LocalAgentResult = {

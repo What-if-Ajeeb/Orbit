@@ -18,7 +18,7 @@ import { useTabletLayout } from '@/platform/layout/tablet-layout-context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { formatDue } from '@/shared/utils/dates';
 import { permissionManager } from '@/engine/permissions/index';
-import { completeTask, listTasks, type Task } from '@/lib/tasks';
+import { completeTask, listTasks, type Task } from '@/engine/tasks/tasks';
 import { fonts, layout, radius, spacing, typography } from '@/shared/theme/theme';
 
 const MIN_PANEL_WIDTH = 280;

@@ -16,7 +16,7 @@ export type DbMigrationOptions = {
 
 async function loadLegacyPinnedPluginIdsFromDevice(): Promise<readonly string[]> {
   try {
-    const { loadPinnedPluginIds } = await import('@/lib/pinned-plugins');
+    const { loadPinnedPluginIds } = await import('./pinned-plugins');
     return await loadPinnedPluginIds();
   } catch (error) {
     console.warn('Could not read legacy pinned plugins for migration.', error);

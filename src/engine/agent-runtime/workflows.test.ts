@@ -9,7 +9,7 @@ vi.mock('expo-sqlite', () => ({ openDatabaseAsync: vi.fn() }));
 vi.mock('expo-crypto', () => ({ randomUUID: () => `uuid-${Math.random().toString(36).slice(2)}` }));
 vi.mock('@/engine/ai/agent', () => ({ runAgent: vi.fn() }));
 vi.mock('@/engine/ai/settings', () => ({ loadAiSettings: vi.fn(async () => ({})) }));
-vi.mock('@/lib/chat', () => ({ getChatStore: vi.fn(() => ({})) }));
+vi.mock('@/engine/chat/chat', () => ({ getChatStore: vi.fn(() => ({})) }));
 vi.mock('@/engine/permissions/index', () => ({ MASTER_AGENT: { id: 'master', name: 'Master' } }));
 
 let db: TestDatabase;

@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { migrateDbIfNeeded } from '@/platform/database/db';
 import { openTestDatabase } from '@/testing/node-sqlite';
 
-import { getChannelStore } from '@/lib/channels/index';
-import { createSqliteChatStore } from '@/lib/chat-store';
+import { getChannelStore } from '@/engine/channels/index';
+import { createSqliteChatStore } from '@/engine/chat/chat-store';
 import {
   WELCOME_POLICY,
   WELCOME_PURPOSE_MAX_LENGTH,
@@ -13,7 +13,7 @@ import {
   welcomeTemplateFor,
 } from './welcome';
 
-vi.mock('@/lib/buddy/rewards', () => ({
+vi.mock('@/engine/buddy/rewards', () => ({
   rewardChatMessage: vi.fn(async () => undefined),
 }));
 

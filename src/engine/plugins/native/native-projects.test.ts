@@ -28,10 +28,10 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/engine/agent-actions/service', () => ({
   AGENT_ACTION_PROJECT_ID: 'orbit-agent-actions',
 }));
-vi.mock('@/lib/chat', () => ({
+vi.mock('@/engine/chat/chat', () => ({
   getChatStore: () => ({ listConversations: mocks.listConversations }),
 }));
-vi.mock('@/lib/tasks', () => ({ listTasks: mocks.listTasks }));
+vi.mock('@/engine/tasks/tasks', () => ({ listTasks: mocks.listTasks }));
 vi.mock('@/engine/artifacts/index', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/engine/artifacts/index')>();
 
@@ -55,7 +55,7 @@ vi.mock('@/engine/agent-runtime/workflows', () => ({
     }
   },
 }));
-vi.mock('@/lib/buddy', () => ({
+vi.mock('@/engine/buddy/index', () => ({
   listUserBuddies: vi.fn(async () => []),
   getUserBuddy: vi.fn(async () => null),
   listBuddyActivities: vi.fn(async () => []),

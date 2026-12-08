@@ -20,13 +20,12 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/shared/ui/Button';
-import { CompanionPairingModal } from '@/components/permissions/CompanionPairingModal';
+import { CompanionPairingModal } from '@/features/permissions';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
 import { GlassView } from '@/shared/ui/GlassView';
 import { ScreenHeader } from '@/shared/ui/ScreenHeader';
-import { SettingsNavRow } from '@/components/SettingsNavRow';
-import { SettingsSection } from '@/components/SettingsSection';
+import { SettingsNavRow , SettingsSection } from '@/features/settings';
 import { StatusPill, type StatusTone } from '@/shared/ui/StatusPill';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { useSession } from '@/platform/auth/context';

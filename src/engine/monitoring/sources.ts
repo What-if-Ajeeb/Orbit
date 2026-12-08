@@ -2,7 +2,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import type { AgentTaskKind, AgentTaskStatus } from '@/engine/agent-runtime/types';
 import { searchCalendarEvents } from '@/engine/calendar/calendar';
-import { isUserVisibleTask } from '@/lib/task-workspace';
+import { isUserVisibleTask } from '@/engine/tasks/task-workspace';
 import { findingFingerprint, findingPriority } from '@/engine/monitoring/rules';
 import type {
   MonitorFinding,

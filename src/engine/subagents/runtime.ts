@@ -11,7 +11,7 @@ import {
 import type { AgentBudget, CapabilityGrant, RuntimeTurnResult } from '@/engine/agent-runtime/types';
 import { verificationFailed } from '@/engine/agent-runtime/verification';
 import { loadAiSettings } from '@/engine/ai/settings';
-import type { ToolExecutionEvent } from '@/lib/chat-store';
+import type { ToolExecutionEvent } from '@/engine/chat/chat-store';
 import { agentIdentityForSubagent, MASTER_AGENT } from '@/engine/permissions/agents';
 
 import { createSubagentGrants, revokeSubagentGrants } from '@/engine/subagents/grants';

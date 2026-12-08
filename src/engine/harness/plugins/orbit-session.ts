@@ -6,7 +6,7 @@ import {
   type ChatMessage,
   type ChatMessageMeta,
   type Conversation,
-} from '@/lib/chat';
+} from '@/engine/chat/chat';
 
 let orbitDb: SQLiteDatabase | null = null;
 

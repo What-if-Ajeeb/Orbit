@@ -2,7 +2,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { runAgent } from '@/engine/ai/agent';
 import { loadAiSettings } from '@/engine/ai/settings';
-import { getChatStore } from '@/lib/chat';
+import { getChatStore } from '@/engine/chat/chat';
 import { notifyTaskReadyForReview } from '@/lib/notifications';
 import { MASTER_AGENT } from '@/engine/permissions/index';
 import {

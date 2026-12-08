@@ -18,8 +18,8 @@ import { Button } from '@/shared/ui/Button';
 import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
 import { GlassView } from '@/shared/ui/GlassView';
 import { ScreenHeader } from '@/shared/ui/ScreenHeader';
-import { SettingsSection } from '@/components/SettingsSection';
-import { SidebarButton } from '@/components/SidebarButton';
+import { SettingsSection } from '@/features/settings';
+import { SidebarButton } from '@/features/navigation';
 import { TextField } from '@/shared/ui/TextField';
 import {
   BuilderChipGroup,
@@ -28,8 +28,8 @@ import {
   BuilderJsonField,
   BuilderStepper,
   BuilderToggleRow,
-} from '@/components/plugins/BuilderControls';
-import { usePluginPlatform, usePluginSnapshot } from '@/context/plugins';
+} from '@/features/plugins';
+import { usePluginPlatform, usePluginSnapshot } from '@/features/plugins';
 import { useSidebar } from '@/shared/shell/sidebar-context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import {

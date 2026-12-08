@@ -150,11 +150,11 @@ jest.mock('@/shared/shell/sidebar-context', () => ({
   }),
 }));
 
-jest.mock('@/context/plugins', () => ({
+jest.mock('@/features/plugins/state/context', () => ({
   usePluginSnapshot: () => mockPluginSnapshot,
 }));
 
-jest.mock('@/context/channels', () => ({
+jest.mock('@/features/channels/state/context', () => ({
   useChannels: () => ({
     ...mockChannelState,
     ...mockChannelActions,
@@ -181,7 +181,7 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 
-jest.mock('@/lib/chat', () => ({
+jest.mock('@/engine/chat/chat', () => ({
   getChatStore: () => mockChatStore,
 }));
 

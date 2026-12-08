@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { BuddyAgentEvent } from '@/lib/buddy/events';
+import type { BuddyAgentEvent } from '@/engine/buddy/events';
 import {
   buildBuddyChatContext,
   MAX_BUDDY_CONTEXT_CHARS,

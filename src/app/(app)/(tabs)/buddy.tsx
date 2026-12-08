@@ -6,15 +6,15 @@ import { ActivityIndicator, Animated, Pressable, ScrollView, StyleSheet, Text, V
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Speech from 'expo-speech';
 
-import { BuddyAvatar } from '@/components/buddy/BuddyAvatar';
+import { BuddyAvatar } from '@/features/buddy';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
 import { GlassView } from '@/shared/ui/GlassView';
-import { SidebarButton } from '@/components/SidebarButton';
+import { SidebarButton } from '@/features/navigation';
 import { useSession } from '@/platform/auth/context';
 import { useSidebar } from '@/shared/shell/sidebar-context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
-import { useBottomContentInset } from '@/hooks/useBottomContentInset';
+import { useBottomContentInset } from '@/features/navigation';
 import { useEntrance } from '@/shared/hooks/useMotion';
 import { announce } from '@/platform/observability/announcements';
 import { haptic } from '@/platform/haptics/haptics';
@@ -22,7 +22,7 @@ import {
   ensureStarterBuddy, evaluateBuddyProgress, getBuddyCustomization, getForm,
   getPersonality, getSpecies, publishUserInteraction, rewardDailyLogin, setBuddyMood,
   type BuddyAccessory, type BuddyAnimationState, type UserBuddy, xpForLevel,
-} from '@/lib/buddy';
+} from '@/engine/buddy/index';
 import { layout, radius, spacing } from '@/shared/theme/theme';
 
 function StatBar({ label, value, max = 100, color }: { label: string; value: number; max?: number; color: string }) {

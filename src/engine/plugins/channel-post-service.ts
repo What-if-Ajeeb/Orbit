@@ -1,7 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-import { getChatStore } from '@/lib/chat';
-import { getChannelStore } from '@/lib/channels/store';
+import { getChatStore } from '@/engine/chat/chat';
+import { getChannelStore } from '@/engine/channels/store';
 import type { MonitorSettings } from '@/engine/monitoring/types';
 
 import type { OrbitEvent } from '@/engine/plugins/events';

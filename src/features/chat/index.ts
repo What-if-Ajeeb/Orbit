@@ -1,2 +1,5 @@
-/** Public API of the chat slice (grows as chat migrates). */
-export { WELCOME_POLICY, ensureWelcomeMessage } from './state/welcome';
+/** Public API of the chat slice. */
+export { AgentActionCard } from './ui/actions/AgentActionCard';
+export { AgentChatView, TaskDetailAction, TaskDetailHeaderInfo } from './ui/AgentChatView';
+export { ChatChannelsBar } from './ui/ChatChannelsBar';
+export { ensureWelcomeMessage } from './state/welcome';

@@ -25,17 +25,17 @@ import { Brand } from '@/shared/ui/Brand';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { FormError } from '@/shared/ui/FormError';
 import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
-import { SidebarButton } from '@/components/SidebarButton';
+import { SidebarButton } from '@/features/navigation';
 import { Skeleton } from '@/shared/ui/Skeleton';
-import { TaskItem } from '@/components/TaskItem';
-import { TaskDetail } from '@/components/tasks/TaskDetail';
-import { TaskGroupSection } from '@/components/tasks/TaskGroupSection';
-import { TaskPulse } from '@/components/tasks/TaskPulse';
-import { TaskWorkspaceControls } from '@/components/tasks/TaskWorkspaceControls';
+import { TaskItem } from '@/features/tasks';
+import { TaskDetail } from '@/features/tasks';
+import { TaskGroupSection } from '@/features/tasks';
+import { TaskPulse } from '@/features/tasks';
+import { TaskWorkspaceControls } from '@/features/tasks';
 import { useSession } from '@/platform/auth/context';
 import { useSidebar } from '@/shared/shell/sidebar-context';
 import { useTabletLayout } from '@/platform/layout/tablet-layout-context';
-import { useBottomContentInset } from '@/hooks/useBottomContentInset';
+import { useBottomContentInset } from '@/features/navigation';
 import { useEntrance } from '@/shared/hooks/useMotion';
 import { useReducedMotion } from '@/shared/hooks/useReducedMotion';
 import type { AgentTask } from '@/engine/agent-runtime/types';
@@ -53,7 +53,7 @@ import {
   listTasks,
   reopenTask,
   type Task,
-} from '@/lib/tasks';
+} from '@/engine/tasks/tasks';
 import {
   TASK_SORT_MODES,
   buildTaskGroups,
@@ -65,7 +65,7 @@ import {
   type TaskGroup,
   type TaskSortMode,
   type TaskWorkspaceTab,
-} from '@/lib/task-workspace';
+} from '@/engine/tasks/task-workspace';
 import { fonts, radius, spacing } from '@/shared/theme/theme';
 
 type PersonalSection = {

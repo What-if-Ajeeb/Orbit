@@ -3,15 +3,13 @@ import { SegmentedButtons } from 'react-native-paper';
 import { useCallback, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { SettingsFeedback } from '@/components/settings/SettingsFeedback';
-import { SettingsGroup } from '@/components/settings/SettingsGroup';
-import { SettingsScreen } from '@/components/settings/SettingsScreen';
-import { useBuddyReactions } from '@/context/buddy-reactions';
+import { SettingsFeedback , SettingsGroup , SettingsScreen } from '@/features/settings';
+import { useBuddyReactions } from '@/features/buddy';
 import { useStyles } from '@/shared/theme/context';
 import {
   loadBuddyReactionMode,
   type BuddyReactionMode,
-} from '@/lib/buddy/reaction-settings';
+} from '@/engine/buddy/reaction-settings';
 import { spacing } from '@/shared/theme/theme';
 
 const MODES: { value: BuddyReactionMode; label: string }[] = [

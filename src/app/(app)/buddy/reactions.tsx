@@ -9,14 +9,14 @@ import {
   View,
 } from 'react-native';
 
-import { BuddyDetailHeader } from '@/components/buddy/BuddyDetailHeader';
+import { BuddyDetailHeader } from '@/features/buddy';
 import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
 import { GlassView } from '@/shared/ui/GlassView';
-import { useBuddyReactions } from '@/context/buddy-reactions';
+import { useBuddyReactions } from '@/features/buddy';
 import { useSession } from '@/platform/auth/context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
-import { useRouteBuddy } from '@/hooks/useRouteBuddy';
-import { listBuddyReactions, type BuddyReactionRecord } from '@/lib/buddy';
+import { useRouteBuddy } from '@/features/buddy';
+import { listBuddyReactions, type BuddyReactionRecord } from '@/engine/buddy/index';
 import { spacing } from '@/shared/theme/theme';
 
 function timeLabel(timestamp: number): string {
