@@ -89,8 +89,7 @@ Release assets:
 - `SHA256SUMS.txt`
 - `build-info.txt` (commit, ref, event, run ID, version, package, signing status, UTC timestamp)
 
-`ORBIT-debug.apk` is uploaded as a CI artifact only and is never attached to a
-public release. CI artifacts are retained for 14 days.
+CI artifacts contain only the release files above and are retained for 14 days.
 
 ## Artifact-only runs
 
