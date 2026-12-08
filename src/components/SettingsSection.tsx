@@ -1,8 +1,8 @@
 import type { PropsWithChildren, ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { useStyles, type AppTheme } from '@/context/theme';
-import { spacing, typography } from '@/theme';
+import { useStyles, type AppTheme } from '@/shared/theme/context';
+import { spacing, typography } from '@/shared/theme/theme';
 
 type SettingsSectionProps = PropsWithChildren<{
   title: string;

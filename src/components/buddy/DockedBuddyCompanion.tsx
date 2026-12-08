@@ -3,9 +3,9 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { BuddyAvatar } from './BuddyAvatar';
 import { useBuddyReactions } from '@/context/buddy-reactions';
-import { useStyles, type AppTheme } from '@/context/theme';
+import { useStyles, type AppTheme } from '@/shared/theme/context';
 import { DOCK_REACTION_MS } from '@/lib/buddy/engine/reactionEngine';
-import { layout, radius, spacing } from '@/theme';
+import { layout, radius, spacing } from '@/shared/theme/theme';
 
 const SPRITE_SIZE = layout.touchTarget;
 

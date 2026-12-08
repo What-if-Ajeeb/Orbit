@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { MASTER_AGENT } from '@/lib/permissions/agents';
-import { migrateDbIfNeeded } from '@/lib/db';
+import { MASTER_AGENT } from '@/engine/permissions/agents';
+import { migrateDbIfNeeded } from '@/platform/database/db';
 import { openTestDatabase } from '@/testing/node-sqlite';
 
 import { getChannelStore } from './store';

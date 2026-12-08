@@ -11,7 +11,7 @@ import {
   type CalendarOccurrence,
   type CalendarOccurrenceExpansion,
 } from './calendar';
-import { runInTransaction } from './db-transaction';
+import { runInTransaction } from '@/platform/database/db-transaction';
 
 const MINUTE_MS = 60 * 1000;
 const MIN_LEAD_MS = 30 * 1000;

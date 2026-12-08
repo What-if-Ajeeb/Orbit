@@ -1,10 +1,10 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { Brand } from '@/components/Brand';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import { useEntrance, usePressScale } from '@/hooks/useMotion';
-import { fonts, radius, spacing, typography } from '@/theme';
+import { Brand } from '@/shared/ui/Brand';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import { useEntrance, usePressScale } from '@/shared/hooks/useMotion';
+import { fonts, radius, spacing, typography } from '@/shared/theme/theme';
 
 const STARTER_SUGGESTIONS = [
   'Explain a concept in simple terms',

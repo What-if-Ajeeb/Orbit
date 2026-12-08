@@ -1,9 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { GlassView } from '@/components/GlassView';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import { layout, spacing, typography } from '@/theme';
+import { GlassView } from '@/shared/ui/GlassView';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import { layout, spacing, typography } from '@/shared/theme/theme';
 
 type SettingsNavRowProps = {
   icon: keyof typeof Ionicons.glyphMap;

@@ -2,9 +2,9 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, BackHandler, Easing } from 'react-native';
 
-import { useSession } from '@/context/auth';
+import { useSession } from '@/platform/auth/context';
 import { useOnboarding } from '@/context/onboarding';
-import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { useReducedMotion } from '@/shared/hooks/useReducedMotion';
 import { ONBOARDING_STEP_COUNT } from '@/lib/onboarding';
 
 import { OnboardingContainer } from './OnboardingContainer';

@@ -20,8 +20,8 @@ import {
 import { StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import Svg, { Circle, Line } from 'react-native-svg';
 
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import { elevation, fonts, radius, spacing } from '@/theme';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import { elevation, fonts, radius, spacing } from '@/shared/theme/theme';
 
 import { FeaturePreviewCard } from './FeaturePreviewCard';
 

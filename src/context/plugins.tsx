@@ -15,8 +15,8 @@ import {
   initializePluginPlatform,
   type PluginPlatformRuntime,
   type PluginPlatformSnapshot,
-} from '@/lib/plugins/platform';
-import type { PluginPlatform } from '@/lib/plugins/types';
+} from '@/engine/plugins/platform';
+import type { PluginPlatform } from '@/engine/plugins/types';
 
 type PluginPlatformContextValue = {
   platform: PluginPlatformRuntime;

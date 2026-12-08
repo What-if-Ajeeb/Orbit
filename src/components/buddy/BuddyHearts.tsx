@@ -1,9 +1,9 @@
 import { memo, useEffect, useRef } from 'react';
 import { Animated, Easing, StyleSheet, Text, useColorScheme, View } from 'react-native';
 
-import { useOptionalAppTheme } from '@/context/theme';
-import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { darkColors, lightColors } from '@/theme';
+import { useOptionalAppTheme } from '@/shared/theme/context';
+import { useReducedMotion } from '@/shared/hooks/useReducedMotion';
+import { darkColors, lightColors } from '@/shared/theme/theme';
 
 type Props = {
   /** Increment to replay the local heart burst. Zero means no burst. */

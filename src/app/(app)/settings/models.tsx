@@ -3,29 +3,29 @@ import { Check, Cloud, Cpu, RefreshCw, Server } from 'lucide-react-native';
 import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
-import { Button } from '@/components/Button';
-import { FormError } from '@/components/FormError';
-import { GlassView } from '@/components/GlassView';
+import { Button } from '@/shared/ui/Button';
+import { FormError } from '@/shared/ui/FormError';
+import { GlassView } from '@/shared/ui/GlassView';
 import { SettingsFeedback } from '@/components/settings/SettingsFeedback';
 import { SettingsGroup } from '@/components/settings/SettingsGroup';
 import { SettingsRow } from '@/components/settings/SettingsRow';
 import { SettingsScreen } from '@/components/settings/SettingsScreen';
-import { TextField } from '@/components/TextField';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { TextField } from '@/shared/ui/TextField';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import {
   listOllamaModels,
   OLLAMA_DISCOVERY_TIMEOUT_MS,
   sameOllamaModel,
   type OllamaModel,
-} from '@/lib/ai/ollama';
+} from '@/engine/ai/ollama';
 import {
   isAiConfigured,
   loadAiSettings,
   PROVIDER_PRESETS,
   saveAiSettings,
   type AiSettings,
-} from '@/lib/ai/settings';
-import { layout, spacing, typography } from '@/theme';
+} from '@/engine/ai/settings';
+import { layout, spacing, typography } from '@/shared/theme/theme';
 
 type DiscoveryStatus = 'idle' | 'loading' | 'success' | 'error';
 

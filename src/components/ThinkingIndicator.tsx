@@ -1,10 +1,10 @@
 import { useEffect, useMemo } from 'react';
 import { Animated, StyleSheet, Text, View } from 'react-native';
 
-import { Brand } from '@/components/Brand';
-import { useStyles, type AppTheme } from '@/context/theme';
-import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { radius } from '@/theme';
+import { Brand } from '@/shared/ui/Brand';
+import { useStyles, type AppTheme } from '@/shared/theme/context';
+import { useReducedMotion } from '@/shared/hooks/useReducedMotion';
+import { radius } from '@/shared/theme/theme';
 
 type ThinkingIndicatorProps = {
   label?: string;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { PluginNavigationContribution } from './plugins/platform';
+import type { PluginNavigationContribution } from '@/engine/plugins/platform';
 import {
   BOTTOM_NAV_DEFAULT_IDS,
   BOTTOM_NAV_SLOT_COUNT,

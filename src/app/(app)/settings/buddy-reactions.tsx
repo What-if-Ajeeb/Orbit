@@ -7,12 +7,12 @@ import { SettingsFeedback } from '@/components/settings/SettingsFeedback';
 import { SettingsGroup } from '@/components/settings/SettingsGroup';
 import { SettingsScreen } from '@/components/settings/SettingsScreen';
 import { useBuddyReactions } from '@/context/buddy-reactions';
-import { useStyles } from '@/context/theme';
+import { useStyles } from '@/shared/theme/context';
 import {
   loadBuddyReactionMode,
   type BuddyReactionMode,
 } from '@/lib/buddy/reaction-settings';
-import { spacing } from '@/theme';
+import { spacing } from '@/shared/theme/theme';
 
 const MODES: { value: BuddyReactionMode; label: string }[] = [
   { value: 'off', label: 'Off' },

@@ -4,7 +4,7 @@ import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { Keyboard } from 'react-native';
 
 import { AgentChatView } from './AgentChatView';
-import { layout } from '@/theme';
+import { layout } from '@/shared/theme/theme';
 
 jest.setTimeout(30000);
 
@@ -22,6 +22,15 @@ const mockTabletLayout = {
 
 const mockStore = {
   listConversations: jest.fn(async () => []),
+  getConversation: jest.fn(async (_userId: number, conversationId: number) => ({
+    id: conversationId,
+    userId: 1,
+    title: 'Saved chat',
+    agentId: 'research',
+    messageCount: 0,
+    createdAt: 1,
+    updatedAt: 1,
+  })),
   createConversation: jest.fn(async () => ({
     id: 1,
     userId: 1,
@@ -144,7 +153,7 @@ jest.mock('@/lib/project-scopes', () => ({
   },
 }));
 
-jest.mock('@/lib/voice-input', () => ({
+jest.mock('@/platform/voice/voice-input', () => ({
   useVoiceInput: () => ({
     available: true,
     listening: false,
@@ -165,7 +174,7 @@ jest.mock('@expo/vector-icons/Ionicons', () => {
   };
 });
 
-jest.mock('@/context/theme', () => {
+jest.mock('@/shared/theme/context', () => {
   const colors = {
     background: '#000',
     surface: '#111',
@@ -195,7 +204,7 @@ jest.mock('@/context/theme', () => {
   };
 });
 
-jest.mock('@/lib/session-storage', () => ({
+jest.mock('@/platform/storage/session-storage', () => ({
   getSessionValue: jest.fn(async (key: string) => mockSessionStore.get(key) ?? null),
   setSessionValue: jest.fn(async (key: string, value: string) => {
     mockSessionStore.set(key, value);
@@ -209,7 +218,7 @@ jest.mock('expo-clipboard', () => ({
   setStringAsync: (...args: unknown[]) => mockClipboard.setStringAsync(...args),
 }));
 
-jest.mock('@/lib/announcements', () => ({
+jest.mock('@/platform/observability/announcements', () => ({
   announce: (message: string) => mockAnnounce(message),
 }));
 
@@ -217,7 +226,7 @@ jest.mock('@/lib/buddy/store', () => ({
   ...jest.requireActual('@/lib/buddy/store'),
   getActiveBuddy: (...args: unknown[]) => (mockBuddyStore.getActiveBuddy as any)(...args),
 }));
-jest.mock('@/lib/ai/buddy-chat', () => ({
+jest.mock('@/engine/ai/buddy-chat', () => ({
   requestBuddyCompletion: jest.fn(async () => ({
     text: 'Kiko thinks the plan is solid.',
     source: 'ai',
@@ -245,7 +254,7 @@ jest.mock('@/components/buddy/BuddyAvatar', () => {
   };
 });
 
-jest.mock('@/context/auth', () => ({
+jest.mock('@/platform/auth/context', () => ({
   useSession: () => ({ user: { id: 1, name: 'Tester' } }),
 }));
 
@@ -258,11 +267,11 @@ jest.mock('@/context/channels', () => ({
   }),
 }));
 
-jest.mock('@/context/sidebar', () => ({
+jest.mock('@/shared/shell/sidebar-context', () => ({
   useSidebar: () => ({ open: jest.fn() }),
 }));
 
-jest.mock('@/context/tablet-layout', () => ({
+jest.mock('@/platform/layout/tablet-layout-context', () => ({
   useTabletLayout: () => mockTabletLayout,
 }));
 
@@ -286,16 +295,16 @@ jest.mock('@/lib/chat', () => ({
   getChatStore: () => mockStore,
 }));
 
-jest.mock('@/lib/ai/settings', () => ({
+jest.mock('@/engine/ai/settings', () => ({
   loadAiSettings: async () => ({ provider: 'ollama', model: 'local', mode: 'local' }),
   isAiConfigured: () => true,
 }));
 
-jest.mock('@/lib/ai/agent', () => ({
+jest.mock('@/engine/ai/agent', () => ({
   runAgent: (...args: unknown[]) => mockAgent.runAgent(...args),
 }));
 
-jest.mock('@/lib/permissions', () => ({
+jest.mock('@/engine/permissions/index', () => ({
   permissionManager: {
     getActivity: jest.fn(async () => []),
     getActivityForAgent: jest.fn(async () => []),
@@ -391,7 +400,7 @@ describe('AgentChatView', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockBuddyStore.getActiveBuddy.mockResolvedValue(null);
-    const buddyCompletion = require('@/lib/ai/buddy-chat').requestBuddyCompletion as jest.Mock;
+    const buddyCompletion = require('@/engine/ai/buddy-chat').requestBuddyCompletion as jest.Mock;
     buddyCompletion.mockResolvedValue({
       text: 'Kiko thinks the plan is solid.',
       source: 'ai',
@@ -424,6 +433,17 @@ describe('AgentChatView', () => {
     mockTabletLayout.layout.isTablet = false;
     mockStoredMessages.length = 0;
     mockStore.listConversations.mockResolvedValue([]);
+    mockStore.getConversation.mockImplementation(
+      async (_userId: number, conversationId: number) => ({
+        id: conversationId,
+        userId: 1,
+        title: 'Saved chat',
+        agentId: 'research',
+        messageCount: 0,
+        createdAt: 1,
+        updatedAt: 1,
+      })
+    );
     mockStore.listMessages.mockImplementation(async () => mockStoredMessages.slice());
     mockStore.addMessage.mockImplementation(
       async (
@@ -577,7 +597,7 @@ describe('AgentChatView', () => {
       fireEvent.press(view.getByLabelText('Send message'));
     });
 
-    const buddyCompletion = require('@/lib/ai/buddy-chat').requestBuddyCompletion as jest.Mock;
+    const buddyCompletion = require('@/engine/ai/buddy-chat').requestBuddyCompletion as jest.Mock;
     expect(mockBuddyStore.getActiveBuddy).toHaveBeenCalled();
     await waitFor(() => expect(buddyCompletion).toHaveBeenCalledTimes(1));
     expect(mockAgent.runAgent).not.toHaveBeenCalled();
@@ -631,7 +651,7 @@ describe('AgentChatView', () => {
     );
     expect(mockAgent.runAgent).not.toHaveBeenCalled();
     expect(mockStore.addMessage).not.toHaveBeenCalled();
-    expect(require('@/lib/ai/buddy-chat').requestBuddyCompletion).not.toHaveBeenCalled();
+    expect(require('@/engine/ai/buddy-chat').requestBuddyCompletion).not.toHaveBeenCalled();
   });
 
   it('handles /buddy mute locally without sending a chat message', async () => {
@@ -668,7 +688,7 @@ describe('AgentChatView', () => {
     mockAgent.runAgent.mockClear();
     mockStore.addMessage.mockClear();
     mockAnnounce.mockClear();
-    const buddyCompletion = require('@/lib/ai/buddy-chat').requestBuddyCompletion as jest.Mock;
+    const buddyCompletion = require('@/engine/ai/buddy-chat').requestBuddyCompletion as jest.Mock;
     buddyCompletion.mockClear();
 
     await act(async () => {
@@ -1851,6 +1871,18 @@ describe('AgentChatView', () => {
 
     await waitFor(() => expect(mockStore.listMessages).toHaveBeenCalledWith(1, 7, 200));
     expect(view.getAllByText('Saved chat').length).toBeGreaterThan(0);
+  });
+
+  it('does not bind the composer to a chat that is not available', async () => {
+    mockSearchParams.c = '404';
+    mockStore.getConversation.mockResolvedValueOnce(null);
+
+    const view = await render(<AgentChatView agent={AGENT} />);
+
+    await waitFor(() =>
+      expect(view.getByText('That chat is not available on this account.')).toBeTruthy()
+    );
+    expect(mockStore.listMessages).not.toHaveBeenCalledWith(1, 404, 200);
   });
 
   it('keeps a channel chat on its single thread', async () => {

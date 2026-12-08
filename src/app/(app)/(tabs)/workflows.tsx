@@ -16,22 +16,22 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Button } from '@/components/Button';
-import { EmptyState } from '@/components/EmptyState';
-import { FormError } from '@/components/FormError';
-import { GlassView } from '@/components/GlassView';
-import { ScreenHeader } from '@/components/ScreenHeader';
+import { Button } from '@/shared/ui/Button';
+import { EmptyState } from '@/shared/ui/EmptyState';
+import { FormError } from '@/shared/ui/FormError';
+import { GlassView } from '@/shared/ui/GlassView';
+import { ScreenHeader } from '@/shared/ui/ScreenHeader';
 import { SidebarButton } from '@/components/SidebarButton';
-import { Skeleton } from '@/components/Skeleton';
-import { TextField } from '@/components/TextField';
-import { useSession } from '@/context/auth';
-import { useSidebar } from '@/context/sidebar';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { Skeleton } from '@/shared/ui/Skeleton';
+import { TextField } from '@/shared/ui/TextField';
+import { useSession } from '@/platform/auth/context';
+import { useSidebar } from '@/shared/shell/sidebar-context';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { useBottomContentInset } from '@/hooks/useBottomContentInset';
-import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { isAiConfigured, loadAiSettings } from '@/lib/ai/settings';
-import { haptic } from '@/lib/haptics';
-import { animateNextLayout } from '@/lib/layout-animation';
+import { useReducedMotion } from '@/shared/hooks/useReducedMotion';
+import { isAiConfigured, loadAiSettings } from '@/engine/ai/settings';
+import { haptic } from '@/platform/haptics/haptics';
+import { animateNextLayout } from '@/shared/utils/layout-animation';
 import {
   WORKFLOW_INSTRUCTION_MAX,
   WORKFLOW_NAME_MAX,
@@ -41,8 +41,8 @@ import {
   type RunStatus,
   type Workflow,
   type WorkflowRun,
-} from '@/lib/workflows';
-import { fonts, layout, radius, spacing } from '@/theme';
+} from '@/engine/agent-runtime/workflows';
+import { fonts, layout, radius, spacing } from '@/shared/theme/theme';
 
 type Tab = 'workflows' | 'runs';
 

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createTestDatabase, type TestDatabase } from '../testing/node-sqlite';
+import { createTestDatabase, type TestDatabase } from '@/testing/node-sqlite';
 import { ensureStarterBuddy } from './store';
 
 let currentUuid = 'plain-1';

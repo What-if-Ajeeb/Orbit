@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { AgentTask, AgentTaskStatus } from './agent-runtime/types';
+import type { AgentTask, AgentTaskStatus } from '@/engine/agent-runtime/types';
 import {
   TASK_GROUP_ORDER,
   buildTaskGroups,

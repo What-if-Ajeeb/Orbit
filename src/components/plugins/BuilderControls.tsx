@@ -9,9 +9,9 @@ import {
   View,
 } from 'react-native';
 
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import type { BuilderValidation } from '@/lib/plugins/builder';
-import { layout, radius, spacing, typography } from '@/theme';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import type { BuilderValidation } from '@/engine/plugins/builder';
+import { layout, radius, spacing, typography } from '@/shared/theme/theme';
 
 export function BuilderToggleRow({
   label,

@@ -1,10 +1,10 @@
 import { ChevronLeft } from 'lucide-react-native';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { Button } from '@/components/Button';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import { usePressScale } from '@/hooks/useMotion';
-import { radius, spacing } from '@/theme';
+import { Button } from '@/shared/ui/Button';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import { usePressScale } from '@/shared/hooks/useMotion';
+import { radius, spacing } from '@/shared/theme/theme';
 
 type OnboardingNavigationProps = {
   showBack: boolean;

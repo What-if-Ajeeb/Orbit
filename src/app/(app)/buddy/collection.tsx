@@ -13,9 +13,9 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BuddyAvatar } from '@/components/buddy/BuddyAvatar';
-import { GlassBackdrop } from '@/components/GlassBackdrop';
-import { useSession } from '@/context/auth';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
+import { useSession } from '@/platform/auth/context';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import {
   ALL_SPECIES_IDS,
   claimUnlockedCharacter,
@@ -28,7 +28,7 @@ import {
   type BuddyCharacterUnlockRecord,
   type UserBuddy,
 } from '@/lib/buddy';
-import { radius, spacing } from '@/theme';
+import { radius, spacing } from '@/shared/theme/theme';
 
 type Filter = 'all' | 'owned' | 'unlocked' | 'shiny' | 'mythical';
 

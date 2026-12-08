@@ -2,7 +2,7 @@
 import React from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 
-import type { AgentTask, AgentTaskStatus } from '@/lib/agent-runtime/types';
+import type { AgentTask, AgentTaskStatus } from '@/engine/agent-runtime/types';
 import { resetTaskWorkspaceState } from '@/lib/task-workspace';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -86,7 +86,7 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 
-jest.mock('@/context/theme', () => {
+jest.mock('@/shared/theme/context', () => {
   const colors = {
     background: '#fff',
     surface: '#fff',
@@ -112,19 +112,19 @@ jest.mock('@/context/theme', () => {
   };
 });
 
-jest.mock('@/context/auth', () => ({
+jest.mock('@/platform/auth/context', () => ({
   useSession: () => ({ user: { id: 1 } }),
 }));
 
-jest.mock('@/context/sidebar', () => ({
+jest.mock('@/shared/shell/sidebar-context', () => ({
   useSidebar: () => ({ open: jest.fn() }),
 }));
 
-jest.mock('@/context/tablet-layout', () => ({
+jest.mock('@/platform/layout/tablet-layout-context', () => ({
   useTabletLayout: () => ({ layout: { isTablet: false, width: 390 } }),
 }));
 
-jest.mock('@/lib/agent-runtime/task-manager', () => ({
+jest.mock('@/engine/agent-runtime/task-manager', () => ({
   listAgentTaskAttemptTaskIds: (...args: unknown[]) => mockListAgentTaskAttemptTaskIds(...args),
   listAgentTasks: (...args: unknown[]) => mockListAgentTasks(...args),
 }));
@@ -137,16 +137,16 @@ jest.mock('@/lib/tasks', () => ({
   deleteTask: (...args: unknown[]) => mockDeleteTask(...args),
 }));
 
-jest.mock('@/lib/dates', () => ({
+jest.mock('@/shared/utils/dates', () => ({
   parseTaskText: (value: string) => ({ title: value, dueAt: null }),
 }));
 
-jest.mock('@/components/Brand', () => ({ Brand: () => null }));
-jest.mock('@/components/EmptyState', () => ({ EmptyState: () => null }));
-jest.mock('@/components/FormError', () => ({ FormError: () => null }));
-jest.mock('@/components/GlassBackdrop', () => ({ GlassBackdrop: () => null }));
+jest.mock('@/shared/ui/Brand', () => ({ Brand: () => null }));
+jest.mock('@/shared/ui/EmptyState', () => ({ EmptyState: () => null }));
+jest.mock('@/shared/ui/FormError', () => ({ FormError: () => null }));
+jest.mock('@/shared/ui/GlassBackdrop', () => ({ GlassBackdrop: () => null }));
 jest.mock('@/components/SidebarButton', () => ({ SidebarButton: () => null }));
-jest.mock('@/components/Skeleton', () => ({ Skeleton: () => null }));
+jest.mock('@/shared/ui/Skeleton', () => ({ Skeleton: () => null }));
 jest.mock('@/components/TaskItem', () => {
   const ReactModule = require('react');
   const { Text } = require('react-native');

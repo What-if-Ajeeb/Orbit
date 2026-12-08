@@ -3,8 +3,8 @@ import { useState } from 'react';
 import { Alert, Pressable, StyleSheet } from 'react-native';
 
 import { useChannels } from '@/context/channels';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import { layout, radius } from '@/theme';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import { layout, radius } from '@/shared/theme/theme';
 
 type AddChannelButtonProps = {
   pluginId: string;

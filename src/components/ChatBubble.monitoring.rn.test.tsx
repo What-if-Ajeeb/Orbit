@@ -15,7 +15,7 @@ jest.mock('@expo/vector-icons/Ionicons', () => {
   };
 });
 
-jest.mock('@/context/theme', () => {
+jest.mock('@/shared/theme/context', () => {
   const colors = {
     background: '#fff', surface: '#fff', surfaceAlt: '#f5f0ea', border: '#e6ded4',
     text: '#241f1b', textMuted: '#6f675f', textFaint: '#a49a90', accent: '#c65f2e',
@@ -28,7 +28,7 @@ jest.mock('@/context/theme', () => {
   };
 });
 
-jest.mock('@/context/auth', () => ({ useSession: () => ({ user: { id: 1 } }) }));
+jest.mock('@/platform/auth/context', () => ({ useSession: () => ({ user: { id: 1 } }) }));
 jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => ({}) }));
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn() }) }));
 jest.mock('@/components/actions/AgentActionCard', () => ({ AgentActionCard: () => null }));

@@ -7,7 +7,7 @@ import { SettingsFeedback } from '@/components/settings/SettingsFeedback';
 import { SettingsGroup } from '@/components/settings/SettingsGroup';
 import { SettingsRow } from '@/components/settings/SettingsRow';
 import { SettingsScreen } from '@/components/settings/SettingsScreen';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import {
   getExactAlarmPermission,
   getNotificationPermission,
@@ -17,7 +17,7 @@ import {
   type ExactAlarmPermissionState,
   type NotificationPermissionState,
 } from '@/lib/notifications';
-import { spacing, typography } from '@/theme';
+import { spacing, typography } from '@/shared/theme/theme';
 
 const STATUS_LABEL: Record<NotificationPermissionState, string> = {
   granted: 'Allowed',

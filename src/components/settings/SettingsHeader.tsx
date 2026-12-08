@@ -4,9 +4,9 @@ import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useSidebar } from '@/context/sidebar';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import { fonts, layout, radius, spacing } from '@/theme';
+import { useSidebar } from '@/shared/shell/sidebar-context';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import { fonts, layout, radius, spacing } from '@/shared/theme/theme';
 
 type SettingsHeaderProps = {
   title: string;

@@ -3,7 +3,7 @@ import { useGlobalSearchParams, usePathname } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { bottomNavReserve } from '@/components/BottomNavigation';
-import { useTabletLayout } from '@/context/tablet-layout';
+import { useTabletLayout } from '@/platform/layout/tablet-layout-context';
 import { isBottomNavRoute, type BottomNavChatParams } from '@/lib/bottom-navigation';
 
 type NavigationFooterContextValue = {

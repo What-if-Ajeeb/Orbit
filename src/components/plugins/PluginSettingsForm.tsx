@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Switch } from 'react-native-paper';
 
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import type { PluginPlatformRuntime } from '@/lib/plugins/platform';
-import { validateSettingValue } from '@/lib/plugins/storage';
-import type { PluginSettingField } from '@/lib/plugins/types';
-import { radius, spacing } from '@/theme';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import type { PluginPlatformRuntime } from '@/engine/plugins/platform';
+import { validateSettingValue } from '@/engine/plugins/storage';
+import type { PluginSettingField } from '@/engine/plugins/types';
+import { radius, spacing } from '@/shared/theme/theme';
 
 type PluginSettingsFormProps = {
   platform: PluginPlatformRuntime;

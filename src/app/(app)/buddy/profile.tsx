@@ -2,12 +2,12 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { BuddyAvatar } from '@/components/buddy/BuddyAvatar';
 import { BuddyDetailHeader } from '@/components/buddy/BuddyDetailHeader';
-import { GlassBackdrop } from '@/components/GlassBackdrop';
-import { GlassView } from '@/components/GlassView';
-import { useStyles, type AppTheme } from '@/context/theme';
+import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
+import { GlassView } from '@/shared/ui/GlassView';
+import { useStyles, type AppTheme } from '@/shared/theme/context';
 import { useRouteBuddy } from '@/hooks/useRouteBuddy';
 import { getBuddyCharacterProfile, getForm, getSpecies, xpForLevel } from '@/lib/buddy';
-import { spacing } from '@/theme';
+import { spacing } from '@/shared/theme/theme';
 
 export default function BuddyProfileScreen() {
   const styles = useStyles(makeStyles);

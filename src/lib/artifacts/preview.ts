@@ -1,4 +1,4 @@
-import type { AppColors } from '@/theme';
+import type { AppColors } from '@/shared/theme/theme';
 
 import { escapeHtml, markdownToHtml } from './markdown';
 import type { ArtifactType } from './types';

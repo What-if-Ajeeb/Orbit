@@ -12,28 +12,28 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Button } from '@/components/Button';
-import { EmptyState } from '@/components/EmptyState';
-import { FormError } from '@/components/FormError';
-import { GlassBackdrop } from '@/components/GlassBackdrop';
-import { GlassView } from '@/components/GlassView';
-import { ScreenHeader } from '@/components/ScreenHeader';
+import { Button } from '@/shared/ui/Button';
+import { EmptyState } from '@/shared/ui/EmptyState';
+import { FormError } from '@/shared/ui/FormError';
+import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
+import { GlassView } from '@/shared/ui/GlassView';
+import { ScreenHeader } from '@/shared/ui/ScreenHeader';
 import { SettingsSection } from '@/components/SettingsSection';
 import { SidebarButton } from '@/components/SidebarButton';
-import { StatusPill, type StatusTone } from '@/components/StatusPill';
+import { StatusPill, type StatusTone } from '@/shared/ui/StatusPill';
 import { usePluginActions } from '@/components/plugins/usePluginActions';
-import { useSession } from '@/context/auth';
+import { useSession } from '@/platform/auth/context';
 import { usePluginSnapshot } from '@/context/plugins';
-import { useSidebar } from '@/context/sidebar';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import '@/lib/ai/tools';
-import { agentToolRegistry, type AgentToolDescriptor } from '@/lib/ai/tool-registry';
-import { listGoogleConnectionStates } from '@/lib/connections/google';
-import { listSlackConnectionStates } from '@/lib/connections/slack';
-import type { ConnectionState } from '@/lib/connections/types';
-import { getMcpStatuses, getMcpToolCount } from '@/lib/mcp/registry';
-import type { PluginSummary } from '@/lib/plugins/types';
-import { radius, spacing, typography } from '@/theme';
+import { useSidebar } from '@/shared/shell/sidebar-context';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import '@/engine/ai/tools';
+import { agentToolRegistry, type AgentToolDescriptor } from '@/engine/ai/tool-registry';
+import { listGoogleConnectionStates } from '@/platform/connections/google';
+import { listSlackConnectionStates } from '@/platform/connections/slack';
+import type { ConnectionState } from '@/platform/connections/types';
+import { getMcpStatuses, getMcpToolCount } from '@/engine/mcp/registry';
+import type { PluginSummary } from '@/engine/plugins/types';
+import { radius, spacing, typography } from '@/shared/theme/theme';
 
 type Filter = 'all' | 'plugins' | 'tools' | 'installed';
 

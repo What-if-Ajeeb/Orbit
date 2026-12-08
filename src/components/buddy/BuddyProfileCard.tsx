@@ -3,7 +3,7 @@ import { type ElementRef, useCallback, useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { BuddyAvatar } from './BuddyAvatar';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import {
   BUDDY_IDENTITY_STAT_KEYS,
   BUDDY_IDENTITY_STAT_LABEL_BY_KEY,
@@ -15,7 +15,7 @@ import { shareBuddyCard } from '@/lib/buddy/share';
 import { normalizeBuddySoulText, type BuddySoul } from '@/lib/buddy/soul';
 import { getForm, getSpecies } from '@/lib/buddy/species';
 import type { UserBuddy } from '@/lib/buddy/types';
-import { layout, radius, spacing } from '@/theme';
+import { layout, radius, spacing } from '@/shared/theme/theme';
 
 export type BuddyProfileCardProps = {
   visible: boolean;

@@ -1,5 +1,5 @@
 import { ArtifactsBrowser } from '@/components/artifacts/ArtifactsBrowser';
-import { MakeStarters } from '@/components/make/MakeStarters';
+import { MakeStarters } from '@/features/make';
 
 /**
  * Make keeps editable deliverables in front: templates create normal versioned

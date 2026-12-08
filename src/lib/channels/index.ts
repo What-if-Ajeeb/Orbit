@@ -64,4 +64,4 @@ export {
   buildLegacyChannelSeeds,
   migratePinnedPluginsToChannels,
   type LegacyChannelSeed,
-} from './migration';
+} from '@/platform/database/migrations/channel-migration';

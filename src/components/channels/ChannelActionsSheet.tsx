@@ -2,10 +2,10 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import { useReducedMotion } from '@/shared/hooks/useReducedMotion';
 import type { Channel } from '@/lib/channels';
-import { layout, radius, spacing, typography } from '@/theme';
+import { layout, radius, spacing, typography } from '@/shared/theme/theme';
 
 import { ChannelGlyph } from './ChannelGlyph';
 

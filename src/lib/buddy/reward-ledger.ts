@@ -8,7 +8,7 @@
 
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-import { runInTransaction } from '../db-transaction';
+import { runInTransaction } from '@/platform/database/db-transaction';
 import { DAILY_REWARD_CAPS, REWARDS, type RewardReason } from './reward-policy';
 import { xpForLevel } from './types';
 

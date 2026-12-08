@@ -2,7 +2,7 @@
 import React from 'react';
 import { act, fireEvent, render } from '@testing-library/react-native';
 
-import type { AgentTask } from '@/lib/agent-runtime/types';
+import type { AgentTask } from '@/engine/agent-runtime/types';
 import type { ChatAttachment, ChatMessage } from '@/lib/chat';
 
 jest.setTimeout(30_000);
@@ -22,7 +22,7 @@ jest.mock('@expo/vector-icons/Ionicons', () => {
   };
 });
 
-jest.mock('@/context/theme', () => {
+jest.mock('@/shared/theme/context', () => {
   const colors = {
     background: '#fff',
     surface: '#fff',
@@ -48,7 +48,7 @@ jest.mock('@/context/theme', () => {
   };
 });
 
-jest.mock('@/context/auth', () => ({
+jest.mock('@/platform/auth/context', () => ({
   useSession: () => ({ user: { id: 1 } }),
 }));
 

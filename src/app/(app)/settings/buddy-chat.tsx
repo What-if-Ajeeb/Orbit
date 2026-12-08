@@ -7,7 +7,7 @@ import { SettingsFeedback } from '@/components/settings/SettingsFeedback';
 import { SettingsGroup } from '@/components/settings/SettingsGroup';
 import { SettingsRow } from '@/components/settings/SettingsRow';
 import { SettingsScreen } from '@/components/settings/SettingsScreen';
-import { useAppTheme } from '@/context/theme';
+import { useAppTheme } from '@/shared/theme/context';
 import { loadBuddyChatContextEnabled, saveBuddyChatContextEnabled } from '@/lib/buddy/chat-settings';
 
 /** Opt-in for the only Buddy path that may see any current-chat information. */

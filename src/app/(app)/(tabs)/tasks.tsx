@@ -1,4 +1,4 @@
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
@@ -21,31 +21,31 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Brand } from '@/components/Brand';
-import { EmptyState } from '@/components/EmptyState';
-import { FormError } from '@/components/FormError';
-import { GlassBackdrop } from '@/components/GlassBackdrop';
+import { Brand } from '@/shared/ui/Brand';
+import { EmptyState } from '@/shared/ui/EmptyState';
+import { FormError } from '@/shared/ui/FormError';
+import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
 import { SidebarButton } from '@/components/SidebarButton';
-import { Skeleton } from '@/components/Skeleton';
+import { Skeleton } from '@/shared/ui/Skeleton';
 import { TaskItem } from '@/components/TaskItem';
 import { TaskDetail } from '@/components/tasks/TaskDetail';
 import { TaskGroupSection } from '@/components/tasks/TaskGroupSection';
 import { TaskPulse } from '@/components/tasks/TaskPulse';
 import { TaskWorkspaceControls } from '@/components/tasks/TaskWorkspaceControls';
-import { useSession } from '@/context/auth';
-import { useSidebar } from '@/context/sidebar';
-import { useTabletLayout } from '@/context/tablet-layout';
+import { useSession } from '@/platform/auth/context';
+import { useSidebar } from '@/shared/shell/sidebar-context';
+import { useTabletLayout } from '@/platform/layout/tablet-layout-context';
 import { useBottomContentInset } from '@/hooks/useBottomContentInset';
-import { useEntrance } from '@/hooks/useMotion';
-import { useReducedMotion } from '@/hooks/useReducedMotion';
-import type { AgentTask } from '@/lib/agent-runtime/types';
+import { useEntrance } from '@/shared/hooks/useMotion';
+import { useReducedMotion } from '@/shared/hooks/useReducedMotion';
+import type { AgentTask } from '@/engine/agent-runtime/types';
 import {
   listAgentTaskAttemptTaskIds,
   listAgentTasks,
-} from '@/lib/agent-runtime/task-manager';
-import { parseTaskText } from '@/lib/dates';
-import { haptic } from '@/lib/haptics';
-import { animateNextLayout } from '@/lib/layout-animation';
+} from '@/engine/agent-runtime/task-manager';
+import { parseTaskText } from '@/shared/utils/dates';
+import { haptic } from '@/platform/haptics/haptics';
+import { animateNextLayout } from '@/shared/utils/layout-animation';
 import {
   completeTask,
   createTask,
@@ -66,7 +66,7 @@ import {
   type TaskSortMode,
   type TaskWorkspaceTab,
 } from '@/lib/task-workspace';
-import { fonts, radius, spacing } from '@/theme';
+import { fonts, radius, spacing } from '@/shared/theme/theme';
 
 type PersonalSection = {
   title: string;

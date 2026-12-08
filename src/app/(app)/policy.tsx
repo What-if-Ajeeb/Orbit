@@ -13,17 +13,17 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ScreenHeader } from '@/components/ScreenHeader';
+import { ScreenHeader } from '@/shared/ui/ScreenHeader';
 import { SidebarButton } from '@/components/SidebarButton';
-import { useSidebar } from '@/context/sidebar';
+import { useSidebar } from '@/shared/shell/sidebar-context';
 import {
   policyEngine,
   waitForPolicyHydration,
   type PolicyDecision,
   type ToolPolicyRule,
-} from '@/lib/policy';
-import { radius, spacing } from '@/theme';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+} from '@/engine/ai/policy';
+import { radius, spacing } from '@/shared/theme/theme';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 
 type Tone = 'success' | 'danger' | 'accent';
 

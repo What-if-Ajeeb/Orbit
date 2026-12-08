@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { requestBuddyCompletion } from '../ai/buddy-chat';
+import { requestBuddyCompletion } from '@/engine/ai/buddy-chat';
 import type { UserBuddy } from './types';
 import {
   BUDDY_SOUL_MAX_LENGTH,
@@ -9,7 +9,7 @@ import {
   requestBuddySoul,
 } from './soul';
 
-vi.mock('../ai/buddy-chat', () => ({
+vi.mock('@/engine/ai/buddy-chat', () => ({
   requestBuddyCompletion: vi.fn(),
 }));
 

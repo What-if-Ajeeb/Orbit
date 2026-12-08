@@ -2,7 +2,7 @@ import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useState } from 'react';
 
-import { useSession } from '@/context/auth';
+import { useSession } from '@/platform/auth/context';
 import { getChannelStore } from '@/lib/channels';
 
 /**

@@ -10,18 +10,18 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Button } from '@/components/Button';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { Button } from '@/shared/ui/Button';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import {
   pluginApprovalService,
   type PluginApprovalRequest,
-} from '@/lib/plugins/approvals';
+} from '@/engine/plugins/approvals';
 import {
   PLUGIN_PERMISSION_META,
   isSensitivePermission,
-} from '@/lib/plugins/permissions';
-import type { PluginTrustLevel } from '@/lib/plugins/types';
-import { radius, spacing } from '@/theme';
+} from '@/engine/plugins/permissions';
+import type { PluginTrustLevel } from '@/engine/plugins/types';
+import { radius, spacing } from '@/shared/theme/theme';
 
 const TRUST_LABEL: Record<PluginTrustLevel, string> = {
   official: 'Official ORBIT plugin',

@@ -8,7 +8,7 @@ import { SettingsFeedback } from '@/components/settings/SettingsFeedback';
 import { SettingsGroup } from '@/components/settings/SettingsGroup';
 import { SettingsRow } from '@/components/settings/SettingsRow';
 import { SettingsScreen } from '@/components/settings/SettingsScreen';
-import { useSession } from '@/context/auth';
+import { useSession } from '@/platform/auth/context';
 import { getChatStore, type Conversation } from '@/lib/chat';
 
 export default function DataSettingsScreen() {

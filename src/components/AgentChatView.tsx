@@ -46,29 +46,29 @@ import { ChatOptionsMenu } from '@/components/ChatOptionsMenu';
 import { ChatRenameDialog } from '@/components/ChatRenameDialog';
 import { Composer } from '@/components/Composer';
 import { FollowUpSuggestions } from '@/components/FollowUpSuggestions';
-import { FormError } from '@/components/FormError';
+import { FormError } from '@/shared/ui/FormError';
 import { MessageActions } from '@/components/MessageActions';
 import { ThinkingIndicator } from '@/components/ThinkingIndicator';
 import { SidebarButton } from '@/components/SidebarButton';
 import { ToolStatusList } from '@/components/ToolStatusList';
 import { TurnFailure } from '@/components/TurnFailure';
-import { useSession } from '@/context/auth';
+import { useSession } from '@/platform/auth/context';
 import { useBuddyReactions } from '@/context/buddy-reactions';
-import { useSidebar } from '@/context/sidebar';
-import { useTabletLayout } from '@/context/tablet-layout';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import { announce } from '@/lib/announcements';
+import { useSidebar } from '@/shared/shell/sidebar-context';
+import { useTabletLayout } from '@/platform/layout/tablet-layout-context';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import { announce } from '@/platform/observability/announcements';
 import { useBottomContentInset } from '@/hooks/useBottomContentInset';
 import { useChatDraft } from '@/hooks/useChatDraft';
 import { useChatTurn } from '@/hooks/useChatTurn';
-import { useEntrance, usePressScale } from '@/hooks/useMotion';
-import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { useEntrance, usePressScale } from '@/shared/hooks/useMotion';
+import { useReducedMotion } from '@/shared/hooks/useReducedMotion';
 import { useChannels } from '@/context/channels';
 import { fitChannelName } from '@/lib/channels';
-import type { AgentTask, AgentTaskStatus } from '@/lib/agent-runtime/types';
-import type { HybridTaskState } from '@/lib/hybrid-agent/types';
-import { requestBuddyCompletion } from '@/lib/ai/buddy-chat';
-import { isAiConfigured, loadAiSettings, type AiProvider, type AiSettings } from '@/lib/ai/settings';
+import type { AgentTask, AgentTaskStatus } from '@/engine/agent-runtime/types';
+import type { HybridTaskState } from '@/engine/hybrid-agent/types';
+import { requestBuddyCompletion } from '@/engine/ai/buddy-chat';
+import { isAiConfigured, loadAiSettings, type AiProvider, type AiSettings } from '@/engine/ai/settings';
 import { detectBuddyAsk, type BuddyAsk } from '@/lib/buddy/ask-detector';
 import { BUDDY_COMMAND_LIST, parseBuddyCommand, type BuddyCommand } from '@/lib/buddy/commands';
 import { loadBuddyChatContextEnabled } from '@/lib/buddy/chat-settings';
@@ -95,12 +95,12 @@ import {
   type ChatTurnFailure,
   type ChatTurnPayload,
 } from '@/lib/chat-turn';
-import { permissionManager, type AgentIdentity } from '@/lib/permissions';
+import { permissionManager, type AgentIdentity } from '@/engine/permissions/index';
 import {
   formatPluginMentionNotice,
   removePluginMentionTokens,
   resolvePluginMentions,
-} from '@/lib/plugins/mentions';
+} from '@/engine/plugins/mentions';
 import {
   WORKSPACE_PROJECT_ID,
   WORKSPACE_PROJECT_LABEL,
@@ -108,10 +108,10 @@ import {
   listChatProjectScopes,
   type ChatProjectScope,
 } from '@/lib/project-scopes';
-import type { ActivityRecord } from '@/lib/safety/types';
-import { useVoiceInput } from '@/lib/voice-input';
+import type { ActivityRecord } from '@/engine/safety/types';
+import { useVoiceInput } from '@/platform/voice/voice-input';
 import { WELCOME_POLICY, ensureWelcomeMessage } from '@/lib/welcome';
-import { fonts, layout, radius, spacing } from '@/theme';
+import { fonts, layout, radius, spacing } from '@/shared/theme/theme';
 
 export type TaskDetailAction = {
   id: string;
@@ -1220,6 +1220,10 @@ mainChannelIndex:
     }
 
     const userId = user.id;
+    // A newer navigation can start while this one is still awaiting SQLite;
+    // only the latest effect may commit state.
+    let cancelled = false;
+    const live = () => !cancelled;
 
     if (conversationParam) {
       const id = Number(conversationParam);
@@ -1228,19 +1232,36 @@ mainChannelIndex:
         return;
       }
 
-      activeIdRef.current = id;
-
       void (async () => {
         try {
+          // Validate before binding the composer to the id: a deleted or
+          // foreign conversation link must not open an empty, unwritable thread.
+          const conversation = await store.getConversation(userId, id);
+
+          if (!live()) return;
+
+          if (!conversation) {
+            setError('That chat is not available on this account.');
+            return;
+          }
+
+          activeIdRef.current = id;
           setActiveId(id);
-          setMessages(await store.listMessages(userId, id, 200));
+          const loaded = await store.listMessages(userId, id, 200);
+
+          if (live()) setMessages(loaded);
         } catch (openError) {
-          setError(
-            openError instanceof Error ? openError.message : 'Could not open that chat.'
-          );
+          if (live()) {
+            setError(
+              openError instanceof Error ? openError.message : 'Could not open that chat.'
+            );
+          }
         }
       })();
-      return;
+
+      return () => {
+        cancelled = true;
+      };
     }
 
     void (async () => {
@@ -1248,19 +1269,30 @@ mainChannelIndex:
         const list = await store.listConversations(userId, 50, scopeAgentId, {
           excludeChannels: true,
         });
+
+        if (!live()) return;
+
         const empty = list.find((item) => item.messageCount === 0 && item.title === 'New chat');
         const target = empty ?? (await store.createConversation(userId, 'New chat', scopeAgentId));
+
+        if (!live()) return;
 
         activeIdRef.current = target.id;
         setActiveId(target.id);
         setMessages([]);
         setConversations(empty ? list : [target, ...list]);
       } catch (createError) {
-        setError(
-          createError instanceof Error ? createError.message : 'Could not start a new chat.'
-        );
+        if (live()) {
+          setError(
+            createError instanceof Error ? createError.message : 'Could not start a new chat.'
+          );
+        }
       }
     })();
+
+    return () => {
+      cancelled = true;
+    };
   }, [
     conversationParam,
     historyParam,

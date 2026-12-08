@@ -1,8 +1,8 @@
 import { StyleSheet, View } from 'react-native';
 import Svg, { Circle, Defs, Ellipse, LinearGradient, Stop } from 'react-native-svg';
 
-import { Brand } from '@/components/Brand';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { Brand } from '@/shared/ui/Brand';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 
 /**
  * The welcome hero: the ORBIT mark at the centre of a quiet orbit system with

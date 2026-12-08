@@ -2,7 +2,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
 
-import { useSession } from '@/context/auth';
+import { useSession } from '@/platform/auth/context';
 import { ensureStarterBuddy, getUserBuddy, type UserBuddy } from '@/lib/buddy';
 
 /** Loads the buddy referenced by `?id=`, falling back to the active buddy. */

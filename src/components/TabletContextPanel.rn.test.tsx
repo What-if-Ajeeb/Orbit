@@ -32,7 +32,7 @@ jest.mock('@expo/vector-icons/Ionicons', () => {
   };
 });
 
-jest.mock('@/context/theme', () => {
+jest.mock('@/shared/theme/context', () => {
   const colors = {
     background: '#000',
     surface: '#111',
@@ -67,11 +67,11 @@ jest.mock('expo-sqlite', () => ({
   useSQLiteContext: () => mockDb,
 }));
 
-jest.mock('@/context/auth', () => ({
+jest.mock('@/platform/auth/context', () => ({
   useSession: () => ({ user: { id: 1, name: 'Tester' } }),
 }));
 
-jest.mock('@/context/tablet-layout', () => ({
+jest.mock('@/platform/layout/tablet-layout-context', () => ({
   useTabletLayout: () => ({
     contextPanelWidth: 320,
     setContextPanelWidth: mockSetContextPanelWidth,
@@ -84,7 +84,7 @@ jest.mock('@/lib/tasks', () => ({
   completeTask: (...args: unknown[]) => mockCompleteTask(...args),
 }));
 
-jest.mock('@/lib/permissions', () => ({
+jest.mock('@/engine/permissions/index', () => ({
   permissionManager: {
     subscribe: () => jest.fn(),
     getPendingForUser: () => mockPending,

@@ -15,18 +15,18 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { EmptyState } from '@/components/EmptyState';
-import { FormError } from '@/components/FormError';
-import { ScreenHeader } from '@/components/ScreenHeader';
+import { EmptyState } from '@/shared/ui/EmptyState';
+import { FormError } from '@/shared/ui/FormError';
+import { ScreenHeader } from '@/shared/ui/ScreenHeader';
 import { SidebarButton } from '@/components/SidebarButton';
-import { Skeleton } from '@/components/Skeleton';
-import { TextField } from '@/components/TextField';
-import { useSession } from '@/context/auth';
-import { useSidebar } from '@/context/sidebar';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { Skeleton } from '@/shared/ui/Skeleton';
+import { TextField } from '@/shared/ui/TextField';
+import { useSession } from '@/platform/auth/context';
+import { useSidebar } from '@/shared/shell/sidebar-context';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { useBottomContentInset } from '@/hooks/useBottomContentInset';
-import { useEntrance, usePressScale } from '@/hooks/useMotion';
-import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { useEntrance, usePressScale } from '@/shared/hooks/useMotion';
+import { useReducedMotion } from '@/shared/hooks/useReducedMotion';
 import {
   ArtifactStore,
   artifactTypeLabel,
@@ -34,10 +34,10 @@ import {
   type ArtifactSummary,
   type ArtifactType,
 } from '@/lib/artifacts';
-import { formatDateTime } from '@/lib/dates';
-import { haptic } from '@/lib/haptics';
-import { animateNextLayout } from '@/lib/layout-animation';
-import { fonts, layout, radius, spacing } from '@/theme';
+import { formatDateTime } from '@/shared/utils/dates';
+import { haptic } from '@/platform/haptics/haptics';
+import { animateNextLayout } from '@/shared/utils/layout-animation';
+import { fonts, layout, radius, spacing } from '@/shared/theme/theme';
 
 const FILTERS: { id: ArtifactFilter; label: string }[] = [
   { id: 'all', label: 'All' },

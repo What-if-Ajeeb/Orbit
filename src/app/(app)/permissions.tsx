@@ -19,19 +19,19 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Button } from '@/components/Button';
+import { Button } from '@/shared/ui/Button';
 import { CompanionPairingModal } from '@/components/permissions/CompanionPairingModal';
-import { EmptyState } from '@/components/EmptyState';
-import { GlassBackdrop } from '@/components/GlassBackdrop';
-import { GlassView } from '@/components/GlassView';
-import { ScreenHeader } from '@/components/ScreenHeader';
+import { EmptyState } from '@/shared/ui/EmptyState';
+import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
+import { GlassView } from '@/shared/ui/GlassView';
+import { ScreenHeader } from '@/shared/ui/ScreenHeader';
 import { SettingsNavRow } from '@/components/SettingsNavRow';
 import { SettingsSection } from '@/components/SettingsSection';
-import { StatusPill, type StatusTone } from '@/components/StatusPill';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import { useSession } from '@/context/auth';
-import { useSidebar } from '@/context/sidebar';
-import { formatDateTime, formatRelative } from '@/lib/dates';
+import { StatusPill, type StatusTone } from '@/shared/ui/StatusPill';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import { useSession } from '@/platform/auth/context';
+import { useSidebar } from '@/shared/shell/sidebar-context';
+import { formatDateTime, formatRelative } from '@/shared/utils/dates';
 import {
   CATEGORY_META,
   RISK_META,
@@ -48,10 +48,10 @@ import {
   type PermissionRequestRecord,
   type PermissionRequestStatus,
   type PairedDeviceRecord,
-} from '@/lib/permissions';
-import { SafetyTrash } from '@/lib/safety/trash';
-import type { ActivityRecord, ActiveOperation } from '@/lib/safety/types';
-import { layout, radius, spacing, typography } from '@/theme';
+} from '@/engine/permissions/index';
+import { SafetyTrash } from '@/engine/safety/trash';
+import type { ActivityRecord, ActiveOperation } from '@/engine/safety/types';
+import { layout, radius, spacing, typography } from '@/shared/theme/theme';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 type Tone = 'accent' | 'success' | 'warning' | 'danger' | 'muted';

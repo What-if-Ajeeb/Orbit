@@ -7,24 +7,24 @@ import { SettingsFeedback } from '@/components/settings/SettingsFeedback';
 import { SettingsGroup } from '@/components/settings/SettingsGroup';
 import { SettingsRow } from '@/components/settings/SettingsRow';
 import { SettingsScreen } from '@/components/settings/SettingsScreen';
-import { useSession } from '@/context/auth';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { useSession } from '@/platform/auth/context';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { useSQLiteContext } from 'expo-sqlite';
 import {
   cancelDailyBriefNotification,
   requestMonitorNotificationPermission,
   scheduleDailyBriefNotification,
-} from '@/lib/monitoring/notifications';
-import { loadMonitorSettings, saveMonitorSettings } from '@/lib/monitoring/settings';
-import { getMonitorStore } from '@/lib/monitoring/store';
-import { runMonitoringWork } from '@/lib/monitoring/worker';
+} from '@/engine/monitoring/notifications';
+import { loadMonitorSettings, saveMonitorSettings } from '@/engine/monitoring/settings';
+import { getMonitorStore } from '@/engine/monitoring/store';
+import { runMonitoringWork } from '@/engine/monitoring/worker';
 import {
   DEFAULT_MONITOR_SETTINGS,
   type MonitorSettings,
   type MonitorSource,
   type MonitorSourceStatus,
-} from '@/lib/monitoring/types';
-import { radius, spacing, typography } from '@/theme';
+} from '@/engine/monitoring/types';
+import { radius, spacing, typography } from '@/shared/theme/theme';
 
 const INTERVALS: MonitorSettings['intervalHours'][] = [2, 4, 6, 12];
 

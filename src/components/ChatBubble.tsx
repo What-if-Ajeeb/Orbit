@@ -1,4 +1,4 @@
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter, type Href } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
@@ -8,17 +8,17 @@ import { Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { AgentActionCard } from '@/components/actions/AgentActionCard';
 import { pluginIcon } from '@/components/channels/useChannelPlugins';
 import { ToolStatusList } from '@/components/ToolStatusList';
-import { useSession } from '@/context/auth';
+import { useSession } from '@/platform/auth/context';
 import { usePluginSummary } from '@/context/plugins';
-import { parseAgentActionRef } from '@/lib/agent-actions/service';
+import { parseAgentActionRef } from '@/engine/agent-actions/service';
 import { ArtifactStore } from '@/lib/artifacts/store';
 import { artifactTypeLabel, type ArtifactRef, type ArtifactType } from '@/lib/artifacts/types';
-import type { AgentTask } from '@/lib/agent-runtime/types';
+import type { AgentTask } from '@/engine/agent-runtime/types';
 import type { ChatAttachment, ChatMessage } from '@/lib/chat';
 import { hasChatMarkdown } from '@/lib/chat-markdown';
-import { layout, radius, spacing } from '@/theme';
+import { layout, radius, spacing } from '@/shared/theme/theme';
 
-import { Brand } from './Brand';
+import { Brand } from '@/shared/ui/Brand';
 import { MarkdownText } from './MarkdownText';
 
 import {

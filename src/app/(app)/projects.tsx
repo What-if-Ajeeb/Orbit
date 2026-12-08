@@ -12,21 +12,21 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Button } from '@/components/Button';
-import { EmptyState } from '@/components/EmptyState';
-import { ScreenHeader } from '@/components/ScreenHeader';
+import { Button } from '@/shared/ui/Button';
+import { EmptyState } from '@/shared/ui/EmptyState';
+import { ScreenHeader } from '@/shared/ui/ScreenHeader';
 import { SidebarButton } from '@/components/SidebarButton';
-import { StatusPill } from '@/components/StatusPill';
-import { useSession } from '@/context/auth';
-import { useSidebar } from '@/context/sidebar';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { StatusPill } from '@/shared/ui/StatusPill';
+import { useSession } from '@/platform/auth/context';
+import { useSidebar } from '@/shared/shell/sidebar-context';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { useBottomContentInset } from '@/hooks/useBottomContentInset';
 import { artifactTypeLabel, ArtifactStore, type ArtifactSummary } from '@/lib/artifacts';
 import { getChatStore, type Conversation } from '@/lib/chat';
-import { MASTER_AGENT } from '@/lib/permissions';
+import { MASTER_AGENT } from '@/engine/permissions/index';
 import { listTasks, type Task } from '@/lib/tasks';
-import { WorkflowStore, type WorkflowRun } from '@/lib/workflows';
-import { fonts, layout, radius, spacing, typography } from '@/theme';
+import { WorkflowStore, type WorkflowRun } from '@/engine/agent-runtime/workflows';
+import { fonts, layout, radius, spacing, typography } from '@/shared/theme/theme';
 
 type ProjectFile = {
   key: string;

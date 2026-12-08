@@ -11,9 +11,9 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { layout, radius, spacing, typography } from '@/theme';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import { useReducedMotion } from '@/shared/hooks/useReducedMotion';
+import { layout, radius, spacing, typography } from '@/shared/theme/theme';
 
 import { useChannelPlugins, type ChannelPluginOption } from './useChannelPlugins';
 

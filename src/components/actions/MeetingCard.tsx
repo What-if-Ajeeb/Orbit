@@ -15,9 +15,9 @@ import {
   View,
 } from 'react-native';
 
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import type { AgentActionRecord } from '@/lib/agent-actions/types';
-import { radius, spacing } from '@/theme';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import type { AgentActionRecord } from '@/engine/agent-actions/types';
+import { radius, spacing } from '@/shared/theme/theme';
 
 type Props = {
   action: AgentActionRecord;

@@ -11,21 +11,21 @@ import {
   View,
 } from 'react-native';
 
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { pluginIcon } from '@/components/channels/useChannelPlugins';
-import { usePressScale, usePulse } from '@/hooks/useMotion';
+import { usePressScale, usePulse } from '@/shared/hooks/useMotion';
 import { BUDDY_COMMAND_HINTS } from '@/lib/buddy/commands';
 import type { PickedAttachment } from '@/lib/chat-attachments';
 import { CHAT_DRAFT_MAX_CHARS } from '@/hooks/useChatDraft';
-import { haptic } from '@/lib/haptics';
+import { haptic } from '@/platform/haptics/haptics';
 import {
   activePluginMentionQuery,
   insertPluginMentionToken,
   type PluginMentionCandidate,
   type ResolvedPluginMention,
-} from '@/lib/plugins/mentions';
-import type { VoiceInput } from '@/lib/voice-input';
-import { layout, radius, spacing } from '@/theme';
+} from '@/engine/plugins/mentions';
+import type { VoiceInput } from '@/platform/voice/voice-input';
+import { layout, radius, spacing } from '@/shared/theme/theme';
 
 const NEAR_LIMIT_CHARS = 18_000;
 const MIN_INPUT_HEIGHT = layout.touchTarget;

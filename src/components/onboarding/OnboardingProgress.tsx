@@ -1,6 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 
-import { useStyles, type AppTheme } from '@/context/theme';
+import { useStyles, type AppTheme } from '@/shared/theme/context';
 
 type OnboardingProgressProps = {
   current: number;

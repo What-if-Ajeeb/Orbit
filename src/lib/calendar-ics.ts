@@ -1,5 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
+import { utf8ByteLength } from '@/shared/utils/utf8';
+
 import {
   CALENDAR_DAY_MS,
   CALENDAR_LOCATION_MAX,
@@ -254,15 +256,6 @@ export function unescapeIcsText(value: string): string {
   }
 
   return output;
-}
-
-function utf8ByteLength(char: string): number {
-  const code = char.codePointAt(0) ?? 0;
-
-  if (code <= 0x7f) return 1;
-  if (code <= 0x7ff) return 2;
-  if (code <= 0xffff) return 3;
-  return 4;
 }
 
 /** Folds a content line at 75 UTF-8 octets, as required by RFC 5545. */

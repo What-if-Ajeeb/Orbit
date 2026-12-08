@@ -2,16 +2,16 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { GlassView } from '@/components/GlassView';
+import { GlassView } from '@/shared/ui/GlassView';
 import { usePluginPlatform, usePluginSnapshot } from '@/context/plugins';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import {
   DEMAND_CAPABILITY_LABEL,
   emptySmartPluginState,
   type SmartPluginState,
-} from '@/lib/plugins/demand';
-import { getSmartPluginInstaller } from '@/lib/plugins/demand-runtime';
-import { radius, spacing } from '@/theme';
+} from '@/engine/plugins/demand';
+import { getSmartPluginInstaller } from '@/engine/plugins/demand-runtime';
+import { radius, spacing } from '@/shared/theme/theme';
 
 function shortTime(timestamp: number): string {
   const date = new Date(timestamp);
@@ -37,7 +37,9 @@ export function SmartPluginActivity() {
 
   useEffect(() => {
     queueMicrotask(() => {
-      void refresh();
+      void refresh().catch((error: unknown) => {
+        console.warn('Could not load on-demand plugin activity.', error);
+      });
     });
   }, [refresh, snapshotVersion]);
 

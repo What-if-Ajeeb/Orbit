@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { SettingsGroup } from '@/components/settings/SettingsGroup';
 import { SettingsRow } from '@/components/settings/SettingsRow';
 import { SettingsScreen } from '@/components/settings/SettingsScreen';
-import { useAppTheme, useStyles, type AppTheme, type ThemeMode } from '@/context/theme';
+import { useAppTheme, useStyles, type AppTheme, type ThemeMode } from '@/shared/theme/context';
 
 type ThemeOption = {
   id: ThemeMode;

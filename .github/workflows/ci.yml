@@ -46,6 +46,9 @@ jobs:
       - name: ESLint
         run: npm run lint
 
+      - name: Architecture boundaries
+        run: npm run arch:check
+
       - name: Vitest
         run: npm test
 

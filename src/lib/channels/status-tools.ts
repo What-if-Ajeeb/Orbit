@@ -1,5 +1,5 @@
-import type { AgentTool } from '../ai/tool-registry';
-import { toolOk } from '../ai/tool-registry';
+import type { AgentTool } from '@/engine/ai/tool-registry';
+import { toolOk } from '@/engine/ai/tool-registry';
 
 import {
   buildStatusOverview,

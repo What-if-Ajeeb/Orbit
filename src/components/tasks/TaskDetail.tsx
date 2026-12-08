@@ -16,12 +16,12 @@ import {
   type TaskDetailAction,
   type TaskDetailHeaderInfo,
 } from '@/components/AgentChatView';
-import { useSession } from '@/context/auth';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import { getAgentTask, updateAgentTaskStatus } from '@/lib/agent-runtime/task-manager';
-import type { AgentTask } from '@/lib/agent-runtime/types';
-import { MASTER_AGENT, getAgentIdentity, listDynamicAgents } from '@/lib/permissions/agents';
-import type { AgentIdentity } from '@/lib/permissions/types';
+import { useSession } from '@/platform/auth/context';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import { getAgentTask, updateAgentTaskStatus } from '@/engine/agent-runtime/task-manager';
+import type { AgentTask } from '@/engine/agent-runtime/types';
+import { MASTER_AGENT, getAgentIdentity, listDynamicAgents } from '@/engine/permissions/agents';
+import type { AgentIdentity } from '@/engine/permissions/types';
 import {
   TASK_GROUP_META,
   canUserCompleteTask,
@@ -29,7 +29,7 @@ import {
   groupForStatus,
   statusLabel,
 } from '@/lib/task-workspace';
-import { radius, spacing } from '@/theme';
+import { radius, spacing } from '@/shared/theme/theme';
 
 type Props = {
   taskId: string;

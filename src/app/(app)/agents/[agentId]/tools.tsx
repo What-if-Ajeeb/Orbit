@@ -15,16 +15,16 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Button } from '@/components/Button';
-import { FormError } from '@/components/FormError';
-import { GlassBackdrop } from '@/components/GlassBackdrop';
-import { GlassView } from '@/components/GlassView';
-import { ScreenHeader } from '@/components/ScreenHeader';
+import { Button } from '@/shared/ui/Button';
+import { FormError } from '@/shared/ui/FormError';
+import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
+import { GlassView } from '@/shared/ui/GlassView';
+import { ScreenHeader } from '@/shared/ui/ScreenHeader';
 import { SidebarButton } from '@/components/SidebarButton';
-import { useSession } from '@/context/auth';
-import { useSidebar } from '@/context/sidebar';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import '@/lib/ai/tools';
+import { useSession } from '@/platform/auth/context';
+import { useSidebar } from '@/shared/shell/sidebar-context';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import '@/engine/ai/tools';
 import {
   defaultAgentConfig,
   deleteAgentConfig,
@@ -33,20 +33,20 @@ import {
   saveAgentConfig,
   type AgentConfig,
   type AgentToolAccessMode,
-} from '@/lib/agent-settings';
-import { agentToolRegistry, type AgentToolDescriptor } from '@/lib/ai/tool-registry';
+} from '@/engine/agent-runtime/agent-settings';
+import { agentToolRegistry, type AgentToolDescriptor } from '@/engine/ai/tool-registry';
 import {
   connectionLabel,
   listGoogleConnectionStates,
-} from '@/lib/connections/google';
+} from '@/platform/connections/google';
 import {
   listSlackConnectionStates,
   slackConnectionLabel,
-} from '@/lib/connections/slack';
-import type { ConnectionId } from '@/lib/connections/types';
-import { resolveAgentIdentity } from '@/lib/permissions/agents';
-import type { AgentIdentity } from '@/lib/permissions';
-import { fonts, radius, spacing } from '@/theme';
+} from '@/platform/connections/slack';
+import type { ConnectionId } from '@/platform/connections/types';
+import { resolveAgentIdentity } from '@/engine/permissions/agents';
+import type { AgentIdentity } from '@/engine/permissions/index';
+import { fonts, radius, spacing } from '@/shared/theme/theme';
 
 const INSTRUCTIONS_MAX = 4_000;
 const MEMORY_MAX = 8_000;

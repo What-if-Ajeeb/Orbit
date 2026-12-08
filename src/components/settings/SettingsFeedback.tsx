@@ -1,9 +1,9 @@
 import { CheckCircle2 } from 'lucide-react-native';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { FormError } from '@/components/FormError';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import { radius, spacing, typography } from '@/theme';
+import { FormError } from '@/shared/ui/FormError';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import { radius, spacing, typography } from '@/shared/theme/theme';
 
 type SettingsFeedbackProps = {
   error?: string | null;

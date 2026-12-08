@@ -1,7 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-import { AGENT_ACTION_PROJECT_ID } from './agent-actions/service';
-import { WorkflowStore } from './workflows';
+import { AGENT_ACTION_PROJECT_ID } from '@/engine/agent-actions/service';
+import { WorkflowStore } from '@/engine/agent-runtime/workflows';
 
 /** Stable workspace scope shared by chat, the projects plugin and the agent. */
 export const WORKSPACE_PROJECT_ID = 'orbit-workspace';

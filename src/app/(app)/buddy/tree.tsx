@@ -3,11 +3,11 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ScrollView, StyleSheet, Text, View, Pressable } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { GlassBackdrop } from '@/components/GlassBackdrop';
-import { GlassView } from '@/components/GlassView';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
+import { GlassView } from '@/shared/ui/GlassView';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { getSpecies, type BuddyForm } from '@/lib/buddy';
-import { radius, spacing } from '@/theme';
+import { radius, spacing } from '@/shared/theme/theme';
 
 function FormNode({ form, isRoot }: { form: BuddyForm; isRoot?: boolean }) {
   const { colors } = useAppTheme();

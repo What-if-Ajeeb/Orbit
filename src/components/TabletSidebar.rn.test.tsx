@@ -3,7 +3,7 @@ import React from 'react';
 import { StyleSheet } from 'react-native';
 import { render } from '@testing-library/react-native';
 
-import { layout, spacing } from '@/theme';
+import { layout, spacing } from '@/shared/theme/theme';
 
 import { TabletSidebar } from './TabletSidebar';
 
@@ -23,7 +23,7 @@ jest.mock('@expo/vector-icons/Ionicons', () => {
   };
 });
 
-jest.mock('@/context/theme', () => {
+jest.mock('@/shared/theme/context', () => {
   const colors = { background: '#000', border: '#333' };
 
   return {
@@ -41,7 +41,7 @@ jest.mock('expo-router', () => ({
   },
 }));
 
-jest.mock('@/context/tablet-layout', () => ({
+jest.mock('@/platform/layout/tablet-layout-context', () => ({
   useTabletLayout: () => ({
     layout: { sidebarWidth: mockSidebarWidth },
     sidebarCollapsed: mockCollapsed,

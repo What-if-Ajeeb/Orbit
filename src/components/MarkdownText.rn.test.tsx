@@ -14,7 +14,7 @@ jest.mock('expo-clipboard', () => ({
   setStringAsync: (...args: unknown[]) => mockCopy(...args),
 }));
 
-jest.mock('@/lib/announcements', () => ({
+jest.mock('@/platform/observability/announcements', () => ({
   announce: (...args: unknown[]) => mockAnnounce(...args),
 }));
 
@@ -28,7 +28,7 @@ jest.mock('@expo/vector-icons/Ionicons', () => {
   };
 });
 
-jest.mock('@/context/theme', () => {
+jest.mock('@/shared/theme/context', () => {
   const colors = {
     surfaceAlt: '#222',
     border: '#333',

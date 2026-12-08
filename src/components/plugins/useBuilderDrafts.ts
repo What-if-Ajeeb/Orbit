@@ -7,8 +7,8 @@ import {
   getBuilderDraft,
   loadBuilderDrafts,
   saveBuilderDraft,
-} from '@/lib/plugins/builder-store';
-import type { BuilderDraft } from '@/lib/plugins/builder';
+} from '@/engine/plugins/builder-store';
+import type { BuilderDraft } from '@/engine/plugins/builder';
 
 export type BuilderDraftsState = {
   drafts: BuilderDraft[];

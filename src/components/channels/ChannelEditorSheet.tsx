@@ -16,8 +16,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useChannels } from '@/context/channels';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import { useReducedMotion } from '@/shared/hooks/useReducedMotion';
 import {
   CHANNEL_ICON_KEYS,
   CHANNEL_NAME_MAX_LENGTH,
@@ -31,9 +31,9 @@ import {
   type Channel,
   type ChannelIcon,
 } from '@/lib/channels';
-import { BUILT_IN_AGENTS } from '@/lib/permissions/agents';
-import type { AgentIdentity } from '@/lib/permissions/types';
-import { fonts, layout, radius, spacing, typography } from '@/theme';
+import { BUILT_IN_AGENTS } from '@/engine/permissions/agents';
+import type { AgentIdentity } from '@/engine/permissions/types';
+import { fonts, layout, radius, spacing, typography } from '@/shared/theme/theme';
 
 import {
   pluginIcon,

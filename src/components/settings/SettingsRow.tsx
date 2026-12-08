@@ -3,8 +3,8 @@ import { ChevronRight } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import { radius, spacing, typography } from '@/theme';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import { radius, spacing, typography } from '@/shared/theme/theme';
 
 type SettingsRowProps = {
   icon: LucideIcon;

@@ -1,6 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-import { runInTransaction } from '../db-transaction';
+import { runInTransaction } from '@/platform/database/db-transaction';
 import {
   ARTIFACT_CONTENT_MAX,
   ARTIFACT_KV_KEY_MAX_CHARS,

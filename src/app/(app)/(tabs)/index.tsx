@@ -1,30 +1,30 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import Constants from 'expo-constants';
+import { APP_VERSION } from '@/shared/constants/app-version';
 import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { FormError } from '@/components/FormError';
-import { GlassBackdrop } from '@/components/GlassBackdrop';
-import { GlassView } from '@/components/GlassView';
+import { FormError } from '@/shared/ui/FormError';
+import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
+import { GlassView } from '@/shared/ui/GlassView';
 import { SidebarButton } from '@/components/SidebarButton';
-import { Skeleton } from '@/components/Skeleton';
+import { Skeleton } from '@/shared/ui/Skeleton';
 import { TaskItem } from '@/components/TaskItem';
-import { useSession } from '@/context/auth';
+import { useSession } from '@/platform/auth/context';
 import { usePluginSnapshot } from '@/context/plugins';
-import { useSidebar } from '@/context/sidebar';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { useSidebar } from '@/shared/shell/sidebar-context';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { useBottomContentInset } from '@/hooks/useBottomContentInset';
-import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { isAiConfigured, loadAiSettings } from '@/lib/ai/settings';
-import { haptic } from '@/lib/haptics';
-import { animateNextLayout } from '@/lib/layout-animation';
-import { loadMonitorSettings } from '@/lib/monitoring/settings';
-import { DIAGNOSTICS_PLUGIN_ID } from '@/lib/plugins/builtins';
+import { useReducedMotion } from '@/shared/hooks/useReducedMotion';
+import { isAiConfigured, loadAiSettings } from '@/engine/ai/settings';
+import { haptic } from '@/platform/haptics/haptics';
+import { animateNextLayout } from '@/shared/utils/layout-animation';
+import { loadMonitorSettings } from '@/engine/monitoring/settings';
+import { DIAGNOSTICS_PLUGIN_ID } from '@/engine/plugins/builtins';
 import { completeTask, getTaskStats, listTasks, reopenTask, type Task, type TaskStats } from '@/lib/tasks';
-import { fonts, layout, radius, spacing } from '@/theme';
+import { fonts, layout, radius, spacing } from '@/shared/theme/theme';
 
 function getGreeting(): string {
   const hour = new Date().getHours();
@@ -429,7 +429,7 @@ export default function HomeScreen() {
         </View>
 
         <Text style={styles.footer}>
-          Orbit v{Constants.expoConfig?.version ?? '1.8.0'} · local-first
+          Orbit v{APP_VERSION} · local-first
         </Text>
       </ScrollView>
     </View>

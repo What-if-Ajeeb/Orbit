@@ -6,12 +6,12 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AgentActionCard } from '@/components/actions/AgentActionCard';
-import { useSession } from '@/context/auth';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { useSession } from '@/platform/auth/context';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { useBottomContentInset } from '@/hooks/useBottomContentInset';
-import { getAgentAction } from '@/lib/agent-actions/service';
-import type { AgentActionRecord } from '@/lib/agent-actions/types';
-import { layout, radius, spacing } from '@/theme';
+import { getAgentAction } from '@/engine/agent-actions/service';
+import type { AgentActionRecord } from '@/engine/agent-actions/types';
+import { layout, radius, spacing } from '@/shared/theme/theme';
 
 export default function AgentActionScreen() {
   const { colors } = useAppTheme();

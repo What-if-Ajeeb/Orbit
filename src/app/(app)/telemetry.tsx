@@ -11,13 +11,13 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSQLiteContext } from 'expo-sqlite';
 
-import { ScreenHeader } from '@/components/ScreenHeader';
+import { ScreenHeader } from '@/shared/ui/ScreenHeader';
 import { SidebarButton } from '@/components/SidebarButton';
-import { useSession } from '@/context/auth';
-import { useSidebar } from '@/context/sidebar';
+import { useSession } from '@/platform/auth/context';
+import { useSidebar } from '@/shared/shell/sidebar-context';
 import { TelemetryStore, type TelemetrySummary } from '@/lib/telemetry';
-import { radius, spacing } from '@/theme';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { radius, spacing } from '@/shared/theme/theme';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 
 export default function TelemetryScreen() {
   const { colors } = useAppTheme();

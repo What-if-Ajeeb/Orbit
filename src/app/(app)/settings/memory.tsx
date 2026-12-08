@@ -4,26 +4,26 @@ import { Bot, Check, GitBranch, Sparkles } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { Alert, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { Button } from '@/components/Button';
-import { GlassView } from '@/components/GlassView';
+import { Button } from '@/shared/ui/Button';
+import { GlassView } from '@/shared/ui/GlassView';
 import { SettingsFeedback } from '@/components/settings/SettingsFeedback';
 import { SettingsGroup } from '@/components/settings/SettingsGroup';
 import { SettingsRow } from '@/components/settings/SettingsRow';
 import { SettingsScreen } from '@/components/settings/SettingsScreen';
-import { useSession } from '@/context/auth';
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
+import { useSession } from '@/platform/auth/context';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import {
   listAgentConfigs,
   saveAgentConfig,
   type AgentConfig,
-} from '@/lib/agent-settings';
-import { formatRelative } from '@/lib/dates';
+} from '@/engine/agent-runtime/agent-settings';
+import { formatRelative } from '@/shared/utils/dates';
 import {
   BUILT_IN_AGENTS,
   listDynamicAgents,
-} from '@/lib/permissions/agents';
-import type { AgentIdentity } from '@/lib/permissions/types';
-import { radius, spacing, typography } from '@/theme';
+} from '@/engine/permissions/agents';
+import type { AgentIdentity } from '@/engine/permissions/types';
+import { radius, spacing, typography } from '@/shared/theme/theme';
 
 const MEMORY_MAX = 8_000;
 

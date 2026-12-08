@@ -7,12 +7,12 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { SettingsGroup } from '@/components/settings/SettingsGroup';
 import { SettingsRow } from '@/components/settings/SettingsRow';
 import { SettingsScreen } from '@/components/settings/SettingsScreen';
-import { useSession } from '@/context/auth';
-import { useStyles, type AppTheme } from '@/context/theme';
-import { formatRelativeTime, toMonitorRunRow } from '@/lib/monitoring/log';
-import { getMonitorStore } from '@/lib/monitoring/store';
-import type { MonitorSource, MonitorSourceStatus } from '@/lib/monitoring/types';
-import { spacing, typography } from '@/theme';
+import { useSession } from '@/platform/auth/context';
+import { useStyles, type AppTheme } from '@/shared/theme/context';
+import { formatRelativeTime, toMonitorRunRow } from '@/engine/monitoring/log';
+import { getMonitorStore } from '@/engine/monitoring/store';
+import type { MonitorSource, MonitorSourceStatus } from '@/engine/monitoring/types';
+import { spacing, typography } from '@/shared/theme/theme';
 
 type OpenItemRow = {
   fingerprint: string;
@@ -88,6 +88,10 @@ export default function MonitoringLogScreen() {
           }));
           setOpenItems(resolved);
           setStatuses(nextStatuses);
+        } catch (error: unknown) {
+          if (active) {
+            console.warn('Could not load the monitoring log.', error);
+          }
         } finally {
           if (active) setLoading(false);
         }

@@ -1,6 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-import type { AgentTaskKind, AgentTaskStatus } from '../agent-runtime/types';
+import type { AgentTaskKind, AgentTaskStatus } from '@/engine/agent-runtime/types';
 import { isUserVisibleTask } from '../task-workspace';
 
 import { getChannelStore } from './store';

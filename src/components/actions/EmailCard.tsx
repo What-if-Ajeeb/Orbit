@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Clipboard from 'expo-clipboard';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -11,9 +11,9 @@ import {
   View,
 } from 'react-native';
 
-import { useAppTheme, useStyles, type AppTheme } from '@/context/theme';
-import type { AgentActionRecord } from '@/lib/agent-actions/types';
-import { radius, spacing } from '@/theme';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import type { AgentActionRecord } from '@/engine/agent-actions/types';
+import { radius, spacing } from '@/shared/theme/theme';
 
 type Props = {
   action: AgentActionRecord;
@@ -41,6 +41,14 @@ export function EmailCard({ action, busy, error, onSend, onOpenDetails }: Props)
   const styles = useStyles(makeStyles);
   const [viewVisible, setViewVisible] = useState(false);
   const [copied, setCopied] = useState(false);
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (copyTimer.current) clearTimeout(copyTimer.current);
+    },
+    []
+  );
   const to = text(action.payload.to, 320);
   const cc = text(action.payload.cc, 320);
   const bcc = text(action.payload.bcc, 320);
@@ -54,9 +62,20 @@ export function EmailCard({ action, busy, error, onSend, onOpenDetails }: Props)
     action.status === 'awaiting_approval';
 
   async function copyEmail() {
-    await Clipboard.setStringAsync(`To: ${to}\nSubject: ${subject}\n\n${body}`);
+    try {
+      await Clipboard.setStringAsync(`To: ${to}\nSubject: ${subject}\n\n${body}`);
+    } catch (error) {
+      console.warn('Could not copy the email.', error);
+      return;
+    }
+
     setCopied(true);
-    setTimeout(() => setCopied(false), 2_000);
+
+    if (copyTimer.current) clearTimeout(copyTimer.current);
+    copyTimer.current = setTimeout(() => {
+      copyTimer.current = null;
+      setCopied(false);
+    }, 2_000);
   }
 
   return (
