@@ -5,6 +5,42 @@
 /.github/ @What-if-Ajeeb
 /scripts/git/ @What-if-Ajeeb
 /app.config.js @What-if-Ajeeb
-/plugins/ @What-if-Ajeeb
+/config-plugins/ @What-if-Ajeeb
 /docs/ANDROID_RELEASE.md @What-if-Ajeeb
 /docs/GIT_WORKFLOW.md @What-if-Ajeeb
+
+# Architecture contract and guardrails.
+/docs/ARCHITECTURE.md @What-if-Ajeeb
+/docs/adr/ @What-if-Ajeeb
+/docs/architecture/ @What-if-Ajeeb
+/.dependency-cruiser.cjs @What-if-Ajeeb
+/.dependency-cruiser-known-violations.json @What-if-Ajeeb
+/eslint.config.js @What-if-Ajeeb
+
+# Layers (see docs/ARCHITECTURE.md).
+/src/app/ @What-if-Ajeeb
+/src/shared/ @What-if-Ajeeb
+/src/platform/ @What-if-Ajeeb
+/src/engine/ @What-if-Ajeeb
+/src/testing/ @What-if-Ajeeb
+
+# Feature slices.
+/src/features/agents/ @What-if-Ajeeb
+/src/features/artifacts/ @What-if-Ajeeb
+/src/features/buddy/ @What-if-Ajeeb
+/src/features/calendar/ @What-if-Ajeeb
+/src/features/channels/ @What-if-Ajeeb
+/src/features/chat/ @What-if-Ajeeb
+/src/features/make/ @What-if-Ajeeb
+/src/features/navigation/ @What-if-Ajeeb
+/src/features/onboarding/ @What-if-Ajeeb
+/src/features/permissions/ @What-if-Ajeeb
+/src/features/plugins/ @What-if-Ajeeb
+/src/features/settings/ @What-if-Ajeeb
+/src/features/tasks/ @What-if-Ajeeb
+/src/features/workflows/ @What-if-Ajeeb
+
+# Native and sandbox boundaries.
+/android/ @What-if-Ajeeb
+/modules/ @What-if-Ajeeb
+/sandbox-core/ @What-if-Ajeeb

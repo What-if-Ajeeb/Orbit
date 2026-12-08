@@ -1,9 +1,9 @@
 # Plugin platform architecture
 
 This document describes the plugin platform as implemented in this tree. It is
-the manifest-driven layer under `src/lib/plugins/`, the provider in
-`src/context/plugins.tsx`, the Plugin Manager screens, and the v12 SQLite schema
-in `src/lib/db.ts`. It is distinct from the older harness seams described in
+the manifest-driven layer under `src/engine/plugins/`, the provider in
+`src/features/plugins/state/context.tsx`, the Plugin Manager screens, and the v12 SQLite schema
+in `src/platform/database/db.ts`. It is distinct from the older harness seams described in
 [`HARNESS.md`](HARNESS.md).
 
 For manifest fields, see [`PLUGIN_MANIFEST.md`](PLUGIN_MANIFEST.md). For trust
@@ -12,7 +12,7 @@ SDK, see [`PLUGIN_SDK.md`](PLUGIN_SDK.md).
 
 ## Composition root
 
-`PluginPlatformRuntime` (`src/lib/plugins/platform.ts`) owns the single
+`PluginPlatformRuntime` (`src/engine/plugins/platform.ts`) owns the single
 instances of:
 
 - `SqlitePluginPersistence` — the only plugin component that touches the
@@ -122,7 +122,7 @@ loader.
 
 ## Demand-based installation
 
-`src/lib/plugins/demand.ts` is a host-neutral resolver layered over the existing
+`src/engine/plugins/demand.ts` is a host-neutral resolver layered over the existing
 registry; it is not a second plugin runtime. It infers a capability from the
 current task (Learn Mode: DSA/programming/study; Agent Mode: GitHub, docs,
 testing, research, build, MCP), then searches only two trusted sources:
@@ -153,14 +153,14 @@ the installer never calls `uninstall()` and never disables a plugin installed by
 the user. Manual install, update, enable, disable and remove remain in the
 Plugin Manager.
 
-Tables created by the v12 migration in `src/lib/db.ts`: `plugin_records`,
+Tables created by the v12 migration in `src/platform/database/db.ts`: `plugin_records`,
 `plugin_versions`, `plugin_dependencies`, `plugin_permissions`,
 `plugin_permission_audit`, `plugin_install_history`, `plugin_settings`,
 `plugin_kv`, `plugin_backups` and `plugin_meta`.
 
 ## Native plugins
 
-`src/lib/plugins/native/` holds the ten bundled ORBIT-native definitions. Each
+`src/engine/plugins/native/` holds the ten bundled ORBIT-native definitions. Each
 manifest is created with `seedPluginManifest()` and paired with reviewed host code
 in `NATIVE_PLUGIN_DEFINITIONS`; `registerNativePluginImplementations()` is the
 only path that attaches implementations to them. They use the canonical registry,
@@ -228,20 +228,20 @@ The reviewed `orbit.builtin.sandbox` plugin exposes those read-only security
 checks through the same registry. There is no `sandbox` manifest entry kind and
 no second runtime.
 
-MCP servers remain owned by `src/lib/mcp/registry.ts`. Each configured server
+MCP servers remain owned by `src/engine/mcp/registry.ts`. Each configured server
 is mirrored as a synthetic `mcp.server.<slug>` plugin with `mcp.connect` and
 `ai.invoke` grants. `mcpPluginAllowsTool()` blocks a server's tools unless that
 synthetic plugin is `running` and both permissions are active. An explicit
 revocation is sticky across re-sync.
 
-`src/lib/cordis-tools.ts` registers three read-only agent tools:
+`src/engine/harness/cordis-tools.ts` registers three read-only agent tools:
 `cordis_plugin_list`, `cordis_plugin_inspect` and
 `cordis_plugin_permission_audit`. There are no agent tools to install plugins,
 approve permissions, or execute plugin source.
 
 ## Legacy hook code
 
-`src/lib/hooks.ts` no longer uses `new Function`. `HookEngine.runHookCode()`
+`src/engine/agent-runtime/hook-engine.ts` no longer uses `new Function`. `HookEngine.runHookCode()`
 always throws `Legacy hook code execution is disabled. Use a declarative plugin
 instead.` Stored `hooks` rows are kept only for data compatibility and are
 never compiled or evaluated. `executeHook()` records each failure as a failed
@@ -261,5 +261,5 @@ failed result is ignored by the caller.
 - `mcpTools` manifest declarations are metadata; execution belongs to configured
   MCP servers and is gated by the synthetic `mcp.server.*` integration.
 - UI contributions are limited to the Orbit-owned screens described above.
-- Plugin-specific Vitest files live under `src/lib/plugins/__tests__/`; this
+- Plugin-specific Vitest files live under `src/engine/plugins/__tests__/`; this
   document does not assert their results.

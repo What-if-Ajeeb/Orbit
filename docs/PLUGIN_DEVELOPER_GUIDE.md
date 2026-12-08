@@ -38,7 +38,7 @@ native plugin manifests are paired with host code only through
 
 When editing a native plugin:
 
-1. Keep its manifest in `src/lib/plugins/native/` and add it to
+1. Keep its manifest in `src/engine/plugins/native/` and add it to
    `NATIVE_PLUGIN_DEFINITIONS`; do not create a second runtime or registry.
 2. Use `nativeTool()` for storage-scoped tools and `nativeHostTool()` otherwise.
    Return plain data and let the wrapper own JSON, redaction and logging.
@@ -47,14 +47,14 @@ When editing a native plugin:
 4. Wrap existing app services instead of duplicating them. Do not add code
    execution, arbitrary WebView routes, a second MCP transport or a new project
    store.
-5. Add focused Vitest coverage under `src/lib/plugins/__tests__/` and run the
+5. Add focused Vitest coverage under `src/engine/plugins/__tests__/` and run the
    full verification loop in [`OPERATIONS.md`](OPERATIONS.md).
 
 ### MCP integrations
 
 Configured MCP servers are mirrored into synthetic `mcp.server.<slug>` plugins.
 They are created from `mcp_servers` settings, not from third-party manifests.
-Their tools remain registered by `src/lib/mcp/registry.ts` and are blocked unless
+Their tools remain registered by `src/engine/mcp/registry.ts` and are blocked unless
 the synthetic integration is `running` with `mcp.connect` and `ai.invoke`
 granted.
 
@@ -74,9 +74,9 @@ granted.
    `settingsSections`, `settingsSchema`, `toolbarActions`, `contextActions`,
    `events` (`emits`/`listens`), `mcpTools` and `lifecycleHooks`.
 7. Validate the JSON shape against `docs/PLUGIN_MANIFEST.md` and
-   `src/lib/plugins/manifest.ts`. Unknown top-level fields are errors.
+   `src/engine/plugins/manifest.ts`. Unknown top-level fields are errors.
 
-Bundled manifests are registered in `src/lib/plugins/catalog.ts`. To make a new
+Bundled manifests are registered in `src/engine/plugins/catalog.ts`. To make a new
 manifest available in the app's Plugin Manager, add it there; there is no remote
 catalog fetch in this build.
 
@@ -128,9 +128,9 @@ reads. To install updated builder changes, increase the draft version first.
 Revoke a permission or uninstall from **My Plugins** or the plugin detail screen;
 drafts are retained after uninstall.
 
-Implementation references: `src/lib/plugins/builder.ts`,
-`src/lib/plugins/builder-store.ts`, `src/lib/plugins/builder-service.ts`,
-`src/lib/plugins/permissions.ts`, `src/lib/sandbox/` and
+Implementation references: `src/engine/plugins/builder.ts`,
+`src/engine/plugins/builder-store.ts`, `src/engine/plugins/builder-service.ts`,
+`src/engine/plugins/permissions.ts`, `src/engine/sandbox/` and
 `src/app/(app)/plugins/{builder,my-plugins}.tsx`.
 
 ## Tools from a plugin
@@ -197,7 +197,7 @@ file API.
 
 ## Legacy hook scripts
 
-Do not write hook scripts. `src/lib/hooks.ts` no longer uses `new Function`;
+Do not write hook scripts. `src/engine/agent-runtime/hook-engine.ts` no longer uses `new Function`;
 `runHookCode()` always throws `Legacy hook code execution is disabled. Use a
 declarative plugin instead.` Stored hook rows are retained for data compatibility
 and are never compiled or evaluated. `executeHook()` records the failure, and
@@ -218,7 +218,7 @@ built-in implementation supplies the matching function.
   `sdk.tools.unregister(name)`.
 - Notifications/credentials SDK adapters are not supplied; file permissions
   have no file API.
-- Plugin-specific Vitest files exist under `src/lib/plugins/__tests__/`; this
+- Plugin-specific Vitest files exist under `src/engine/plugins/__tests__/`; this
   guide does not assert their results.
 
 ## Verification
@@ -226,4 +226,4 @@ built-in implementation supplies the matching function.
 For documentation-only changes, do not claim that tests passed. The repository
 commands for plugin-related changes are listed in
 [`docs/OPERATIONS.md`](OPERATIONS.md): typecheck, lint, Android export and the
-Vitest suite that includes `src/lib/plugins/__tests__/`.
+Vitest suite that includes `src/engine/plugins/__tests__/`.

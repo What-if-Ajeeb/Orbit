@@ -1,5 +1,9 @@
 # ORBIT AI Engine Audit — Phase 1–5
 
+> **Historical record:** this audit predates the layered-architecture migration.
+> Paths below refer to the pre-migration layout; see `docs/architecture/migration-map.md`
+> for the current locations.
+
 Status: Phase 1 (audit), Phase 2 (target architecture), and Phase 3 (file plan)
 are recorded here. Phase 4 changes are implemented on branch
 `feat/ai-engine-phase5`; Phase 5 results were recorded after the verification

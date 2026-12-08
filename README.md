@@ -275,17 +275,17 @@ The agent core stays small and every capability is replaceable. The **Orbit Harn
 is the set of registries behind that idea — no Cordis runtime and no harness
 dependency, just explicit seams:
 
-- **Provider plugin** — `src/lib/ai/provider-registry.ts`. Presets in
+- **Provider plugin** — `src/engine/ai/provider-registry.ts`. Presets in
   `settings.ts` point at an `adapterId` (`ollama-native` for the native Ollama
   API); `requestCompletion` resolves it and forwards streaming/cancel options.
-- **Tool plugin** — `src/lib/ai/tool-registry.ts`. Built-in task tools live in
+- **Tool plugin** — `src/engine/ai/tool-registry.ts`. Built-in task tools live in
   `task-tools.ts`; the agent reads `listAgentTools()` every run.
-- **Storage plugin** — `src/lib/chat.ts` registers chat stores; SQLite is the
+- **Storage plugin** — `src/features/chat/state/chat.ts` registers chat stores; SQLite is the
   default via `getChatStore(db)`.
-- **MCP plugin** — `src/lib/mcp/registry.ts` mirrors external MCP tools into the
+- **MCP plugin** — `src/engine/mcp/registry.ts` mirrors external MCP tools into the
   same tool registry under the `mcp__` prefix.
 
-`src/lib/harness/` ties the registries together and powers the **Harness** screen
+`src/engine/harness/` ties the registries together and powers the **Harness** screen
 (**Harness** in the drawer), which shows the active provider, every registered
 tool, the active store, and each MCP server's sync state.
 
@@ -324,7 +324,7 @@ rules are in **[`docs/HARNESS.md`](docs/HARNESS.md)**.
 
 ## Plugin platform
 
-`src/lib/plugins/` and `src/context/plugins.tsx` add a second, manifest-driven
+`src/engine/plugins/` and `src/features/plugins/state/context.tsx` add a second, manifest-driven
 lifecycle on top of the registries above. **Plugins** in the drawer opens the
 Plugin Manager, where bundled manifests can be installed, enabled, inspected,
 updated and disabled. Permissions are default-deny and requested through the
@@ -370,7 +370,7 @@ Limitations: no remote marketplace, no downloaded executable plugin code, no
 notifications/credentials SDK adapter, no SDK file API, no `sdk.mcp`, and no
 global widget or settings-section renderer. On-demand discovery never fetches
 unknown manifests from the network. Plugin-specific Vitest files live
-under `src/lib/plugins/__tests__/`; no results are asserted here. Details are in
+under `src/engine/plugins/__tests__/`; no results are asserted here. Details are in
 [`docs/PLUGIN_ARCHITECTURE.md`](docs/PLUGIN_ARCHITECTURE.md),
 [`docs/PLUGIN_MANIFEST.md`](docs/PLUGIN_MANIFEST.md),
 [`docs/PLUGIN_SECURITY.md`](docs/PLUGIN_SECURITY.md),
