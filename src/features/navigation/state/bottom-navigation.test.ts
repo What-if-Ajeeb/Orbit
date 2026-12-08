@@ -12,7 +12,7 @@ import {
   pluginDestinationId,
   resolveNavSlots,
   unavailableNavIds,
-} from './bottom-navigation';
+} from '@/features/navigation/state/bottom-navigation';
 
 const pluginEntry = {
   pluginId: 'com.example.hello-orbit',

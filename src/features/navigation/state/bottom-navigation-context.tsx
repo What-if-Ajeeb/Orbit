@@ -18,12 +18,12 @@ import {
   unavailableNavIds,
   type BottomNavDestination,
   type BottomNavSlot,
-} from '@/lib/bottom-navigation';
+} from '@/features/navigation/state/bottom-navigation';
 import {
   clearBottomNavIds,
   loadBottomNavIds,
   saveBottomNavIds,
-} from '@/lib/bottom-navigation-storage';
+} from '@/features/navigation/state/bottom-navigation-storage';
 
 type BottomNavigationContextValue = {
   savedIds: string[];

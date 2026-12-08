@@ -4,10 +4,10 @@ import { useEffect, useRef, useState } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useBottomNavigation } from '@/context/bottom-navigation';
+import { useBottomNavigation } from '@/features/navigation/state/bottom-navigation-context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { useEntrance, usePressScale } from '@/shared/hooks/useMotion';
-import { isNavPathActive, type BottomNavSlot } from '@/lib/bottom-navigation';
+import { isNavPathActive, type BottomNavSlot } from '@/features/navigation/state/bottom-navigation';
 import { haptic } from '@/platform/haptics/haptics';
 import { layout, radius, spacing, typography } from '@/shared/theme/theme';
 

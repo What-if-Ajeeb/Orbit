@@ -2,7 +2,7 @@ import { router, type Href } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { SidebarContent } from '@/components/AppSidebar';
+import { SidebarContent } from '@/features/navigation/ui/AppSidebar';
 import { useTabletLayout } from '@/platform/layout/tablet-layout-context';
 import { useStyles, type AppTheme } from '@/shared/theme/context';
 import { layout as themeLayout, spacing } from '@/shared/theme/theme';

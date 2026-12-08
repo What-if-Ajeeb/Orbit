@@ -1,7 +1,7 @@
 import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 
-import { BOTTOM_NAV_DEFAULT_IDS, BOTTOM_NAV_SLOT_COUNT } from '@/lib/bottom-navigation';
+import { BOTTOM_NAV_DEFAULT_IDS, BOTTOM_NAV_SLOT_COUNT } from '@/features/navigation/state/bottom-navigation';
 
 const NAVIGATION_KEY = 'orbit.bottom-navigation.v1';
 

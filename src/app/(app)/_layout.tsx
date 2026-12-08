@@ -3,16 +3,19 @@ import { useEffect } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 
-import { AppSidebar } from '@/components/AppSidebar';
-import { NavigationFooter } from '@/components/NavigationFooter';
-import { OrientationController } from '@/components/OrientationController';
+import {
+  AppSidebar,
+  BottomNavigationProvider,
+  NavigationFooter,
+  NavigationFooterProvider,
+  OrientationController,
+  TabletShell,
+  useNavigationFooter,
+} from '@/features/navigation';
 import { PermissionHost } from '@/components/permissions/PermissionHost';
 import { PluginApprovalHost } from '@/components/plugins/PluginApprovalHost';
-import { TabletShell } from '@/components/TabletShell';
 import { BuddyReactionProvider } from '@/context/buddy-reactions';
-import { BottomNavigationProvider } from '@/context/bottom-navigation';
 import { ChannelsProvider } from '@/context/channels';
-import { NavigationFooterProvider, useNavigationFooter } from '@/context/navigation-footer';
 import { SidebarProvider } from '@/shared/shell/sidebar-context';
 import { PluginPlatformProvider } from '@/context/plugins';
 import { TabletLayoutProvider, useTabletLayout } from '@/platform/layout/tablet-layout-context';

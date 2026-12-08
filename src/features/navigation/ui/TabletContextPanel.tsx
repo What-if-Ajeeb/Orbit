@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { chatLink } from '@/components/AppSidebar';
+import { chatLink } from '@/features/navigation/ui/AppSidebar';
 import { useSession } from '@/platform/auth/context';
 import { useTabletLayout } from '@/platform/layout/tablet-layout-context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
