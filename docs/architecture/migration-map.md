@@ -965,3 +965,18 @@ task types consume it). `ArtifactsBrowser.tsx` moved to `features/artifacts/ui/`
 `index.ts`; the `/artifacts` and `/make` routes import it through the slice API.
 `engine/artifacts/export.ts` keeps a dynamic `react-native` Share import, recorded in the
 guardrail baseline as platform-adapter debt.
+
+### Phase 2d: onboarding + chat seed
+
+- `components/onboarding/*`, `context/onboarding.tsx`, `lib/onboarding.ts` moved to
+  `features/onboarding/` with an `index.ts` exporting only `OnboardingFlow`,
+  `OnboardingProvider` and `useOnboarding`. The welcome route and the root layout
+  import through it.
+- `lib/welcome.ts` (+ test) was grouped under onboarding by name, but it imports chat
+  types and is used by the chat view and channel route. It was moved to
+  `features/chat/state/welcome.ts` and exported from a new `features/chat/index.ts`.
+  Without this split, importing the onboarding barrel pulled the whole onboarding UI
+  graph (and lucide's ESM build) into the chat screen.
+
+Pattern refined: a feature's `index.ts` must not re-export heavy UI that unrelated
+consumers only need a helper from; split the slice or move the helper to its real owner.

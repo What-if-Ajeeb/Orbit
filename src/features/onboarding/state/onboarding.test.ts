@@ -7,7 +7,7 @@ import {
   parseOnboardingFlag,
   persistOnboardingCompletion,
   resolveOnboardingState,
-} from './onboarding';
+} from '@/features/onboarding/state/onboarding';
 
 vi.mock('react-native', () => ({ Platform: { OS: 'web' } }));
 

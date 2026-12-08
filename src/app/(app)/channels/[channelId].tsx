@@ -18,7 +18,7 @@ import { loadAiSettings, isAiConfigured } from '@/engine/ai/settings';
 import { ChannelError, getChannelStore, type Channel } from '@/lib/channels';
 import { getChatStore } from '@/lib/chat';
 import { channelOwnerAgent } from '@/engine/permissions/agents';
-import { ensureWelcomeMessage } from '@/lib/welcome';
+import { ensureWelcomeMessage } from '@/features/chat';
 import { spacing, typography } from '@/shared/theme/theme';
 
 type ChannelScreenState =

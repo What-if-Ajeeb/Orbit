@@ -23,7 +23,7 @@ import Svg, { Circle, Line } from 'react-native-svg';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { elevation, fonts, radius, spacing } from '@/shared/theme/theme';
 
-import { FeaturePreviewCard } from './FeaturePreviewCard';
+import { FeaturePreviewCard } from '@/features/onboarding/ui/FeaturePreviewCard';
 
 const INSIGHTS: { label: string; icon: LucideIcon }[] = [
   { label: 'Your goals', icon: Target },

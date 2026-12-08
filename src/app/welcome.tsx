@@ -1,4 +1,4 @@
-import { OnboardingFlow } from '@/components/onboarding/OnboardingFlow';
+import { OnboardingFlow } from '@/features/onboarding';
 
 export default function WelcomeScreen() {
   return <OnboardingFlow />;
