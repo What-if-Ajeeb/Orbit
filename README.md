@@ -435,11 +435,10 @@ check `publish_release` and leave `release_tag` empty (it defaults to
 `v<app.json version>`).
 
 Normal `main` pushes and pull requests never create, edit, or overwrite a
-release. They only upload CI artifacts. The public release contains
-`ORBIT-release.apk`, `ORBIT-release.aab`, `SHA256SUMS.txt`, and
-`build-info.txt`; `ORBIT-debug.apk` is kept as a CI artifact only and is never
-attached to a public release. Download the release APK on your phone and
-install it (allow "Install unknown apps" for your browser/file manager).
+release. They only upload CI artifacts: `ORBIT-release.apk`,
+`ORBIT-release.aab`, `SHA256SUMS.txt`, and `build-info.txt`. Download the
+release APK on your phone and install it (allow "Install unknown apps" for
+your browser/file manager).
 
 Releases page:
 
