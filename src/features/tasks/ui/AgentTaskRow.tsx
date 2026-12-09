@@ -1,11 +1,10 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { useEntrance, usePressScale, usePulse } from '@/shared/hooks/useMotion';
 import type { AgentTask } from '@/engine/agent-runtime/types';
 import { describeAgentTask, statusLabel, toneForStatus, type TaskTone } from '@/engine/tasks/task-workspace';
-import { radius, spacing } from '@/shared/theme/theme';
+import { spacing } from '@/shared/theme/theme';
 
 type Props = {
   task: AgentTask;
@@ -27,19 +26,6 @@ function toneColor(colors: AppTheme['colors'], tone: TaskTone): string {
       return colors.blue;
     default:
       return colors.textMuted;
-  }
-}
-
-function toneBackground(colors: AppTheme['colors'], tone: TaskTone): string {
-  switch (tone) {
-    case 'success':
-      return colors.successSoft;
-    case 'warning':
-      return colors.warningSoft;
-    case 'blue':
-      return colors.accentSoft;
-    default:
-      return colors.surfaceAlt;
   }
 }
 
@@ -67,38 +53,37 @@ export function AgentTaskRow({ task, selected = false, index = 0, onPress }: Pro
           onPress={onPress}
           onPressIn={press.onPressIn}
           onPressOut={press.onPressOut}
-          style={[styles.row, selected && styles.rowSelected]}
+          style={({ pressed }) => [
+            styles.row,
+            selected && styles.rowSelected,
+            pressed && styles.pressed,
+          ]}
         >
+          {/* Status is announced by the text line; the dot is decorative. */}
           <View
-            accessibilityRole="image"
-            accessibilityLabel={`${label} status`}
-            style={[styles.checkbox, { borderColor: toneColor(colors, tone) }]}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            style={styles.dotWrap}
           >
-            <Animated.View
-              style={[
-                styles.checkboxDot,
-                { backgroundColor: toneColor(colors, tone), opacity: pulse },
-              ]}
-            />
+            <View style={[styles.dot, { borderColor: toneColor(colors, tone) }]}>
+              <Animated.View
+                style={[
+                  styles.dotFill,
+                  { backgroundColor: toneColor(colors, tone), opacity: pulse },
+                ]}
+              />
+            </View>
           </View>
 
           <View style={styles.body}>
-            <View style={styles.titleRow}>
-              <Text numberOfLines={1} style={styles.title}>
-                {task.title}
-              </Text>
-              <View style={[styles.status, { backgroundColor: toneBackground(colors, tone) }]}>
-                <Text style={[styles.statusText, { color: toneColor(colors, tone) }]}>
-                  {label}
-                </Text>
-              </View>
-            </View>
-            <Text numberOfLines={2} style={styles.description}>
-              {description}
+            <Text numberOfLines={1} style={styles.title}>
+              {task.title}
+            </Text>
+            <Text numberOfLines={2} style={styles.statusLine}>
+              <Text style={{ color: toneColor(colors, tone) }}>{label}</Text>
+              {` · ${description}`}
             </Text>
           </View>
-
-          <Ionicons name="chevron-forward" size={17} color={colors.textFaint} />
         </Pressable>
       </Animated.View>
     </Animated.View>
@@ -111,60 +96,48 @@ const makeStyles = ({ colors }: AppTheme) =>
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.sm,
+      minHeight: 56,
       paddingVertical: spacing.sm + 2,
-      paddingHorizontal: spacing.sm,
-      borderRadius: radius.md,
-      borderWidth: 1,
-      borderColor: 'transparent',
-      backgroundColor: colors.surface,
+      paddingHorizontal: spacing.xs,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: colors.border,
     },
     rowSelected: {
-      borderColor: colors.accent,
+      borderLeftWidth: 3,
+      borderLeftColor: colors.accent,
       backgroundColor: colors.accentSoft,
     },
     pressed: {
       opacity: 0.72,
     },
-    checkbox: {
-      width: 19,
-      height: 19,
-      borderRadius: 10,
+    dotWrap: {
+      // 22dp visual + hitSlop-free layout; the row itself is the touch target.
+      paddingHorizontal: 2,
+    },
+    dot: {
+      width: 22,
+      height: 22,
+      borderRadius: 11,
       borderWidth: 1.5,
       alignItems: 'center',
       justifyContent: 'center',
     },
-    checkboxDot: {
-      width: 7,
-      height: 7,
+    dotFill: {
+      width: 8,
+      height: 8,
       borderRadius: 4,
     },
     body: {
       flex: 1,
-      gap: 4,
-    },
-    titleRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
+      gap: 3,
     },
     title: {
-      flexShrink: 1,
       color: colors.text,
       fontSize: 15,
       fontWeight: '600',
       lineHeight: 20,
     },
-    status: {
-      borderRadius: radius.pill,
-      paddingHorizontal: 8,
-      paddingVertical: 3,
-    },
-    statusText: {
-      fontSize: 11,
-      fontWeight: '700',
-      letterSpacing: 0.2,
-    },
-    description: {
+    statusLine: {
       color: colors.textMuted,
       fontSize: 12,
       lineHeight: 17,

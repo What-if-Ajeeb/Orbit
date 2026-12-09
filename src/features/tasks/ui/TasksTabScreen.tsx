@@ -58,6 +58,7 @@ import {
   isUserVisibleTask,
   updateTaskWorkspaceState,
   type TaskGroup,
+  type TaskGroupId,
   type TaskSortMode,
   type TaskWorkspaceTab,
 } from '@/engine/tasks/task-workspace';
@@ -75,6 +76,14 @@ type PersonalSection = {
 };
 
 type AgentSection = TaskGroup & { data: AgentTask[] };
+
+/** Urgency order for the active list: needs input first, resolved last. */
+const URGENT_GROUP_ORDER: readonly TaskGroupId[] = [
+  'needs-input',
+  'ready-for-review',
+  'working',
+  'resolved',
+];
 
 function TabScaffold({ children }: { children: ReactNode }) {
   const entrance = useEntrance({ offsetY: 6, duration: 180 });
@@ -106,6 +115,8 @@ export default function TasksScreen() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [undoTask, setUndoTask] = useState<Task | null>(null);
+  const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const params = useLocalSearchParams<{ tab?: string }>();
   const tab: TaskWorkspaceTab = isTaskWorkspaceTab(params.tab) ? params.tab : tabState;
 
@@ -163,6 +174,13 @@ export default function TasksScreen() {
     updateTaskWorkspaceState({ tab, sort, query, selectedTaskId });
   }, [query, selectedTaskId, sort, tab]);
 
+  useEffect(
+    () => () => {
+      if (undoTimer.current) clearTimeout(undoTimer.current);
+    },
+    []
+  );
+
   useFocusEffect(
     useCallback(() => {
       const offset = getTaskWorkspaceState().scroll[tab];
@@ -191,6 +209,7 @@ export default function TasksScreen() {
     () =>
       groups
         .filter((group) => group.id !== 'resolved' && group.count > 0)
+        .sort((a, b) => URGENT_GROUP_ORDER.indexOf(a.id) - URGENT_GROUP_ORDER.indexOf(b.id))
         .map((group) => ({ ...group, data: group.tasks })),
     [groups]
   );
@@ -231,6 +250,7 @@ export default function TasksScreen() {
   const resolvedAgentCount = resolvedAgentGroup?.count ?? 0;
   const openPersonalCount = personalTasks.filter((task) => task.status === 'open').length;
   const donePersonalCount = personalTasks.filter((task) => task.status === 'done').length;
+  const needsInputCount = groups.find((group) => group.id === 'needs-input')?.count ?? 0;
 
   if (!user) {
     return null;
@@ -244,6 +264,14 @@ export default function TasksScreen() {
     if (isTaskWorkspaceTab(params.tab)) {
       router.setParams({ tab: '' });
     }
+  }
+
+  function startNewTask() {
+    if (tab !== 'up-next') {
+      selectTab('up-next');
+    }
+
+    requestAnimationFrame(() => addInputRef.current?.focus());
   }
 
   function cycleSort() {
@@ -311,13 +339,21 @@ export default function TasksScreen() {
 
   async function toggleTask(task: Task) {
     try {
-      if (task.status === 'done') {
+      const wasDone = task.status === 'done';
+
+      if (wasDone) {
         await reopenTask(db, activeUser.id, task.id);
       } else {
         await completeTask(db, activeUser.id, task.id);
       }
 
-      haptic(task.status === 'done' ? 'light' : 'success');
+      haptic(wasDone ? 'light' : 'success');
+
+      if (wasDone) {
+        clearUndo();
+      } else {
+        showUndo(task);
+      }
 
       if (!reducedMotion) {
         animateNextLayout();
@@ -326,6 +362,44 @@ export default function TasksScreen() {
       await load();
     } catch (toggleError) {
       setError(toggleError instanceof Error ? toggleError.message : 'Could not update the task.');
+    }
+  }
+
+  function clearUndo() {
+    if (undoTimer.current) {
+      clearTimeout(undoTimer.current);
+      undoTimer.current = null;
+    }
+
+    setUndoTask(null);
+  }
+
+  function showUndo(task: Task) {
+    if (undoTimer.current) {
+      clearTimeout(undoTimer.current);
+    }
+
+    setUndoTask(task);
+    undoTimer.current = setTimeout(() => {
+      undoTimer.current = null;
+      setUndoTask(null);
+    }, 5_000);
+  }
+
+  async function undoResolve() {
+    const task = undoTask;
+    clearUndo();
+
+    if (!task) {
+      return;
+    }
+
+    try {
+      await reopenTask(db, activeUser.id, task.id);
+      haptic('light');
+      await load();
+    } catch (undoError) {
+      setError(undoError instanceof Error ? undoError.message : 'Could not undo.');
     }
   }
 
@@ -379,7 +453,24 @@ export default function TasksScreen() {
           <Text style={styles.brandCaption}>TASK WORKSPACE</Text>
         </View>
 
-        <View style={styles.headerSpacer} />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Needs input, ${needsInputCount} ${
+            needsInputCount === 1 ? 'item' : 'items'
+          }. Open approvals`}
+          hitSlop={6}
+          onPress={() => router.navigate('/approvals' as Href)}
+          style={({ pressed }) => [styles.bell, pressed && styles.pressed]}
+        >
+          <Ionicons name="notifications-outline" size={22} color={colors.text} />
+          {needsInputCount > 0 ? (
+            <View style={styles.bellBadge}>
+              <Text style={styles.bellBadgeText}>
+                {needsInputCount > 99 ? '99+' : needsInputCount}
+              </Text>
+            </View>
+          ) : null}
+        </Pressable>
       </View>
 
       <TaskWorkspaceControls
@@ -408,7 +499,23 @@ export default function TasksScreen() {
 
       {error ? (
         <View style={styles.errorWrap}>
-          <FormError message={error} onDismiss={() => setError(null)} />
+          <FormError
+            message={error}
+            action={
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Retry loading tasks"
+                hitSlop={8}
+                onPress={() => {
+                  setError(null);
+                  void load(true);
+                }}
+              >
+                <Text style={styles.retryText}>Retry</Text>
+              </Pressable>
+            }
+            onDismiss={() => setError(null)}
+          />
         </View>
       ) : null}
 
@@ -453,7 +560,7 @@ export default function TasksScreen() {
     </View>
   );
 
-  const listContentStyle = [styles.listContent, { paddingBottom: bottomInset }];
+  const listContentStyle = [styles.listContent, { paddingBottom: bottomInset + 88 }];
 
   const activeList = (
     <SectionList
@@ -486,7 +593,7 @@ export default function TasksScreen() {
         ) : (
           <EmptyState
             icon="checkmark-done-circle-outline"
-            title="Nothing here yet"
+            title="Nothing needs you right now"
             message={
               query
                 ? 'No agent tasks match your search.'
@@ -626,6 +733,44 @@ export default function TasksScreen() {
           ? pulse
           : resolvedList;
 
+  const overlays = (
+    <>
+      {tab === 'active' || tab === 'up-next' ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Add a task"
+          onPress={startNewTask}
+          style={({ pressed }) => [
+            styles.fab,
+            { bottom: bottomInset + spacing.md },
+            pressed && styles.pressed,
+          ]}
+        >
+          <Ionicons name="add" size={26} color={colors.onInverse} />
+        </Pressable>
+      ) : null}
+
+      {undoTask ? (
+        <View
+          accessibilityLiveRegion="polite"
+          style={[styles.snackbar, { bottom: bottomInset + spacing.md + 72 }]}
+        >
+          <Text numberOfLines={1} style={styles.snackbarText}>
+            Task resolved
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Undo resolving task"
+            hitSlop={10}
+            onPress={() => void undoResolve()}
+          >
+            <Text style={styles.snackbarAction}>Undo</Text>
+          </Pressable>
+        </View>
+      ) : null}
+    </>
+  );
+
   if (showSplit && tab !== 'pulse') {
     return (
       <View style={styles.root}>
@@ -660,6 +805,7 @@ export default function TasksScreen() {
             )}
           </View>
         </View>
+        {overlays}
       </View>
     );
   }
@@ -669,6 +815,7 @@ export default function TasksScreen() {
       <GlassBackdrop />
       {header}
       <TabScaffold key={tab}>{list}</TabScaffold>
+      {overlays}
     </View>
   );
 }
@@ -692,8 +839,71 @@ const makeStyles = ({ colors }: AppTheme) =>
       alignItems: 'center',
       minHeight: 44,
     },
-    headerSpacer: {
+    retryText: {
+      color: colors.danger,
+      fontWeight: '700',
+      fontSize: 13,
+    },
+    fab: {
+      position: 'absolute',
+      right: spacing.md,
+      width: 56,
+      height: 56,
+      borderRadius: 28,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.inverse,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.border,
+    },
+    snackbar: {
+      position: 'absolute',
+      left: spacing.md,
+      right: spacing.md,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: spacing.md,
+      minHeight: 48,
+      paddingHorizontal: spacing.md,
+      borderRadius: radius.md,
+      backgroundColor: colors.surfaceAlt,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.border,
+    },
+    snackbarText: {
+      flex: 1,
+      color: colors.text,
+      fontSize: 14,
+    },
+    snackbarAction: {
+      color: colors.accent,
+      fontSize: 14,
+      fontWeight: '700',
+    },
+    bell: {
       width: 44,
+      height: 44,
+      borderRadius: 22,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    bellBadge: {
+      position: 'absolute',
+      top: 5,
+      right: 3,
+      minWidth: 17,
+      height: 17,
+      borderRadius: 9,
+      paddingHorizontal: 4,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.accent,
+    },
+    bellBadgeText: {
+      color: colors.onInverse,
+      fontSize: 10,
+      fontWeight: '700',
     },
     brand: {
       flex: 1,

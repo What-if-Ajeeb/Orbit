@@ -142,18 +142,52 @@ jest.mock('@/shared/utils/dates', () => ({
 }));
 
 jest.mock('@/shared/ui/Brand', () => ({ Brand: () => null }));
-jest.mock('@/shared/ui/EmptyState', () => ({ EmptyState: () => null }));
-jest.mock('@/shared/ui/FormError', () => ({ FormError: () => null }));
+jest.mock('@/shared/ui/EmptyState', () => {
+  const ReactModule = require('react');
+  const { Text } = require('react-native');
+
+  return {
+    EmptyState: ({ title }: { title: string }) => ReactModule.createElement(Text, null, title),
+  };
+});
+jest.mock('@/shared/ui/FormError', () => {
+  const ReactModule = require('react');
+  const { Text, View } = require('react-native');
+
+  return {
+    FormError: ({ message, action }: { message: string; action?: React.ReactNode }) =>
+      ReactModule.createElement(
+        View,
+        null,
+        ReactModule.createElement(Text, null, message),
+        action
+      ),
+  };
+});
 jest.mock('@/shared/ui/GlassBackdrop', () => ({ GlassBackdrop: () => null }));
 jest.mock('@/features/navigation/ui/SidebarButton', () => ({ SidebarButton: () => null }));
 jest.mock('@/shared/ui/Skeleton', () => ({ Skeleton: () => null }));
 jest.mock('@/features/tasks/ui/TaskItem', () => {
   const ReactModule = require('react');
-  const { Text } = require('react-native');
+  const { Pressable, Text } = require('react-native');
 
   return {
-    TaskItem: ({ task }: { task: { title: string } }) =>
-      ReactModule.createElement(Text, null, task.title),
+    TaskItem: ({
+      task,
+      onToggle,
+    }: {
+      task: { id: number; title: string };
+      onToggle?: (task: unknown) => void;
+    }) =>
+      ReactModule.createElement(
+        Pressable,
+        {
+          accessibilityRole: 'button',
+          accessibilityLabel: `Toggle ${task.title}`,
+          onPress: () => onToggle?.(task),
+        },
+        ReactModule.createElement(Text, null, task.title)
+      ),
   };
 });
 jest.mock('@/features/tasks/ui/TaskDetail', () => ({ TaskDetail: () => null }));
@@ -252,19 +286,21 @@ describe('task workspace screen', () => {
     expect(mockSetParams).toHaveBeenCalledWith({ tab: '' });
   });
 
-  it('opens a dedicated detail route without a floating add button on Active', async () => {
+  it('opens a dedicated detail route from Active', async () => {
     const view = await renderScreen();
 
-    expect(view.queryByLabelText('Add task')).toBeNull();
-
-    fireEvent.press(view.getByLabelText('Draft Q3 report, Ready for review. Review the result before it is finalized.'));
+    fireEvent.press(
+      view.getByLabelText(
+        'Draft Q3 report, Ready for review. Review the result before it is finalized.'
+      )
+    );
     expect(mockPush).toHaveBeenCalledWith({
       pathname: '/task/[id]',
       params: { id: 't-review' },
     });
   });
 
-  it('uses the existing inline add action on Up next instead of a floating plus', async () => {
+  it('keeps the inline add action on Up next', async () => {
     const view = await renderScreen();
 
     fireEvent.press(view.getByRole('tab', { name: 'Up next' }));
@@ -272,5 +308,77 @@ describe('task workspace screen', () => {
     await waitFor(() => expect(view.getByLabelText('New task')).toBeTruthy());
     expect(view.getByLabelText('Add task')).toBeTruthy();
     expect(view.queryByText('Draft Q3 report')).toBeNull();
+  });
+
+  it('opens the add flow from the floating button on Active', async () => {
+    const view = await renderScreen();
+
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Add a task'));
+    });
+
+    await waitFor(() =>
+      expect(view.getByRole('tab', { name: 'Up next' }).props.accessibilityState.selected).toBe(
+        true
+      )
+    );
+    expect(view.getByLabelText('New task')).toBeTruthy();
+  });
+
+  it('shows the calm empty state when nothing needs you', async () => {
+    mockListAgentTasks.mockResolvedValue([]);
+
+    const view = await renderScreen();
+
+    expect(view.getByText('Nothing needs you right now')).toBeTruthy();
+  });
+
+  it('shows a load error with a retry action', async () => {
+    mockListAgentTasks.mockRejectedValueOnce(new Error('Database is locked'));
+
+    const view = await renderScreen();
+
+    expect(view.getByText('Database is locked')).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Retry loading tasks'));
+    });
+
+    await waitFor(() => expect(mockListAgentTasks).toHaveBeenCalledTimes(2));
+  });
+
+  it('offers undo after resolving a personal task', async () => {
+    mockListTasks.mockResolvedValue([
+      {
+        id: 5,
+        userId: 1,
+        title: 'Pay rent',
+        notes: null,
+        dueAt: null,
+        remindAt: null,
+        priority: 'normal',
+        status: 'open',
+        createdAt: 1,
+        updatedAt: 1,
+      },
+    ]);
+
+    const view = await renderScreen();
+
+    fireEvent.press(view.getByRole('tab', { name: 'Up next' }));
+
+    await waitFor(() => expect(view.getByText('Pay rent')).toBeTruthy());
+
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Toggle Pay rent'));
+    });
+
+    await waitFor(() => expect(view.getByText('Task resolved')).toBeTruthy());
+
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Undo resolving task'));
+    });
+
+    expect(mockReopenTask).toHaveBeenCalledWith({}, 1, 5);
   });
 });
