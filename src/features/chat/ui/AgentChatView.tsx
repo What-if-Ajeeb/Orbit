@@ -33,7 +33,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AddToChatSheet } from '@/features/chat/ui/AddToChatSheet';
 import { ChannelEditorSheet , pluginIcon , useChannels } from '@/features/channels';
-import { AgentActivityTimeline } from '@/features/chat/ui/AgentActivityTimeline';
 import { usePluginMentions } from '@/features/chat/hooks/usePluginMentions';
 import { BuddyAvatar , BuddyProfileCard , DockedBuddyCompanion , useBuddyReactions } from '@/features/buddy';
 import { ChatBubble } from '@/features/chat/ui/ChatBubble';
@@ -46,8 +45,8 @@ import { FollowUpSuggestions } from '@/features/chat/ui/FollowUpSuggestions';
 import { FormError } from '@/shared/ui/FormError';
 import { MessageActions } from '@/features/chat/ui/MessageActions';
 import { ThinkingIndicator } from '@/features/chat/ui/ThinkingIndicator';
+import { friendlyStepLabel } from '@/features/chat/ui/friendly-step';
 import { SidebarButton , useBottomContentInset } from '@/features/navigation';
-import { ToolStatusList } from '@/features/chat/ui/ToolStatusList';
 import { TurnFailure } from '@/features/chat/ui/TurnFailure';
 import { useSession } from '@/platform/auth/context';
 import { useSidebar } from '@/shared/shell/sidebar-context';
@@ -102,7 +101,6 @@ import {
   listChatProjectScopes,
   type ChatProjectScope,
 } from '@/engine/chat/project-scopes';
-import type { ActivityRecord } from '@/engine/safety/types';
 import { useVoiceInput } from '@/platform/voice/voice-input';
 import { WELCOME_POLICY, ensureWelcomeMessage } from '../state/welcome';
 import { fonts, layout, radius, spacing } from '@/shared/theme/theme';
@@ -432,7 +430,6 @@ export function AgentChatView({
   const [attachments, setAttachments] = useState<PickedAttachment[]>([]);
   const [aiReady, setAiReady] = useState<boolean | null>(null);
   const [aiLabel, setAiLabel] = useState('Local mode');
-  const [activity, setActivity] = useState<ActivityRecord[]>([]);
   const [agentStopped, setAgentStopped] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [creatorMode, setCreatorMode] = useState(false);
@@ -1311,19 +1308,13 @@ mainChannelIndex:
 
     const refresh = async () => {
       try {
-        const [records, state] = await Promise.all([
-          permissionManager.getActivityForAgent(activityUserId, agent.id, activeId, 120),
-          Promise.resolve(permissionManager.getState()),
-        ]);
+        const state = permissionManager.getState();
 
-        if (!mounted) {
-          return;
+        if (mounted) {
+          setAgentStopped(state.stoppedAgents.includes(agent.id));
         }
-
-        setAgentStopped(state.stoppedAgents.includes(agent.id));
-        setActivity(records);
       } catch {
-        // Activity is supplementary; a failed read must not break the chat.
+        // Agent state is supplementary; a failed read must not break the chat.
       }
     };
 
@@ -1336,7 +1327,7 @@ mainChannelIndex:
       mounted = false;
       unsubscribe();
     };
-  }, [activeId, agent.id, activityUserId]);
+  }, [agent.id, activityUserId]);
 
   useEffect(() => {
     if (!showAddMenu || !addSheetOpen || activityUserId === null) {
@@ -1460,22 +1451,16 @@ mainChannelIndex:
         {failure && failure.userMessageId === null ? (
           <TurnFailure failure={failure} onRetry={retryMessage} />
         ) : null}
-        {isSending && liveToolEvents.length > 0 ? <ToolStatusList events={liveToolEvents} /> : null}
-        <AgentActivityTimeline
-          records={activity}
-          onOpenPermissions={() => router.navigate('/permissions?tab=activity' as Href)}
-        />
         {isGenerating && !streamedText ? (
           <View accessibilityLiveRegion="polite">
             <ThinkingIndicator
-              label="Thinking..."
-              status={liveToolEvents[liveToolEvents.length - 1]?.summary}
+              label={friendlyStepLabel(liveToolEvents[liveToolEvents.length - 1]?.toolName)}
             />
           </View>
         ) : null}
       </>
     ),
-    [activity, failure, isGenerating, isSending, liveToolEvents, retryMessage, router, streamedText]
+    [failure, isGenerating, liveToolEvents, retryMessage, streamedText]
   );
 
   if (!user) {
@@ -1913,13 +1898,7 @@ mainChannelIndex:
                     style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
                   >
                     <Ionicons name="time-outline" size={20} color={colors.text} />
-                    {conversations.length > 0 ? (
-                      <View style={styles.historyBadge}>
-                        <Text style={styles.historyBadgeText}>
-                          {conversations.length > 9 ? '9+' : conversations.length}
-                        </Text>
-                      </View>
-                    ) : null}
+                    {isGenerating || isSending ? <View style={styles.runningDot} /> : null}
                   </Pressable>
 
                   <Pressable
@@ -2466,6 +2445,15 @@ const makeStyles = ({ colors }: AppTheme) =>
       backgroundColor: colors.surface,
       alignItems: 'center',
       justifyContent: 'center',
+    },
+    runningDot: {
+      position: 'absolute',
+      top: 9,
+      right: 9,
+      width: 7,
+      height: 7,
+      borderRadius: 4,
+      backgroundColor: colors.accent,
     },
     historyBadge: {
       position: 'absolute',
