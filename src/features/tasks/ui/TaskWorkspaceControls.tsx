@@ -12,6 +12,7 @@ import {
 
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { useEntrance, usePressScale } from '@/shared/hooks/useMotion';
+import { useReducedMotion } from '@/shared/hooks/useReducedMotion';
 import { haptic } from '@/platform/haptics/haptics';
 import {
   TASK_WORKSPACE_TABS,
@@ -43,16 +44,22 @@ function TaskTab({
   onPress: () => void;
 }) {
   const styles = useStyles(makeStyles);
+  const reducedMotion = useReducedMotion();
   const [progress] = useState(() => new Animated.Value(selected ? 1 : 0));
   const press = usePressScale(0.95);
 
   useEffect(() => {
+    if (reducedMotion) {
+      progress.setValue(selected ? 1 : 0);
+      return;
+    }
+
     Animated.timing(progress, {
       toValue: selected ? 1 : 0,
       duration: 180,
       useNativeDriver: true,
     }).start();
-  }, [progress, selected]);
+  }, [progress, reducedMotion, selected]);
 
   return (
     <Pressable
