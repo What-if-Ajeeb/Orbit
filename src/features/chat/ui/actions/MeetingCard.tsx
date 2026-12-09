@@ -19,6 +19,8 @@ import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import type { AgentActionRecord } from '@/engine/agent-actions/types';
 import { radius, spacing } from '@/shared/theme/theme';
 
+import { ApprovalCardNote } from './ApprovalCardNote';
+
 type Props = {
   action: AgentActionRecord;
   busy: string | null;
@@ -595,6 +597,7 @@ export function MeetingCard({
           </View>
         </View>
       </Modal>
+      <ApprovalCardNote />
     </View>
   );
 }
