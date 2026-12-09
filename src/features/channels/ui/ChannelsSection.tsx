@@ -94,8 +94,10 @@ type ChannelRowProps = {
   count: number;
   active: boolean;
   collapsed: boolean;
+  editing: boolean;
   onNavigate: (href: Href) => void;
   onOpenActions: (channel: Channel) => void;
+  onStartEditing: () => void;
   onReorder: (channelId: string, targetIndex: number) => void;
 };
 
@@ -107,8 +109,10 @@ function ChannelRow({
   count,
   active,
   collapsed,
+  editing,
   onNavigate,
   onOpenActions,
+  onStartEditing,
   onReorder,
 }: ChannelRowProps) {
   const { colors } = useAppTheme();
@@ -183,27 +187,29 @@ function ChannelRow({
       ]}
     >
       <View style={[styles.rowSurface, active && styles.rowSurfaceActive]}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Drag ${channel.name} to reorder`}
-          accessibilityHint="Use the channel menu to move it without dragging."
-          hitSlop={4}
-          {...pan.panHandlers}
-          style={({ pressed }) => [styles.dragHandle, pressed && styles.pressed]}
-        >
-          <Ionicons
-            name="reorder-two-outline"
-            size={16}
-            color={active ? colors.accent : colors.textFaint}
-          />
-        </Pressable>
+        {editing ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Drag ${channel.name} to reorder`}
+            accessibilityHint="Use the channel menu to move it without dragging."
+            hitSlop={4}
+            {...pan.panHandlers}
+            style={({ pressed }) => [styles.dragHandle, pressed && styles.pressed]}
+          >
+            <Ionicons
+              name="reorder-two-outline"
+              size={16}
+              color={active ? colors.accent : colors.textFaint}
+            />
+          </Pressable>
+        ) : null}
 
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={channelLabel(channel)}
           accessibilityState={{ selected: active }}
           onPress={() => onNavigate(channelHref(channel.id))}
-          onLongPress={() => onOpenActions(channel)}
+          onLongPress={onStartEditing}
           style={({ pressed }) => [styles.rowMain, pressed && styles.pressed]}
         >
           <ChannelGlyph
@@ -245,19 +251,21 @@ function ChannelRow({
           ) : null}
         </Pressable>
 
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Channel options for ${channel.name}`}
-          hitSlop={4}
-          onPress={() => onOpenActions(channel)}
-          style={({ pressed }) => [styles.rowMore, pressed && styles.pressed]}
-        >
-          <Ionicons
-            name="ellipsis-vertical"
-            size={16}
-            color={active ? colors.accent : colors.textFaint}
-          />
-        </Pressable>
+        {editing ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Channel options for ${channel.name}`}
+            hitSlop={4}
+            onPress={() => onOpenActions(channel)}
+            style={({ pressed }) => [styles.rowMore, pressed && styles.pressed]}
+          >
+            <Ionicons
+              name="ellipsis-vertical"
+              size={16}
+              color={active ? colors.accent : colors.textFaint}
+            />
+          </Pressable>
+        ) : null}
       </View>
     </Animated.View>
   );
@@ -294,13 +302,14 @@ export function ChannelsSection({
   >(null);
   const [actionsChannelId, setActionsChannelId] = useState<string | null>(null);
   const [pluginChannelId, setPluginChannelId] = useState<string | null>(null);
+  const [channelsCollapsed, setChannelsCollapsed] = useState(false);
+  const [editingChannelId, setEditingChannelId] = useState<string | null>(null);
 
   const pluginsById = useMemo(
     () => new Map(plugins.map((plugin) => [plugin.id, plugin])),
     [plugins]
   );
   const digests = useChannelDigests(collapsed ? [] : channels);
-  const mainActive = pathname === '/chat';
   const actionsChannel =
     channels.find((channel) => channel.id === actionsChannelId) ?? null;
   const pluginChannel =
@@ -361,17 +370,40 @@ export function ChannelsSection({
     <View style={styles.sectionBlock}>
       {!collapsed ? (
         <View style={styles.sectionHeading}>
-          <Ionicons name="chatbubbles-outline" size={16} color={colors.textMuted} />
-          <Text accessibilityRole="header" style={styles.sectionLabel}>
-            Channels
-          </Text>
-          {channels.length > 0 ? (
-            <Text style={styles.sectionCount}>{channels.length}</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Channels, ${channels.length} items`}
+            accessibilityState={{ expanded: !channelsCollapsed }}
+            onPress={() => setChannelsCollapsed((value) => !value)}
+            style={styles.headingMain}
+          >
+            <Ionicons name="chatbubbles-outline" size={16} color={colors.textMuted} />
+            <Text accessibilityRole="header" style={styles.sectionLabel}>
+              Channels
+            </Text>
+            {channels.length > 0 ? (
+              <Text style={styles.sectionCount}>{channels.length}</Text>
+            ) : null}
+            <Ionicons
+              name={channelsCollapsed ? 'chevron-forward' : 'chevron-down'}
+              size={13}
+              color={colors.textFaint}
+            />
+          </Pressable>
+          {editingChannelId ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Finish editing channels"
+              hitSlop={8}
+              onPress={() => setEditingChannelId(null)}
+            >
+              <Text style={styles.editingDone}>Done</Text>
+            </Pressable>
           ) : null}
         </View>
       ) : null}
 
-      <MainRow active={mainActive} collapsed={collapsed} onNavigate={onNavigate} />
+      <MainRow active={false} collapsed={collapsed} onNavigate={onNavigate} />
 
       <View style={collapsed ? styles.railDivider : styles.mainDivider} />
 
@@ -388,7 +420,7 @@ export function ChannelsSection({
         </Text>
       ) : null}
 
-      {channels.map((channel, index) => {
+      {(channelsCollapsed ? [] : channels).map((channel, index) => {
         const plugin = channel.pluginId ? pluginsById.get(channel.pluginId) : undefined;
         const active = pathname.startsWith(`/channels/${encodeURIComponent(channel.id)}`);
 
@@ -402,8 +434,10 @@ export function ChannelsSection({
             count={channels.length}
             active={active}
             collapsed={collapsed}
+            editing={editingChannelId === channel.id}
             onNavigate={onNavigate}
             onOpenActions={openActions}
+            onStartEditing={() => setEditingChannelId(channel.id)}
             onReorder={reorder}
           />
         );
@@ -477,7 +511,10 @@ export function ChannelsSection({
         }
         canMoveUp={actionsIndex > 0}
         canMoveDown={actionsIndex >= 0 && actionsIndex < channels.length - 1}
-        onClose={() => setActionsChannelId(null)}
+        onClose={() => {
+          setActionsChannelId(null);
+          setEditingChannelId(null);
+        }}
         onEdit={() => {
           if (!actionsChannel) return;
           const channel = actionsChannel;
@@ -543,6 +580,18 @@ const makeStyles = ({ colors }: AppTheme) =>
       gap: spacing.xs,
       paddingHorizontal: spacing.sm + 2,
       marginBottom: spacing.xs,
+    },
+    headingMain: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.xs,
+      minHeight: 44,
+    },
+    editingDone: {
+      color: colors.accent,
+      ...typography.bodySmall,
+      fontWeight: '700',
     },
     sectionLabel: {
       flex: 1,
@@ -615,8 +664,8 @@ const makeStyles = ({ colors }: AppTheme) =>
       borderColor: 'transparent',
     },
     rowSurfaceActive: {
-      backgroundColor: colors.accentSoft,
-      borderColor: colors.accentSoft,
+      borderLeftWidth: 2,
+      borderLeftColor: colors.accent,
     },
     dragHandle: {
       width: 26,
