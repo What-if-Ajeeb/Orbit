@@ -10,13 +10,11 @@ import {
   Platform,
   Pressable,
   RefreshControl,
-  ScrollView,
   SectionList,
   StyleSheet,
   Text,
   TextInput,
   View,
-  type ScrollViewInstance,
   type TextInputInstance,
 } from 'react-native';
 
@@ -61,6 +59,7 @@ import {
   type TaskWorkspaceTab,
 } from '@/engine/tasks/task-workspace';
 import { fonts, radius, spacing } from '@/shared/theme/theme';
+import { AgentTaskRow } from './AgentTaskRow';
 import { TaskItem } from './TaskItem';
 import { TaskDetail } from './TaskDetail';
 import { TaskGroupSection } from './TaskGroupSection';
@@ -100,7 +99,10 @@ export default function TasksScreen() {
   const { layout } = useTabletLayout();
 
   const [initial] = useState(() => getTaskWorkspaceState());
-  const [tabState, setTabState] = useState<TaskWorkspaceTab>(initial.tab);
+  const [tabState, setTabState] = useState<TaskWorkspaceTab>(
+    isTaskWorkspaceTab(initial.tab) ? initial.tab : 'active'
+  );
+  const [resolvedExpanded, setResolvedExpanded] = useState(false);
   const [sort, setSort] = useState<TaskSortMode>(initial.sort);
   const [query, setQuery] = useState(initial.query);
   const [searchOpen, setSearchOpen] = useState(initial.query.length > 0);
@@ -121,7 +123,6 @@ export default function TasksScreen() {
 
   const activeListRef = useRef<SectionList<AgentTask, AgentSection>>(null);
   const upNextListRef = useRef<SectionList<Task, PersonalSection>>(null);
-  const resolvedListRef = useRef<ScrollViewInstance>(null);
   const addInputRef = useRef<TextInputInstance | null>(null);
   const reducedMotion = useReducedMotion();
 
@@ -185,11 +186,6 @@ export default function TasksScreen() {
       const offset = getTaskWorkspaceState().scroll[tab];
       const frame = requestAnimationFrame(() => {
         if (tab === 'pulse') return;
-
-        if (tab === 'resolved') {
-          resolvedListRef.current?.scrollTo({ y: offset, animated: false });
-          return;
-        }
 
         const list = tab === 'active' ? activeListRef.current : upNextListRef.current;
         list?.getScrollResponder()?.scrollTo({ y: offset, animated: false });
@@ -566,6 +562,44 @@ export default function TasksScreen() {
         />
       )}
       renderItem={() => null}
+      ListFooterComponent={
+        resolvedAgentCount + resolvedPersonalTasks.length > 0 ? (
+          <View style={styles.resolvedBlock}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Resolved, ${resolvedAgentCount + resolvedPersonalTasks.length} items`}
+              accessibilityState={{ expanded: resolvedExpanded }}
+              onPress={() => setResolvedExpanded((value) => !value)}
+              style={styles.resolvedHeader}
+            >
+              <Text style={styles.resolvedTitle}>Resolved</Text>
+              <Text style={styles.resolvedCount}>
+                {resolvedAgentCount + resolvedPersonalTasks.length}
+              </Text>
+              <Ionicons
+                name={resolvedExpanded ? 'chevron-down' : 'chevron-forward'}
+                size={16}
+                color={colors.textFaint}
+              />
+            </Pressable>
+            {resolvedExpanded ? (
+              <>
+                {(resolvedAgentGroup?.tasks ?? []).map((task) => (
+                  <AgentTaskRow key={task.id} task={task} onPress={() => openTask(task)} />
+                ))}
+                {resolvedPersonalTasks.map((task) => (
+                  <TaskItem
+                    key={task.id}
+                    task={task}
+                    onToggle={toggleTask}
+                    onLongPress={confirmDelete}
+                  />
+                ))}
+              </>
+            ) : null}
+          </View>
+        ) : undefined
+      }
       ListEmptyComponent={
         !isLoaded ? (
           <View style={styles.skeletonList}>
@@ -643,78 +677,11 @@ export default function TasksScreen() {
     />
   );
 
-  const resolvedVisibleCount =
-    (resolvedAgentGroup?.tasks.length ?? 0) + resolvedPersonalTasks.length;
-
-  const resolvedList = (
-    <ScrollView
-      ref={resolvedListRef}
-      contentContainerStyle={listContentStyle}
-      keyboardShouldPersistTaps="handled"
-      showsVerticalScrollIndicator={false}
-      refreshControl={refreshControl}
-      onScroll={(event) => handleScroll(event.nativeEvent.contentOffset.y)}
-      scrollEventThrottle={100}
-    >
-      {!isLoaded ? (
-        <View style={styles.skeletonList}>
-          <Skeleton height={64} radius={radius.md} />
-          <Skeleton height={64} radius={radius.md} />
-        </View>
-      ) : (
-        <>
-          {resolvedAgentGroup && resolvedAgentGroup.tasks.length > 0 ? (
-            <TaskGroupSection
-              group={{ ...resolvedAgentGroup, collapsible: false }}
-              expanded
-              selectedTaskId={showSplit ? selectedTaskId : null}
-              onToggle={() => undefined}
-              onOpenTask={openTask}
-            />
-          ) : null}
-
-          {resolvedPersonalTasks.length > 0 ? (
-            <View style={styles.resolvedPersonal}>
-              <Text accessibilityRole="header" style={styles.sectionTitle}>
-                Personal
-              </Text>
-              {resolvedPersonalTasks.map((task) => (
-                <TaskItem
-                  key={task.id}
-                  task={task}
-                  onToggle={toggleTask}
-                  onLongPress={confirmDelete}
-                />
-              ))}
-            </View>
-          ) : null}
-
-          {resolvedVisibleCount === 0 ? (
-            <EmptyState
-              icon="checkmark-done-circle-outline"
-              title={query ? 'No matching resolved tasks' : 'Nothing resolved yet'}
-              message={
-                query
-                  ? 'Try a different search.'
-                  : 'Finished personal and agent tasks will be kept here.'
-              }
-            />
-          ) : null}
-        </>
-      )}
-    </ScrollView>
-  );
 
   const pulse = <TaskPulse db={db} userId={activeUser.id} bottomInset={bottomInset} />;
 
   const list =
-    tab === 'active'
-      ? activeList
-      : tab === 'up-next'
-        ? upNextList
-        : tab === 'pulse'
-          ? pulse
-          : resolvedList;
+    tab === 'up-next' ? upNextList : tab === 'pulse' ? pulse : activeList;
 
   const overlays = (
     <>
@@ -970,8 +937,25 @@ const makeStyles = ({ colors }: AppTheme) =>
       paddingHorizontal: spacing.xs,
       paddingVertical: 8,
     },
-    resolvedPersonal: {
-      gap: 6,
+    resolvedBlock: {
+      marginTop: spacing.md,
+    },
+    resolvedHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.xs,
+      minHeight: 44,
+      paddingHorizontal: spacing.xs,
+    },
+    resolvedTitle: {
+      color: colors.textMuted,
+      fontSize: 13,
+      fontWeight: '600',
+    },
+    resolvedCount: {
+      color: colors.textFaint,
+      fontSize: 13,
+      fontWeight: '600',
     },
     footerHint: {
       color: colors.textFaint,

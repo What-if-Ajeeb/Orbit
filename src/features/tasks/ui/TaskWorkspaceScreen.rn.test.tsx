@@ -230,28 +230,29 @@ describe('task workspace screen', () => {
     mockListTasks.mockResolvedValue([]);
   });
 
-  it('renders four tab controls and grouped real agent tasks', async () => {
+  it('renders three tab controls and grouped real agent tasks', async () => {
     const view = await renderScreen();
 
     expect(view.getByRole('tab', { name: 'Active' }).props.accessibilityState.selected).toBe(true);
     expect(view.getByRole('tab', { name: 'Up next' })).toBeTruthy();
     expect(view.getByRole('tab', { name: 'Pulse' })).toBeTruthy();
-    expect(view.getByRole('tab', { name: 'Resolved' })).toBeTruthy();
+    expect(view.queryByRole('tab', { name: 'Resolved' })).toBeNull();
     expect(view.getByText('Draft Q3 report')).toBeTruthy();
     expect(view.getByText('Send invoice')).toBeTruthy();
     expect(view.getByText('Sync notes')).toBeTruthy();
     expect(view.queryByText('Old cleanup')).toBeNull();
   });
 
-  it('moves resolved agent work into its own tab', async () => {
+  it('keeps resolved agent work collapsed inside Active', async () => {
     const view = await renderScreen();
 
     expect(view.queryByText('Old cleanup')).toBeNull();
 
-    fireEvent.press(view.getByRole('tab', { name: 'Resolved' }));
+    fireEvent.press(view.getByLabelText('Resolved, 1 items'));
 
     await waitFor(() => expect(view.getByText('Old cleanup')).toBeTruthy());
-    expect(view.queryByText('Draft Q3 report')).toBeNull();
+    // Expanding the archive does not hide the active rows.
+    expect(view.getByText('Draft Q3 report')).toBeTruthy();
   });
 
   it('shows the Pulse tab without task sort or search controls', async () => {

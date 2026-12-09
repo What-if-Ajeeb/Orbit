@@ -75,7 +75,8 @@ describe('workspace tab links', () => {
     expect(isTaskWorkspaceTab('active')).toBe(true);
     expect(isTaskWorkspaceTab('up-next')).toBe(true);
     expect(isTaskWorkspaceTab('pulse')).toBe(true);
-    expect(isTaskWorkspaceTab('resolved')).toBe(true);
+    // Resolved is a collapsed section inside Active, not a tab.
+    expect(isTaskWorkspaceTab('resolved')).toBe(false);
     expect(isTaskWorkspaceTab('email')).toBe(false);
     expect(isTaskWorkspaceTab(undefined)).toBe(false);
   });
