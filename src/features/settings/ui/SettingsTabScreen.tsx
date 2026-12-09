@@ -95,7 +95,7 @@ const PERMISSION_VALUES: Record<NotificationPermissionState, string> = {
   undetermined: 'Off',
 };
 
-export default function SettingsScreen() {
+export default function SettingsTabScreen() {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();

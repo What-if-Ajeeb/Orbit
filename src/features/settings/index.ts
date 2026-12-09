@@ -19,4 +19,5 @@ export { SettingsNavRow } from './ui/SettingsNavRow';
 export { SettingsRow } from './ui/SettingsRow';
 export { SettingsScreen } from './ui/SettingsScreen';
 export { SettingsSection } from './ui/SettingsSection';
+export { default as SettingsTabScreen } from './ui/SettingsTabScreen';
 export { default as SkillsSettingsScreen } from './ui/SkillsSettingsScreen';

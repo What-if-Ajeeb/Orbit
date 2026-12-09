@@ -1,6 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   Pressable,
@@ -14,7 +15,7 @@ import {
 
 import { FormError } from '@/shared/ui/FormError';
 import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
-import { AccountSheet, AppTopBar, useBottomContentInset } from '@/features/navigation';
+import { AccountSheet, AppTopBar, appTopBarHeight, useBottomContentInset } from '@/features/navigation';
 import { Skeleton } from '@/shared/ui/Skeleton';
 import { TaskGroupSection, TaskItem } from '@/features/tasks';
 import { useSession } from '@/platform/auth/context';
@@ -54,6 +55,7 @@ export default function HomeScreen() {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
   const db = useSQLiteContext();
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const bottomInset = useBottomContentInset();
   const { user } = useSession();
@@ -181,11 +183,17 @@ export default function HomeScreen() {
 
       <AppTopBar
         variant="root"
+        floating
         onMenu={openSidebar}
         onLogoPress={() => scrollRef.current?.scrollTo({ y: 0, animated: true })}
         onAccount={() => setAccountSheetVisible(true)}
         initials={initials}
         elevated={scrolled}
+        context={{
+          title: 'Orbit',
+          subtitle: !isLoaded ? 'Starting…' : aiReady ? 'AI ready' : 'Local mode',
+          busy: !isLoaded,
+        }}
       />
       <AccountSheet
         visible={accountSheetVisible}
@@ -202,7 +210,7 @@ export default function HomeScreen() {
         scrollEventThrottle={100}
         contentContainerStyle={[
           styles.content,
-          { paddingTop: spacing.md, paddingBottom: bottomInset },
+          { paddingTop: appTopBarHeight(insets.top) + spacing.xs, paddingBottom: bottomInset },
         ]}
         showsVerticalScrollIndicator={false}
         refreshControl={
@@ -370,18 +378,6 @@ export default function HomeScreen() {
 
       </ScrollView>
 
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Add a task"
-        onPress={() => openChat('Add task ')}
-        style={({ pressed }) => [
-          styles.fab,
-          { bottom: bottomInset + spacing.md },
-          pressed && styles.pressed,
-        ]}
-      >
-        <Ionicons name="add" size={26} color={colors.onInverse} />
-      </Pressable>
     </View>
   );
 }

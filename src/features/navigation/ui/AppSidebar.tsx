@@ -256,19 +256,6 @@ export function SidebarContent({
         ) : null}
       </View>
 
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Start a new chat"
-        onPress={() => navigate(chatLink({ n: 1 }))}
-        style={({ pressed }) => [
-          collapsed ? styles.newChatRailTop : styles.newChatTop,
-          pressed && styles.pressed,
-        ]}
-      >
-        <Ionicons name="add" size={20} color={colors.onInverse} />
-        {!collapsed ? <Text style={styles.newChatText}>New chat</Text> : null}
-      </Pressable>
-
       <ScrollView
         style={styles.navScroll}
         contentContainerStyle={styles.navContent}
@@ -435,6 +422,20 @@ export function SidebarContent({
               </Text>
             </View>
           ) : null}
+        </Pressable>
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Start a new chat"
+          onPress={() => navigate(chatLink({ n: 1 }))}
+          style={({ pressed }) => [
+            styles.newChat,
+            collapsed && styles.newChatRail,
+            pressed && styles.pressed,
+          ]}
+        >
+          <Ionicons name="add" size={20} color={colors.onInverse} />
+          {!collapsed ? <Text style={styles.newChatText}>New chat</Text> : null}
         </Pressable>
 
       </View>
@@ -874,28 +875,6 @@ const makeStyles = ({ colors }: AppTheme) =>
       color: colors.onInverse,
       fontSize: 18,
       fontWeight: '700',
-    },
-    newChatTop: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: spacing.xs,
-      minHeight: layout.touchTarget,
-      marginTop: spacing.sm,
-      marginBottom: spacing.xs,
-      borderRadius: radius.pill,
-      backgroundColor: colors.inverse,
-    },
-    newChatRailTop: {
-      width: layout.touchTarget,
-      minHeight: layout.touchTarget,
-      alignSelf: 'center',
-      alignItems: 'center',
-      justifyContent: 'center',
-      marginTop: spacing.sm,
-      marginBottom: spacing.xs,
-      borderRadius: radius.pill,
-      backgroundColor: colors.inverse,
     },
     newChat: {
       flexDirection: 'row',

@@ -5,7 +5,7 @@ export { BottomNavigationProvider, useBottomNavigation } from './state/bottom-na
 export { NavigationFooterProvider, useNavigationFooter } from './state/navigation-footer';
 export { AccountSheet } from './ui/AccountSheet';
 export { AppSidebar, getInitials } from './ui/AppSidebar';
-export { AppTopBar } from './ui/AppTopBar';
+export { AppTopBar, appTopBarHeight } from './ui/AppTopBar';
 export { BottomNavigationBar } from './ui/BottomNavigation';
 export { NavigationFooter } from './ui/NavigationFooter';
 export { OrientationController } from './ui/OrientationController';

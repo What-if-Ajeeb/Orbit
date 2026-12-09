@@ -316,19 +316,10 @@ describe('task workspace screen', () => {
     expect(view.queryByText('Draft Q3 report')).toBeNull();
   });
 
-  it('opens the add flow from the floating button on Active', async () => {
+  it('does not render a floating add button on Active', async () => {
     const view = await renderScreen();
 
-    await act(async () => {
-      fireEvent.press(view.getByLabelText('Add a task'));
-    });
-
-    await waitFor(() =>
-      expect(view.getByRole('tab', { name: 'Up next' }).props.accessibilityState.selected).toBe(
-        true
-      )
-    );
-    expect(view.getByLabelText('New task')).toBeTruthy();
+    expect(view.queryByLabelText('Add a task')).toBeNull();
   });
 
   it('shows the calm empty state when nothing needs you', async () => {
