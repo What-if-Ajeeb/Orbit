@@ -5,7 +5,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { Brand } from '@/shared/ui/Brand';
+import { usePulse } from '@/shared/hooks/useMotion';
 import { useReducedMotion } from '@/shared/hooks/useReducedMotion';
+import { withAlpha } from '@/shared/utils/color';
 import { typography } from '@/shared/theme/theme';
 
 /** Base row height, without the safe-area inset or vertical padding. */
@@ -16,21 +18,13 @@ export function appTopBarHeight(insetsTop: number): number {
   return insetsTop + 6 + APP_TOP_BAR_BASE_HEIGHT + 6;
 }
 
-/** Applies an alpha channel to a hex token without introducing a new color. */
-function withAlpha(color: string, alpha: number): string {
-  if (color.startsWith('#') && color.length === 7) {
-    const channel = Math.round(alpha * 255)
-      .toString(16)
-      .padStart(2, '0');
-    return `${color}${channel}`;
-  }
-
-  return color;
-}
+/** What the current work state is, for the pill's wording and emblem. */
+export type TopBarState = 'idle' | 'working' | 'needs' | 'ready';
 
 export type TopBarContext = {
   title: string;
   subtitle?: string;
+  state?: TopBarState;
   /** Drives the emblem animation while real work is running. */
   busy?: boolean;
 };
@@ -75,10 +69,21 @@ export function AppTopBar(props: AppTopBarProps) {
   const reducedMotion = useReducedMotion();
   const elevated = props.elevated === true;
   const busy = props.variant === 'root' && props.context?.busy === true;
+  const state: TopBarState =
+    props.variant === 'root' ? props.context?.state ?? (busy ? 'working' : 'idle') : 'idle';
+  const needsPulse = usePulse(state === 'needs', 0.55, 1, 1600);
+  const stateColor =
+    state === 'working'
+      ? colors.blue
+      : state === 'needs'
+        ? colors.warning
+        : state === 'ready'
+          ? colors.success
+          : colors.textMuted;
   const [spin] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
-    if (!busy || reducedMotion) {
+    if (state !== 'working' || reducedMotion) {
       spin.setValue(0);
       return;
     }
@@ -95,7 +100,7 @@ export function AppTopBar(props: AppTopBarProps) {
     loop.start();
 
     return () => loop.stop();
-  }, [busy, reducedMotion, spin]);
+  }, [reducedMotion, spin, state]);
 
   const rotation = spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
 
@@ -125,21 +130,39 @@ export function AppTopBar(props: AppTopBarProps) {
             accessibilityLabel="Orbit home"
             hitSlop={4}
             onPress={props.onLogoPress}
-            style={({ pressed }) => [styles.pill, pressed && styles.pressed]}
+            style={({ pressed }) => [
+              styles.pill,
+              elevated && styles.pillCompact,
+              pressed && styles.pressed,
+            ]}
           >
-            <View style={styles.emblem}>
+            <Animated.View
+              style={[
+                styles.emblem,
+                state === 'needs' && { opacity: needsPulse },
+                state === 'ready' && styles.emblemReady,
+              ]}
+            >
               <Animated.View style={{ transform: [{ rotate: rotation }] }}>
                 <Brand size={18} />
               </Animated.View>
-            </View>
+              {state === 'ready' ? (
+                <View style={styles.emblemCheck}>
+                  <Ionicons name="checkmark" size={11} color={colors.success} />
+                </View>
+              ) : null}
+            </Animated.View>
             <View style={styles.pillMeta}>
               <Text numberOfLines={1} style={styles.pillTitle}>
                 {props.context?.title ?? 'Orbit'}
               </Text>
               {props.context?.subtitle ? (
-                <Text numberOfLines={1} style={styles.pillSub}>
-                  {props.context.subtitle}
-                </Text>
+                <View style={styles.pillSubRow}>
+                  <View style={[styles.stateDot, { backgroundColor: stateColor }]} />
+                  <Text numberOfLines={1} style={styles.pillSub}>
+                    {props.context.subtitle}
+                  </Text>
+                </View>
               ) : null}
             </View>
           </Pressable>
@@ -267,6 +290,34 @@ const makeStyles = ({ colors }: AppTheme) =>
       alignItems: 'center',
       justifyContent: 'center',
       backgroundColor: colors.accentSoft,
+    },
+    emblemReady: {
+      backgroundColor: colors.successSoft,
+    },
+    emblemCheck: {
+      position: 'absolute',
+      right: -1,
+      bottom: -1,
+      width: 14,
+      height: 14,
+      borderRadius: 7,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.surface,
+    },
+    pillCompact: {
+      maxWidth: 210,
+      minHeight: 40,
+    },
+    pillSubRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+    },
+    stateDot: {
+      width: 5,
+      height: 5,
+      borderRadius: 3,
     },
     pillMeta: {
       flex: 1,

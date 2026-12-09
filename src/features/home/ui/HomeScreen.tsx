@@ -110,14 +110,19 @@ export default function HomeScreen() {
     }, [load])
   );
 
+  const agentGroups = useMemo(() => buildTaskGroups(agentTasks), [agentTasks]);
   const needsGroups = useMemo(
     () =>
-      buildTaskGroups(agentTasks).filter(
+      agentGroups.filter(
         (group) =>
           group.count > 0 && (group.id === 'needs-input' || group.id === 'ready-for-review')
       ),
-    [agentTasks]
+    [agentGroups]
   );
+  const needsCount = needsGroups.reduce((total, group) => total + group.count, 0);
+  const workingCount = agentGroups.find((group) => group.id === 'working')?.count ?? 0;
+  const pillState =
+    needsCount > 0 ? 'needs' : workingCount > 0 ? 'working' : 'idle';
 
   if (!user) return null;
 
@@ -190,9 +195,18 @@ export default function HomeScreen() {
         initials={initials}
         elevated={scrolled}
         context={{
-          title: 'Orbit',
-          subtitle: !isLoaded ? 'Starting…' : aiReady ? 'AI ready' : 'Local mode',
-          busy: !isLoaded,
+          title: needsCount > 0 ? `${needsCount} need you` : workingCount > 0 ? 'Working on it' : 'Orbit',
+          subtitle:
+            needsCount > 0
+              ? 'Tap to review'
+              : workingCount > 0
+                ? 'Drafting the next step…'
+                : !isLoaded
+                  ? 'Starting…'
+                  : aiReady
+                    ? 'Ready · Master Agent'
+                    : 'Local mode',
+          state: pillState,
         }}
       />
       <AccountSheet

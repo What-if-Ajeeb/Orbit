@@ -245,6 +245,9 @@ export default function TasksScreen() {
   const resolvedAgentCount = resolvedAgentGroup?.count ?? 0;
   const needsInputCount = groups.find((group) => group.id === 'needs-input')?.count ?? 0;
   const workingCount = groups.find((group) => group.id === 'working')?.count ?? 0;
+  const readyReviewCount = groups.find((group) => group.id === 'ready-for-review')?.count ?? 0;
+  const pillState =
+    needsInputCount > 0 ? 'needs' : workingCount > 0 ? 'working' : readyReviewCount > 0 ? 'ready' : 'idle';
   const openPersonalCount = personalTasks.filter((task) => task.status === 'open').length;
   const donePersonalCount = personalTasks.filter((task) => task.status === 'done').length;
 
@@ -441,14 +444,23 @@ export default function TasksScreen() {
         initials={getInitials(user.name)}
         elevated={scrolled}
         context={{
-          title: 'Tasks',
+          title:
+            needsInputCount > 0
+              ? `${needsInputCount} need you`
+              : workingCount > 0
+                ? 'Working on it'
+                : readyReviewCount > 0
+                  ? 'Ready for review'
+                  : 'Tasks',
           subtitle:
             needsInputCount > 0
-              ? `${needsInputCount} need input`
+              ? 'Tap to review'
               : workingCount > 0
-                ? 'Working'
-                : 'Nothing needs you',
-          busy: workingCount > 0,
+                ? 'Orbit is working…'
+                : readyReviewCount > 0
+                  ? `${readyReviewCount} to review`
+                  : 'Nothing needs you',
+          state: pillState,
         }}
       />
       <AccountSheet
