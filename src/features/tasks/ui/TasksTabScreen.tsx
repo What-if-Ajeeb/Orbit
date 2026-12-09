@@ -761,8 +761,9 @@ export default function TasksScreen() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Undo resolving task"
-            hitSlop={10}
+            hitSlop={6}
             onPress={() => void undoResolve()}
+            style={styles.snackbarActionButton}
           >
             <Text style={styles.snackbarAction}>Undo</Text>
           </Pressable>
@@ -881,6 +882,12 @@ const makeStyles = ({ colors }: AppTheme) =>
       fontSize: 14,
       fontWeight: '700',
     },
+    snackbarActionButton: {
+      minWidth: 48,
+      minHeight: 48,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
     bell: {
       width: 44,
       height: 44,
@@ -893,7 +900,7 @@ const makeStyles = ({ colors }: AppTheme) =>
       top: 5,
       right: 3,
       minWidth: 17,
-      height: 17,
+      minHeight: 17,
       borderRadius: 9,
       paddingHorizontal: 4,
       alignItems: 'center',

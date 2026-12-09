@@ -178,8 +178,9 @@ export function EmailCard({ action, busy, error, onSend, onOpenDetails }: Props)
             <Pressable
               accessibilityLabel="Retry sending email"
               accessibilityRole="button"
-              hitSlop={8}
+              hitSlop={4}
               onPress={onSend}
+              style={styles.retryButton}
             >
               <Text style={styles.retryText}>Retry</Text>
             </Pressable>
@@ -384,7 +385,10 @@ const makeStyles = ({ colors }: AppTheme) =>
       lineHeight: 20,
     },
     moreButton: {
-      padding: 4,
+      width: 44,
+      height: 44,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
     details: {
       gap: 7,
@@ -413,7 +417,7 @@ const makeStyles = ({ colors }: AppTheme) =>
       paddingTop: 2,
     },
     secondaryButton: {
-      minHeight: 42,
+      minHeight: 48,
       flex: 1,
       flexDirection: 'row',
       alignItems: 'center',
@@ -431,7 +435,7 @@ const makeStyles = ({ colors }: AppTheme) =>
       fontWeight: '600',
     },
     primaryButton: {
-      minHeight: 42,
+      minHeight: 48,
       flex: 1,
       flexDirection: 'row',
       alignItems: 'center',
@@ -525,9 +529,15 @@ const makeStyles = ({ colors }: AppTheme) =>
       fontSize: 12,
       fontWeight: '700',
     },
+    retryButton: {
+      minWidth: 44,
+      minHeight: 44,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
     iconAction: {
       width: 42,
-      minHeight: 42,
+      minHeight: 48,
       alignItems: 'center',
       justifyContent: 'center',
       borderWidth: 1,
