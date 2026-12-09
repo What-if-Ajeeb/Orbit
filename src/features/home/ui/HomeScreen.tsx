@@ -1,8 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { APP_VERSION } from '@/shared/constants/app-version';
 import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   Pressable,
   RefreshControl,
@@ -15,10 +14,9 @@ import {
 
 import { FormError } from '@/shared/ui/FormError';
 import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
-import { GlassView } from '@/shared/ui/GlassView';
 import { AccountSheet, AppTopBar, useBottomContentInset } from '@/features/navigation';
 import { Skeleton } from '@/shared/ui/Skeleton';
-import { TaskItem } from '@/features/tasks';
+import { TaskGroupSection, TaskItem } from '@/features/tasks';
 import { useSession } from '@/platform/auth/context';
 import { usePluginSnapshot } from '@/features/plugins';
 import { useSidebar } from '@/shared/shell/sidebar-context';
@@ -29,7 +27,10 @@ import { haptic } from '@/platform/haptics/haptics';
 import { animateNextLayout } from '@/shared/utils/layout-animation';
 import { loadMonitorSettings } from '@/engine/monitoring/settings';
 import { DIAGNOSTICS_PLUGIN_ID } from '@/engine/plugins/builtins';
-import { completeTask, getTaskStats, listTasks, reopenTask, type Task, type TaskStats } from '@/engine/tasks/tasks';
+import { completeTask, listTasks, reopenTask, type Task } from '@/engine/tasks/tasks';
+import { listAgentTaskAttemptTaskIds, listAgentTasks } from '@/engine/agent-runtime/task-manager';
+import type { AgentTask } from '@/engine/agent-runtime/types';
+import { buildTaskGroups, isUserVisibleTask } from '@/engine/tasks/task-workspace';
 import { fonts, layout, radius, spacing } from '@/shared/theme/theme';
 
 function getGreeting(): string {
@@ -49,50 +50,6 @@ function getInitials(name: string): string {
     .toUpperCase();
 }
 
-function QuickAction({
-  icon,
-  label,
-  onPress,
-}: {
-  icon: keyof typeof Ionicons.glyphMap;
-  label: string;
-  onPress: () => void;
-}) {
-  const { colors } = useAppTheme();
-  const styles = useStyles(makeStyles);
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      style={({ pressed }) => [styles.quickAction, pressed && styles.pressed]}
-    >
-      <View style={styles.quickActionIcon}>
-        <Ionicons name={icon} size={20} color={colors.accent} />
-      </View>
-      <Text style={styles.quickActionLabel} numberOfLines={1}>
-        {label}
-      </Text>
-    </Pressable>
-  );
-}
-
-function StatCard({ value, label, color, loading }: { value: number; label: string; color: string; loading: boolean }) {
-  const styles = useStyles(makeStyles);
-  return (
-    <GlassView style={styles.statCard}>
-      {loading ? (
-        <Skeleton width={36} height={26} radius={8} />
-      ) : (
-        <Text accessibilityLabel={`${value} ${label}`} style={[styles.statValue, { color }]}>
-          {value}
-        </Text>
-      )}
-      <Text style={styles.statLabel}>{label}</Text>
-    </GlassView>
-  );
-}
-
 export default function HomeScreen() {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
@@ -104,12 +61,13 @@ export default function HomeScreen() {
   const { open: openSidebar } = useSidebar();
   const reducedMotion = useReducedMotion();
   const [tasks, setTasks] = useState<Task[]>([]);
-  const [stats, setStats] = useState<TaskStats | null>(null);
   const [aiReady, setAiReady] = useState(false);
   const [monitoringEnabled, setMonitoringEnabled] = useState(true);
   const [isLoaded, setIsLoaded] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [agentTasks, setAgentTasks] = useState<AgentTask[]>([]);
+  const [monitoringDismissed, setMonitoringDismissed] = useState(false);
   const [accountSheetVisible, setAccountSheetVisible] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const scrollRef = useRef<ScrollViewInstance>(null);
@@ -118,15 +76,21 @@ export default function HomeScreen() {
     if (!user) return;
 
     try {
-      const [nextTasks, nextStats, settings, monitorSettings] = await Promise.all([
-        listTasks(db, user.id, { status: 'open', limit: 5 }),
-        getTaskStats(db, user.id),
-        loadAiSettings(),
-        loadMonitorSettings(),
-      ]);
+      const [nextTasks, settings, monitorSettings, agent, attemptTaskIds] =
+        await Promise.all([
+          listTasks(db, user.id, { status: 'open', limit: 5 }),
+          loadAiSettings(),
+          loadMonitorSettings(),
+          listAgentTasks(db, user.id, 200),
+          listAgentTaskAttemptTaskIds(db, user.id),
+        ]);
 
       setTasks(nextTasks);
-      setStats(nextStats);
+      setAgentTasks(
+        agent.filter((task) =>
+          isUserVisibleTask(task, { hasAttempts: attemptTaskIds.has(task.id) })
+        )
+      );
       setAiReady(isAiConfigured(settings));
       setMonitoringEnabled(monitorSettings.enabled);
       setError(null);
@@ -142,6 +106,15 @@ export default function HomeScreen() {
     useCallback(() => {
       void load();
     }, [load])
+  );
+
+  const needsGroups = useMemo(
+    () =>
+      buildTaskGroups(agentTasks).filter(
+        (group) =>
+          group.count > 0 && (group.id === 'needs-input' || group.id === 'ready-for-review')
+      ),
+    [agentTasks]
   );
 
   if (!user) return null;
@@ -185,15 +158,6 @@ export default function HomeScreen() {
       }
 
       setTasks((previous) => previous.filter((entry) => entry.id !== task.id));
-      setStats((previous) =>
-        previous
-          ? {
-              ...previous,
-              openCount: Math.max(0, previous.openCount - 1),
-              doneCount: previous.doneCount + 1,
-            }
-          : previous
-      );
       haptic('success');
     }
 
@@ -259,10 +223,10 @@ export default function HomeScreen() {
         </Text>
         <Text style={styles.subGreeting}>
           {!isLoaded
-            ? 'Checking your day…'
-            : stats && stats.dueToday > 0
-              ? `You have ${stats.dueToday} task${stats.dueToday === 1 ? '' : 's'} due today.`
-              : 'Your personal agent is ready.'}
+            ? 'Checking your agent…'
+            : aiReady
+              ? 'Master Agent · AI ready'
+              : 'Master Agent · local mode'}
         </Text>
 
         {error ? (
@@ -271,97 +235,69 @@ export default function HomeScreen() {
           </View>
         ) : null}
 
-        {/* Agent card */}
-        <GlassView style={styles.agentCard}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Tell Orbit what you want to do"
+          onPress={() => openChat()}
+          style={({ pressed }) => [styles.promptField, pressed && styles.pressed]}
+        >
+          <Ionicons name="sparkles" size={16} color={colors.accent} />
+          <Text style={styles.promptPlaceholder}>Tell Orbit what you want to do…</Text>
+        </Pressable>
+
+        {isLoaded && !aiReady ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Open agent chat"
-            onPress={() => openChat()}
-            style={({ pressed }) => [styles.agentRow, pressed && styles.pressed]}
+            accessibilityLabel="Connect an AI provider in settings"
+            onPress={() => router.navigate('/settings')}
+            style={({ pressed }) => [styles.connectLink, pressed && styles.pressed]}
           >
-            <View style={styles.agentAvatar}>
-              <Ionicons name="hardware-chip" size={22} color={colors.accent} />
-            </View>
-            <View style={styles.agentInfo}>
-              <Text style={styles.agentName}>Master Agent</Text>
-              <View style={styles.statusRow}>
-                <View
-                  style={[styles.statusDot, { backgroundColor: aiReady ? colors.success : colors.warning }]}
-                />
-                <Text accessibilityLiveRegion="polite" style={styles.statusText}>
-                  {!isLoaded
-                    ? 'Checking agent…'
-                    : aiReady
-                      ? 'AI configured · Personal Agent'
-                      : 'Local mode · basic commands'}
-                </Text>
-              </View>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={colors.textFaint} />
-          </Pressable>
-
-          {isLoaded && !aiReady ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Connect an AI provider in settings"
-              onPress={() => router.navigate('/settings')}
-              style={({ pressed }) => [styles.connectCta, pressed && styles.pressed]}
-            >
-              <Ionicons name="key-outline" size={16} color={colors.accent} />
-              <Text style={styles.connectText}>Add an API key to unlock full AI chat</Text>
-              <Ionicons name="arrow-forward" size={16} color={colors.accent} />
-            </Pressable>
-          ) : (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Tell Orbit what you want to do"
-              onPress={() => openChat()}
-              style={({ pressed }) => [styles.promptField, pressed && styles.pressed]}
-            >
-              <Ionicons name="sparkles" size={16} color={colors.accent} />
-              <Text style={styles.promptPlaceholder}>Tell Orbit what you want to do…</Text>
-            </Pressable>
-          )}
-        </GlassView>
-
-        {isLoaded && !monitoringEnabled ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Turn on Orbit monitoring"
-            onPress={() => router.navigate('/settings/monitoring' as Href)}
-            style={({ pressed }) => [styles.monitorCard, pressed && styles.pressed]}
-          >
-            <View style={styles.monitorIcon}>
-              <Ionicons name="scan-outline" size={18} color={colors.accent} />
-            </View>
-            <View style={styles.monitorCopy}>
-              <Text style={styles.monitorTitle}>Turn on Orbit monitoring</Text>
-              <Text style={styles.monitorBody}>
-                Get a local morning brief and quiet follow-up alerts for tasks and agent work.
-              </Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={colors.textFaint} />
+            <Ionicons name="key-outline" size={14} color={colors.accent} />
+            <Text style={styles.connectText}>Add an API key to unlock full AI chat</Text>
           </Pressable>
         ) : null}
 
-        {/* Quick actions: each one maps to something the agent really does */}
-        <View style={styles.quickGrid}>
-          <View style={styles.quickRow}>
-            <QuickAction icon="add-circle-outline" label="Add task" onPress={() => openChat('Add task ')} />
-            <QuickAction icon="alarm-outline" label="Remind me" onPress={() => openChat('Remind me to ')} />
+        {isLoaded && !monitoringEnabled && !monitoringDismissed ? (
+          <View style={styles.monitorBanner}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Turn on Orbit monitoring"
+              onPress={() => router.navigate('/settings/monitoring' as Href)}
+              style={({ pressed }) => [styles.monitorMain, pressed && styles.pressed]}
+            >
+              <Ionicons name="scan-outline" size={18} color={colors.accent} />
+              <Text style={styles.monitorBody}>
+                Turn on Orbit monitoring for a morning brief and quiet alerts.
+              </Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Dismiss monitoring banner"
+              hitSlop={10}
+              onPress={() => setMonitoringDismissed(true)}
+              style={styles.monitorClose}
+            >
+              <Ionicons name="close" size={18} color={colors.textMuted} />
+            </Pressable>
           </View>
-          <View style={styles.quickRow}>
-            <QuickAction icon="list-outline" label="Pending" onPress={() => openChat("What's pending?")} />
-            <QuickAction icon="checkbox-outline" label="All tasks" onPress={() => router.navigate('/tasks')} />
-          </View>
-        </View>
+        ) : null}
 
-        {/* Overview */}
-        <View style={styles.statsRow}>
-          <StatCard value={stats?.openCount ?? 0} label="Open" color={colors.text} loading={!isLoaded} />
-          <StatCard value={stats?.dueToday ?? 0} label="Due today" color={colors.accent} loading={!isLoaded} />
-          <StatCard value={stats?.doneCount ?? 0} label="Done" color={colors.success} loading={!isLoaded} />
-        </View>
+        {needsGroups.length > 0 ? (
+          <View style={styles.needsSection}>
+            {needsGroups.map((group) => (
+              <TaskGroupSection
+                key={group.id}
+                group={group}
+                expanded
+                selectedTaskId={null}
+                onToggle={() => undefined}
+                onOpenTask={(task) =>
+                  router.push({ pathname: '/task/[id]', params: { id: task.id } } as Href)
+                }
+              />
+            ))}
+          </View>
+        ) : null}
 
         {/* Plugin dashboard widgets: only running plugins with granted ui.contribute reach here. */}
         {visibleWidgets.length > 0 ? (
@@ -425,29 +361,33 @@ export default function HomeScreen() {
           ) : tasks.length > 0 ? (
             tasks.map((task) => <TaskItem key={task.id} task={task} onToggle={toggleTask} />)
           ) : (
-            <GlassView style={styles.emptyCard}>
-              <Ionicons name="checkmark-done-circle-outline" size={28} color={colors.success} />
-              <View style={styles.emptyText}>
-                <Text style={styles.emptyTitle}>You&apos;re all caught up</Text>
-                <Text style={styles.emptySubtitle}>
-                  No open tasks. Tap “Add task” above or ask the agent.
-                </Text>
-              </View>
-            </GlassView>
+            <View style={styles.emptyPlain}>
+              <Text style={styles.emptyTitle}>Nothing needs you right now</Text>
+              <Text style={styles.emptySubtitle}>New tasks and agent work will show up here.</Text>
+            </View>
           )}
         </View>
 
-        <Text style={styles.footer}>
-          Orbit v{APP_VERSION} · local-first
-        </Text>
       </ScrollView>
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Add a task"
+        onPress={() => openChat('Add task ')}
+        style={({ pressed }) => [
+          styles.fab,
+          { bottom: bottomInset + spacing.md },
+          pressed && styles.pressed,
+        ]}
+      >
+        <Ionicons name="add" size={26} color={colors.onInverse} />
+      </Pressable>
     </View>
   );
 }
 
 const makeStyles = ({ colors }: AppTheme) =>
-  StyleSheet.create({
-    root: {
+  StyleSheet.create({    root: {
       flex: 1,
       backgroundColor: colors.background,
     },
@@ -475,62 +415,11 @@ const makeStyles = ({ colors }: AppTheme) =>
     errorWrap: {
       marginBottom: spacing.md,
     },
-    agentCard: {
-      padding: spacing.md,
-      gap: spacing.md,
-    },
-    agentRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
-      minHeight: 48,
-    },
-    connectCta: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 10,
-      backgroundColor: colors.accentSoft,
-      borderRadius: radius.md,
-      paddingHorizontal: 14,
-      minHeight: 48,
-    },
     connectText: {
       flex: 1,
       color: colors.accent,
       fontSize: 13,
       fontWeight: '600',
-    },
-    agentAvatar: {
-      width: 44,
-      height: 44,
-      borderRadius: 14,
-      backgroundColor: colors.accentSoft,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    agentInfo: {
-      flex: 1,
-      gap: 2,
-    },
-    agentName: {
-      color: colors.text,
-      fontSize: 16,
-      fontWeight: '700',
-    },
-    statusRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
-    },
-    statusDot: {
-      width: 7,
-      height: 7,
-      borderRadius: 4,
-    },
-    statusText: {
-      color: colors.textMuted,
-      fontSize: 12,
-      fontWeight: '500',
     },
     promptField: {
       flexDirection: 'row',
@@ -548,69 +437,10 @@ const makeStyles = ({ colors }: AppTheme) =>
       color: colors.textMuted,
       fontSize: 14,
     },
-    monitorCard: {
-      marginTop: spacing.md,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
-      padding: spacing.md,
-      borderRadius: radius.md,
-      backgroundColor: colors.surface,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.border,
-    },
-    monitorIcon: {
-      width: 36,
-      height: 36,
-      borderRadius: radius.sm - 2,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.accentSoft,
-    },
-    monitorCopy: {
-      flex: 1,
-      gap: 2,
-    },
-    monitorTitle: {
-      color: colors.text,
-      fontSize: 14,
-      fontWeight: '600',
-    },
     monitorBody: {
       color: colors.textMuted,
       fontSize: 12,
       lineHeight: 17,
-    },
-    quickGrid: {
-      gap: spacing.sm,
-      marginTop: spacing.md,
-    },
-    quickRow: {
-      flexDirection: 'row',
-      gap: spacing.sm,
-    },
-    quickAction: {
-      flex: 1,
-      minWidth: 0,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: spacing.xs + 2,
-      minHeight: 44,
-      paddingHorizontal: spacing.md,
-      borderRadius: radius.pill,
-      backgroundColor: colors.surface,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.border,
-    },
-    quickActionIcon: {
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    quickActionLabel: {
-      color: colors.text,
-      fontSize: 14,
-      fontWeight: '600',
     },
     sectionRow: {
       flexDirection: 'row',
@@ -632,16 +462,6 @@ const makeStyles = ({ colors }: AppTheme) =>
     list: {
       gap: spacing.sm,
     },
-    emptyCard: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.md,
-      padding: spacing.md,
-    },
-    emptyText: {
-      flex: 1,
-      gap: 2,
-    },
     emptyTitle: {
       color: colors.text,
       fontSize: 15,
@@ -651,31 +471,6 @@ const makeStyles = ({ colors }: AppTheme) =>
       color: colors.textMuted,
       fontSize: 13,
       lineHeight: 18,
-    },
-    statsRow: {
-      flexDirection: 'row',
-      gap: spacing.sm,
-      marginTop: spacing.md,
-    },
-    statCard: {
-      flex: 1,
-      paddingVertical: spacing.md,
-      alignItems: 'center',
-      justifyContent: 'center',
-      minHeight: 78,
-    },
-    statValue: {
-      fontSize: 22,
-      fontWeight: '700',
-      letterSpacing: -0.4,
-    },
-    statLabel: {
-      color: colors.textFaint,
-      fontSize: 11,
-      fontWeight: '600',
-      letterSpacing: 0.4,
-      marginTop: 2,
-      textTransform: 'uppercase',
     },
     pluginSection: {
       gap: spacing.xs,
@@ -711,13 +506,56 @@ const makeStyles = ({ colors }: AppTheme) =>
       fontSize: 10,
       marginTop: 'auto',
     },
-    footer: {
-      color: colors.textFaint,
-      fontSize: 12,
-      textAlign: 'center',
-      marginTop: spacing.xl,
-    },
     pressed: {
       opacity: 0.8,
     },
-  });
+    connectLink: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      minHeight: 44,
+      paddingHorizontal: spacing.xs,
+    },
+    monitorBanner: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      borderRadius: radius.md,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
+      paddingLeft: spacing.md,
+    },
+    monitorMain: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      minHeight: 48,
+    },
+    monitorClose: {
+      width: 44,
+      height: 44,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    needsSection: {
+      gap: 0,
+      marginTop: spacing.sm,
+    },
+    emptyPlain: {
+      gap: 4,
+      paddingVertical: spacing.md,
+    },
+    fab: {
+      position: 'absolute',
+      right: spacing.lg,
+      width: 56,
+      height: 56,
+      borderRadius: 28,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.inverse,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.border,
+    },});
