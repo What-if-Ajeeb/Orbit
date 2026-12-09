@@ -1435,7 +1435,7 @@ describe('AgentChatView', () => {
 
     await waitFor(() => expect(view.getByTestId('thinking-indicator')).toBeTruthy());
     expect(view.getAllByTestId('thinking-indicator')).toHaveLength(1);
-    expect(view.getByLabelText('Thinking...')).toBeTruthy();
+    expect(view.getByLabelText('Working on it…')).toBeTruthy();
 
     await act(async () => {
       emit('A first word');

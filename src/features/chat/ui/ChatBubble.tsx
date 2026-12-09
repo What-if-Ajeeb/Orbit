@@ -7,7 +7,7 @@ import { Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AgentActionCard } from '@/features/chat/ui/actions/AgentActionCard';
 import { pluginIcon } from '@/features/channels';
-import { ToolStatusList } from '@/features/chat/ui/ToolStatusList';
+import { TurnWorkSummary } from '@/features/chat/ui/TurnWorkSummary';
 import { useSession } from '@/platform/auth/context';
 import { usePluginSummary } from '@/features/plugins';
 import { parseAgentActionRef } from '@/engine/agent-actions/service';
@@ -358,7 +358,7 @@ export const ChatBubble = memo(function ChatBubble({
         </View>
       ) : null}
 
-      {!structured ? <ToolStatusList events={toolEvents} /> : null}
+      {!structured ? <TurnWorkSummary events={toolEvents} /> : null}
 
       {actionIds.length > 0 ? (
         <View style={styles.actionCards}>
