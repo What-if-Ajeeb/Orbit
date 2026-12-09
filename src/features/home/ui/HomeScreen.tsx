@@ -2,14 +2,21 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { APP_VERSION } from '@/shared/constants/app-version';
 import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useCallback, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useCallback, useRef, useState } from 'react';
+import {
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  type ScrollViewInstance,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 
 import { FormError } from '@/shared/ui/FormError';
 import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
 import { GlassView } from '@/shared/ui/GlassView';
-import { SidebarButton , useBottomContentInset } from '@/features/navigation';
+import { AccountSheet, AppTopBar, useBottomContentInset } from '@/features/navigation';
 import { Skeleton } from '@/shared/ui/Skeleton';
 import { TaskItem } from '@/features/tasks';
 import { useSession } from '@/platform/auth/context';
@@ -91,7 +98,6 @@ export default function HomeScreen() {
   const styles = useStyles(makeStyles);
   const db = useSQLiteContext();
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const bottomInset = useBottomContentInset();
   const { user } = useSession();
   const snapshot = usePluginSnapshot();
@@ -104,6 +110,9 @@ export default function HomeScreen() {
   const [isLoaded, setIsLoaded] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [accountSheetVisible, setAccountSheetVisible] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const scrollRef = useRef<ScrollViewInstance>(null);
 
   const load = useCallback(async () => {
     if (!user) return;
@@ -206,10 +215,30 @@ export default function HomeScreen() {
     <View style={styles.root}>
       <GlassBackdrop />
 
+      <AppTopBar
+        variant="root"
+        onMenu={openSidebar}
+        onLogoPress={() => scrollRef.current?.scrollTo({ y: 0, animated: true })}
+        onAccount={() => setAccountSheetVisible(true)}
+        initials={initials}
+        elevated={scrolled}
+      />
+      <AccountSheet
+        visible={accountSheetVisible}
+        onClose={() => setAccountSheetVisible(false)}
+        initials={initials}
+      />
+
       <ScrollView
+        ref={scrollRef}
+        onScroll={(event) => {
+          const next = event.nativeEvent.contentOffset.y > 8;
+          if (next !== scrolled) setScrolled(next);
+        }}
+        scrollEventThrottle={100}
         contentContainerStyle={[
           styles.content,
-          { paddingTop: insets.top + spacing.md, paddingBottom: bottomInset },
+          { paddingTop: spacing.md, paddingBottom: bottomInset },
         ]}
         showsVerticalScrollIndicator={false}
         refreshControl={
@@ -224,25 +253,6 @@ export default function HomeScreen() {
           />
         }
       >
-        {/* Top bar */}
-        <View style={styles.topBar}>
-          <View style={styles.brandRow}>
-            <SidebarButton onPress={openSidebar} />
-            <Text accessibilityRole="header" style={styles.wordmark}>
-              Orbit
-            </Text>
-          </View>
-
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Open account details"
-            onPress={() => router.navigate('/settings/account' as Href)}
-            style={({ pressed }) => [styles.avatar, pressed && styles.pressed]}
-          >
-            <Text style={styles.avatarText}>{initials || 'O'}</Text>
-          </Pressable>
-        </View>
-
         {/* Greeting */}
         <Text accessibilityRole="header" style={styles.greeting}>
           {getGreeting()}, {firstName}
@@ -447,36 +457,6 @@ const makeStyles = ({ colors }: AppTheme) =>
       maxWidth: layout.contentMaxWidth,
       alignSelf: 'center',
       paddingHorizontal: spacing.lg,
-    },
-    topBar: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-    },
-    brandRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
-    },
-    wordmark: {
-      color: colors.text,
-      fontFamily: fonts.serif,
-      fontSize: 24,
-      fontWeight: '600',
-      letterSpacing: -0.2,
-    },
-    avatar: {
-      width: 44,
-      height: 44,
-      borderRadius: 22,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.accent,
-    },
-    avatarText: {
-      color: colors.onInverse,
-      fontSize: 16,
-      fontWeight: '700',
     },
     greeting: {
       color: colors.text,

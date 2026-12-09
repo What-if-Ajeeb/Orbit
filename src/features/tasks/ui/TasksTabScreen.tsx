@@ -19,13 +19,11 @@ import {
   type ScrollViewInstance,
   type TextInputInstance,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Brand } from '@/shared/ui/Brand';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { FormError } from '@/shared/ui/FormError';
 import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
-import { SidebarButton , useBottomContentInset } from '@/features/navigation';
+import { AccountSheet, AppTopBar, getInitials, useBottomContentInset } from '@/features/navigation';
 import { Skeleton } from '@/shared/ui/Skeleton';
 
 import { useSession } from '@/platform/auth/context';
@@ -95,7 +93,6 @@ export default function TasksScreen() {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
   const db = useSQLiteContext();
-  const insets = useSafeAreaInsets();
   const bottomInset = useBottomContentInset();
   const router = useRouter();
   const { user } = useSession();
@@ -116,6 +113,8 @@ export default function TasksScreen() {
   const [isLoaded, setIsLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [undoTask, setUndoTask] = useState<Task | null>(null);
+  const [accountSheetVisible, setAccountSheetVisible] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
   const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const params = useLocalSearchParams<{ tab?: string }>();
   const tab: TaskWorkspaceTab = isTaskWorkspaceTab(params.tab) ? params.tab : tabState;
@@ -250,7 +249,6 @@ export default function TasksScreen() {
   const resolvedAgentCount = resolvedAgentGroup?.count ?? 0;
   const openPersonalCount = personalTasks.filter((task) => task.status === 'open').length;
   const donePersonalCount = personalTasks.filter((task) => task.status === 'done').length;
-  const needsInputCount = groups.find((group) => group.id === 'needs-input')?.count ?? 0;
 
   if (!user) {
     return null;
@@ -292,6 +290,8 @@ export default function TasksScreen() {
   }
 
   function handleScroll(y: number) {
+    const next = y > 8;
+    if (next !== scrolled) setScrolled(next);
     if (tab === 'pulse') return;
     updateTaskWorkspaceState({ scroll: { [tab]: y } });
   }
@@ -441,37 +441,20 @@ export default function TasksScreen() {
   );
 
   const header = (
-    <View style={[styles.header, { paddingTop: insets.top + spacing.md }]}>
-      <View style={styles.headerRow}>
-        <SidebarButton onPress={openSidebar} />
-
-        <View style={styles.brand}>
-          <Brand size={26} />
-          <Text accessibilityRole="header" style={styles.brandName}>
-            ORBIT
-          </Text>
-          <Text style={styles.brandCaption}>TASK WORKSPACE</Text>
-        </View>
-
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Needs input, ${needsInputCount} ${
-            needsInputCount === 1 ? 'item' : 'items'
-          }. Open approvals`}
-          hitSlop={6}
-          onPress={() => router.navigate('/approvals' as Href)}
-          style={({ pressed }) => [styles.bell, pressed && styles.pressed]}
-        >
-          <Ionicons name="notifications-outline" size={22} color={colors.text} />
-          {needsInputCount > 0 ? (
-            <View style={styles.bellBadge}>
-              <Text style={styles.bellBadgeText}>
-                {needsInputCount > 99 ? '99+' : needsInputCount}
-              </Text>
-            </View>
-          ) : null}
-        </Pressable>
-      </View>
+    <View style={styles.header}>
+      <AppTopBar
+        variant="root"
+        onMenu={openSidebar}
+        onLogoPress={() => activeListRef.current?.getScrollResponder()?.scrollTo({ y: 0 })}
+        onAccount={() => setAccountSheetVisible(true)}
+        initials={getInitials(user.name)}
+        elevated={scrolled}
+      />
+      <AccountSheet
+        visible={accountSheetVisible}
+        onClose={() => setAccountSheetVisible(false)}
+        initials={getInitials(user.name)}
+      />
 
       <TaskWorkspaceControls
         tab={tab}
