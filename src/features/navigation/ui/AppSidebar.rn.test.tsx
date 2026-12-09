@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 import React from 'react';
 import { Alert, Animated } from 'react-native';
-import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, userEvent, waitFor } from '@testing-library/react-native';
 
 import { AppSidebar, getInitials, PRIMARY_NAV_ITEMS, SidebarContent } from '@/features/navigation/ui/AppSidebar';
 
@@ -305,12 +305,12 @@ describe('AppSidebar', () => {
     const view = await render(<AppSidebar />);
 
     await waitFor(() => {
-      expect(view.getAllByLabelText(/^Open chat Recent /)).toHaveLength(6);
+      expect(view.getAllByLabelText(/^Open chat Recent /)).toHaveLength(5);
     });
 
-    fireEvent.press(view.getByLabelText('Open chat Recent 6'));
+    fireEvent.press(view.getByLabelText('Open chat Recent 5'));
 
-    expect(mockNavigate).toHaveBeenCalledWith(expect.stringContaining('/chat?c=6'));
+    expect(mockNavigate).toHaveBeenCalledWith(expect.stringContaining('/chat?c=5'));
   });
 
   it('keeps New chat available from the drawer footer', async () => {
@@ -454,6 +454,8 @@ describe('AppSidebar', () => {
     const view = await render(<AppSidebar />);
     await act(async () => {});
 
+    const user = userEvent.setup();
+    await user.longPress(view.getByLabelText('Design channel'));
     fireEvent.press(view.getByLabelText('Channel options for Design'));
 
     await waitFor(() => {
@@ -493,6 +495,8 @@ describe('AppSidebar', () => {
     const view = await render(<AppSidebar />);
     await act(async () => {});
 
+    const user = userEvent.setup();
+    await user.longPress(view.getByLabelText('Design channel'));
     fireEvent.press(view.getByLabelText('Channel options for Design'));
     fireEvent.press(await view.findByLabelText('Mute channel'));
 
@@ -514,6 +518,8 @@ describe('AppSidebar', () => {
     const view = await render(<AppSidebar />);
     await act(async () => {});
 
+    const user = userEvent.setup();
+    await user.longPress(view.getByLabelText('Design channel'));
     fireEvent.press(view.getByLabelText('Channel options for Design'));
     fireEvent.press(await view.findByLabelText('Change plugin'));
 
@@ -536,6 +542,8 @@ describe('AppSidebar', () => {
     const view = await render(<AppSidebar />);
     await act(async () => {});
 
+    const user = userEvent.setup();
+    await user.longPress(view.getByLabelText('Design channel'));
     fireEvent.press(view.getByLabelText('Channel options for Design'));
     fireEvent.press(await view.findByLabelText('Move down'));
 
@@ -554,6 +562,8 @@ describe('AppSidebar', () => {
     const view = await render(<AppSidebar />);
     await act(async () => {});
 
+    const user = userEvent.setup();
+    await user.longPress(view.getByLabelText('Design channel'));
     fireEvent.press(view.getByLabelText('Channel options for Design'));
     fireEvent.press(await view.findByLabelText('Archive channel'));
 
@@ -584,6 +594,32 @@ describe('AppSidebar', () => {
     expect(view.queryByLabelText('Switch account')).toBeNull();
   });
 
+  it('collapses and expands the channels section', async () => {
+    mockChannelState.channels = [makeChannel({})];
+
+    const view = await render(<AppSidebar />);
+    await act(async () => {});
+    fireEvent.press(view.getByLabelText(/^Channels,/));
+    await waitFor(() => expect(view.queryByLabelText('Design channel')).toBeNull());
+
+    fireEvent.press(view.getByLabelText(/^Channels,/));
+    await waitFor(() => expect(view.getByLabelText('Design channel')).toBeTruthy());
+  });
+
+  it('reveals channel actions only after a long press', async () => {
+    mockChannelState.channels = [makeChannel({})];
+
+    const view = await render(<AppSidebar />);
+    await act(async () => {});
+
+    expect(view.queryByLabelText('Channel options for Design')).toBeNull();
+
+    const user = userEvent.setup();
+    await user.longPress(view.getByLabelText('Design channel'));
+
+    await waitFor(() => expect(view.getByLabelText('Channel options for Design')).toBeTruthy());
+  });
+
   it('keeps channel icons and labels in the collapsed rail', async () => {
     mockChannelState.channels = [makeChannel({ unread: true })];
     const onCollapse = jest.fn();
@@ -608,4 +644,5 @@ describe('AppSidebar', () => {
     expect(view.queryByText('Channels')).toBeNull();
     expect(view.queryByLabelText('Channel options for Design')).toBeNull();
   });
+
 });
