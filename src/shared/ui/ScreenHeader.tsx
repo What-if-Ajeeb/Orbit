@@ -2,7 +2,7 @@ import { useStyles, type AppTheme } from '@/shared/theme/context';
 import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { fonts, spacing, typography } from '@/shared/theme/theme';
+import { spacing, typography } from '@/shared/theme/theme';
 
 
 type ScreenHeaderProps = {
@@ -53,7 +53,6 @@ const makeStyles = ({ colors }: AppTheme) =>
   },
   title: {
     color: colors.text,
-    fontFamily: fonts.serif,
     ...typography.title,
   },
   subtitle: {

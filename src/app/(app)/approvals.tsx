@@ -24,7 +24,7 @@ import {
 } from '@/engine/permissions/index';
 import { pluginApprovalService, type PluginApprovalRequest } from '@/engine/plugins/approvals';
 import { PLUGIN_PERMISSION_META } from '@/engine/plugins/permissions';
-import { fonts, radius, spacing, typography } from '@/shared/theme/theme';
+import { radius, spacing, typography } from '@/shared/theme/theme';
 
 const subscribePermissions = (listener: () => void) => permissionManager.subscribe(listener);
 const getPermissionSnapshot = () => permissionManager.getState();
@@ -562,7 +562,6 @@ const makeStyles = ({ colors }: AppTheme) =>
     },
     monoValue: {
       color: colors.text,
-      fontFamily: fonts.mono,
       ...typography.code,
     },
     actionItem: {

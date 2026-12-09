@@ -326,8 +326,8 @@ const makeStyles = ({ colors }: AppTheme) =>
     },
     eyebrow: {
       color: colors.accent,
-      fontFamily: fonts.serif,
       ...typography.overline,
+      fontFamily: fonts.serif,
     },
     title: {
       color: colors.text,

@@ -26,7 +26,7 @@ import { usePluginSnapshot } from '@/features/plugins';
 import { useSidebar } from '@/shared/shell/sidebar-context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { getChatStore, type Conversation } from '@/engine/chat/chat';
-import { fonts, layout, motion, radius, spacing, typography } from '@/shared/theme/theme';
+import { layout, motion, radius, spacing, typography } from '@/shared/theme/theme';
 
 type NavItem = {
   label: string;
@@ -681,7 +681,6 @@ const makeStyles = ({ colors }: AppTheme) =>
     wordmark: {
       flex: 1,
       color: colors.text,
-      fontFamily: fonts.serif,
       ...typography.title,
       letterSpacing: 2,
     },

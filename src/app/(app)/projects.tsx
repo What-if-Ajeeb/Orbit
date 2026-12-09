@@ -25,7 +25,7 @@ import { getChatStore, type Conversation } from '@/engine/chat/chat';
 import { MASTER_AGENT } from '@/engine/permissions/index';
 import { listTasks, type Task } from '@/engine/tasks/tasks';
 import { WorkflowStore, type WorkflowRun } from '@/engine/agent-runtime/workflows';
-import { fonts, layout, radius, spacing, typography } from '@/shared/theme/theme';
+import { layout, radius, spacing, typography } from '@/shared/theme/theme';
 
 type ProjectFile = {
   key: string;
@@ -391,7 +391,6 @@ const makeStyles = ({ colors }: AppTheme) =>
     },
     projectName: {
       color: colors.text,
-      fontFamily: fonts.serif,
       ...typography.section,
     },
     projectScope: {
@@ -430,7 +429,6 @@ const makeStyles = ({ colors }: AppTheme) =>
     },
     sectionTitle: {
       color: colors.text,
-      fontFamily: fonts.serif,
       ...typography.section,
       marginBottom: spacing.sm,
     },
