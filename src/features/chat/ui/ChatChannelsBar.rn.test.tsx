@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 import React from 'react';
-import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor, userEvent } from '@testing-library/react-native';
 
 import { ChatChannelsBar } from '@/features/chat/ui/ChatChannelsBar';
 import type { Channel } from '@/engine/channels/index';
@@ -151,6 +151,9 @@ describe('ChatChannelsBar', () => {
 
   it('creates a channel from the add chip and opens it', async () => {
     const view = await renderBar();
+
+    const user = userEvent.setup();
+    await user.longPress(view.getByLabelText('Design channel, unread'));
 
     await act(async () => {
       fireEvent.press(view.getByLabelText('New channel'));

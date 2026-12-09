@@ -22,6 +22,8 @@ type ChannelActionsSheetProps = {
   onMoveUp: () => void;
   onMoveDown: () => void;
   onArchive: () => void;
+  /** Optional: creates a channel from the same menu. */
+  onNewChannel?: () => void;
 };
 
 type ActionRowProps = {
@@ -73,6 +75,7 @@ export function ChannelActionsSheet({
   onMoveUp,
   onMoveDown,
   onArchive,
+  onNewChannel,
 }: ChannelActionsSheetProps) {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
@@ -146,6 +149,9 @@ export function ChannelActionsSheet({
             detail={pluginName ?? 'No plugin'}
             onPress={onChangePlugin}
           />
+          {onNewChannel ? (
+            <ActionRow icon="add-circle-outline" label="New channel" onPress={onNewChannel} />
+          ) : null}
           {canMoveUp ? (
             <ActionRow icon="arrow-up-outline" label="Move up" onPress={onMoveUp} />
           ) : null}
