@@ -28,6 +28,8 @@ type BottomNavigationBarProps = {
   activePath: string | null;
   onSelect?: (slot: BottomNavSlot) => void;
   preview?: boolean;
+  /** Attention counts keyed by destination id, e.g. { tasks: 2 }. */
+  badges?: Readonly<Record<string, number>>;
 };
 
 function navIcon(icon: string): keyof typeof Ionicons.glyphMap {
@@ -46,12 +48,14 @@ function NavSlot({
   slot,
   active,
   disabled,
+  badge = 0,
   onSelect,
   onMeasure,
 }: {
   slot: BottomNavSlot;
   active: boolean;
   disabled: boolean;
+  badge?: number;
   onSelect: () => void;
   onMeasure: (layout: SlotLayout) => void;
 }) {
@@ -62,7 +66,9 @@ function NavSlot({
   return (
     <Pressable
       accessibilityRole="tab"
-      accessibilityLabel={`Open ${slot.destination.label}`}
+      accessibilityLabel={`Open ${slot.destination.label}${
+        badge > 0 ? `, ${badge} need input` : ''
+      }`}
       accessibilityState={{ selected: active }}
       disabled={disabled}
       onLayout={(event) => {
@@ -75,11 +81,18 @@ function NavSlot({
       style={styles.slot}
     >
       <Animated.View style={[styles.slotContent, press.animatedStyle]}>
-        <Ionicons
-          name={navIcon(active ? activeIconFor(slot.destination.icon) : slot.destination.icon)}
-          size={20}
-          color={active ? colors.accent : colors.textMuted}
-        />
+        <View style={styles.iconWrap}>
+          <Ionicons
+            name={navIcon(active ? activeIconFor(slot.destination.icon) : slot.destination.icon)}
+            size={20}
+            color={active ? colors.accent : colors.textMuted}
+          />
+          {badge > 0 ? (
+            <View style={styles.badge}>
+              <Text style={styles.badgeText}>{badge > 99 ? '99+' : badge}</Text>
+            </View>
+          ) : null}
+        </View>
         <Text numberOfLines={1} style={[styles.label, active && styles.labelActive]}>
           {slot.destination.label}
         </Text>
@@ -94,6 +107,7 @@ export function BottomNavigationBar({
   activePath,
   onSelect,
   preview = false,
+  badges,
 }: BottomNavigationBarProps) {
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
@@ -178,6 +192,7 @@ export function BottomNavigationBar({
               slot={slot}
               active={active}
               disabled={preview || !onSelect}
+              badge={badges?.[slot.destination.id] ?? 0}
               onMeasure={(next) => measureSlot(index, next)}
               onSelect={() => {
                 if (!active) {
@@ -195,7 +210,11 @@ export function BottomNavigationBar({
 }
 
 /** The live bar mounted by the shared navigation footer host. */
-export function BottomNavigation() {
+export function BottomNavigation({
+  badges,
+}: {
+  badges?: Readonly<Record<string, number>>;
+}) {
   const { slots } = useBottomNavigation();
   const pathname = usePathname();
 
@@ -203,6 +222,7 @@ export function BottomNavigation() {
     <BottomNavigationBar
       slots={slots}
       activePath={pathname}
+      badges={badges}
       onSelect={(slot) => {
         router.navigate(slot.destination.href);
       }}
@@ -259,6 +279,26 @@ const makeStyles = ({ colors, glass }: AppTheme) =>
       gap: 2,
       paddingHorizontal: 4,
       maxWidth: '100%',
+    },
+    iconWrap: {
+      position: 'relative',
+    },
+    badge: {
+      position: 'absolute',
+      top: -5,
+      right: -11,
+      minWidth: 16,
+      minHeight: 16,
+      borderRadius: 8,
+      paddingHorizontal: 3,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.accent,
+    },
+    badgeText: {
+      color: colors.onInverse,
+      fontSize: 9,
+      fontWeight: '700',
     },
     label: {
       color: colors.textMuted,

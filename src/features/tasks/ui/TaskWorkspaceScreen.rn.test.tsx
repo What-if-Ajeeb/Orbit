@@ -113,7 +113,7 @@ jest.mock('@/shared/theme/context', () => {
 });
 
 jest.mock('@/platform/auth/context', () => ({
-  useSession: () => ({ user: { id: 1 } }),
+  useSession: () => ({ user: { id: 1, name: 'Test user' } }),
 }));
 
 jest.mock('@/shared/shell/sidebar-context', () => ({
@@ -165,7 +165,12 @@ jest.mock('@/shared/ui/FormError', () => {
   };
 });
 jest.mock('@/shared/ui/GlassBackdrop', () => ({ GlassBackdrop: () => null }));
-jest.mock('@/features/navigation/ui/SidebarButton', () => ({ SidebarButton: () => null }));
+jest.mock('@/features/navigation', () => ({
+  AccountSheet: () => null,
+  AppTopBar: () => null,
+  getInitials: (name: string) => name.slice(0, 1).toUpperCase(),
+  useBottomContentInset: () => 0,
+}));
 jest.mock('@/shared/ui/Skeleton', () => ({ Skeleton: () => null }));
 jest.mock('@/features/tasks/ui/TaskItem', () => {
   const ReactModule = require('react');
