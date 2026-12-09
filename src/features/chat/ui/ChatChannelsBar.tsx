@@ -18,7 +18,7 @@ import { useReducedMotion } from '@/shared/hooks/useReducedMotion';
 import { useEntrance, usePressScale, usePulse } from '@/shared/hooks/useMotion';
 import type { Channel } from '@/engine/channels/index';
 import { haptic } from '@/platform/haptics/haptics';
-import { fonts, layout, radius, spacing } from '@/shared/theme/theme';
+import { fonts, radius, spacing } from '@/shared/theme/theme';
 
 type ChatChannelsBarProps = {
   /** The channel currently open, or null for the main continuous thread. */
@@ -120,7 +120,6 @@ export function ChatChannelsBar({ activeChannelId = null }: ChatChannelsBarProps
   const [pluginChannelId, setPluginChannelId] = useState<string | null>(null);
   const entrance = useEntrance({ offsetY: -4, duration: 200 });
   const mainPress = usePressScale(0.96);
-  const addPress = usePressScale(0.92);
   const scrollRef = useRef<ScrollViewInstance>(null);
   const viewportWidth = useRef(0);
   const chipLayouts = useRef(new Map<string, { x: number; width: number }>());
@@ -223,6 +222,11 @@ export function ChatChannelsBar({ activeChannelId = null }: ChatChannelsBarProps
     );
   }
 
+  // Main is the only destination: nothing to switch between.
+  if (channels.length === 0) {
+    return null;
+  }
+
   return (
     <Animated.View style={[styles.root, entrance]}>
       <ScrollView
@@ -279,23 +283,6 @@ export function ChatChannelsBar({ activeChannelId = null }: ChatChannelsBarProps
           />
         ))}
 
-        <Animated.View style={addPress.animatedStyle}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="New channel"
-            accessibilityHint="Creates a topic channel, not a new main chat"
-            hitSlop={4}
-            onPress={() => {
-              haptic('selection');
-              setEditor({ mode: 'create' });
-            }}
-            onPressIn={addPress.onPressIn}
-            onPressOut={addPress.onPressOut}
-            style={styles.addChip}
-          >
-            <Ionicons name="add" size={17} color={colors.accent} />
-          </Pressable>
-        </Animated.View>
       </ScrollView>
 
       {editor ? (
@@ -356,6 +343,10 @@ export function ChatChannelsBar({ activeChannelId = null }: ChatChannelsBarProps
             report(channel.muted ? 'Unmute' : 'Mute', muteError)
           );
         }}
+        onNewChannel={() => {
+          setActionsChannelId(null);
+          setEditor({ mode: 'create' });
+        }}
         onChangePlugin={() => {
           if (!actionsChannel) return;
           const channel = actionsChannel;
@@ -406,14 +397,14 @@ const makeStyles = ({ colors }: AppTheme) =>
       paddingBottom: 2,
     },
     chip: {
-      minHeight: layout.iconButton,
+      minHeight: 34,
       maxWidth: 180,
       flexDirection: 'row',
       alignItems: 'center',
       gap: 6,
       borderRadius: radius.pill,
       backgroundColor: colors.surfaceAlt,
-      paddingHorizontal: spacing.sm,
+      paddingHorizontal: 10,
     },
     chipActive: {
       backgroundColor: colors.accentSoft,
@@ -422,8 +413,8 @@ const makeStyles = ({ colors }: AppTheme) =>
       maxWidth: 116,
       color: colors.textMuted,
       fontFamily: fonts.medium,
-      fontSize: 13,
-      lineHeight: 18,
+      fontSize: 12,
+      lineHeight: 16,
     },
     chipLabelActive: {
       color: colors.accent,
@@ -434,15 +425,5 @@ const makeStyles = ({ colors }: AppTheme) =>
       borderRadius: 3,
       backgroundColor: colors.accent,
       marginLeft: 1,
-    },
-    addChip: {
-      width: layout.iconButton,
-      height: layout.iconButton,
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderRadius: radius.pill,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.border,
-      backgroundColor: colors.surface,
     },
   });

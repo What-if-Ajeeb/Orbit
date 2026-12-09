@@ -8,6 +8,8 @@ import { layout } from '@/shared/theme/theme';
 
 jest.setTimeout(30000);
 
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
 const mockStoredMessages: Record<string, unknown>[] = [];
 const mockTabletLayout = {
   layout: {
@@ -1361,6 +1363,8 @@ describe('AgentChatView', () => {
 
     const view = await render(<AgentChatView agent={AGENT} />);
 
+    await waitFor(() => expect(view.getByLabelText('More message actions')).toBeTruthy());
+    fireEvent.press(view.getByLabelText('More message actions'));
     await waitFor(() => expect(view.getByLabelText('Like reply')).toBeTruthy());
 
     await act(async () => {
@@ -1831,7 +1835,8 @@ describe('AgentChatView', () => {
 
     await waitFor(() => expect(view.getByLabelText('New chat')).toBeTruthy());
     await act(async () => {
-      fireEvent.press(view.getByLabelText('New chat'));
+      fireEvent.press(view.getByLabelText('Chat options'));
+      fireEvent.press(await view.findByLabelText('New chat'));
     });
 
     await waitFor(() =>

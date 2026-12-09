@@ -323,6 +323,7 @@ const ChatListRow = memo(function ChatListRow({
       {item.failure ? <TurnFailure failure={item.failure} onRetry={onRetry} /> : null}
       {item.showActions && !item.streaming ? (
         <MessageActions
+          compact={item.message.role === 'assistant'}
           message={item.message}
           onEdit={item.message.role === 'user' ? () => onEdit(item.message) : undefined}
           onRegenerate={item.message.role === 'assistant' ? onRegenerate : undefined}

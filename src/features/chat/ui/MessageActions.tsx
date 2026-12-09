@@ -11,6 +11,8 @@ import { radius, spacing } from '@/shared/theme/theme';
 
 type MessageActionsProps = {
   message: ChatMessage;
+  /** Latest reply: keep Copy and Retry inline, tuck the rest behind "...". */
+  compact?: boolean;
   onRegenerate?: () => void;
   onEdit?: () => void;
   onFeedback?: (feedback: 'like' | 'dislike') => void;
@@ -49,11 +51,13 @@ function ActionButton({
 /** Compact icon row attached to the latest completed user or assistant message. */
 export function MessageActions({
   message,
+  compact = false,
   onRegenerate,
   onEdit,
   onFeedback,
 }: MessageActionsProps) {
   const styles = useStyles(makeStyles);
+  const [expanded, setExpanded] = useState(false);
   const [listening, setListening] = useState(false);
   const speakingRef = useRef(false);
   const isAssistant = message.role === 'assistant';
@@ -117,6 +121,7 @@ export function MessageActions({
 
   const liked = message.feedback === 'like';
   const disliked = message.feedback === 'dislike';
+  const showAll = !compact || expanded;
 
   return (
     <View style={styles.row} testID="message-actions">
@@ -126,7 +131,24 @@ export function MessageActions({
         onPress={() => void copy()}
       />
 
-      {isAssistant ? (
+      {isAssistant && compact ? (
+        <>
+          {onRegenerate ? (
+            <ActionButton
+              accessibilityLabel="Regenerate reply"
+              icon="refresh-outline"
+              onPress={onRegenerate}
+            />
+          ) : null}
+          <ActionButton
+            accessibilityLabel={expanded ? 'Hide message actions' : 'More message actions'}
+            icon={expanded ? 'chevron-up-outline' : 'ellipsis-horizontal'}
+            onPress={() => setExpanded((value) => !value)}
+          />
+        </>
+      ) : null}
+
+      {isAssistant && showAll ? (
         <>
           <ActionButton
             accessibilityLabel="Share message"
@@ -158,7 +180,7 @@ export function MessageActions({
             onPress={listen}
           />
 
-          {onRegenerate ? (
+          {!compact && onRegenerate ? (
             <ActionButton
               accessibilityLabel="Regenerate reply"
               icon="refresh-outline"
