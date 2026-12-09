@@ -7,7 +7,6 @@ export const TASK_WORKSPACE_TABS: readonly { id: TaskWorkspaceTab; label: string
   { id: 'active', label: 'Active' },
   { id: 'up-next', label: 'Up next' },
   { id: 'pulse', label: 'Pulse' },
-  { id: 'resolved', label: 'Resolved' },
 ];
 
 export function isTaskWorkspaceTab(value: unknown): value is TaskWorkspaceTab {
