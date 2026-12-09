@@ -4,7 +4,7 @@ import { Animated, StyleSheet, Text, View } from 'react-native';
 import { Button } from '@/shared/ui/Button';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { useEntrance } from '@/shared/hooks/useMotion';
-import { fonts, layout, spacing, typography } from '@/shared/theme/theme';
+import { layout, spacing, typography } from '@/shared/theme/theme';
 
 type EmptyStateProps = {
   icon: keyof typeof Ionicons.glyphMap;
@@ -71,7 +71,6 @@ const makeStyles = ({ colors }: AppTheme) =>
     },
     title: {
       color: colors.text,
-      fontFamily: fonts.serif,
       ...typography.section,
       textAlign: 'center',
     },

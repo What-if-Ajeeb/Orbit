@@ -49,7 +49,7 @@ import {
   type AiProvider,
   type AiSettings,
 } from '@/engine/ai/settings';
-import { fonts, layout, radius, spacing, typography } from '@/shared/theme/theme';
+import { layout, radius, spacing, typography } from '@/shared/theme/theme';
 import { SettingsFeedback } from './SettingsFeedback';
 import { SettingsGroup } from './SettingsGroup';
 import { SettingsRow } from './SettingsRow';
@@ -835,7 +835,6 @@ const makeStyles = ({ colors }: AppTheme) =>
     },
     infoCode: {
       color: colors.text,
-      fontFamily: fonts.mono,
       ...typography.code,
     },
     docsLink: {

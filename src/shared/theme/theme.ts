@@ -184,15 +184,15 @@ export const spacing = {
  * them; body copy uses bundled Inter so rendering is consistent offline.
  */
 export const typography = {
-  display: { fontSize: 34, lineHeight: 40, fontWeight: '600', letterSpacing: -0.8 },
-  title: { fontSize: 27, lineHeight: 33, fontWeight: '600', letterSpacing: -0.4 },
-  section: { fontSize: 18, lineHeight: 24, fontWeight: '600', letterSpacing: -0.2 },
+  display: { fontFamily: fonts.serif, fontSize: 34, lineHeight: 40, fontWeight: '600', letterSpacing: -0.8 },
+  title: { fontFamily: fonts.serif, fontSize: 27, lineHeight: 33, fontWeight: '600', letterSpacing: -0.4 },
+  section: { fontFamily: fonts.serif, fontSize: 18, lineHeight: 24, fontWeight: '600', letterSpacing: -0.2 },
   body: { fontFamily: fonts.sans, fontSize: 15, lineHeight: 22, fontWeight: '400' },
   bodySmall: { fontFamily: fonts.sans, fontSize: 13, lineHeight: 19, fontWeight: '400' },
   caption: { fontFamily: fonts.sans, fontSize: 12, lineHeight: 17, fontWeight: '400' },
-  overline: { fontSize: 11, lineHeight: 14, fontWeight: '700', letterSpacing: 1.4 },
+  overline: { fontFamily: fonts.semibold, fontSize: 11, lineHeight: 14, fontWeight: '700', letterSpacing: 1.4 },
   button: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 20, fontWeight: '600' },
-  code: { fontSize: 13, lineHeight: 19, fontWeight: '500' },
+  code: { fontFamily: fonts.mono, fontSize: 13, lineHeight: 19, fontWeight: '500' },
 } as const;
 
 /** Interaction timing. Values are deliberately short and non-decorative. */
