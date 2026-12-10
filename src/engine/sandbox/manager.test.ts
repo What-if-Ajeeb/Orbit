@@ -291,4 +291,161 @@ describe('MobileSandboxManager', () => {
       finishedAt: 5000,
     });
   });
+
+  it('caches the immutable policy description and limits', async () => {
+    const transport = makeTransport();
+    const describe = vi.spyOn(transport, 'describe');
+    const manager = new MobileSandboxManager({ transport });
+
+    const first = await manager.initialize();
+    const second = await manager.initialize();
+
+    expect(describe).toHaveBeenCalledOnce();
+    expect(second).toEqual(first);
+    expect(second.limits).toEqual(description.limits);
+    // Callers get their own copy so one consumer cannot mutate the cache.
+    expect(second).not.toBe(first);
+    expect(second.limits).not.toBe(first.limits);
+  });
+
+  it('invalidates the cached policy and limits when policyVersion changes', async () => {
+    let policyVersion = 2;
+    const transport = makeTransport({
+      async describe() {
+        return response('1', {
+          ...description,
+          policyVersion,
+          limits: {
+            ...description.limits,
+            approvalTtlSeconds: policyVersion === 2 ? 300 : 120,
+          },
+        });
+      },
+      async validatePath() {
+        return response('4', {
+          ok: true,
+          normalizedPath: 'orbit/note.txt',
+          errors: [],
+          policyVersion,
+          audit: { ...audit, policyVersion },
+        });
+      },
+    });
+    const describe = vi.spyOn(transport, 'describe');
+    const manager = new MobileSandboxManager({ transport });
+
+    expect((await manager.initialize()).limits.approvalTtlSeconds).toBe(300);
+
+    policyVersion = 3;
+    await manager.validatePath('orbit/note.txt');
+
+    const refreshed = await manager.initialize();
+    expect(describe).toHaveBeenCalledTimes(2);
+    expect(refreshed.policyVersion).toBe(3);
+    expect(refreshed.limits.approvalTtlSeconds).toBe(120);
+  });
+
+  it('memoizes manifest validation for the exact manifest and policy version', async () => {
+    const transport = makeTransport();
+    const validateManifest = vi.spyOn(transport, 'validateManifest');
+    const manager = new MobileSandboxManager({ transport });
+    const onAudit = vi.fn();
+    manager.onAudit(onAudit);
+
+    await manager.initialize();
+    const first = await manager.validateManifest(manifest);
+    const second = await manager.validateManifest({ ...manifest });
+
+    expect(validateManifest).toHaveBeenCalledOnce();
+    expect(second).toEqual(first);
+    expect(second).not.toBe(first);
+    expect(second.audit).not.toBe(first.audit);
+    // Each call still emits its audit record, even when the result is cached.
+    expect(onAudit).toHaveBeenCalledTimes(2);
+
+    await manager.validateManifest({ ...manifest, version: '2.0.0' });
+    expect(validateManifest).toHaveBeenCalledTimes(2);
+  });
+
+  it('revalidates a memoized manifest after the policy version changes', async () => {
+    let policyVersion = 2;
+    const transport = makeTransport({
+      async validateManifest() {
+        return response('2', {
+          ok: true,
+          errors: [],
+          policyVersion,
+          audit: { ...audit, policyVersion },
+        });
+      },
+      async validatePath() {
+        return response('4', {
+          ok: true,
+          normalizedPath: 'orbit/note.txt',
+          errors: [],
+          policyVersion,
+          audit: { ...audit, policyVersion },
+        });
+      },
+    });
+    const validateManifest = vi.spyOn(transport, 'validateManifest');
+    const manager = new MobileSandboxManager({ transport });
+
+    await manager.initialize();
+    await manager.validateManifest(manifest);
+    await manager.validateManifest(manifest);
+    expect(validateManifest).toHaveBeenCalledOnce();
+
+    policyVersion = 3;
+    await manager.validatePath('orbit/note.txt');
+    await manager.validateManifest(manifest);
+
+    expect(validateManifest).toHaveBeenCalledTimes(2);
+  });
+
+  it('coalesces concurrent describe calls without sharing the result object', async () => {
+    let resolveDescribe: ((value: string) => void) | undefined;
+    const describe = vi.fn(
+      () =>
+        new Promise<string>((resolve) => {
+          resolveDescribe = resolve;
+        })
+    );
+    const manager = new MobileSandboxManager({
+      transport: makeTransport({ describe }),
+    });
+
+    const first = manager.initialize();
+    const second = manager.initialize();
+    expect(describe).toHaveBeenCalledOnce();
+
+    resolveDescribe?.(response('1', description));
+    const [a, b] = await Promise.all([first, second]);
+
+    expect(a).toEqual(description);
+    expect(b).toEqual(description);
+    expect(a).not.toBe(b);
+    expect(a.limits).not.toBe(b.limits);
+  });
+
+  it('never caches approval-dependent evidence', async () => {
+    const requestApproval = vi.fn(async () => true);
+    const manager = new MobileSandboxManager({
+      transport: makeTransport(),
+      requestApproval,
+      now: () => 1_000,
+    });
+    const input = {
+      pluginId: 'local.reader',
+      trustLevel: 'local' as const,
+      permission: 'files.read' as const,
+      resource: 'orbit/note.txt',
+      reason: 'Read a note.',
+    };
+
+    await manager.requestOperationApproval(input);
+    await manager.requestOperationApproval(input);
+
+    expect(requestApproval).toHaveBeenCalledTimes(2);
+  });
 });
