@@ -342,7 +342,7 @@ struct OperationDecision {
 /// Exposed to Kotlin through JNI. Returns a JSON response for every request,
 /// including malformed requests, so native errors never cross the FFI boundary.
 pub fn dispatch_json(raw: &str) -> String {
-    if raw.as_bytes().len() > MAX_ENVELOPE_BYTES {
+    if raw.len() > MAX_ENVELOPE_BYTES {
         return error_response(
             "",
             "envelope_too_large",
@@ -466,6 +466,9 @@ fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
+// Audit fields are all distinct dimensions of one record; a struct would only
+// add indirection at the hot path.
+#[allow(clippy::too_many_arguments)]
 fn audit_record(
     plugin_id: &str,
     operation: &str,
@@ -1650,7 +1653,7 @@ fn validate_network_value(url: &str, policy: &Policy) -> Result<String, (&'stati
     }
 
     let authority_end = rest
-        .find(|ch| matches!(ch, '/' | '?' | '#'))
+        .find(|ch| ['/', '?', '#'].contains(&ch))
         .unwrap_or(rest.len());
     let authority = &rest[..authority_end];
     let (host, port) = parse_host_port(authority)?;
