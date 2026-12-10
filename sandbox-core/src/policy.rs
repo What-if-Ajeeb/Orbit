@@ -7,6 +7,31 @@ use std::time::Instant;
 
 const APPROVAL_CLOCK_SKEW_MS: u64 = 60_000;
 const APPROVAL_REQUEST_ID_MAX_LEN: usize = 120;
+/// Upper bound for approval timestamps (9999-12-31T23:59:59.999Z). Values
+/// beyond this are treated as malformed rather than as a far-future grant.
+const APPROVAL_TIMESTAMP_MAX_MS: u64 = 253_402_300_799_999;
+
+/// Compares two strings without exiting on the first differing byte.
+///
+/// Approval identity fields (request ids, bound resources) are compared this
+/// way so a caller cannot learn a matching prefix from response timing. Length
+/// is not treated as secret: unequal lengths return `false` immediately, while
+/// equal-length inputs always scan every byte.
+fn constant_time_eq(left: &str, right: &str) -> bool {
+    let left = left.as_bytes();
+    let right = right.as_bytes();
+
+    if left.len() != right.len() {
+        return false;
+    }
+
+    let mut difference = 0u8;
+    for (left_byte, right_byte) in left.iter().zip(right) {
+        difference |= left_byte ^ right_byte;
+    }
+
+    difference == 0
+}
 
 const SECURITY_CAPABILITIES: [&str; 7] = [
     "manifest-validation",
@@ -73,6 +98,15 @@ pub struct Policy {
     pub approval_ttl_seconds: u64,
 }
 
+/// Approval evidence supplied by the host for one operation.
+///
+/// One-time use cannot be enforced here. This core keeps no durable grant
+/// state between calls, so the same envelope (same request id included) can be
+/// evaluated repeatedly; the in-process binding done by
+/// [`bind_approval_request_id`] only stops a replay that swaps the request id,
+/// and it is lost when the process restarts. The host's grant store owns
+/// consuming an approval exactly once, and the `requestId` is the identity it
+/// should consume.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct ApprovalEvidence {
@@ -209,6 +243,20 @@ fn evaluate_approval(
         ));
     }
 
+    // Zero, negative (rejected by `u64` deserialization) and absurd timestamps
+    // are malformed approvals, not merely stale ones. Saturating arithmetic
+    // below must never be handed values that make it meaningless.
+    if approval.granted_at == 0
+        || approval.expires_at == 0
+        || approval.granted_at > APPROVAL_TIMESTAMP_MAX_MS
+        || approval.expires_at > APPROVAL_TIMESTAMP_MAX_MS
+    {
+        return Err((
+            "approval_invalid",
+            "Approval timestamps are missing or out of range.".to_owned(),
+        ));
+    }
+
     if approval.granted_at > now.saturating_add(APPROVAL_CLOCK_SKEW_MS) {
         return Err((
             "approval_not_yet_valid",
@@ -216,6 +264,8 @@ fn evaluate_approval(
         ));
     }
 
+    // `expires_at` must be strictly greater than `now`: an approval that
+    // expires exactly at the current instant is already expired.
     if approval.expires_at <= now {
         return Err((
             "approval_expired",
@@ -255,6 +305,12 @@ fn evaluate_approval(
 }
 
 /// Requires and binds a non-empty approval nonce for operation authorization.
+///
+/// This is a replay *binding*, not one-time consumption: the nonce is pinned to
+/// the envelope for the lifetime of this process so a grant cannot be replayed
+/// under a different request id. Reusing the same envelope and request id is
+/// indistinguishable from a legitimate retry here, so the host's grant store
+/// must consume the request id exactly once.
 fn bind_approval_request_id(
     approval: &ApprovalEvidence,
     plugin_id: &str,
@@ -290,7 +346,7 @@ fn bind_approval_request_id(
     let mut bindings = bindings.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
 
     if let Some(existing) = bindings.get(&key) {
-        if existing.expires_at > now && existing.request_id != request_id {
+        if existing.expires_at > now && !constant_time_eq(&existing.request_id, request_id) {
             return Err((
                 "approval_request_replay",
                 "Approval request id does not match the bound authorization.".to_owned(),
@@ -350,7 +406,9 @@ fn evaluate_approval_resource(
         )
     })?;
 
-    if normalized_bound != expected_resource {
+    // Exact byte equality on the normalized forms, compared without an early
+    // exit so the binding cannot be probed byte by byte through timing.
+    if !constant_time_eq(&normalized_bound, expected_resource) {
         return Err((
             "approval_resource_mismatch",
             "Approval evidence is bound to a different resource.".to_owned(),
