@@ -61,6 +61,25 @@ module.exports = defineConfig([
   },
   {
     files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/shared/ui/**'],
+    rules: {
+      'no-restricted-imports': [
+        'warn',
+        {
+          paths: [
+            {
+              name: 'react-native',
+              importNames: ['Text', 'TextInput'],
+              message:
+                'Use AppText / AppTextInput from src/shared/ui so every text element has an explicit font family.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/**/*.{ts,tsx}'],
     rules: {
       'import/no-restricted-paths': [
         'warn',

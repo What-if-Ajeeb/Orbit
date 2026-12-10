@@ -13,6 +13,7 @@ import {
   View,
 } from 'react-native';
 
+import { AppText } from '@/shared/ui/AppText';
 import { FormError } from '@/shared/ui/FormError';
 import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
 import { AccountSheet, AppTopBar, appTopBarHeight, useBottomContentInset } from '@/features/navigation';
@@ -26,7 +27,7 @@ import { useReducedMotion } from '@/shared/hooks/useReducedMotion';
 import { isAiConfigured, loadAiSettings } from '@/engine/ai/settings';
 import { haptic } from '@/platform/haptics/haptics';
 import { animateNextLayout } from '@/shared/utils/layout-animation';
-import { loadMonitorSettings } from '@/engine/monitoring/settings';
+import { loadMonitorSettings, saveMonitorSettings } from '@/engine/monitoring/settings';
 import { DIAGNOSTICS_PLUGIN_ID } from '@/engine/plugins/builtins';
 import { completeTask, listTasks, reopenTask, type Task } from '@/engine/tasks/tasks';
 import { listAgentTaskAttemptTaskIds, listAgentTasks } from '@/engine/agent-runtime/task-manager';
@@ -148,6 +149,17 @@ export default function HomeScreen() {
     router.navigate(`/chat?prompt=${encodeURIComponent(prompt)}&t=${Date.now()}` as Href);
   }
 
+  async function enableMonitoring() {
+    try {
+      const current = await loadMonitorSettings();
+      await saveMonitorSettings({ ...current, enabled: true });
+      setMonitoringEnabled(true);
+      haptic('success');
+    } catch {
+      setError('Could not turn on monitoring. Try again from Settings.');
+    }
+  }
+
   async function refresh() {
     setIsRefreshing(true);
     await load();
@@ -240,16 +252,22 @@ export default function HomeScreen() {
         }
       >
         {/* Greeting */}
-        <Text accessibilityRole="header" style={styles.greeting}>
+        <AppText
+          accessibilityRole="header"
+          adjustsFontSizeToFit
+          minimumFontScale={0.7}
+          numberOfLines={2}
+          style={styles.greeting}
+        >
           {getGreeting()}, {firstName}
-        </Text>
-        <Text style={styles.subGreeting}>
+        </AppText>
+        <AppText style={styles.subGreeting}>
           {!isLoaded
             ? 'Checking your agent…'
             : aiReady
               ? 'Master Agent · AI ready'
               : 'Master Agent · local mode'}
-        </Text>
+        </AppText>
 
         {error ? (
           <View style={styles.errorWrap}>
@@ -264,7 +282,7 @@ export default function HomeScreen() {
           style={({ pressed }) => [styles.promptField, pressed && styles.pressed]}
         >
           <Ionicons name="sparkles" size={16} color={colors.accent} />
-          <Text style={styles.promptPlaceholder}>Tell Orbit what you want to do…</Text>
+          <AppText style={styles.promptPlaceholder}>Tell Orbit what you want to do…</AppText>
         </Pressable>
 
         {isLoaded && !aiReady ? (
@@ -275,27 +293,26 @@ export default function HomeScreen() {
             style={({ pressed }) => [styles.connectLink, pressed && styles.pressed]}
           >
             <Ionicons name="key-outline" size={14} color={colors.accent} />
-            <Text style={styles.connectText}>Add an API key to unlock full AI chat</Text>
+            <AppText style={styles.connectText}>Add an API key to unlock full AI chat</AppText>
           </Pressable>
         ) : null}
 
         {isLoaded && !monitoringEnabled && !monitoringDismissed ? (
           <View style={styles.monitorBanner}>
+            <Ionicons name="scan-outline" size={18} color={colors.accent} />
+            <AppText style={styles.monitorBody}>Orbit monitoring is off.</AppText>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Turn on Orbit monitoring"
-              onPress={() => router.navigate('/settings/monitoring' as Href)}
-              style={({ pressed }) => [styles.monitorMain, pressed && styles.pressed]}
+              onPress={() => void enableMonitoring()}
+              style={({ pressed }) => [styles.monitorTurnOn, pressed && styles.pressed]}
             >
-              <Ionicons name="scan-outline" size={18} color={colors.accent} />
-              <Text style={styles.monitorBody}>
-                Turn on Orbit monitoring for a morning brief and quiet alerts.
-              </Text>
+              <AppText style={styles.monitorTurnOnText}>Turn on</AppText>
             </Pressable>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Dismiss monitoring banner"
-              hitSlop={10}
+              hitSlop={6}
               onPress={() => setMonitoringDismissed(true)}
               style={styles.monitorClose}
             >
@@ -325,9 +342,9 @@ export default function HomeScreen() {
         {visibleWidgets.length > 0 ? (
           <View style={styles.pluginSection}>
             <View style={styles.sectionRow}>
-              <Text accessibilityRole="header" style={styles.sectionLabel}>
+              <AppText accessibilityRole="header" style={styles.sectionLabel}>
                 Plugin widgets
-              </Text>
+              </AppText>
             </View>
             <View style={styles.pluginWidgetRow}>
               {visibleWidgets.map((widget) => (
@@ -345,13 +362,13 @@ export default function HomeScreen() {
                     pressed && styles.pressed,
                   ]}
                 >
-                  <Text style={styles.pluginWidgetTitle}>{widget.title}</Text>
-                  <Text numberOfLines={3} style={styles.pluginWidgetBody}>
+                  <AppText style={styles.pluginWidgetTitle}>{widget.title}</AppText>
+                  <AppText numberOfLines={3} style={styles.pluginWidgetBody}>
                     {widget.description}
-                  </Text>
-                  <Text numberOfLines={1} style={styles.pluginWidgetMeta}>
+                  </AppText>
+                  <AppText numberOfLines={1} style={styles.pluginWidgetMeta}>
                     {widget.pluginName}
-                  </Text>
+                  </AppText>
                 </Pressable>
               ))}
             </View>
@@ -360,17 +377,19 @@ export default function HomeScreen() {
 
         {/* Up next */}
         <View style={styles.sectionRow}>
-          <Text accessibilityRole="header" style={styles.sectionLabel}>
+          <AppText accessibilityRole="header" style={styles.sectionLabel}>
             Up next
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="View all tasks"
-            onPress={() => router.navigate('/tasks')}
-            hitSlop={12}
-          >
-            <Text style={styles.link}>View all</Text>
-          </Pressable>
+          </AppText>
+          {tasks.length > 0 ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="View all tasks"
+              onPress={() => router.navigate('/tasks')}
+              hitSlop={12}
+            >
+              <AppText style={styles.link}>View all</AppText>
+            </Pressable>
+          ) : null}
         </View>
 
         <View style={styles.list}>
@@ -384,8 +403,14 @@ export default function HomeScreen() {
             tasks.map((task) => <TaskItem key={task.id} task={task} onToggle={toggleTask} />)
           ) : (
             <View style={styles.emptyPlain}>
-              <Text style={styles.emptyTitle}>Nothing needs you right now</Text>
-              <Text style={styles.emptySubtitle}>New tasks and agent work will show up here.</Text>
+              <AppText style={styles.emptyTitle}>
+                {needsGroups.length > 0 ? 'No upcoming tasks' : 'Nothing needs you right now'}
+              </AppText>
+              <AppText style={styles.emptySubtitle}>
+                {needsGroups.length > 0
+                  ? 'Ask Orbit above to add one.'
+                  : 'New tasks and agent work will show up here.'}
+              </AppText>
             </View>
           )}
         </View>
@@ -530,11 +555,24 @@ const makeStyles = ({ colors }: AppTheme) =>
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.sm,
+      marginTop: spacing.md,
       borderRadius: radius.md,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: colors.border,
       backgroundColor: colors.surface,
       paddingLeft: spacing.md,
+    },
+    monitorTurnOn: {
+      minHeight: 44,
+      minWidth: 48,
+      paddingHorizontal: spacing.sm,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    monitorTurnOnText: {
+      color: colors.accent,
+      fontSize: 13,
+      fontWeight: '700',
     },
     monitorMain: {
       flex: 1,

@@ -240,6 +240,7 @@ const makeStyles = ({ colors }: AppTheme) =>
     bar: {
       flexDirection: 'row',
       alignItems: 'center',
+      justifyContent: 'space-between',
       gap: 6,
       minHeight: APP_TOP_BAR_BASE_HEIGHT,
       paddingHorizontal: 8,
@@ -267,10 +268,12 @@ const makeStyles = ({ colors }: AppTheme) =>
       borderRadius: 22,
       alignItems: 'center',
       justifyContent: 'center',
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
     },
     pill: {
       flex: 1,
-      maxWidth: 244,
       alignSelf: 'center',
       flexDirection: 'row',
       alignItems: 'center',
@@ -306,7 +309,6 @@ const makeStyles = ({ colors }: AppTheme) =>
       backgroundColor: colors.surface,
     },
     pillCompact: {
-      maxWidth: 210,
       minHeight: 40,
     },
     pillSubRow: {
