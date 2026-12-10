@@ -9,6 +9,10 @@ import android.os.HandlerThread
 import android.os.IBinder
 import android.os.Message
 import android.os.Messenger
+import android.os.ParcelFileDescriptor
+import android.system.ErrnoException
+import android.system.Os
+import android.system.OsConstants
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -16,7 +20,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.FileInputStream
+import java.io.FileDescriptor
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
 import java.nio.file.Files
@@ -487,37 +491,8 @@ class OrbitMobileSandboxModule : Module() {
     try {
       val root = appContext.reactContext?.applicationContext?.filesDir
         ?: throw ReadDenied("sandbox_unavailable", "No app-private files directory is available.")
-      val rootCanonical = root.canonicalFile
-      val target = File(root, normalizedPath)
 
-      if (containsSymlink(root, normalizedPath)) {
-        throw ReadDenied("symlink_not_allowed", "Symlinks are not allowed in sandbox paths.")
-      }
-
-      val canonical = target.canonicalFile
-      val rootPath = rootCanonical.path
-      val targetPath = canonical.path
-
-      if (targetPath != rootPath && !targetPath.startsWith(rootPath + File.separator)) {
-        throw ReadDenied("path_escape", "The resolved path is outside the sandbox root.")
-      }
-
-      if (!target.exists()) {
-        throw ReadDenied("file_not_found", "The requested file does not exist.")
-      }
-
-      if (!target.isFile) {
-        throw ReadDenied("not_a_regular_file", "Only regular files can be read.")
-      }
-
-      if (target.length() > maxFileBytes) {
-        throw ReadDenied(
-          "file_too_large",
-          "The file is ${target.length()} bytes; the limit is $maxFileBytes.",
-        )
-      }
-
-      val bytes = readBounded(target, maxFileBytes)
+      val bytes = readSandboxFile(root, normalizedPath, maxFileBytes)
 
       if (bytes.any { it == 0.toByte() }) {
         throw ReadDenied("binary_file", "Binary files are not readable through the sandbox.")
@@ -673,27 +648,92 @@ class OrbitMobileSandboxModule : Module() {
     return false
   }
 
-  private fun readBounded(file: File, maxBytes: Long): ByteArray {
-    FileInputStream(file).use { input ->
-      val output = ByteArrayOutputStream()
-      val chunk = ByteArray(8 * 1024)
-      var total = 0L
+  /**
+   * Opens [relativePath] under [root] exactly once and validates the opened
+   * descriptor rather than the path string: no symlink on the final component,
+   * regular file, size cap, and canonical containment of the inode that will be
+   * read. Swapping a path component between a check and the read can no longer
+   * redirect the read outside the sandbox root.
+   */
+  private fun readSandboxFile(root: File, relativePath: String, maxBytes: Long): ByteArray {
+    val rootCanonical = root.canonicalFile
+    val target = File(root, relativePath)
 
-      while (true) {
-        val read = input.read(chunk)
-        if (read < 0) break
-        total += read
-        if (total > maxBytes) {
-          throw ReadDenied(
-            "file_too_large",
-            "The file exceeded the $maxBytes byte read limit.",
-          )
-        }
-        output.write(chunk, 0, read)
+    if (containsSymlink(root, relativePath)) {
+      throw ReadDenied("symlink_not_allowed", "Symlinks are not allowed in sandbox paths.")
+    }
+
+    // Identity of the path as listed WITHOUT following its final component.
+    val listed = try {
+      Os.lstat(target.path)
+    } catch (error: ErrnoException) {
+      throw when (error.errno) {
+        OsConstants.ENOENT, OsConstants.ENOTDIR ->
+          ReadDenied("file_not_found", "The requested file does not exist.")
+        else -> ReadDenied("read_failed", error.message ?: "Unable to inspect the sandbox file.")
+      }
+    }
+
+    if (OsConstants.S_ISLNK(listed.st_mode)) {
+      throw ReadDenied("symlink_not_allowed", "Symlinks are not allowed in sandbox paths.")
+    }
+
+    ParcelFileDescriptor.open(target, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
+      val stat = Os.fstat(descriptor.fileDescriptor)
+
+      // The opened inode must be the one just listed: a path swapped between
+      // the check and the open is denied here.
+      if (stat.st_dev != listed.st_dev || stat.st_ino != listed.st_ino) {
+        throw ReadDenied("path_escape", "The file changed while it was being opened.")
       }
 
-      return output.toByteArray()
+      // /proc/self/fd names the file actually opened, every component resolved.
+      val openedPath = Os.readlink("/proc/self/fd/${descriptor.fd}")
+      val rootPath = rootCanonical.path
+
+      if (openedPath != rootPath && !openedPath.startsWith(rootPath + File.separator)) {
+        throw ReadDenied("path_escape", "The resolved path is outside the sandbox root.")
+      }
+
+      if (!OsConstants.S_ISREG(stat.st_mode)) {
+        throw ReadDenied("not_a_regular_file", "Only regular files can be read.")
+      }
+
+      if (stat.st_size > maxBytes) {
+        throw ReadDenied(
+          "file_too_large",
+          "The file is ${stat.st_size} bytes; the limit is $maxBytes.",
+        )
+      }
+
+      return readBounded(descriptor.fileDescriptor, maxBytes)
     }
+  }
+
+  private fun readBounded(fd: FileDescriptor, maxBytes: Long): ByteArray {
+    val output = ByteArrayOutputStream()
+    val chunk = ByteArray(8 * 1024)
+    var total = 0L
+
+    while (true) {
+      val read = try {
+        Os.read(fd, chunk, 0, chunk.size)
+      } catch (_: InterruptedException) {
+        // EINTR: the read did not consume anything, so retry.
+        continue
+      }
+      if (read <= 0) break
+      total += read
+      if (total > maxBytes) {
+        throw ReadDenied(
+          "file_too_large",
+          "The file exceeded the $maxBytes byte read limit.",
+        )
+      }
+      output.write(chunk, 0, read)
+    }
+
+    return output.toByteArray()
   }
 
   /** Matches the Rust core's FNV-1a64 so host and native audit hashes agree. */
