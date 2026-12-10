@@ -9,6 +9,8 @@ const MAX_SEGMENT_BYTES: usize = 255;
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct PathParams {
     path: String,
+    #[serde(default)]
+    plugin_id: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -36,7 +38,7 @@ pub(crate) fn validate_path_report(params: &PathParams, policy: &Policy) -> Path
         errors,
         policy_version: policy.version,
         audit: audit_record(
-            "",
+            params.plugin_id.as_deref().unwrap_or(""),
             "path.validate",
             if ok { "allow" } else { "deny" },
             reason_code,
