@@ -4,6 +4,10 @@ import type { CalendarEvent } from '@/engine/calendar/calendar';
 import type { Task } from '@/engine/tasks/tasks';
 
 export const REMINDER_CHANNEL_ID = 'reminders';
+/** High importance: only for work that waits on the person. */
+export const NEEDS_INPUT_CHANNEL_ID = 'orbit-needs-input';
+/** Default importance: results (done / could not finish). */
+export const TASK_UPDATES_CHANNEL_ID = 'orbit-task-updates';
 
 type NotificationsModule = typeof import('expo-notifications');
 
@@ -32,6 +36,25 @@ async function ensureChannel(Notifications: NotificationsModule): Promise<void> 
     description: 'Reminders for tasks and calendar events in Orbit.',
     importance: Notifications.AndroidImportance.HIGH,
     vibrationPattern: [0, 200, 120, 200],
+    lightColor: '#D97757',
+    sound: 'default',
+  });
+
+  // The person must decide something: keep this channel loud, and let the
+  // system's own DND / channel settings handle quiet hours.
+  await Notifications.setNotificationChannelAsync(NEEDS_INPUT_CHANNEL_ID, {
+    name: 'Needs your input',
+    description: 'Approvals and questions that wait for you.',
+    importance: Notifications.AndroidImportance.HIGH,
+    vibrationPattern: [0, 200, 120, 200],
+    lightColor: '#D97757',
+    sound: 'default',
+  });
+
+  await Notifications.setNotificationChannelAsync(TASK_UPDATES_CHANNEL_ID, {
+    name: 'Task updates',
+    description: 'Finished work and tasks that could not finish.',
+    importance: Notifications.AndroidImportance.DEFAULT,
     lightColor: '#D97757',
     sound: 'default',
   });
@@ -230,6 +253,8 @@ export async function notifyTaskReadyForReview(task: {
 
     await ensureChannel(Notifications);
     await Notifications.scheduleNotificationAsync({
+      // One slot per task: a later update replaces the older notification.
+      identifier: `orbit-task-${task.id}`,
       content: {
         title: 'Ready for review',
         body: task.title,
