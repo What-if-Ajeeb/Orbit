@@ -30,6 +30,7 @@ import {
 } from '@/engine/sandbox/types';
 
 const MAX_SESSIONS = 20;
+const MAX_MANIFEST_VALIDATIONS = 32;
 const DEFAULT_APPROVAL_TTL_SECONDS = 300;
 
 type ApprovalRequester = (input: {
@@ -87,6 +88,24 @@ function displayName(pluginId: string): string {
   return pluginId.split(/[.-]/).filter(Boolean).slice(-2).join(' ') || pluginId;
 }
 
+function copyDescription(description: SandboxPolicyDescription): SandboxPolicyDescription {
+  return {
+    ...description,
+    securityCapabilities: [...description.securityCapabilities],
+    allowedOperations: [...description.allowedOperations],
+    permissions: [...description.permissions],
+    limits: { ...description.limits },
+  };
+}
+
+function copyValidationReport(report: SandboxValidationReport): SandboxValidationReport {
+  return {
+    ...report,
+    errors: [...report.errors],
+    audit: { ...report.audit },
+  };
+}
+
 /**
  * Host-side owner of the Android sandbox.
  *
@@ -100,6 +119,9 @@ export class MobileSandboxManager {
   private readonly now: () => number;
 
   private description: SandboxPolicyDescription | null = null;
+  private policyVersion: number | null = null;
+  private inflightDescription: Promise<SandboxPolicyDescription> | null = null;
+  private readonly manifestValidations = new Map<string, SandboxValidationReport>();
   private sessions: SandboxSession[] = [];
   private lastError: string | null = null;
   private busy = 0;
@@ -190,25 +212,95 @@ export class MobileSandboxManager {
     }
   }
 
-  async initialize(): Promise<SandboxPolicyDescription> {
-    if (this.description) {
-      return this.description;
+  /**
+   * The description, its limits and manifest validation reports are immutable
+   * for one policy version. Any observed version change drops them so the next
+   * call re-reads the native policy instead of serving stale data.
+   */
+  private notePolicyVersion(version: number): void {
+    if (this.policyVersion === version) return;
+
+    this.policyVersion = version;
+    this.description = null;
+    this.manifestValidations.clear();
+  }
+
+  private startDescribe(): Promise<SandboxPolicyDescription> {
+    if (this.inflightDescription) {
+      return this.inflightDescription;
     }
 
-    const description = await this.run(async () =>
-      parseResponse<SandboxPolicyDescription>(await this.transport.describe())
-    );
+    const pending = this.transport
+      .describe()
+      .then((raw) => parseResponse<SandboxPolicyDescription>(raw))
+      .finally(() => {
+        this.inflightDescription = null;
+      });
+    this.inflightDescription = pending;
+    return pending;
+  }
+
+  private manifestCacheKey(manifestJson: string): string {
+    return `${this.policyVersion}:${manifestJson}`;
+  }
+
+  private cachedManifestReport(manifestJson: string): SandboxValidationReport | undefined {
+    if (this.policyVersion === null) return undefined;
+
+    return this.manifestValidations.get(this.manifestCacheKey(manifestJson));
+  }
+
+  private rememberManifestReport(
+    manifestJson: string,
+    report: SandboxValidationReport
+  ): void {
+    if (this.policyVersion === null) return;
+
+    const key = this.manifestCacheKey(manifestJson);
+    if (
+      !this.manifestValidations.has(key) &&
+      this.manifestValidations.size >= MAX_MANIFEST_VALIDATIONS
+    ) {
+      const oldest = this.manifestValidations.keys().next();
+      if (!oldest.done) {
+        this.manifestValidations.delete(oldest.value);
+      }
+    }
+    this.manifestValidations.set(key, copyValidationReport(report));
+  }
+
+  async initialize(): Promise<SandboxPolicyDescription> {
+    if (this.description) {
+      return copyDescription(this.description);
+    }
+
+    // Concurrent callers share one describe call but keep their own run()
+    // bookkeeping (busy count, lastError) and receive their own result object.
+    const description = await this.run(() => this.startDescribe());
+    this.notePolicyVersion(description.policyVersion);
     this.description = description;
     this.emitChange();
-    return description;
+    return copyDescription(description);
   }
 
   async validateManifest(manifest: SandboxManifest): Promise<SandboxValidationReport> {
-    const report = await this.run(async () =>
-      parseResponse<SandboxValidationReport>(
-        await this.transport.validateManifest(JSON.stringify(manifest))
-      )
-    );
+    const manifestJson = JSON.stringify(manifest);
+    const memoized = this.cachedManifestReport(manifestJson);
+
+    if (memoized) {
+      const report = await this.run(() => Promise.resolve(copyValidationReport(memoized)));
+      this.emitAudit(report.audit);
+      return report;
+    }
+
+    const report = await this.run(async () => {
+      const parsed = parseResponse<SandboxValidationReport>(
+        await this.transport.validateManifest(manifestJson)
+      );
+      this.notePolicyVersion(parsed.policyVersion);
+      return parsed;
+    });
+    this.rememberManifestReport(manifestJson, report);
     this.emitAudit(report.audit);
     return report;
   }
@@ -216,31 +308,37 @@ export class MobileSandboxManager {
   async checkPermission(
     request: SandboxPermissionRequest
   ): Promise<SandboxPermissionCheck> {
-    const result = await this.run(async () =>
-      parseResponse<SandboxPermissionCheck>(
+    const result = await this.run(async () => {
+      const parsed = parseResponse<SandboxPermissionCheck>(
         await this.transport.checkPermission(JSON.stringify(request))
-      )
-    );
+      );
+      this.notePolicyVersion(parsed.policyVersion);
+      return parsed;
+    });
     this.emitAudit(result.audit);
     return result;
   }
 
   async validatePath(path: string): Promise<SandboxPathReport> {
-    const report = await this.run(async () =>
-      parseResponse<SandboxPathReport>(
+    const report = await this.run(async () => {
+      const parsed = parseResponse<SandboxPathReport>(
         await this.transport.validatePath(JSON.stringify({ path }))
-      )
-    );
+      );
+      this.notePolicyVersion(parsed.policyVersion);
+      return parsed;
+    });
     this.emitAudit(report.audit);
     return report;
   }
 
   async validateNetwork(url: string): Promise<SandboxNetworkReport> {
-    const report = await this.run(async () =>
-      parseResponse<SandboxNetworkReport>(
+    const report = await this.run(async () => {
+      const parsed = parseResponse<SandboxNetworkReport>(
         await this.transport.validateNetwork(JSON.stringify({ url }))
-      )
-    );
+      );
+      this.notePolicyVersion(parsed.policyVersion);
+      return parsed;
+    });
     this.emitAudit(report.audit);
     return report;
   }
@@ -248,11 +346,13 @@ export class MobileSandboxManager {
   async validateRequest(
     request: SandboxRequestValidation
   ): Promise<SandboxRequestReport> {
-    const report = await this.run(async () =>
-      parseResponse<SandboxRequestReport>(
+    const report = await this.run(async () => {
+      const parsed = parseResponse<SandboxRequestReport>(
         await this.transport.validateRequest(JSON.stringify(request))
-      )
-    );
+      );
+      this.notePolicyVersion(parsed.policyVersion);
+      return parsed;
+    });
     this.emitAudit(report.audit);
     return report;
   }
@@ -266,11 +366,13 @@ export class MobileSandboxManager {
     );
 
     try {
-      const decision = await this.run(async () =>
-        parseResponse<SandboxOperationDecision>(
+      const decision = await this.run(async () => {
+        const parsed = parseResponse<SandboxOperationDecision>(
           await this.transport.authorizeOperation(JSON.stringify(request))
-        )
-      );
+        );
+        this.notePolicyVersion(parsed.policyVersion);
+        return parsed;
+      });
       this.finishSession(
         session.id,
         decision.decision === 'allow' ? 'allowed' : 'denied',
@@ -335,11 +437,13 @@ export class MobileSandboxManager {
     const session = this.startSession(request.pluginId, 'file.read');
 
     try {
-      const result = await this.run(async () =>
-        parseResponse<SandboxFileReadResult>(
+      const result = await this.run(async () => {
+        const parsed = parseResponse<SandboxFileReadResult>(
           await this.transport.readFile(JSON.stringify(request))
-        )
-      );
+        );
+        this.notePolicyVersion(parsed.policyVersion);
+        return parsed;
+      });
       this.finishSession(
         session.id,
         result.decision === 'allow' ? 'allowed' : 'denied',
@@ -377,6 +481,8 @@ export class MobileSandboxManager {
     } finally {
       this.sessions = [];
       this.description = null;
+      this.policyVersion = null;
+      this.manifestValidations.clear();
       this.emitChange();
     }
   }
