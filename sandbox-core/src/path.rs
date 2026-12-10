@@ -1,5 +1,6 @@
 use super::*;
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 use std::time::Instant;
 
 const MAX_SEGMENT_BYTES: usize = 255;
@@ -48,7 +49,13 @@ pub(crate) fn validate_path_report(params: &PathParams, policy: &Policy) -> Path
     }
 }
 
-fn decode_percent(value: &str) -> Result<String, (&'static str, String)> {
+fn decode_percent(value: &str) -> Result<Cow<'_, str>, (&'static str, String)> {
+    // No escapes means the decoded form is byte-for-byte the input: borrow it
+    // instead of copying through a Vec and a String.
+    if !value.contains('%') {
+        return Ok(Cow::Borrowed(value));
+    }
+
     let bytes = value.as_bytes();
     let mut output = Vec::with_capacity(bytes.len());
     let mut index = 0;
@@ -93,12 +100,14 @@ fn decode_percent(value: &str) -> Result<String, (&'static str, String)> {
         }
     }
 
-    String::from_utf8(output).map_err(|_| {
-        (
-            "invalid_encoding",
-            "Path must be valid UTF-8 after percent decoding.".to_owned(),
-        )
-    })
+    String::from_utf8(output)
+        .map(Cow::Owned)
+        .map_err(|_| {
+            (
+                "invalid_encoding",
+                "Path must be valid UTF-8 after percent decoding.".to_owned(),
+            )
+        })
 }
 
 pub(crate) fn validate_path_value(path: &str, policy: &Policy) -> Result<String, (&'static str, String)> {
@@ -156,7 +165,9 @@ pub(crate) fn validate_path_value(path: &str, policy: &Policy) -> Result<String,
         return Err(("invalid_path", "Path must not contain NUL bytes.".to_owned()));
     }
 
-    let mut segments: Vec<&str> = Vec::new();
+    // Build the normalized path in place instead of collecting segments and
+    // joining them into a second String.
+    let mut normalized = String::with_capacity(decoded.len());
 
     for segment in decoded.split('/') {
         if segment.is_empty() || segment == "." {
@@ -191,12 +202,15 @@ pub(crate) fn validate_path_value(path: &str, policy: &Policy) -> Result<String,
             ));
         }
 
-        segments.push(segment);
+        if !normalized.is_empty() {
+            normalized.push('/');
+        }
+        normalized.push_str(segment);
     }
 
-    if segments.is_empty() {
+    if normalized.is_empty() {
         return Err(("invalid_path", "Path must name a resource.".to_owned()));
     }
 
-    Ok(segments.join("/"))
+    Ok(normalized)
 }

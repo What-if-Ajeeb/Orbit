@@ -1,5 +1,6 @@
 use super::*;
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 use std::time::Instant;
 
 #[derive(Debug, Deserialize)]
@@ -46,7 +47,20 @@ pub(crate) fn validate_network_report(params: &NetworkParams, policy: &Policy) -
     }
 }
 
-fn parse_host_port(authority: &str) -> Result<(String, String), (&'static str, String)> {
+/// Lowercases ASCII characters only, borrowing when the value is already
+/// lowercase (the common case) instead of always allocating.
+fn lowercase_ascii(value: &str) -> Cow<'_, str> {
+    if value.bytes().any(|byte| byte.is_ascii_uppercase()) {
+        Cow::Owned(value.to_ascii_lowercase())
+    } else {
+        Cow::Borrowed(value)
+    }
+}
+
+/// Normalized authority: a lowercase host and the raw port digits, if any.
+type HostPort<'a> = (Cow<'a, str>, Option<&'a str>);
+
+fn parse_host_port(authority: &str) -> Result<HostPort<'_>, (&'static str, String)> {
     if authority.is_empty() {
         return Err(("invalid_url", "URL authority is empty.".to_owned()));
     }
@@ -75,30 +89,30 @@ fn parse_host_port(authority: &str) -> Result<(String, String), (&'static str, S
         }
 
         let port = if rest.is_empty() {
-            String::new()
+            None
         } else if let Some(port) = rest.strip_prefix(':') {
             validate_port(port)?;
-            format!(":{port}")
+            Some(port)
         } else {
             return Err(("invalid_url", "Unexpected characters after IPv6 host.".to_owned()));
         };
 
-        return Ok((host.to_ascii_lowercase(), port));
+        return Ok((lowercase_ascii(host), port));
     }
 
     let (host, port) = match authority.rsplit_once(':') {
         Some((host, port)) if !host.contains(':') => {
             validate_port(port)?;
-            (host, format!(":{port}"))
+            (host, Some(port))
         }
-        _ => (authority, String::new()),
+        _ => (authority, None),
     };
 
     if host.is_empty() {
         return Err(("invalid_url", "URL host is empty.".to_owned()));
     }
 
-    Ok((host.to_ascii_lowercase(), port))
+    Ok((lowercase_ascii(host), port))
 }
 
 fn validate_port(port: &str) -> Result<(), (&'static str, String)> {
@@ -184,8 +198,14 @@ fn host_is_allowed(host: &str, policy: &Policy) -> bool {
     }
 
     policy.allowed_network_hosts.iter().any(|allowed| {
-        let allowed = allowed.to_ascii_lowercase();
-        host == allowed || host.ends_with(&format!(".{allowed}"))
+        // `host` is already lowercase; compare case-insensitively instead of
+        // lowercasing the allowlist entry and formatting a suffix per entry.
+        host.eq_ignore_ascii_case(allowed) || {
+            let Some(dot) = host.len().checked_sub(allowed.len() + 1) else {
+                return false;
+            };
+            host.as_bytes()[dot] == b'.' && host[dot + 1..].eq_ignore_ascii_case(allowed)
+        }
     })
 }
 
@@ -219,12 +239,12 @@ pub(crate) fn validate_network_value(url: &str, policy: &Policy) -> Result<Strin
         ));
     };
 
-    let scheme = scheme.to_ascii_lowercase();
+    let scheme = lowercase_ascii(scheme);
 
     if !policy
         .allowed_network_schemes
         .iter()
-        .any(|allowed| allowed == &scheme)
+        .any(|allowed| allowed.as_str() == scheme.as_ref())
     {
         return Err((
             "scheme_not_allowed",
@@ -275,5 +295,17 @@ pub(crate) fn validate_network_value(url: &str, policy: &Policy) -> Result<Strin
     let path_and_query = &rest[authority_end..];
     let path_and_query = path_and_query.split('#').next().unwrap_or("");
 
-    Ok(format!("{scheme}://{host}{port}{path_and_query}"))
+    let port_len = port.map_or(0, |port| port.len() + 1);
+    let mut normalized =
+        String::with_capacity(scheme.len() + "://".len() + host.len() + port_len + path_and_query.len());
+    normalized.push_str(&scheme);
+    normalized.push_str("://");
+    normalized.push_str(&host);
+    if let Some(port) = port {
+        normalized.push(':');
+        normalized.push_str(port);
+    }
+    normalized.push_str(path_and_query);
+
+    Ok(normalized)
 }

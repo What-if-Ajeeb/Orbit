@@ -1,6 +1,7 @@
 use super::*;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::borrow::Cow;
 use std::time::Instant;
 
 const ALLOWED_METHODS: [&str; 7] = [
@@ -26,46 +27,52 @@ pub(crate) struct RequestParams {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct RequestReport {
     ok: bool,
-    errors: Vec<String>,
+    errors: Vec<Cow<'static, str>>,
     policy_version: u32,
     audit: AuditRecord,
 }
 
 pub(crate) fn validate_request_report(params: &RequestParams, policy: &Policy) -> RequestReport {
     let started = Instant::now();
-    let mut errors = Vec::new();
+    let mut errors: Vec<Cow<'static, str>> = Vec::new();
 
     if !ALLOWED_METHODS.contains(&params.method.as_str()) {
-        errors.push(format!("Unsupported sandbox method: {}", params.method));
+        errors.push(format!("Unsupported sandbox method: {}", params.method).into());
     }
 
     if params.envelope_bytes > policy.max_envelope_bytes {
-        errors.push(format!(
-            "Envelope is {} bytes; limit is {}.",
-            params.envelope_bytes, policy.max_envelope_bytes
-        ));
+        errors.push(
+            format!(
+                "Envelope is {} bytes; limit is {}.",
+                params.envelope_bytes, policy.max_envelope_bytes
+            )
+            .into(),
+        );
     }
 
     if let Some(fields) = &params.fields {
         match fields.as_object() {
             Some(object) => {
                 if object.len() > policy.max_request_fields {
-                    errors.push(format!(
-                        "Request has {} fields; limit is {}.",
-                        object.len(),
-                        policy.max_request_fields
-                    ));
+                    errors.push(
+                        format!(
+                            "Request has {} fields; limit is {}.",
+                            object.len(),
+                            policy.max_request_fields
+                        )
+                        .into(),
+                    );
                 }
 
                 for key in object.keys() {
                     if FORBIDDEN_FIELDS.contains(&key.as_str()) {
-                        errors.push(format!("Request field \"{key}\" is not allowed."));
+                        errors.push(format!("Request field \"{key}\" is not allowed.").into());
                     }
                 }
 
                 scan_forbidden_values(fields, 0, &mut errors);
             }
-            None => errors.push("fields must be a JSON object.".to_owned()),
+            None => errors.push("fields must be a JSON object.".into()),
         }
     }
 
@@ -89,9 +96,9 @@ pub(crate) fn validate_request_report(params: &RequestParams, policy: &Policy) -
     }
 }
 
-fn scan_forbidden_values(value: &Value, depth: usize, errors: &mut Vec<String>) {
+fn scan_forbidden_values(value: &Value, depth: usize, errors: &mut Vec<Cow<'static, str>>) {
     if depth > 8 {
-        errors.push("Request fields are nested too deeply.".to_owned());
+        errors.push("Request fields are nested too deeply.".into());
         return;
     }
 
@@ -99,7 +106,7 @@ fn scan_forbidden_values(value: &Value, depth: usize, errors: &mut Vec<String>) 
         Value::Object(object) => {
             for (key, entry) in object {
                 if FORBIDDEN_FIELDS.contains(&key.as_str()) {
-                    errors.push(format!("Request field \"{key}\" is not allowed."));
+                    errors.push(format!("Request field \"{key}\" is not allowed.").into());
                 }
                 scan_forbidden_values(entry, depth + 1, errors);
             }
@@ -110,7 +117,7 @@ fn scan_forbidden_values(value: &Value, depth: usize, errors: &mut Vec<String>) 
             }
         }
         Value::String(text) if text == "sandbox.execute" => {
-            errors.push("sandbox.execute is not a supported permission.".to_owned());
+            errors.push("sandbox.execute is not a supported permission.".into());
         }
         _ => {}
     }

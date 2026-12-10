@@ -30,6 +30,8 @@ pub use policy::{default_policy, Policy};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::borrow::Cow;
+use std::sync::OnceLock;
 
 pub const CORE_VERSION: &str = "0.2.0";
 pub const POLICY_VERSION: u32 = 3;
@@ -37,18 +39,18 @@ pub const MAX_ENVELOPE_BYTES: usize = 64 * 1024;
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct ErrorInfo {
-    code: String,
-    message: String,
+struct ErrorInfo<'a> {
+    code: Cow<'a, str>,
+    message: Cow<'a, str>,
 }
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Response {
-    id: String,
+struct Response<'a> {
+    id: Cow<'a, str>,
     ok: bool,
     result: Option<Value>,
-    error: Option<ErrorInfo>,
+    error: Option<ErrorInfo<'a>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -57,6 +59,64 @@ struct Call {
     id: String,
     method: String,
     params: Value,
+}
+
+fn cached_policy() -> &'static Policy {
+    static POLICY: OnceLock<Policy> = OnceLock::new();
+    POLICY.get_or_init(default_policy)
+}
+
+/// Routes one parsed call. `params` is consumed so each branch can deserialize
+/// its own parameter struct without cloning the JSON value first.
+fn dispatch_call(
+    method: &str,
+    params: Value,
+    policy: &Policy,
+) -> Result<Value, (&'static str, String)> {
+    match method {
+        "describe" => describe(policy),
+        "validateManifest" => {
+            let params: ManifestParams = serde_json::from_value(params)
+                .map_err(|error| ("invalid_params", error.to_string()))?;
+            let report = validate_manifest(&params.manifest, policy);
+            serde_json::to_value(report)
+                .map_err(|error| ("serialization_failed", error.to_string()))
+        }
+        "checkPermission" => {
+            let params: PermissionParams = serde_json::from_value(params)
+                .map_err(|error| ("invalid_params", error.to_string()))?;
+            serde_json::to_value(check_permission(&params, policy))
+                .map_err(|error| ("serialization_failed", error.to_string()))
+        }
+        "validatePath" => {
+            let params: PathParams = serde_json::from_value(params)
+                .map_err(|error| ("invalid_params", error.to_string()))?;
+            serde_json::to_value(validate_path_report(&params, policy))
+                .map_err(|error| ("serialization_failed", error.to_string()))
+        }
+        "validateNetwork" => {
+            let params: NetworkParams = serde_json::from_value(params)
+                .map_err(|error| ("invalid_params", error.to_string()))?;
+            serde_json::to_value(validate_network_report(&params, policy))
+                .map_err(|error| ("serialization_failed", error.to_string()))
+        }
+        "validateRequest" => {
+            let params: RequestParams = serde_json::from_value(params)
+                .map_err(|error| ("invalid_params", error.to_string()))?;
+            serde_json::to_value(validate_request_report(&params, policy))
+                .map_err(|error| ("serialization_failed", error.to_string()))
+        }
+        "authorizeOperation" => {
+            let params: AuthorizeParams = serde_json::from_value(params)
+                .map_err(|error| ("invalid_params", error.to_string()))?;
+            serde_json::to_value(authorize_operation(&params, policy))
+                .map_err(|error| ("serialization_failed", error.to_string()))
+        }
+        _ => Err((
+            "unsupported_method",
+            format!("Unsupported sandbox method: {method}"),
+        )),
+    }
 }
 
 /// Exposed to Kotlin through JNI. Returns a JSON response for every request,
@@ -77,79 +137,37 @@ pub fn dispatch_json(raw: &str) -> String {
         }
     };
 
-    let policy = default_policy();
-    let result = (|| -> Result<Value, (&'static str, String)> {
-        match call.method.as_str() {
-            "describe" => describe(&policy),
-            "validateManifest" => {
-                let params: ManifestParams = serde_json::from_value(call.params.clone())
-                    .map_err(|error| ("invalid_params", error.to_string()))?;
-                let report = validate_manifest(&params.manifest, &policy);
-                serde_json::to_value(report)
-                    .map_err(|error| ("serialization_failed", error.to_string()))
-            }
-            "checkPermission" => {
-                let params: PermissionParams = serde_json::from_value(call.params.clone())
-                    .map_err(|error| ("invalid_params", error.to_string()))?;
-                serde_json::to_value(check_permission(&params, &policy))
-                    .map_err(|error| ("serialization_failed", error.to_string()))
-            }
-            "validatePath" => {
-                let params: PathParams = serde_json::from_value(call.params.clone())
-                    .map_err(|error| ("invalid_params", error.to_string()))?;
-                serde_json::to_value(validate_path_report(&params, &policy))
-                    .map_err(|error| ("serialization_failed", error.to_string()))
-            }
-            "validateNetwork" => {
-                let params: NetworkParams = serde_json::from_value(call.params.clone())
-                    .map_err(|error| ("invalid_params", error.to_string()))?;
-                serde_json::to_value(validate_network_report(&params, &policy))
-                    .map_err(|error| ("serialization_failed", error.to_string()))
-            }
-            "validateRequest" => {
-                let params: RequestParams = serde_json::from_value(call.params.clone())
-                    .map_err(|error| ("invalid_params", error.to_string()))?;
-                serde_json::to_value(validate_request_report(&params, &policy))
-                    .map_err(|error| ("serialization_failed", error.to_string()))
-            }
-            "authorizeOperation" => {
-                let params: AuthorizeParams = serde_json::from_value(call.params.clone())
-                    .map_err(|error| ("invalid_params", error.to_string()))?;
-                serde_json::to_value(authorize_operation(&params, &policy))
-                    .map_err(|error| ("serialization_failed", error.to_string()))
-            }
-            _ => Err((
-                "unsupported_method",
-                format!("Unsupported sandbox method: {}", call.method),
-            )),
-        }
-    })();
+    let Call { id, method, params } = call;
 
-    match result {
+    match dispatch_call(&method, params, cached_policy()) {
         Ok(value) => serde_json::to_string(&Response {
-            id: call.id.clone(),
+            id: Cow::Borrowed(&id),
             ok: true,
             result: Some(value),
             error: None,
         })
         .unwrap_or_else(|_| {
             error_response(
-                &call.id,
+                &id,
                 "serialization_failed",
                 "Unable to serialize sandbox response.",
             )
         }),
-        Err((code, message)) => error_response(&call.id, code, message),
+        Err((code, message)) => error_response(&id, code, message),
     }
 }
 
-pub(crate) fn error_response(id: &str, code: &str, message: impl Into<String>) -> String {
+pub(crate) fn error_response<'a>(
+    id: &'a str,
+    code: &'a str,
+    message: impl Into<Cow<'a, str>>,
+) -> String {
     serde_json::to_string(&Response {
-        id: id.to_owned(),
+        id: Cow::Borrowed(id),
         ok: false,
         result: None,
         error: Some(ErrorInfo {
-            code: code.to_owned(),
+            code: Cow::Borrowed(code),
             message: message.into(),
         }),
     })
