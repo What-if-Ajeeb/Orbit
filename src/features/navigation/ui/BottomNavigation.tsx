@@ -8,6 +8,7 @@ import { useBottomNavigation } from '@/features/navigation/state/bottom-navigati
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { useEntrance, usePressScale } from '@/shared/hooks/useMotion';
 import { isNavPathActive, type BottomNavSlot } from '@/features/navigation/state/bottom-navigation';
+import { withAlpha } from '@/shared/utils/color';
 import { haptic } from '@/platform/haptics/haptics';
 import { layout, radius, spacing, typography } from '@/shared/theme/theme';
 
@@ -256,7 +257,8 @@ const makeStyles = ({ colors, glass }: AppTheme) =>
       borderRadius: radius.pill,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: glass.border,
-      backgroundColor: colors.surface,
+      // Translucent so content shows through while scrolling underneath.
+      backgroundColor: withAlpha(colors.surface, 0.92),
     },
     indicator: {
       position: 'absolute',

@@ -327,7 +327,7 @@ export function Composer({
             onPress={onAdd}
             style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
           >
-            <Ionicons name="add" size={22} color={styles.iconAccent.color} />
+            <Ionicons name="stats-chart-outline" size={22} color={styles.iconAccent.color} />
           </Pressable>
         ) : null}
 

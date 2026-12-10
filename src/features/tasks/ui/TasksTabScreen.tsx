@@ -243,6 +243,11 @@ export default function TasksScreen() {
     .filter((group) => group.id !== 'resolved')
     .reduce((total, group) => total + group.count, 0);
   const resolvedAgentCount = resolvedAgentGroup?.count ?? 0;
+  const needsInputCount = groups.find((group) => group.id === 'needs-input')?.count ?? 0;
+  const workingCount = groups.find((group) => group.id === 'working')?.count ?? 0;
+  const readyReviewCount = groups.find((group) => group.id === 'ready-for-review')?.count ?? 0;
+  const pillState =
+    needsInputCount > 0 ? 'needs' : workingCount > 0 ? 'working' : readyReviewCount > 0 ? 'ready' : 'idle';
   const openPersonalCount = personalTasks.filter((task) => task.status === 'open').length;
   const donePersonalCount = personalTasks.filter((task) => task.status === 'done').length;
 
@@ -260,13 +265,6 @@ export default function TasksScreen() {
     }
   }
 
-  function startNewTask() {
-    if (tab !== 'up-next') {
-      selectTab('up-next');
-    }
-
-    requestAnimationFrame(() => addInputRef.current?.focus());
-  }
 
   function cycleSort() {
     const index = TASK_SORT_MODES.indexOf(sort);
@@ -445,6 +443,25 @@ export default function TasksScreen() {
         onAccount={() => setAccountSheetVisible(true)}
         initials={getInitials(user.name)}
         elevated={scrolled}
+        context={{
+          title:
+            needsInputCount > 0
+              ? `${needsInputCount} need you`
+              : workingCount > 0
+                ? 'Working on it'
+                : readyReviewCount > 0
+                  ? 'Ready for review'
+                  : 'Tasks',
+          subtitle:
+            needsInputCount > 0
+              ? 'Tap to review'
+              : workingCount > 0
+                ? 'Orbit is working…'
+                : readyReviewCount > 0
+                  ? `${readyReviewCount} to review`
+                  : 'Nothing needs you',
+          state: pillState,
+        }}
       />
       <AccountSheet
         visible={accountSheetVisible}
@@ -685,20 +702,6 @@ export default function TasksScreen() {
 
   const overlays = (
     <>
-      {tab === 'active' || tab === 'up-next' ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Add a task"
-          onPress={startNewTask}
-          style={({ pressed }) => [
-            styles.fab,
-            { bottom: bottomInset + spacing.md },
-            pressed && styles.pressed,
-          ]}
-        >
-          <Ionicons name="add" size={26} color={colors.onInverse} />
-        </Pressable>
-      ) : null}
 
       {undoTask ? (
         <View
@@ -794,18 +797,6 @@ const makeStyles = ({ colors }: AppTheme) =>
       color: colors.danger,
       fontWeight: '700',
       fontSize: 13,
-    },
-    fab: {
-      position: 'absolute',
-      right: spacing.md,
-      width: 56,
-      height: 56,
-      borderRadius: 28,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.inverse,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.border,
     },
     snackbar: {
       position: 'absolute',

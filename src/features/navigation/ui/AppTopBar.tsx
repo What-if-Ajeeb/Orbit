@@ -1,10 +1,33 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { Brand } from '@/shared/ui/Brand';
+import { usePulse } from '@/shared/hooks/useMotion';
+import { useReducedMotion } from '@/shared/hooks/useReducedMotion';
+import { withAlpha } from '@/shared/utils/color';
 import { typography } from '@/shared/theme/theme';
+
+/** Base row height, without the safe-area inset or vertical padding. */
+export const APP_TOP_BAR_BASE_HEIGHT = 52;
+
+/** Total height a floating root bar occupies; screens pad their scroll content by this. */
+export function appTopBarHeight(insetsTop: number): number {
+  return insetsTop + 6 + APP_TOP_BAR_BASE_HEIGHT + 6;
+}
+
+/** What the current work state is, for the pill's wording and emblem. */
+export type TopBarState = 'idle' | 'working' | 'needs' | 'ready';
+
+export type TopBarContext = {
+  title: string;
+  subtitle?: string;
+  state?: TopBarState;
+  /** Drives the emblem animation while real work is running. */
+  busy?: boolean;
+};
 
 type RootProps = {
   variant: 'root';
@@ -14,6 +37,10 @@ type RootProps = {
   initials?: string;
   /** Adds the translucent surface + hairline once content scrolls under it. */
   elevated?: boolean;
+  /** Lets content scroll underneath (position absolute; pad the content). */
+  floating?: boolean;
+  /** What the middle pill says about the current work. */
+  context?: TopBarContext;
 };
 
 type DetailProps = {
@@ -32,20 +59,57 @@ type DetailProps = {
 export type AppTopBarProps = RootProps | DetailProps;
 
 /**
- * The single app top bar. Root screens get menu / Orbit mark / account;
+ * The single app top bar. Root screens get menu / dynamic Orbit pill / account;
  * detail screens get back / title pill with status / overflow.
  */
 export function AppTopBar(props: AppTopBarProps) {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
+  const reducedMotion = useReducedMotion();
   const elevated = props.elevated === true;
+  const busy = props.variant === 'root' && props.context?.busy === true;
+  const state: TopBarState =
+    props.variant === 'root' ? props.context?.state ?? (busy ? 'working' : 'idle') : 'idle';
+  const needsPulse = usePulse(state === 'needs', 0.55, 1, 1600);
+  const stateColor =
+    state === 'working'
+      ? colors.blue
+      : state === 'needs'
+        ? colors.warning
+        : state === 'ready'
+          ? colors.success
+          : colors.textMuted;
+  const [spin] = useState(() => new Animated.Value(0));
+
+  useEffect(() => {
+    if (state !== 'working' || reducedMotion) {
+      spin.setValue(0);
+      return;
+    }
+
+    const loop = Animated.loop(
+      Animated.timing(spin, {
+        toValue: 1,
+        duration: 2400,
+        easing: Easing.linear,
+        useNativeDriver: true,
+      })
+    );
+
+    loop.start();
+
+    return () => loop.stop();
+  }, [reducedMotion, spin, state]);
+
+  const rotation = spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
 
   return (
     <View
       style={[
         styles.bar,
         { paddingTop: insets.top + 6 },
+        props.variant === 'root' && props.floating && styles.barFloating,
         elevated && styles.barElevated,
       ]}
     >
@@ -66,9 +130,41 @@ export function AppTopBar(props: AppTopBarProps) {
             accessibilityLabel="Orbit home"
             hitSlop={4}
             onPress={props.onLogoPress}
-            style={({ pressed }) => [styles.logoButton, pressed && styles.pressed]}
+            style={({ pressed }) => [
+              styles.pill,
+              elevated && styles.pillCompact,
+              pressed && styles.pressed,
+            ]}
           >
-            <Brand size={26} />
+            <Animated.View
+              style={[
+                styles.emblem,
+                state === 'needs' && { opacity: needsPulse },
+                state === 'ready' && styles.emblemReady,
+              ]}
+            >
+              <Animated.View style={{ transform: [{ rotate: rotation }] }}>
+                <Brand size={18} />
+              </Animated.View>
+              {state === 'ready' ? (
+                <View style={styles.emblemCheck}>
+                  <Ionicons name="checkmark" size={11} color={colors.success} />
+                </View>
+              ) : null}
+            </Animated.View>
+            <View style={styles.pillMeta}>
+              <Text numberOfLines={1} style={styles.pillTitle}>
+                {props.context?.title ?? 'Orbit'}
+              </Text>
+              {props.context?.subtitle ? (
+                <View style={styles.pillSubRow}>
+                  <View style={[styles.stateDot, { backgroundColor: stateColor }]} />
+                  <Text numberOfLines={1} style={styles.pillSub}>
+                    {props.context.subtitle}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
           </Pressable>
 
           <Pressable
@@ -145,15 +241,24 @@ const makeStyles = ({ colors }: AppTheme) =>
       flexDirection: 'row',
       alignItems: 'center',
       gap: 6,
-      minHeight: 52,
+      minHeight: APP_TOP_BAR_BASE_HEIGHT,
       paddingHorizontal: 8,
       paddingBottom: 6,
       borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: 'transparent',
       backgroundColor: 'transparent',
     },
+    barFloating: {
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      right: 0,
+      zIndex: 30,
+      elevation: 30,
+    },
     barElevated: {
-      backgroundColor: colors.background,
+      // Translucent so content reads through while scrolling (no blur dependency).
+      backgroundColor: withAlpha(colors.background, 0.92),
       borderBottomColor: colors.border,
     },
     iconButton: {
@@ -163,11 +268,70 @@ const makeStyles = ({ colors }: AppTheme) =>
       alignItems: 'center',
       justifyContent: 'center',
     },
-    logoButton: {
+    pill: {
       flex: 1,
+      maxWidth: 244,
+      alignSelf: 'center',
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 9,
+      minHeight: 44,
+      paddingHorizontal: 12,
+      paddingVertical: 5,
+      borderRadius: 22,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
+    },
+    emblem: {
+      width: 26,
+      height: 26,
+      borderRadius: 13,
       alignItems: 'center',
       justifyContent: 'center',
-      minHeight: 44,
+      backgroundColor: colors.accentSoft,
+    },
+    emblemReady: {
+      backgroundColor: colors.successSoft,
+    },
+    emblemCheck: {
+      position: 'absolute',
+      right: -1,
+      bottom: -1,
+      width: 14,
+      height: 14,
+      borderRadius: 7,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.surface,
+    },
+    pillCompact: {
+      maxWidth: 210,
+      minHeight: 40,
+    },
+    pillSubRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+    },
+    stateDot: {
+      width: 5,
+      height: 5,
+      borderRadius: 3,
+    },
+    pillMeta: {
+      flex: 1,
+      minWidth: 0,
+    },
+    pillTitle: {
+      ...typography.caption,
+      color: colors.text,
+      fontWeight: '600',
+    },
+    pillSub: {
+      ...typography.caption,
+      fontSize: 10,
+      color: colors.textMuted,
     },
     titlePill: {
       flex: 1,

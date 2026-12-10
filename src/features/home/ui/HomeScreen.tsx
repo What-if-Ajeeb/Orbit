@@ -1,6 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   Pressable,
@@ -14,7 +15,7 @@ import {
 
 import { FormError } from '@/shared/ui/FormError';
 import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
-import { AccountSheet, AppTopBar, useBottomContentInset } from '@/features/navigation';
+import { AccountSheet, AppTopBar, appTopBarHeight, useBottomContentInset } from '@/features/navigation';
 import { Skeleton } from '@/shared/ui/Skeleton';
 import { TaskGroupSection, TaskItem } from '@/features/tasks';
 import { useSession } from '@/platform/auth/context';
@@ -54,6 +55,7 @@ export default function HomeScreen() {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
   const db = useSQLiteContext();
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const bottomInset = useBottomContentInset();
   const { user } = useSession();
@@ -108,14 +110,19 @@ export default function HomeScreen() {
     }, [load])
   );
 
+  const agentGroups = useMemo(() => buildTaskGroups(agentTasks), [agentTasks]);
   const needsGroups = useMemo(
     () =>
-      buildTaskGroups(agentTasks).filter(
+      agentGroups.filter(
         (group) =>
           group.count > 0 && (group.id === 'needs-input' || group.id === 'ready-for-review')
       ),
-    [agentTasks]
+    [agentGroups]
   );
+  const needsCount = needsGroups.reduce((total, group) => total + group.count, 0);
+  const workingCount = agentGroups.find((group) => group.id === 'working')?.count ?? 0;
+  const pillState =
+    needsCount > 0 ? 'needs' : workingCount > 0 ? 'working' : 'idle';
 
   if (!user) return null;
 
@@ -181,11 +188,26 @@ export default function HomeScreen() {
 
       <AppTopBar
         variant="root"
+        floating
         onMenu={openSidebar}
         onLogoPress={() => scrollRef.current?.scrollTo({ y: 0, animated: true })}
         onAccount={() => setAccountSheetVisible(true)}
         initials={initials}
         elevated={scrolled}
+        context={{
+          title: needsCount > 0 ? `${needsCount} need you` : workingCount > 0 ? 'Working on it' : 'Orbit',
+          subtitle:
+            needsCount > 0
+              ? 'Tap to review'
+              : workingCount > 0
+                ? 'Drafting the next step…'
+                : !isLoaded
+                  ? 'Starting…'
+                  : aiReady
+                    ? 'Ready · Master Agent'
+                    : 'Local mode',
+          state: pillState,
+        }}
       />
       <AccountSheet
         visible={accountSheetVisible}
@@ -202,7 +224,7 @@ export default function HomeScreen() {
         scrollEventThrottle={100}
         contentContainerStyle={[
           styles.content,
-          { paddingTop: spacing.md, paddingBottom: bottomInset },
+          { paddingTop: appTopBarHeight(insets.top) + spacing.xs, paddingBottom: bottomInset },
         ]}
         showsVerticalScrollIndicator={false}
         refreshControl={
@@ -370,18 +392,6 @@ export default function HomeScreen() {
 
       </ScrollView>
 
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Add a task"
-        onPress={() => openChat('Add task ')}
-        style={({ pressed }) => [
-          styles.fab,
-          { bottom: bottomInset + spacing.md },
-          pressed && styles.pressed,
-        ]}
-      >
-        <Ionicons name="add" size={26} color={colors.onInverse} />
-      </Pressable>
     </View>
   );
 }
