@@ -74,3 +74,15 @@ will be re-based once a release build is measured on hardware.
 
 Device latency/percentiles, main-thread time, memory, APK size and cold start (no
 device/JDK/SDK here); the audit writer's redaction (not read this pass).
+
+## PR 2 notes (perf)
+
+- **`panic = "abort"` rejected**: the JNI entry relies on `std::panic::catch_unwind`
+  (`sandbox-core/src/lib.rs:1706`). With abort-on-panic the catch cannot run and a
+  panic would kill the isolated process instead of returning a deny. The unwind
+  profile stays.
+- **Size reference (host only)**: x86_64 Linux `liborbit_sandbox_core.so` is
+  67,520 bytes with the current release profile (`opt-level="s"`, LTO,
+  `codegen-units=1`, strip). Per-ABI Android sizes need the NDK build.
+- **Clippy gate**: fixed the three pre-existing lints; `cargo clippy -- -D warnings`
+  is green.
