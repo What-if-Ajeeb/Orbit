@@ -1,5 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
+import { runInTransaction } from '@/platform/database/db-transaction';
 import { redactSecrets, truncate } from '@/engine/permissions/redact';
 import type {
   PermissionAuditEvent,
@@ -298,6 +299,21 @@ function deviceFromRow(row: DeviceRow): PairedDeviceRecord {
     lastSeenAt: row.last_seen_at,
   };
 }
+
+/** One row of the permission audit trail, as written by the manager. */
+export type PermissionAuditInput = {
+  userId: number;
+  requestId: string | null;
+  grantId: string | null;
+  agentId: string | null;
+  event: PermissionAuditEvent;
+  category: PermissionCategory | null;
+  risk: RiskLevel | null;
+  toolName: string | null;
+  projectId: string | null;
+  detail: string;
+  createdAt?: number;
+};
 
 export class PermissionStore {
   constructor(private db: SQLiteDatabase) {}
@@ -742,19 +758,28 @@ export class PermissionStore {
     );
   }
 
-  async addAudit(input: {
-    userId: number;
-    requestId: string | null;
-    grantId: string | null;
-    agentId: string | null;
-    event: PermissionAuditEvent;
-    category: PermissionCategory | null;
-    risk: RiskLevel | null;
-    toolName: string | null;
-    projectId: string | null;
-    detail: string;
-    createdAt?: number;
-  }): Promise<void> {
+  async addAudit(input: PermissionAuditInput): Promise<void> {
+    await this.insertAudit(input);
+  }
+
+  /**
+   * Writes a batch of audit entries in one transaction. Batches come from the
+   * permission manager's write-behind buffer, so either the whole batch lands
+   * or none of it does and the buffer retries it.
+   */
+  async addAuditBatch(inputs: readonly PermissionAuditInput[]): Promise<void> {
+    if (inputs.length === 0) {
+      return;
+    }
+
+    await runInTransaction(this.db, async () => {
+      for (const input of inputs) {
+        await this.insertAudit(input);
+      }
+    });
+  }
+
+  private async insertAudit(input: PermissionAuditInput): Promise<void> {
     await this.db.runAsync(
       `INSERT INTO permission_audit (
         user_id, request_id, grant_id, agent_id, event, category, risk,

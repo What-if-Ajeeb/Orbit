@@ -13,7 +13,8 @@ import type {
 } from '@/engine/safety/types';
 
 import { listDynamicAgents } from '@/engine/permissions/agents';
-import { PermissionStore } from '@/engine/permissions/store';
+import { AuditBuffer } from '@/engine/permissions/audit-buffer';
+import { PermissionStore, type PermissionAuditInput } from '@/engine/permissions/store';
 import type {
   PermissionAuditEvent,
   PermissionAuthorization,
@@ -36,6 +37,13 @@ const AUTHORIZATION_TTL_MS = 60 * 1000;
 const ONCE_GRANT_TTL_MS = 2 * 60 * 1000;
 const SESSION_GRANT_TTL_MS = 8 * 60 * 60 * 1000;
 const PERSISTENT_GRANT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+// Audits are write-behind on the hot path: at most this many records are held
+// in memory, they are written up to this many per transaction, and a partial
+// batch waits at most this long before it is flushed.
+const AUDIT_BUFFER_LIMIT = 256;
+const AUDIT_BATCH_SIZE = 32;
+const AUDIT_FLUSH_DELAY_MS = 250;
 
 type PendingWaiter = {
   request: PermissionRequestRecord;
@@ -128,6 +136,7 @@ export class PermissionManager {
   private activityStore: ActivityStore | null = null;
   private safetyStore: SafetyStore | null = null;
   private ready: Promise<void> | null = null;
+  private auditBuffer: AuditBuffer<PermissionAuditInput> | null = null;
   private pending = new Map<string, PendingWaiter>();
   private authorizations = new Map<string, ActiveAuthorization>();
   private operations = new Map<string, { controller: AbortController; operation: ActiveOperation }>();
@@ -150,10 +159,24 @@ export class PermissionManager {
       return;
     }
 
+    // Persist anything queued against the previous database before swapping it.
+    void this.auditBuffer?.flush();
+
+    const store = new PermissionStore(db);
+
     this.db = db;
-    this.store = new PermissionStore(db);
+    this.store = store;
     this.activityStore = new ActivityStore(db);
     this.safetyStore = new SafetyStore(db);
+    this.auditBuffer = new AuditBuffer<PermissionAuditInput>({
+      limit: AUDIT_BUFFER_LIMIT,
+      batchSize: AUDIT_BATCH_SIZE,
+      flushDelayMs: AUDIT_FLUSH_DELAY_MS,
+      write: (batch) => store.addAuditBatch(batch),
+      onError: (error) => {
+        console.warn('Could not write permission audit entries; they will be retried.', error);
+      },
+    });
     this.ready = this.bootstrap();
   }
 
@@ -256,32 +279,84 @@ export class PermissionManager {
     this.updateState({ queue });
   }
 
+  private auditRecord(input: AuditInput): PermissionAuditInput {
+    return {
+      userId: input.userId,
+      requestId: input.requestId ?? null,
+      grantId: input.grantId ?? null,
+      agentId: input.agentId ?? null,
+      event: input.event,
+      category: input.category ?? null,
+      risk: input.risk ?? null,
+      toolName: input.toolName ?? null,
+      projectId: input.projectId ?? null,
+      detail: input.detail,
+      createdAt: input.createdAt ?? Date.now(),
+    };
+  }
+
+  /**
+   * Queues one audit entry in order. With `durable`, waits until it (and every
+   * earlier queued entry) is on disk; the hot path leaves that false.
+   */
+  private async queueAudit(record: PermissionAuditInput, durable: boolean): Promise<void> {
+    const buffer = this.auditBuffer;
+
+    if (!buffer) {
+      try {
+        await this.store?.addAudit(record);
+      } catch (error) {
+        console.warn('Could not write the permission audit entry.', error);
+      }
+      return;
+    }
+
+    if (!buffer.enqueue(record)) {
+      // Saturated. Drain first so a fallback write cannot overtake older records.
+      await buffer.flush();
+
+      if (!buffer.enqueue(record)) {
+        // The batch write failed and the queue is still full. Write this record
+        // directly (awaited) instead of dropping it; the rest stays queued.
+        try {
+          await this.store?.addAudit(record);
+        } catch (error) {
+          buffer.forceEnqueue(record);
+          console.warn('Could not write the permission audit entry.', error);
+        }
+      }
+    }
+
+    if (durable) {
+      await buffer.flush();
+    }
+  }
+
+  /** Decision-path audit: durable before the decision continues. */
   private async audit(input: AuditInput): Promise<void> {
     if (!this.store) {
       return;
     }
 
-    try {
-      await this.store.addAudit({
-        userId: input.userId,
-        requestId: input.requestId ?? null,
-        grantId: input.grantId ?? null,
-        agentId: input.agentId ?? null,
-        event: input.event,
-        category: input.category ?? null,
-        risk: input.risk ?? null,
-        toolName: input.toolName ?? null,
-        projectId: input.projectId ?? null,
-        detail: input.detail,
-        createdAt: input.createdAt,
-      });
-    } catch (error) {
-      console.warn('Could not write the permission audit entry.', error);
-    }
+    await this.queueAudit(this.auditRecord(input), true);
   }
 
+  /**
+   * Hot-path audit: queued and written in the background, so the caller never
+   * waits on SQLite. The record is retried until it lands; `flushAudit()` forces
+   * it out on app background, shutdown, or in tests.
+   */
   async recordAudit(input: AuditInput): Promise<void> {
-    await this.audit(input);
+    if (!this.store) {
+      return;
+    }
+
+    await this.queueAudit(this.auditRecord(input), false);
+  }
+
+  /** Writes every queued audit entry now. */
+  async flushAudit(): Promise<void> {
+    await this.auditBuffer?.flush();
   }
 
   /** Appends to the hash-linked activity journal and notifies chat subscribers. */
@@ -2210,6 +2285,8 @@ export class PermissionManager {
     }
 
     const now = Date.now();
+    // Make sure a just-made decision is visible in the audit list.
+    await this.flushAudit();
     await this.store.expireGrants(now);
     await this.store.expireStaleRequests(now);
     const [grants, requests, audit, devices, dynamicAgents, denials, preferences, activity, activeOperations] =
