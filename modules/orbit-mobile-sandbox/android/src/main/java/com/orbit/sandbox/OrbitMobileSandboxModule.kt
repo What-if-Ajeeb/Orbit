@@ -5,8 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.IBinder
-import android.os.Looper
 import android.os.Message
 import android.os.Messenger
 import expo.modules.kotlin.Promise
@@ -20,11 +20,16 @@ import java.io.FileInputStream
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
 import java.nio.file.Files
-import java.util.ArrayDeque
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 
-private const val CALL_TIMEOUT_MS = 15_000L
+private const val DEFAULT_CALL_TIMEOUT_MS = 15_000L
+private const val DESCRIBE_TIMEOUT_MS = 5_000L
+private const val VALIDATE_TIMEOUT_MS = 8_000L
+private const val AUTHORIZE_TIMEOUT_MS = 30_000L
+private const val READ_FILE_TIMEOUT_MS = 30_000L
+private const val SERVICE_IDLE_TIMEOUT_MS = 30_000L
 private const val DEFAULT_MAX_FILE_BYTES = 256L * 1024L
 
 /**
@@ -38,93 +43,146 @@ private const val DEFAULT_MAX_FILE_BYTES = 256L * 1024L
  */
 class OrbitMobileSandboxModule : Module() {
   private sealed interface PendingCall {
-    class Expo(val promise: Promise) : PendingCall
+    fun resolve(response: String)
+    fun reject(code: String, message: String?, cause: Throwable? = null)
+
+    class Expo(private val promise: Promise) : PendingCall {
+      override fun resolve(response: String) {
+        promise.resolve(response)
+      }
+
+      override fun reject(code: String, message: String?, cause: Throwable?) {
+        promise.reject(code, message, cause)
+      }
+    }
+
     class Callback(
-      val onResponse: (String) -> Unit,
-      val onError: (String, String) -> Unit,
-    ) : PendingCall
+      private val onResponse: (String) -> Unit,
+      private val onError: (String, String) -> Unit,
+    ) : PendingCall {
+      override fun resolve(response: String) {
+        onResponse(response)
+      }
+
+      override fun reject(code: String, message: String?, cause: Throwable?) {
+        onError(code, message ?: code)
+      }
+    }
   }
 
-  private val pendingCalls = ConcurrentHashMap<String, PendingCall>()
-  private val timeouts = ConcurrentHashMap<String, Runnable>()
-  private val waiters = ArrayDeque<(Messenger) -> Unit>()
+  /** One in-flight request. Only the bridge thread mutates [timeout]. */
+  private class Call(val pending: PendingCall) {
+    var timeout: Runnable? = null
+  }
+
+  // Every piece of bridge state below is owned by this one thread: JSON parsing,
+  // timeout scheduling, replies and binding transitions are all serialized here,
+  // so nothing blocks the app main thread and no global lock is needed.
+  private val bridgeThread = HandlerThread("OrbitSandboxBridge").apply { start() }
+  private val bridgeHandler = Handler(bridgeThread.looper) { message ->
+    handleReply(message)
+    true
+  }
+  private val pendingCalls = ConcurrentHashMap<String, Call>()
+  private val waiters = ConcurrentLinkedQueue<(Messenger) -> Unit>()
   private val sequence = AtomicInteger(0)
 
   @Volatile private var messenger: Messenger? = null
   @Volatile private var connection: ServiceConnection? = null
+  private var boundContext: Context? = null
 
-  private val replyHandler = Handler(Looper.getMainLooper()) { message ->
-    handleReply(message)
-    true
+  private val idleUnbind = Runnable {
+    if (pendingCalls.isEmpty()) {
+      releaseConnection()
+    }
   }
-  private val replyMessenger = Messenger(replyHandler)
+  private val replyMessenger = Messenger(bridgeHandler)
 
   override fun definition() = ModuleDefinition {
     Name("OrbitMobileSandbox")
 
     AsyncFunction("describe") { promise: Promise ->
-      enqueue("describe", JSONObject(), PendingCall.Expo(promise))
+      enqueue("describe", PendingCall.Expo(promise)) { JSONObject() }
     }
 
     AsyncFunction("validateManifest") { manifestJson: String, promise: Promise ->
-      val manifest = parseObject(manifestJson, promise) ?: return@AsyncFunction
-      enqueue(
-        "validateManifest",
-        JSONObject().put("manifest", manifest),
-        PendingCall.Expo(promise),
-      )
+      enqueue("validateManifest", PendingCall.Expo(promise)) {
+        JSONObject().put("manifest", JSONObject(manifestJson))
+      }
     }
 
     AsyncFunction("checkPermission") { requestJson: String, promise: Promise ->
-      val params = parseObject(requestJson, promise) ?: return@AsyncFunction
-      enqueue("checkPermission", params, PendingCall.Expo(promise))
+      enqueue("checkPermission", PendingCall.Expo(promise)) { JSONObject(requestJson) }
     }
 
     AsyncFunction("validatePath") { requestJson: String, promise: Promise ->
-      val params = parseObject(requestJson, promise) ?: return@AsyncFunction
-      enqueue("validatePath", params, PendingCall.Expo(promise))
+      enqueue("validatePath", PendingCall.Expo(promise)) { JSONObject(requestJson) }
     }
 
     AsyncFunction("validateNetwork") { requestJson: String, promise: Promise ->
-      val params = parseObject(requestJson, promise) ?: return@AsyncFunction
-      enqueue("validateNetwork", params, PendingCall.Expo(promise))
+      enqueue("validateNetwork", PendingCall.Expo(promise)) { JSONObject(requestJson) }
     }
 
     AsyncFunction("validateRequest") { requestJson: String, promise: Promise ->
-      val params = parseObject(requestJson, promise) ?: return@AsyncFunction
-      enqueue("validateRequest", params, PendingCall.Expo(promise))
+      enqueue("validateRequest", PendingCall.Expo(promise)) { JSONObject(requestJson) }
     }
 
     AsyncFunction("authorizeOperation") { requestJson: String, promise: Promise ->
-      val params = parseObject(requestJson, promise) ?: return@AsyncFunction
-      enqueue("authorizeOperation", params, PendingCall.Expo(promise))
+      enqueue("authorizeOperation", PendingCall.Expo(promise)) { JSONObject(requestJson) }
     }
 
     AsyncFunction("readFile") { requestJson: String, promise: Promise ->
-      val request = parseObject(requestJson, promise) ?: return@AsyncFunction
-      readFile(request, promise)
+      if (!bridgeHandler.post { readFileOnBridge(requestJson, promise) }) {
+        promise.reject(
+          "SANDBOX_SHUT_DOWN",
+          "Sandbox was shut down before the call started.",
+          null,
+        )
+      }
     }
 
     AsyncFunction("shutdown") { promise: Promise ->
-      shutdownInternal()
-      promise.resolve(JSONObject().put("shutdown", true).toString())
+      shutdownInternal {
+        promise.resolve(JSONObject().put("shutdown", true).toString())
+      }
     }
 
     OnDestroy {
       shutdownInternal()
+      bridgeThread.quitSafely()
     }
   }
 
-  private fun parseObject(raw: String, promise: Promise): JSONObject? {
-    return try {
-      JSONObject(raw)
-    } catch (error: Exception) {
-      promise.reject("SANDBOX_INVALID_JSON", error.message, error)
-      null
+  /**
+   * Parses the request and registers the call on the bridge thread. Parsing runs
+   * there too, so a malformed payload never touches the app main thread.
+   */
+  private fun enqueue(
+    method: String,
+    pending: PendingCall,
+    timeoutMs: Long = timeoutFor(method),
+    params: () -> JSONObject,
+  ) {
+    val posted = bridgeHandler.post {
+      val parsed = try {
+        params()
+      } catch (error: Exception) {
+        pending.reject("SANDBOX_INVALID_JSON", error.message, error)
+        return@post
+      }
+      startCall(method, parsed, pending, timeoutMs)
+    }
+    if (!posted) {
+      pending.reject("SANDBOX_SHUT_DOWN", "Sandbox was shut down before the call started.")
     }
   }
 
-  private fun enqueue(method: String, params: JSONObject, pending: PendingCall) {
+  private fun startCall(
+    method: String,
+    params: JSONObject,
+    pending: PendingCall,
+    timeoutMs: Long,
+  ) {
     val id = "rn-${sequence.incrementAndGet()}"
     val envelope = JSONObject()
       .put("id", id)
@@ -132,14 +190,28 @@ class OrbitMobileSandboxModule : Module() {
       .put("params", params)
       .toString()
 
-    pendingCalls[id] = pending
+    val call = Call(pending)
+    pendingCalls[id] = call
     val timeout = Runnable {
-      reject(id, "SANDBOX_TIMEOUT", "Sandbox service did not respond in time.")
+      fail(id, "SANDBOX_TIMEOUT", "Sandbox service did not respond in time.")
     }
-    timeouts[id] = timeout
-    replyHandler.postDelayed(timeout, CALL_TIMEOUT_MS)
+    call.timeout = timeout
+    bridgeHandler.postDelayed(timeout, timeoutMs)
+    bridgeHandler.removeCallbacks(idleUnbind)
 
     sendOrQueue(id, envelope)
+  }
+
+  /** Short budgets for pure policy queries, longer ones where approval or IO is involved. */
+  private fun timeoutFor(method: String): Long = when (method) {
+    "describe" -> DESCRIBE_TIMEOUT_MS
+    "validateManifest",
+    "checkPermission",
+    "validatePath",
+    "validateNetwork",
+    "validateRequest" -> VALIDATE_TIMEOUT_MS
+    "authorizeOperation" -> AUTHORIZE_TIMEOUT_MS
+    else -> DEFAULT_CALL_TIMEOUT_MS
   }
 
   private fun sendOrQueue(id: String, envelope: String) {
@@ -151,72 +223,90 @@ class OrbitMobileSandboxModule : Module() {
 
     val context = appContext.reactContext?.applicationContext
     if (context == null) {
-      reject(id, "SANDBOX_UNAVAILABLE", "No Android context is available.")
+      fail(id, "SANDBOX_UNAVAILABLE", "No Android context is available.")
       return
     }
 
-    synchronized(waiters) {
-      val bound = messenger
-      if (bound != null) {
-        send(bound, id, envelope)
-        return@synchronized
-      }
+    if (connection == null) {
+      val serviceConnection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+          val self = this
+          bridgeHandler.post {
+            if (connection !== self) return@post
 
-      if (connection == null) {
-        val serviceConnection = object : ServiceConnection {
-          override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
             if (service == null) {
               releaseConnection()
               rejectAll("SANDBOX_BIND_FAILED", "Sandbox service binder was null.")
-              return
+              return@post
             }
 
             val boundMessenger = Messenger(service)
-            synchronized(waiters) {
-              messenger = boundMessenger
-              while (waiters.isNotEmpty()) {
-                waiters.removeFirst()(boundMessenger)
-              }
+            messenger = boundMessenger
+            while (true) {
+              val waiter = waiters.poll() ?: break
+              waiter(boundMessenger)
             }
           }
+        }
 
-          override fun onServiceDisconnected(name: ComponentName?) {
-            // The binding itself stays alive and Android reconnects it because of
-            // BIND_AUTO_CREATE. Keep `connection` so the next call does not create a
-            // second, leaked binding; only the dead messenger is dropped.
+        override fun onServiceDisconnected(name: ComponentName?) {
+          // The binding itself stays alive and Android reconnects it because of
+          // BIND_AUTO_CREATE. Keep `connection` so the next call does not create a
+          // second, leaked binding; only the dead messenger is dropped. The idle
+          // timer releases the binding later if nothing else arrives.
+          val self = this
+          if (connection === self) {
             messenger = null
+          }
+          bridgeHandler.post {
+            if (connection !== self) return@post
             rejectAll("SANDBOX_DISCONNECTED", "Sandbox service disconnected.")
           }
+        }
 
-          override fun onBindingDied(name: ComponentName?) {
+        override fun onBindingDied(name: ComponentName?) {
+          val self = this
+          if (connection === self) {
+            messenger = null
+          }
+          bridgeHandler.post {
+            if (connection !== self) return@post
             releaseConnection()
             rejectAll("SANDBOX_BIND_FAILED", "Sandbox service binding died.")
           }
+        }
 
-          override fun onNullBinding(name: ComponentName?) {
+        override fun onNullBinding(name: ComponentName?) {
+          val self = this
+          if (connection === self) {
+            messenger = null
+          }
+          bridgeHandler.post {
+            if (connection !== self) return@post
             releaseConnection()
             rejectAll("SANDBOX_BIND_FAILED", "Sandbox service returned no binder.")
           }
         }
-
-        connection = serviceConnection
-        val bound = context.bindService(
-          Intent(context, OrbitSandboxService::class.java),
-          serviceConnection,
-          Context.BIND_AUTO_CREATE,
-        )
-        if (!bound) {
-          releaseConnection()
-          rejectAll("SANDBOX_BIND_FAILED", "Unable to bind sandbox service.")
-          return@synchronized
-        }
       }
 
-      waiters.add { service ->
-        // The call may already have timed out or been rejected while it was queued.
-        if (pendingCalls.containsKey(id)) {
-          send(service, id, envelope)
-        }
+      connection = serviceConnection
+      boundContext = context
+      val bound = context.bindService(
+        Intent(context, OrbitSandboxService::class.java),
+        serviceConnection,
+        Context.BIND_AUTO_CREATE,
+      )
+      if (!bound) {
+        releaseConnection()
+        rejectAll("SANDBOX_BIND_FAILED", "Unable to bind sandbox service.")
+        return
+      }
+    }
+
+    waiters.add { service ->
+      // The call may already have timed out or been rejected while it was queued.
+      if (pendingCalls.containsKey(id)) {
+        send(service, id, envelope)
       }
     }
   }
@@ -229,58 +319,80 @@ class OrbitMobileSandboxModule : Module() {
     try {
       service.send(message)
     } catch (error: Exception) {
-      reject(id, "SANDBOX_SEND_FAILED", error.message ?: "Unable to send sandbox request")
+      fail(id, "SANDBOX_SEND_FAILED", error.message ?: "Unable to send sandbox request")
     }
   }
 
   private fun handleReply(message: Message) {
     val response = message.data?.getString(SandboxProtocol.KEY_RESPONSE) ?: return
     val id = runCatching { JSONObject(response).optString("id") }.getOrDefault("")
-    val pending = pendingCalls.remove(id) ?: return
-    timeouts.remove(id)?.let(replyHandler::removeCallbacks)
-
-    when (pending) {
-      is PendingCall.Expo -> pending.promise.resolve(response)
-      is PendingCall.Callback -> pending.onResponse(response)
-    }
+    succeed(id, response)
   }
 
-  private fun reject(id: String, code: String, message: String) {
-    val pending = pendingCalls.remove(id) ?: return
-    timeouts.remove(id)?.let(replyHandler::removeCallbacks)
+  private fun succeed(id: String, response: String) {
+    val call = pendingCalls.remove(id) ?: return
+    call.timeout?.let(bridgeHandler::removeCallbacks)
+    call.pending.resolve(response)
+    scheduleIdleUnbind()
+  }
 
-    when (pending) {
-      is PendingCall.Expo -> pending.promise.reject(code, message, null)
-      is PendingCall.Callback -> pending.onError(code, message)
-    }
+  private fun fail(id: String, code: String, message: String) {
+    val call = pendingCalls.remove(id) ?: return
+    call.timeout?.let(bridgeHandler::removeCallbacks)
+    call.pending.reject(code, message)
+    scheduleIdleUnbind()
   }
 
   private fun rejectAll(code: String, message: String) {
-    for (id in pendingCalls.keys().toList()) {
-      reject(id, code, message)
+    for (id in pendingCalls.keys.toList()) {
+      fail(id, code, message)
     }
-    synchronized(waiters) {
-      waiters.clear()
-    }
+    waiters.clear()
+    scheduleIdleUnbind()
+  }
+
+  /** Keeps the binding warm across a burst of calls, then releases it. */
+  private fun scheduleIdleUnbind() {
+    if (pendingCalls.isNotEmpty() || connection == null) return
+    bridgeHandler.removeCallbacks(idleUnbind)
+    bridgeHandler.postDelayed(idleUnbind, SERVICE_IDLE_TIMEOUT_MS)
   }
 
   /** Unbinds the service (if bound) and forgets the connection and messenger. */
   private fun releaseConnection() {
-    val context = appContext.reactContext?.applicationContext
+    bridgeHandler.removeCallbacks(idleUnbind)
+    // Prefer the context captured at bind time: the React context may already be
+    // gone during teardown, and skipping unbind there would leak the binding.
+    val context = boundContext ?: appContext.reactContext?.applicationContext
     val serviceConnection = connection
     connection = null
     messenger = null
+    boundContext = null
+    waiters.clear()
     if (context != null && serviceConnection != null) {
       runCatching { context.unbindService(serviceConnection) }
     }
   }
 
-  private fun shutdownInternal() {
-    releaseConnection()
-    rejectAll("SANDBOX_SHUT_DOWN", "Sandbox was shut down before the call completed.")
+  private fun shutdownInternal(onDone: (() -> Unit)? = null) {
+    val task = Runnable {
+      releaseConnection()
+      rejectAll("SANDBOX_SHUT_DOWN", "Sandbox was shut down before the call completed.")
+      onDone?.invoke()
+    }
+    if (!bridgeHandler.post(task)) {
+      onDone?.invoke()
+    }
   }
 
-  private fun readFile(request: JSONObject, promise: Promise) {
+  private fun readFileOnBridge(rawRequest: String, promise: Promise) {
+    val request = try {
+      JSONObject(rawRequest)
+    } catch (error: Exception) {
+      promise.reject("SANDBOX_INVALID_JSON", error.message, error)
+      return
+    }
+
     val manifest = request.optJSONObject("manifest")
     if (manifest == null) {
       promise.reject("SANDBOX_INVALID_REQUEST", "readFile requires a manifest object.", null)
@@ -317,13 +429,14 @@ class OrbitMobileSandboxModule : Module() {
     // rejects a grant for any other path; Kotlin never rewrites that binding.
     request.optJSONObject("approval")?.let { params.put("approval", it) }
 
-    enqueue(
+    startCall(
       "authorizeOperation",
       params,
       PendingCall.Callback(
         onResponse = { response -> completeReadFile(response, request, promise) },
         onError = { code, message -> promise.reject(code, message, null) },
       ),
+      READ_FILE_TIMEOUT_MS,
     )
   }
 
