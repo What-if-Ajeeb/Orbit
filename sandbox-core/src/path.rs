@@ -49,6 +49,15 @@ pub(crate) fn validate_path_report(params: &PathParams, policy: &Policy) -> Path
     }
 }
 
+fn hex_digit(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
+}
+
 fn decode_percent(value: &str) -> Result<Cow<'_, str>, (&'static str, String)> {
     // No escapes means the decoded form is byte-for-byte the input: borrow it
     // instead of copying through a Vec and a String.
@@ -69,21 +78,17 @@ fn decode_percent(value: &str) -> Result<Cow<'_, str>, (&'static str, String)> {
                 ));
             }
 
-            let hex = &value[index + 1..index + 3];
-
-            if !hex.chars().all(|ch| ch.is_ascii_hexdigit()) {
-                return Err((
-                    "invalid_encoding",
-                    "Path contains an invalid percent escape.".to_owned(),
-                ));
-            }
-
-            let decoded = u8::from_str_radix(hex, 16).map_err(|_| {
-                (
-                    "invalid_encoding",
-                    "Path contains an invalid percent escape.".to_owned(),
-                )
-            })?;
+            // Decode from bytes: the two bytes after '%' may be part of a
+            // multi-byte UTF-8 character, so slicing the str would panic.
+            let decoded = match (hex_digit(bytes[index + 1]), hex_digit(bytes[index + 2])) {
+                (Some(high), Some(low)) => (high << 4) | low,
+                _ => {
+                    return Err((
+                        "invalid_encoding",
+                        "Path contains an invalid percent escape.".to_owned(),
+                    ));
+                }
+            };
 
             if decoded == b'/' || decoded == b'\\' {
                 return Err((
