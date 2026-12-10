@@ -7,6 +7,8 @@ use std::time::Instant;
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct NetworkParams {
     url: String,
+    #[serde(default)]
+    plugin_id: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -34,7 +36,7 @@ pub(crate) fn validate_network_report(params: &NetworkParams, policy: &Policy) -
         errors,
         policy_version: policy.version,
         audit: audit_record(
-            "",
+            params.plugin_id.as_deref().unwrap_or(""),
             "network.validate",
             if ok { "allow" } else { "deny" },
             reason_code,

@@ -21,6 +21,8 @@ pub(crate) struct RequestParams {
     envelope_bytes: usize,
     #[serde(default)]
     fields: Option<Value>,
+    #[serde(default)]
+    plugin_id: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -83,7 +85,7 @@ pub(crate) fn validate_request_report(params: &RequestParams, policy: &Policy) -
         errors,
         policy_version: policy.version,
         audit: audit_record(
-            "",
+            params.plugin_id.as_deref().unwrap_or(""),
             "request.validate",
             if ok { "allow" } else { "deny" },
             if ok { "valid_request" } else { "invalid_request" },

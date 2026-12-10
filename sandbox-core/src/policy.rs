@@ -80,6 +80,10 @@ pub fn default_policy() -> Policy {
         max_network_url_bytes: 2_048,
         max_request_fields: 32,
         approval_ttl_seconds: 300,
+        calls_per_minute: 120,
+        bytes_per_day: 5 * 1024 * 1024,
+        circuit_failure_threshold: 5,
+        circuit_cooldown_ms: 60_000,
     }
 }
 
@@ -96,6 +100,14 @@ pub struct Policy {
     pub max_network_url_bytes: usize,
     pub max_request_fields: usize,
     pub approval_ttl_seconds: u64,
+    /// Admitted sandbox calls per plugin inside one 60 s sliding window.
+    pub calls_per_minute: u32,
+    /// Bytes one plugin may consume per UTC day.
+    pub bytes_per_day: u64,
+    /// Consecutive denials that open the per-plugin circuit.
+    pub circuit_failure_threshold: u32,
+    /// How long an open circuit keeps denying calls.
+    pub circuit_cooldown_ms: u64,
 }
 
 /// Approval evidence supplied by the host for one operation.
@@ -182,6 +194,10 @@ struct Limits {
     max_network_url_bytes: usize,
     max_request_fields: usize,
     approval_ttl_seconds: u64,
+    calls_per_minute: u32,
+    bytes_per_day: u64,
+    circuit_failure_threshold: u32,
+    circuit_cooldown_ms: u64,
 }
 
 #[derive(Debug, Serialize)]
@@ -215,6 +231,10 @@ pub(crate) fn describe(policy: &Policy) -> Result<Value, (&'static str, String)>
             max_network_url_bytes: policy.max_network_url_bytes,
             max_request_fields: policy.max_request_fields,
             approval_ttl_seconds: policy.approval_ttl_seconds,
+            calls_per_minute: policy.calls_per_minute,
+            bytes_per_day: policy.bytes_per_day,
+            circuit_failure_threshold: policy.circuit_failure_threshold,
+            circuit_cooldown_ms: policy.circuit_cooldown_ms,
         },
     }))
 }
@@ -738,5 +758,9 @@ fn limits(policy: &Policy) -> Limits {
         max_network_url_bytes: policy.max_network_url_bytes,
         max_request_fields: policy.max_request_fields,
         approval_ttl_seconds: policy.approval_ttl_seconds,
+        calls_per_minute: policy.calls_per_minute,
+        bytes_per_day: policy.bytes_per_day,
+        circuit_failure_threshold: policy.circuit_failure_threshold,
+        circuit_cooldown_ms: policy.circuit_cooldown_ms,
     }
 }
