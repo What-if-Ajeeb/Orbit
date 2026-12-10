@@ -663,18 +663,37 @@ class OrbitMobileSandboxModule : Module() {
       throw ReadDenied("symlink_not_allowed", "Symlinks are not allowed in sandbox paths.")
     }
 
-    val rawFd = openReadOnly(target)
-    ParcelFileDescriptor.adoptFd(rawFd).use { descriptor ->
-      // /proc/self/fd/<fd> names the file actually opened, with every path
-      // component already resolved by the kernel.
+    // Identity of the path as listed WITHOUT following its final component.
+    val listed = try {
+      Os.lstat(target.path)
+    } catch (error: ErrnoException) {
+      throw when (error.errno) {
+        OsConstants.ENOENT, OsConstants.ENOTDIR ->
+          ReadDenied("file_not_found", "The requested file does not exist.")
+        else -> ReadDenied("read_failed", error.message ?: "Unable to inspect the sandbox file.")
+      }
+    }
+
+    if (OsConstants.S_ISLNK(listed.st_mode)) {
+      throw ReadDenied("symlink_not_allowed", "Symlinks are not allowed in sandbox paths.")
+    }
+
+    ParcelFileDescriptor.open(target, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
+      val stat = Os.fstat(descriptor.fileDescriptor)
+
+      // The opened inode must be the one just listed: a path swapped between
+      // the check and the open is denied here.
+      if (stat.st_dev != listed.st_dev || stat.st_ino != listed.st_ino) {
+        throw ReadDenied("path_escape", "The file changed while it was being opened.")
+      }
+
+      // /proc/self/fd names the file actually opened, every component resolved.
       val openedPath = Os.readlink("/proc/self/fd/${descriptor.fd}")
       val rootPath = rootCanonical.path
 
       if (openedPath != rootPath && !openedPath.startsWith(rootPath + File.separator)) {
         throw ReadDenied("path_escape", "The resolved path is outside the sandbox root.")
       }
-
-      val stat = Os.fstat(descriptor.fileDescriptor)
 
       if (!OsConstants.S_ISREG(stat.st_mode)) {
         throw ReadDenied("not_a_regular_file", "Only regular files can be read.")
@@ -688,27 +707,6 @@ class OrbitMobileSandboxModule : Module() {
       }
 
       return readBounded(descriptor.fileDescriptor, maxBytes)
-    }
-  }
-
-  private fun openReadOnly(file: File): Int = try {
-    // O_NONBLOCK keeps a raced-in FIFO or device from blocking the bridge
-    // thread before fstat can reject it as a non-regular file.
-    Os.open(
-      file.path,
-      OsConstants.O_RDONLY or
-        OsConstants.O_NOFOLLOW or
-        OsConstants.O_CLOEXEC or
-        OsConstants.O_NONBLOCK,
-    )
-  } catch (error: ErrnoException) {
-    when (error.errno) {
-      OsConstants.ENOENT, OsConstants.ENOTDIR ->
-        throw ReadDenied("file_not_found", "The requested file does not exist.")
-      OsConstants.ELOOP ->
-        throw ReadDenied("symlink_not_allowed", "Symlinks are not allowed in sandbox paths.")
-      else ->
-        throw ReadDenied("read_failed", error.message ?: "Unable to open the sandbox file.")
     }
   }
 
