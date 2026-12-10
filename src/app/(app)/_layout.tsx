@@ -1,6 +1,6 @@
 import { Stack, router, type Href } from 'expo-router';
 import { useEffect } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { AppState, Platform, StyleSheet, View } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 
 import {
@@ -94,6 +94,18 @@ function AppLayoutContent() {
   useEffect(() => {
     setOrbitDb(db);
     permissionManager.attach(db);
+
+    // Permission audits are buffered; persist them before the OS suspends us.
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') {
+        void permissionManager.flushAudit();
+      }
+    });
+
+    return () => {
+      subscription.remove();
+      void permissionManager.flushAudit();
+    };
   }, [db]);
 
   return (
