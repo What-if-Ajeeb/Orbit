@@ -43,9 +43,11 @@ const SECURITY_CAPABILITIES: [&str; 7] = [
     "audit-events",
 ];
 
-const ALLOWED_OPERATIONS: [&str; 5] = [
+const ALLOWED_OPERATIONS: [&str; 7] = [
     "file.read",
     "file.stat",
+    "file.list",
+    "file.search",
     "file.write",
     "file.delete",
     "network.request",
@@ -68,6 +70,18 @@ struct ApprovalBinding {
 
 static APPROVAL_BINDINGS: OnceLock<Mutex<HashMap<String, ApprovalBinding>>> = OnceLock::new();
 
+fn default_max_file_list_depth() -> u32 {
+    DEFAULT_MAX_FILE_LIST_DEPTH
+}
+
+fn default_max_file_search_results() -> u32 {
+    DEFAULT_MAX_FILE_SEARCH_RESULTS
+}
+
+fn default_max_file_search_query_chars() -> usize {
+    DEFAULT_MAX_FILE_SEARCH_QUERY_CHARS
+}
+
 pub fn default_policy() -> Policy {
     Policy {
         version: POLICY_VERSION,
@@ -77,6 +91,9 @@ pub fn default_policy() -> Policy {
         max_envelope_bytes: MAX_ENVELOPE_BYTES,
         max_file_bytes: 256 * 1024,
         max_path_bytes: 1_024,
+        max_file_list_depth: DEFAULT_MAX_FILE_LIST_DEPTH,
+        max_file_search_results: DEFAULT_MAX_FILE_SEARCH_RESULTS,
+        max_file_search_query_chars: DEFAULT_MAX_FILE_SEARCH_QUERY_CHARS,
         max_network_url_bytes: 2_048,
         max_request_fields: 32,
         approval_ttl_seconds: 300,
@@ -97,6 +114,15 @@ pub struct Policy {
     pub max_envelope_bytes: usize,
     pub max_file_bytes: usize,
     pub max_path_bytes: usize,
+    /// Deepest directory walk a `file.list` may request.
+    #[serde(default = "default_max_file_list_depth")]
+    pub max_file_list_depth: u32,
+    /// Most entries a `file.search` may request.
+    #[serde(default = "default_max_file_search_results")]
+    pub max_file_search_results: u32,
+    /// Longest `file.search` query, in Unicode scalar values.
+    #[serde(default = "default_max_file_search_query_chars")]
+    pub max_file_search_query_chars: usize,
     pub max_network_url_bytes: usize,
     pub max_request_fields: usize,
     pub approval_ttl_seconds: u64,
@@ -151,9 +177,24 @@ pub(crate) struct PermissionParams {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct ResourceRequest {
     #[serde(default)]
-    path: Option<String>,
+    pub(crate) path: Option<String>,
     #[serde(default)]
-    url: Option<String>,
+    pub(crate) url: Option<String>,
+    /// UTF-8 payload of a `file.write`.
+    #[serde(default)]
+    pub(crate) content: Option<String>,
+    /// SHA-256 of `content`, computed by the trusted host.
+    #[serde(default)]
+    pub(crate) content_hash: Option<String>,
+    /// Text of a `file.search`.
+    #[serde(default)]
+    pub(crate) query: Option<String>,
+    /// Requested result cap of a `file.search`.
+    #[serde(default)]
+    pub(crate) max_results: Option<u32>,
+    /// Requested walk depth of a `file.list`.
+    #[serde(default)]
+    pub(crate) max_depth: Option<u32>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -191,6 +232,9 @@ struct Limits {
     max_envelope_bytes: usize,
     max_file_bytes: usize,
     max_path_bytes: usize,
+    max_file_list_depth: u32,
+    max_file_search_results: u32,
+    max_file_search_query_chars: usize,
     max_network_url_bytes: usize,
     max_request_fields: usize,
     approval_ttl_seconds: u64,
@@ -224,18 +268,7 @@ pub(crate) fn describe(policy: &Policy) -> Result<Value, (&'static str, String)>
         "allowedOperations": policy.allowed_operations,
         "permissions": SANDBOX_PERMISSIONS,
         "execution": false,
-        "limits": Limits {
-            max_envelope_bytes: policy.max_envelope_bytes,
-            max_file_bytes: policy.max_file_bytes,
-            max_path_bytes: policy.max_path_bytes,
-            max_network_url_bytes: policy.max_network_url_bytes,
-            max_request_fields: policy.max_request_fields,
-            approval_ttl_seconds: policy.approval_ttl_seconds,
-            calls_per_minute: policy.calls_per_minute,
-            bytes_per_day: policy.bytes_per_day,
-            circuit_failure_threshold: policy.circuit_failure_threshold,
-            circuit_cooldown_ms: policy.circuit_cooldown_ms,
-        },
+        "limits": limits(policy),
     }))
 }
 
@@ -408,8 +441,8 @@ fn evaluate_approval_resource(
     };
 
     let normalized_bound = match operation {
-        "file.read" | "file.stat" | "file.write" | "file.delete" => {
-            validate_path_value(bound_resource, policy)
+        "file.read" | "file.stat" | "file.list" | "file.search" | "file.write" | "file.delete" => {
+            normalize_file_approval_resource(operation, bound_resource, policy)
         }
         "network.request" => validate_network_value(bound_resource, policy),
         _ => {
@@ -571,7 +604,7 @@ pub(crate) fn check_permission(params: &PermissionParams, policy: &Policy) -> Pe
 
 fn permission_for_operation(operation: &str) -> Option<&'static str> {
     match operation {
-        "file.read" | "file.stat" => Some("files.read"),
+        "file.read" | "file.stat" | "file.list" | "file.search" => Some("files.read"),
         "file.write" | "file.delete" => Some("files.write"),
         "network.request" => Some("network.access"),
         _ => None,
@@ -656,8 +689,11 @@ pub(crate) fn authorize_operation(params: &AuthorizeParams, policy: &Policy) -> 
         );
     }
 
-    let normalized_resource = match params.operation.as_str() {
-        "file.read" | "file.stat" | "file.write" | "file.delete" => {
+    // `approval_resource` is what the grant must cover: the normalized path for
+    // read-only operations, `<path>#<contentHash>` for a write, the URL for
+    // network access. `content_bytes` is the UTF-8 payload a write would store.
+    let (normalized_resource, approval_resource, content_bytes) = match params.operation.as_str() {
+        "file.read" | "file.stat" | "file.list" | "file.search" | "file.write" | "file.delete" => {
             let Some(path) = params.resource.path.as_deref() else {
                 return deny(
                     "missing_resource",
@@ -665,8 +701,13 @@ pub(crate) fn authorize_operation(params: &AuthorizeParams, policy: &Policy) -> 
                 );
             };
 
-            match validate_path_value(path, policy) {
+            let normalized = match validate_path_value(path, policy) {
                 Ok(normalized) => normalized,
+                Err((code, message)) => return deny(code, message),
+            };
+
+            match plan_file_operation(&params.operation, &params.resource, &normalized, policy) {
+                Ok(plan) => (normalized, plan.approval_resource, plan.content_bytes),
                 Err((code, message)) => return deny(code, message),
             }
         }
@@ -679,7 +720,7 @@ pub(crate) fn authorize_operation(params: &AuthorizeParams, policy: &Policy) -> 
             };
 
             match validate_network_value(url, policy) {
-                Ok(normalized) => normalized,
+                Ok(normalized) => (normalized.clone(), normalized, 0),
                 Err((code, message)) => return deny(code, message),
             }
         }
@@ -694,7 +735,7 @@ pub(crate) fn authorize_operation(params: &AuthorizeParams, policy: &Policy) -> 
     if let Err((code, message)) = evaluate_approval_resource(
         params.approval.as_ref(),
         &params.operation,
-        &normalized_resource,
+        &approval_resource,
         policy,
     ) {
         return deny(code, message);
@@ -706,7 +747,7 @@ pub(crate) fn authorize_operation(params: &AuthorizeParams, policy: &Policy) -> 
         params.approval.as_ref().expect("approval was evaluated"),
         plugin_id,
         &params.operation,
-        &normalized_resource,
+        &approval_resource,
         now,
     ) {
         Ok(request_id) => request_id,
@@ -727,8 +768,8 @@ pub(crate) fn authorize_operation(params: &AuthorizeParams, policy: &Policy) -> 
         "allow",
         "allowed",
         Some(permission),
-        Some(&normalized_resource),
-        0,
+        Some(&approval_resource),
+        content_bytes,
         started,
         policy,
     );
@@ -755,6 +796,9 @@ fn limits(policy: &Policy) -> Limits {
         max_envelope_bytes: policy.max_envelope_bytes,
         max_file_bytes: policy.max_file_bytes,
         max_path_bytes: policy.max_path_bytes,
+        max_file_list_depth: policy.max_file_list_depth,
+        max_file_search_results: policy.max_file_search_results,
+        max_file_search_query_chars: policy.max_file_search_query_chars,
         max_network_url_bytes: policy.max_network_url_bytes,
         max_request_fields: policy.max_request_fields,
         approval_ttl_seconds: policy.approval_ttl_seconds,
