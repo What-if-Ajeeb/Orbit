@@ -235,6 +235,61 @@ function defaultRules(): ToolPolicyRule[] {
       sandbox: {},
     },
     {
+      id: 'policy.foundation.untrusted-content',
+      name: 'Scan untrusted content',
+      description:
+        'Read-only heuristic scan for hidden instructions. It never returns raw content and cannot execute anything.',
+      match: 'exact',
+      pattern: 'untrusted_content_check',
+      decision: 'allow',
+      enabled: true,
+      sandbox: {},
+    },
+    {
+      id: 'policy.foundation.sensitive-check',
+      name: 'Check outgoing text',
+      description:
+        'Read-only secret/PII scan. Every finding is masked before it is returned.',
+      match: 'exact',
+      pattern: 'sensitive_check',
+      decision: 'allow',
+      enabled: true,
+      sandbox: {},
+    },
+    {
+      id: 'policy.foundation.ask-user',
+      name: 'Ask the user',
+      description:
+        'Returns one structured question card. It reads and writes nothing, and the turn ends until the user answers.',
+      match: 'exact',
+      pattern: 'ask_user',
+      decision: 'allow',
+      enabled: true,
+      sandbox: {},
+    },
+    {
+      id: 'policy.foundation.outbound-hold',
+      name: 'Hold an outgoing message',
+      description:
+        'Stages a message locally with an Undo window. It never sends, so approval is required for the local write.',
+      match: 'exact',
+      pattern: 'outbound_hold',
+      decision: 'ask',
+      enabled: true,
+      sandbox: {},
+    },
+    {
+      id: 'policy.foundation.task-wait',
+      name: 'Pause a task',
+      description:
+        'Registers a durable wait in the existing scheduler and can resume a task later, so it requires approval.',
+      match: 'exact',
+      pattern: 'task_wait',
+      decision: 'ask',
+      enabled: true,
+      sandbox: {},
+    },
+    {
       id: 'policy.mcp.external',
       name: 'External MCP tools',
       description: 'Tools from external MCP servers require approval.',

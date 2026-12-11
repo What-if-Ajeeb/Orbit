@@ -11,7 +11,7 @@ import type { ToolsetDescriptor } from '@/engine/hermes/types';
  * is a read-only grouping: it never registers, enables, or invokes a tool.
  */
 const TOOLSET_RULES: { id: string; label: string; pattern: RegExp }[] = [
-  { id: 'tasks', label: 'Tasks and reminders', pattern: /^(?:create|list|complete|delete|update)_task|^schedule_/ },
+  { id: 'tasks', label: 'Tasks and reminders', pattern: /^(?:create|list|complete|delete|update)_task|^schedule_|^task_wait$/ },
   { id: 'channels', label: 'Channels', pattern: /^channels_/ },
   { id: 'memory', label: 'Memory', pattern: /^memory_/ },
   { id: 'web', label: 'Web', pattern: /^(?:web_|search_web)|search_web$/ },
@@ -21,6 +21,12 @@ const TOOLSET_RULES: { id: string; label: string; pattern: RegExp }[] = [
   { id: 'artifacts', label: 'Artifacts', pattern: /^artifact_/ },
   { id: 'files', label: 'Files and sandbox reads', pattern: /^fs__|^sandbox_(?:read|write|list|stat|search)_files?|^read_file|^search_files/ },
   { id: 'network', label: 'Mediated network fetches', pattern: /^sandbox_fetch_url$/ },
+  {
+    id: 'safety',
+    label: 'Content safety',
+    pattern: /^(?:untrusted_content_check|sensitive_check|outbound_hold)$/,
+  },
+  { id: 'interaction', label: 'User interaction', pattern: /^ask_user$/ },
 ];
 
 export function buildToolsets(input: {

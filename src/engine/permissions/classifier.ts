@@ -799,6 +799,118 @@ export function classifyToolAction(input: ClassifyInput): ClassifiedPermissionAc
     });
   }
 
+  if (name === 'untrusted_content_check' || name === 'sensitive_check') {
+    const untrusted = name === 'untrusted_content_check';
+
+    return makeAction(input, {
+      category: 'database_operations',
+      risk: 'low',
+      title: untrusted
+        ? 'Scan untrusted content for hidden instructions'
+        : 'Check outgoing text for secrets and personal data',
+      summary: untrusted
+        ? 'This is a read-only heuristic scan. It returns pattern ids, offsets and masked excerpts, never the raw content, and it cannot execute anything.'
+        : 'This is a read-only scan. Every finding is masked before it is returned, so raw secrets and personal data stay inside the tool.',
+      actions: [
+        untrusted ? 'Scan the supplied text for injection markers' : 'Scan the supplied text for secrets, PII and payment data',
+        'Return masked findings only',
+      ],
+      target: { kind: 'resource', label: 'Supplied text', detail: 'On this device' },
+      reason: 'The agent needs to inspect text safely before acting on it or sending it.',
+      scopeKey: `${name}:${input.projectId}`,
+      resourceKey: `${name}:${input.projectId}`,
+      reversible: true,
+      cancellable: true,
+      autoApprove: true,
+      metadata: { localOnly: true, noNetwork: true },
+    });
+  }
+
+  if (name === 'ask_user') {
+    const question = firstString(args, ['question']);
+
+    return makeAction(input, {
+      category: 'database_operations',
+      risk: 'low',
+      title: 'Ask the user a structured question',
+      summary:
+        'This only returns a Needs-input card. It reads and writes nothing, and the turn ends until the user answers.',
+      actions: [question ? `Ask: ${truncate(question, 140)}` : 'Ask one structured question'],
+      target: { kind: 'resource', label: 'User input', detail: 'This conversation' },
+      reason: 'The agent is missing a decision only the user can make.',
+      scopeKey: `ask_user:${input.projectId}`,
+      resourceKey: `ask_user:${input.projectId}`,
+      reversible: true,
+      cancellable: true,
+      autoApprove: true,
+      metadata: { localOnly: true, noNetwork: true },
+    });
+  }
+
+  if (name === 'outbound_hold') {
+    const recipient = firstString(args, ['to']);
+    const action = firstString(args, ['action']) || 'stage';
+
+    return makeAction(input, {
+      category: 'database_operations',
+      risk: 'medium',
+      title:
+        action === 'stage'
+          ? 'Stage an outgoing message on this device?'
+          : `Run outbound_hold (${action})`,
+      summary:
+        'The message is saved locally with a delay and an Undo window. This does not send anything and makes no network request.',
+      actions: [
+        action === 'stage' ? 'Save the message in the local hold table' : `Perform “${action}” on a held message`,
+        recipient ? `Recipient: ${recipient}` : 'No recipient',
+      ],
+      target: {
+        kind: 'resource',
+        label: recipient || 'Local outbound hold',
+        detail: 'On this device · nothing is sent',
+      },
+      reason: 'The user wants time to review or cancel an outgoing message.',
+      scopeKey: `outbound_hold:${input.projectId}:${action}`,
+      resourceKey: `outbound_hold:${input.projectId}:${action}`,
+      narrowable: true,
+      reversible: true,
+      cancellable: true,
+      metadata: { localOnly: true, noNetwork: true, outbound: true },
+    });
+  }
+
+  if (name === 'task_wait') {
+    const action = firstString(args, ['action']) || 'wait';
+    const taskId = firstString(args, ['task_id']);
+    const mode = firstString(args, ['event'])
+      ? 'event'
+      : firstString(args, ['approval_id'])
+        ? 'approval'
+        : 'time';
+
+    return makeAction(input, {
+      category: 'background_automation',
+      risk: 'medium',
+      title: action === 'wait' ? 'Pause this task until it can resume?' : `Run task_wait (${action})`,
+      summary:
+        'This registers a durable wait in the existing agent scheduler (or resumes/cancels one). Nothing runs while the task waits.',
+      actions: [
+        action === 'wait'
+          ? `Wait for ${mode === 'time' ? 'a time' : mode === 'event' ? 'an event' : 'an approval'}`
+          : `${action} a task wait`,
+        taskId ? `Task: ${taskId}` : 'Task: newest active task in this conversation',
+      ],
+      target: { kind: 'resource', label: 'Orbit agent task', detail: 'On this device' },
+      reason: 'The task cannot continue until a time, event or approval happens.',
+      scopeKey: `task_wait:${input.projectId}:${action}`,
+      resourceKey: `task_wait:${input.projectId}:${action}`,
+      narrowable: true,
+      reversible: true,
+      cancellable: true,
+      metadata: { localOnly: true, noNetwork: true, mode },
+    });
+  }
+
   if (SAFE_CALENDAR_TOOLS.has(name)) {
     return makeAction(input, {
       category: 'database_operations',

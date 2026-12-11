@@ -3,6 +3,10 @@
  * the person sees what is being done, not the machinery.
  */
 const STEPS: readonly [RegExp, string][] = [
+  [/^(untrusted_content_check|sensitive_check)/, 'Checking what it can trust'],
+  [/^outbound_hold/, 'Holding a message'],
+  [/^task_wait/, 'Waiting for the task'],
+  [/^ask_user/, 'Asking you'],
   [/^(send_email|email_|gmail_)/, 'Drafting the email'],
   [/^calendar_/, 'Checking your calendar'],
   [/^(create_task|update_task|complete_task|list_tasks|delete_task)/, 'Updating your tasks'],

@@ -9,6 +9,11 @@ describe('friendlyStepLabel', () => {
     expect(friendlyStepLabel('create_task')).toBe('Updating your tasks');
     expect(friendlyStepLabel('web_search')).toBe('Searching the web');
     expect(friendlyStepLabel('artifact_update')).toBe('Writing the document');
+    expect(friendlyStepLabel('untrusted_content_check')).toBe('Checking what it can trust');
+    expect(friendlyStepLabel('sensitive_check')).toBe('Checking what it can trust');
+    expect(friendlyStepLabel('outbound_hold')).toBe('Holding a message');
+    expect(friendlyStepLabel('task_wait')).toBe('Waiting for the task');
+    expect(friendlyStepLabel('ask_user')).toBe('Asking you');
   });
 
   it('falls back to a calm generic label', () => {
@@ -18,7 +23,7 @@ describe('friendlyStepLabel', () => {
   });
 
   it('never echoes the tool name', () => {
-    for (const tool of ['send_email', 'weird_tool_xyz', 'calendar_search']) {
+    for (const tool of ['send_email', 'weird_tool_xyz', 'calendar_search', 'ask_user', 'outbound_hold']) {
       expect(friendlyStepLabel(tool)).not.toContain(tool);
     }
   });
