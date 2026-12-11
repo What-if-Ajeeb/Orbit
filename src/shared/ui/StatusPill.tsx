@@ -1,13 +1,13 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {
   StyleSheet,
-  Text,
   View,
   type StyleProp,
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
 
+import { AppText } from '@/shared/ui/AppText';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { radius, spacing, typography } from '@/shared/theme/theme';
 
@@ -48,9 +48,9 @@ export function StatusPill({
     >
       {showDot ? <View style={[styles.dot, styles.dotTone[tone]]} /> : null}
       {icon ? <Ionicons name={icon} size={13} color={iconColor[tone]} /> : null}
-      <Text style={[styles.label, styles.labelTone[tone]]} numberOfLines={1}>
+      <AppText variant="caption" numberOfLines={1} style={[styles.label, styles.labelTone[tone]]}>
         {label}
-      </Text>
+      </AppText>
     </View>
   );
 }

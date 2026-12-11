@@ -1,8 +1,9 @@
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, View } from 'react-native';
 
+import { AppText } from '@/shared/ui/AppText';
 import { useBump } from '@/shared/hooks/useMotion';
 import { formatDue, isPast } from '@/shared/utils/dates';
 import type { Task } from '@/engine/tasks/tasks';
@@ -58,31 +59,32 @@ export function TaskItem({ task, onToggle, onLongPress }: TaskItemProps) {
 
   return (
     <View style={[styles.row, isOverdue && styles.rowOverdue]}>
-      {/* 26dp visual + 11dp slop each side = 48dp touch target */}
+      {/* One 44dp checkbox; the row itself is not a toggle. */}
       <Animated.View style={{ transform: [{ scale: bumpScale }] }}>
         <Pressable
           accessibilityRole="checkbox"
           accessibilityState={{ checked: isDone }}
           accessibilityLabel={`Mark ${task.title} ${isDone ? 'open' : 'done'}`}
-          hitSlop={11}
           onPress={() => onToggle(task)}
-          style={[styles.check, isDone && styles.checkDone]}
+          style={styles.checkTarget}
         >
-          <Animated.View
-            style={{
-              opacity: check,
-              transform: [
-                {
-                  scale: check.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [0.4, 1],
-                  }),
-                },
-              ],
-            }}
-          >
-            {isDone ? <Ionicons name="checkmark" size={15} color={colors.background} /> : null}
-          </Animated.View>
+          <View style={[styles.check, isDone && styles.checkDone]}>
+            <Animated.View
+              style={{
+                opacity: check,
+                transform: [
+                  {
+                    scale: check.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [0.4, 1],
+                    }),
+                  },
+                ],
+              }}
+            >
+              {isDone ? <Ionicons name="checkmark" size={15} color={colors.background} /> : null}
+            </Animated.View>
+          </View>
         </Pressable>
       </Animated.View>
 
@@ -100,9 +102,9 @@ export function TaskItem({ task, onToggle, onLongPress }: TaskItemProps) {
         delayLongPress={350}
         style={({ pressed }) => [styles.body, pressed && onLongPress ? styles.pressed : null]}
       >
-        <Text style={[styles.title, isDone && styles.titleDone]} numberOfLines={2}>
+        <AppText variant="body" style={[styles.title, isDone && styles.titleDone]} numberOfLines={2}>
           {task.title}
-        </Text>
+        </AppText>
 
         <View style={styles.metaRow}>
           {dueLabel ? (
@@ -112,15 +114,21 @@ export function TaskItem({ task, onToggle, onLongPress }: TaskItemProps) {
                 size={13}
                 color={isOverdue ? colors.danger : colors.textFaint}
               />
-              <Text style={[styles.metaText, isOverdue && styles.overdueText]}>
+              <AppText
+                variant="caption"
+                tone="faint"
+                style={[styles.metaText, isOverdue && styles.overdueText]}
+              >
                 {isOverdue ? `Overdue · ${dueLabel}` : dueLabel}
-              </Text>
+              </AppText>
             </View>
           ) : null}
 
           {task.priority === 'high' ? (
             <View style={styles.priority}>
-              <Text style={styles.priorityText}>HIGH</Text>
+              <AppText variant="overline" style={styles.priorityText}>
+                HIGH
+              </AppText>
             </View>
           ) : null}
         </View>
@@ -147,6 +155,12 @@ const makeStyles = ({ colors }: AppTheme) =>
   },
   pressed: {
     opacity: 0.7,
+  },
+  checkTarget: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   check: {
     width: 26,

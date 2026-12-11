@@ -12,15 +12,16 @@ import {
   RefreshControl,
   SectionList,
   StyleSheet,
-  Text,
-  TextInput,
   View,
   type TextInputInstance,
 } from 'react-native';
 
+import { AppText } from '@/shared/ui/AppText';
+import { AppTextInput } from '@/shared/ui/AppTextInput';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { FormError } from '@/shared/ui/FormError';
 import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
+import { UndoSnackbar } from '@/shared/ui/UndoSnackbar';
 import { AccountSheet, AppTopBar, getInitials, useBottomContentInset } from '@/features/navigation';
 import { Skeleton } from '@/shared/ui/Skeleton';
 
@@ -33,6 +34,7 @@ import type { AgentTask } from '@/engine/agent-runtime/types';
 import {
   listAgentTaskAttemptTaskIds,
   listAgentTasks,
+  updateAgentTaskStatus,
 } from '@/engine/agent-runtime/task-manager';
 import { parseTaskText } from '@/shared/utils/dates';
 import { haptic } from '@/platform/haptics/haptics';
@@ -52,6 +54,7 @@ import {
   getTaskWorkspaceState,
   isTaskWorkspaceTab,
   isUserVisibleTask,
+  priorityWording,
   updateTaskWorkspaceState,
   type TaskGroup,
   type TaskGroupId,
@@ -73,6 +76,11 @@ type PersonalSection = {
 };
 
 type AgentSection = TaskGroup & { data: AgentTask[] };
+
+/** Either list can be resolved from a row; Undo restores the previous state. */
+type UndoEntry =
+  | { kind: 'personal'; task: Task }
+  | { kind: 'agent'; task: AgentTask };
 
 /** Urgency order for the active list: needs input first, resolved last. */
 const URGENT_GROUP_ORDER: readonly TaskGroupId[] = [
@@ -114,7 +122,7 @@ export default function TasksScreen() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [undoTask, setUndoTask] = useState<Task | null>(null);
+  const [undoEntry, setUndoEntry] = useState<UndoEntry | null>(null);
   const [accountSheetVisible, setAccountSheetVisible] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -247,7 +255,13 @@ export default function TasksScreen() {
   const workingCount = groups.find((group) => group.id === 'working')?.count ?? 0;
   const readyReviewCount = groups.find((group) => group.id === 'ready-for-review')?.count ?? 0;
   const pillState =
-    needsInputCount > 0 ? 'needs' : workingCount > 0 ? 'working' : readyReviewCount > 0 ? 'ready' : 'idle';
+    needsInputCount > 0 ? 'needs' : readyReviewCount > 0 ? 'ready' : workingCount > 0 ? 'working' : 'idle';
+  const priorityTitle =
+    needsInputCount > 0 || readyReviewCount > 0
+      ? priorityWording({ needsInput: needsInputCount, readyForReview: readyReviewCount })
+      : workingCount > 0
+        ? 'Working on it'
+        : priorityWording({ needsInput: 0, readyForReview: 0 });
   const openPersonalCount = personalTasks.filter((task) => task.status === 'open').length;
   const donePersonalCount = personalTasks.filter((task) => task.status === 'done').length;
 
@@ -346,7 +360,7 @@ export default function TasksScreen() {
       if (wasDone) {
         clearUndo();
       } else {
-        showUndo(task);
+        showUndo({ kind: 'personal', task });
       }
 
       if (!reducedMotion) {
@@ -359,37 +373,76 @@ export default function TasksScreen() {
     }
   }
 
+  async function resolveAgentTask(task: AgentTask) {
+    try {
+      await updateAgentTaskStatus(db, task.id, 'completed', {
+        phase: 'done',
+        finishedAt: Date.now(),
+        nextRunAt: null,
+        leaseOwner: null,
+        leaseUntil: null,
+        error: null,
+      });
+
+      haptic('success');
+      showUndo({ kind: 'agent', task });
+
+      if (!reducedMotion) {
+        animateNextLayout();
+      }
+
+      await load();
+    } catch (resolveError) {
+      setError(
+        resolveError instanceof Error ? resolveError.message : 'Could not resolve the task.'
+      );
+      await load();
+    }
+  }
+
   function clearUndo() {
     if (undoTimer.current) {
       clearTimeout(undoTimer.current);
       undoTimer.current = null;
     }
 
-    setUndoTask(null);
+    setUndoEntry(null);
   }
 
-  function showUndo(task: Task) {
+  function showUndo(entry: UndoEntry) {
     if (undoTimer.current) {
       clearTimeout(undoTimer.current);
     }
 
-    setUndoTask(task);
+    setUndoEntry(entry);
     undoTimer.current = setTimeout(() => {
       undoTimer.current = null;
-      setUndoTask(null);
+      setUndoEntry(null);
     }, 5_000);
   }
 
   async function undoResolve() {
-    const task = undoTask;
+    const entry = undoEntry;
     clearUndo();
 
-    if (!task) {
+    if (!entry) {
       return;
     }
 
     try {
-      await reopenTask(db, activeUser.id, task.id);
+      if (entry.kind === 'personal') {
+        await reopenTask(db, activeUser.id, entry.task.id);
+      } else {
+        await updateAgentTaskStatus(db, entry.task.id, 'needs_review', {
+          phase: 'verify',
+          finishedAt: null,
+          nextRunAt: null,
+          leaseOwner: null,
+          leaseUntil: null,
+          error: null,
+        });
+      }
+
       haptic('light');
       await load();
     } catch (undoError) {
@@ -444,21 +497,14 @@ export default function TasksScreen() {
         initials={getInitials(user.name)}
         elevated={scrolled}
         context={{
-          title:
-            needsInputCount > 0
-              ? `${needsInputCount} need you`
-              : workingCount > 0
-                ? 'Working on it'
-                : readyReviewCount > 0
-                  ? 'Ready for review'
-                  : 'Tasks',
+          title: priorityTitle,
           subtitle:
             needsInputCount > 0
               ? 'Tap to review'
-              : workingCount > 0
-                ? 'Orbit is working…'
-                : readyReviewCount > 0
-                  ? `${readyReviewCount} to review`
+              : readyReviewCount > 0
+                ? `${readyReviewCount} to review`
+                : workingCount > 0
+                  ? 'Orbit is working…'
                   : 'Nothing needs you',
           state: pillState,
         }}
@@ -469,69 +515,72 @@ export default function TasksScreen() {
         initials={getInitials(user.name)}
       />
 
-      <TaskWorkspaceControls
-        tab={tab}
-        sort={sort}
-        query={query}
-        searchOpen={searchOpen}
-        onSelectTab={selectTab}
-        onCycleSort={cycleSort}
-        onToggleSearch={toggleSearch}
-        onQueryChange={(value) => {
-          setQuery(value);
-          updateTaskWorkspaceState({ query: value });
-        }}
-      />
+      <View style={styles.headerBody}>
+        <TaskWorkspaceControls
+          tab={tab}
+          sort={sort}
+          query={query}
+          searchOpen={searchOpen}
+          onSelectTab={selectTab}
+          onCycleSort={cycleSort}
+          onToggleSearch={toggleSearch}
+          onQueryChange={(value) => {
+            setQuery(value);
+            updateTaskWorkspaceState({ query: value });
+          }}
+        />
 
-      <Text accessibilityLiveRegion="polite" style={styles.summary}>
-        {tab === 'active'
-          ? `${activeCount} active · ${resolvedAgentCount} resolved`
-          : tab === 'up-next'
-            ? `${openPersonalCount} open ${openPersonalCount === 1 ? 'task' : 'tasks'}`
-            : tab === 'pulse'
-              ? 'Proactive monitoring and your morning brief'
-              : `${resolvedAgentCount + donePersonalCount} resolved`}
-      </Text>
+        <AppText accessibilityLiveRegion="polite" variant="caption" tone="muted">
+          {tab === 'active'
+            ? `${activeCount} active · ${resolvedAgentCount} resolved`
+            : tab === 'up-next'
+              ? `${openPersonalCount} open ${openPersonalCount === 1 ? 'task' : 'tasks'}`
+              : tab === 'pulse'
+                ? 'Proactive monitoring and your morning brief'
+                : `${resolvedAgentCount + donePersonalCount} resolved`}
+        </AppText>
 
-      {error ? (
-        <View style={styles.errorWrap}>
-          <FormError
-            message={error}
-            action={
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Retry loading tasks"
-                hitSlop={8}
-                onPress={() => {
-                  setError(null);
-                  void load(true);
-                }}
-              >
-                <Text style={styles.retryText}>Retry</Text>
-              </Pressable>
-            }
-            onDismiss={() => setError(null)}
-          />
-        </View>
-      ) : null}
+        {error ? (
+          <View style={styles.errorWrap}>
+            <FormError
+              message={error}
+              action={
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Retry loading tasks"
+                  hitSlop={8}
+                  onPress={() => {
+                    setError(null);
+                    void load(true);
+                  }}
+                >
+                  <AppText variant="caption" tone="danger" style={styles.retryText}>
+                    Retry
+                  </AppText>
+                </Pressable>
+              }
+              onDismiss={() => setError(null)}
+            />
+          </View>
+        ) : null}
 
-      {tab === 'up-next' ? (
-        <View style={styles.addRow}>
-          <TextInput
-            ref={addInputRef}
-            value={newTaskText}
-            onChangeText={setNewTaskText}
-            placeholder="Add task — try “pay bill tomorrow 5pm”"
-            accessibilityLabel="New task"
-            placeholderTextColor={colors.textFaint}
-            selectionColor={colors.accent}
-            style={styles.addInput}
-            returnKeyType="done"
-            onSubmitEditing={() => {
-              void addTask();
-            }}
-            maxLength={300}
-          />
+        {tab === 'up-next' ? (
+          <View style={styles.addRow}>
+            <AppTextInput
+              ref={addInputRef}
+              value={newTaskText}
+              onChangeText={setNewTaskText}
+              placeholder="Add task — try “pay bill tomorrow 5pm”"
+              accessibilityLabel="New task"
+              placeholderTextColor={colors.textFaint}
+              selectionColor={colors.accent}
+              style={styles.addInput}
+              returnKeyType="done"
+              onSubmitEditing={() => {
+                void addTask();
+              }}
+              maxLength={300}
+            />
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Add task"
@@ -553,6 +602,7 @@ export default function TasksScreen() {
           </Pressable>
         </View>
       ) : null}
+      </View>
     </View>
   );
 
@@ -576,6 +626,7 @@ export default function TasksScreen() {
           selectedTaskId={showSplit ? selectedTaskId : null}
           onToggle={() => undefined}
           onOpenTask={openTask}
+          onResolveTask={resolveAgentTask}
         />
       )}
       renderItem={() => null}
@@ -589,10 +640,12 @@ export default function TasksScreen() {
               onPress={() => setResolvedExpanded((value) => !value)}
               style={styles.resolvedHeader}
             >
-              <Text style={styles.resolvedTitle}>Resolved</Text>
-              <Text style={styles.resolvedCount}>
+              <AppText variant="caption" tone="muted" style={styles.resolvedTitle}>
+                Resolved
+              </AppText>
+              <AppText variant="caption" tone="faint" style={styles.resolvedCount}>
                 {resolvedAgentCount + resolvedPersonalTasks.length}
-              </Text>
+              </AppText>
               <Ionicons
                 name={resolvedExpanded ? 'chevron-down' : 'chevron-forward'}
                 size={16}
@@ -653,9 +706,13 @@ export default function TasksScreen() {
       onScroll={(event) => handleScroll(event.nativeEvent.contentOffset.y)}
       scrollEventThrottle={100}
       renderSectionHeader={({ section }) => (
-        <Text accessibilityRole="header" style={[styles.sectionTitle, styles.sectionHeaderSpacing]}>
+        <AppText
+          accessibilityRole="header"
+          variant="caption"
+          style={[styles.sectionTitle, styles.sectionHeaderSpacing]}
+        >
           {section.title}
-        </Text>
+        </AppText>
       )}
       renderItem={({ item }) => (
         <TaskItem task={item} onToggle={toggleTask} onLongPress={confirmDelete} />
@@ -688,7 +745,9 @@ export default function TasksScreen() {
       }
       ListFooterComponent={
         upNextTasks.length > 0 ? (
-          <Text style={styles.footerHint}>Long-press a task to delete it.</Text>
+          <AppText variant="caption" tone="faint" style={styles.footerHint}>
+            Long-press a task to delete it.
+          </AppText>
         ) : undefined
       }
     />
@@ -700,30 +759,14 @@ export default function TasksScreen() {
   const list =
     tab === 'up-next' ? upNextList : tab === 'pulse' ? pulse : activeList;
 
-  const overlays = (
-    <>
-
-      {undoTask ? (
-        <View
-          accessibilityLiveRegion="polite"
-          style={[styles.snackbar, { bottom: bottomInset + spacing.md + 72 }]}
-        >
-          <Text numberOfLines={1} style={styles.snackbarText}>
-            Task resolved
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Undo resolving task"
-            hitSlop={6}
-            onPress={() => void undoResolve()}
-            style={styles.snackbarActionButton}
-          >
-            <Text style={styles.snackbarAction}>Undo</Text>
-          </Pressable>
-        </View>
-      ) : null}
-    </>
-  );
+  const overlays = undoEntry ? (
+    <UndoSnackbar
+      message="Task resolved"
+      onUndo={() => void undoResolve()}
+      bottom={bottomInset + spacing.md + 72}
+      undoAccessibilityLabel="Undo resolving task"
+    />
+  ) : null;
 
   if (showSplit && tab !== 'pulse') {
     return (
@@ -751,10 +794,12 @@ export default function TasksScreen() {
             ) : (
               <View style={styles.detailPlaceholder}>
                 <Ionicons name="document-text-outline" size={30} color={colors.textFaint} />
-                <Text style={styles.detailPlaceholderTitle}>Select a task</Text>
-                <Text style={styles.detailPlaceholderText}>
+                <AppText variant="section" style={styles.detailPlaceholderTitle}>
+                  Select a task
+                </AppText>
+                <AppText variant="bodySmall" tone="muted" style={styles.detailPlaceholderText}>
                   Its conversation and recorded output will appear here.
-                </Text>
+                </AppText>
               </View>
             )}
           </View>
@@ -782,11 +827,14 @@ const makeStyles = ({ colors }: AppTheme) =>
     },
     header: {
       gap: spacing.sm,
-      paddingHorizontal: spacing.md,
       paddingBottom: spacing.sm,
       borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: colors.border,
       backgroundColor: colors.background,
+    },
+    headerBody: {
+      gap: spacing.sm,
+      paddingHorizontal: spacing.md,
     },
     headerRow: {
       flexDirection: 'row',
@@ -794,40 +842,7 @@ const makeStyles = ({ colors }: AppTheme) =>
       minHeight: 44,
     },
     retryText: {
-      color: colors.danger,
       fontWeight: '700',
-      fontSize: 13,
-    },
-    snackbar: {
-      position: 'absolute',
-      left: spacing.md,
-      right: spacing.md,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: spacing.md,
-      minHeight: 48,
-      paddingHorizontal: spacing.md,
-      borderRadius: radius.md,
-      backgroundColor: colors.surfaceAlt,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.border,
-    },
-    snackbarText: {
-      flex: 1,
-      color: colors.text,
-      fontSize: 14,
-    },
-    snackbarAction: {
-      color: colors.accent,
-      fontSize: 14,
-      fontWeight: '700',
-    },
-    snackbarActionButton: {
-      minWidth: 48,
-      minHeight: 48,
-      alignItems: 'center',
-      justifyContent: 'center',
     },
     bell: {
       width: 44,
@@ -870,10 +885,6 @@ const makeStyles = ({ colors }: AppTheme) =>
       fontSize: 9,
       fontWeight: '700',
       letterSpacing: 1.3,
-    },
-    summary: {
-      color: colors.textMuted,
-      fontSize: 12,
     },
     errorWrap: {
       marginTop: 2,

@@ -8,10 +8,12 @@ import {
   canUserReopenTask,
   describeAgentTask,
   filterPersonalTasks,
+  firstSentence,
   getTaskWorkspaceState,
   groupForStatus,
   isTaskWorkspaceTab,
   isUserVisibleTask,
+  priorityWording,
   resetTaskWorkspaceState,
   statusLabel,
   toneForStatus,
@@ -125,6 +127,66 @@ describe('task completion authority', () => {
     expect(canUserReopenTask('cancelled')).toBe(true);
     expect(canUserReopenTask('needs_review')).toBe(false);
     expect(canUserReopenTask('running')).toBe(false);
+  });
+});
+
+describe('task descriptions never leak verifier text', () => {
+  const verifierReason =
+    'JSON schema mismatch: expected object at $.result.verification, received string';
+
+  it('shows the first sentence of the result for needs_review', () => {
+    const review = task('review', 'needs_review', {
+      verification: { verified: false, status: 'uncertain', reason: verifierReason, evidence: {} },
+      result: { reply: 'The Q3 report is ready. It covers revenue, churn and pipeline.' },
+    });
+
+    expect(describeAgentTask(review)).toBe('The Q3 report is ready.');
+    expect(describeAgentTask(review)).not.toContain('schema');
+  });
+
+  it('falls back to Ready to read when there is no result text', () => {
+    expect(describeAgentTask(task('review', 'needs_review'))).toBe('Ready to read');
+    expect(
+      describeAgentTask(
+        task('review', 'needs_review', {
+          verification: { verified: false, status: 'uncertain', reason: verifierReason, evidence: {} },
+        })
+      )
+    ).toBe('Ready to read');
+  });
+
+  it('caps the row sentence at 80 characters', () => {
+    const summary = describeAgentTask(
+      task('review', 'needs_review', {
+        result: { reply: `${'A very long sentence without a break '.repeat(5)}. Second one.` },
+      })
+    );
+
+    expect(summary.length).toBeLessThanOrEqual(80);
+    expect(summary.endsWith('…')).toBe(true);
+  });
+
+  it('keeps completed rows on the result too', () => {
+    const done = task('done', 'completed', {
+      verification: { verified: true, status: 'verified', reason: verifierReason, evidence: {} },
+      result: { reply: 'Cleanup finished.' },
+    });
+
+    expect(describeAgentTask(done)).toBe('Cleanup finished.');
+  });
+
+  it('extracts only the first sentence of free text', () => {
+    expect(firstSentence('One thing. Two things.')).toBe('One thing.');
+    expect(firstSentence('No terminator here')).toBe('No terminator here');
+    expect(firstSentence('   ')).toBe('');
+  });
+});
+
+describe('priority wording', () => {
+  it('puts needs-input first, then ready for review, then a calm ready state', () => {
+    expect(priorityWording({ needsInput: 2, readyForReview: 3 })).toBe('2 need you');
+    expect(priorityWording({ needsInput: 0, readyForReview: 3 })).toBe('3 ready to review');
+    expect(priorityWording({ needsInput: 0, readyForReview: 0 })).toBe('Orbit - Ready');
   });
 });
 
