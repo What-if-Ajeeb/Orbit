@@ -5,6 +5,7 @@
 //! rate limiter and circuit breaker cannot leak between cases.
 
 use orbit_sandbox_core::{default_policy, dispatch_json, validate_manifest};
+use proptest::prelude::*;
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -446,4 +447,359 @@ fn describe_reports_the_network_limits() {
         "{response}"
     );
     assert_eq!(limits["maxNetworkAllowlistEntries"], 32, "{response}");
+}
+
+// ---------------------------------------------------------------------------
+// SSRF blocklist
+// ---------------------------------------------------------------------------
+
+#[test]
+fn ipv4_non_global_ranges_are_denied() {
+    for (index, url) in [
+        // 0.0.0.0/8
+        "https://0.0.0.0/",
+        "https://0.255.255.255/",
+        // 127.0.0.0/8
+        "https://127.0.0.1/",
+        "https://127.255.255.255/",
+        // 10.0.0.0/8
+        "https://10.0.0.5/",
+        // 172.16.0.0/12
+        "https://172.16.0.1/",
+        "https://172.31.255.255/",
+        // 192.168.0.0/16
+        "https://192.168.0.1/",
+        // 100.64.0.0/10 (CGNAT)
+        "https://100.64.0.1/",
+        "https://100.127.255.255/",
+        // 169.254.0.0/16, including cloud metadata
+        "https://169.254.169.254/latest/meta-data",
+        // 192.0.0.0/24
+        "https://192.0.0.1/",
+        // 192.0.2.0/24
+        "https://192.0.2.1/",
+        // 198.18.0.0/15
+        "https://198.18.0.1/",
+        "https://198.19.255.255/",
+        // 198.51.100.0/24
+        "https://198.51.100.1/",
+        // 203.0.113.0/24
+        "https://203.0.113.1/",
+        // 224.0.0.0/4 multicast
+        "https://224.0.0.1/",
+        "https://239.255.255.255/",
+        // 240.0.0.0/4 reserved and the limited broadcast
+        "https://240.0.0.1/",
+        "https://255.255.255.255/",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let response = authorize(&format!("ipv4.blocked{index}"), &[], url);
+        assert_denied(&response, "private_host_not_allowed");
+    }
+
+    // The first address outside each blocked range stays allowed, so the
+    // blocklist never widens past its prefixes.
+    for host in [
+        "1.1.1.1",
+        "8.8.8.8",
+        "93.184.216.34",
+        "100.63.255.255",
+        "100.128.0.0",
+        "126.255.255.255",
+        "128.0.0.1",
+        "172.15.255.255",
+        "172.32.0.0",
+        "198.17.255.255",
+        "198.20.0.0",
+        "198.51.99.255",
+        "198.51.101.0",
+        "203.0.112.255",
+        "203.0.114.0",
+        "223.255.255.255",
+    ] {
+        let url = format!("https://{host}/x");
+        let response = authorize(&format!("ipv4.allowed.{host}"), &[host], &url);
+        assert_allowed(&response, &url);
+    }
+}
+
+#[test]
+fn ipv6_non_global_ranges_are_denied() {
+    for (index, url) in [
+        // :: and ::1
+        "https://[::]/",
+        "https://[::1]/",
+        // fc00::/7
+        "https://[fc00::1]/",
+        "https://[fdff:ffff::1]/",
+        // fe80::/10
+        "https://[fe80::1]/",
+        "https://[febf:ffff::1]/",
+        // ::ffff:0:0/96 with a private embedded IPv4
+        "https://[::ffff:127.0.0.1]/",
+        "https://[::ffff:10.0.0.1]/",
+        "https://[::ffff:169.254.169.254]/latest/meta-data",
+        // 64:ff9b::/96 (NAT64) with a private embedded IPv4
+        "https://[64:ff9b::7f00:1]/",
+        "https://[64:ff9b::a00:1]/",
+        // 2002::/16 (6to4) with a private embedded IPv4
+        "https://[2002:7f00:1::]/",
+        "https://[2002:a00:1::]/",
+        // 2001::/32 (Teredo)
+        "https://[2001::1]/",
+        "https://[2001:0:4136:e378:8000:63bf:3fff:fdd2]/",
+        // ff00::/8 multicast
+        "https://[ff02::1]/",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let response = authorize(&format!("ipv6.blocked{index}"), &[], url);
+        assert_denied(&response, "private_host_not_allowed");
+    }
+
+    // Public unicast stays allowed, including tunnel forms that embed a
+    // public IPv4 address.
+    for url in [
+        "https://[2606:4700:4700::1111]/",
+        "https://[2001:4860:4860::8888]/",
+        "https://[::ffff:8.8.8.8]/",
+        "https://[64:ff9b::808:808]/",
+        "https://[2002:808:808::]/",
+    ] {
+        let response = call("validateNetwork", json!({ "url": url }));
+        assert_eq!(response["result"]["ok"], true, "{url}: {response}");
+    }
+
+    // The port still has to be valid on a bracketed literal.
+    let response = authorize("ipv6.port", &[], "https://[::1]:443/");
+    assert_denied(&response, "private_host_not_allowed");
+}
+
+#[test]
+fn reserved_hostname_suffixes_are_denied_even_when_allowlisted() {
+    let cases: [(&[&str], &str); 10] = [
+        (&["localhost"], "https://localhost/x"),
+        (&["*.localhost"], "https://api.localhost/x"),
+        (&["*.local"], "https://printer.local/x"),
+        (&["*.local"], "https://printer.local./x"),
+        (&["local"], "https://local/x"),
+        (&["*.internal"], "https://metadata.google.internal/x"),
+        (
+            &["metadata.google.internal"],
+            "https://metadata.google.internal/x",
+        ),
+        (&["internal"], "https://internal/x"),
+        (&["localhost"], "https://localhost./x"),
+        (&["*.local"], "https://PRINTER.LOCAL/x"),
+    ];
+
+    for (index, (allowlist, url)) in cases.iter().enumerate() {
+        // Uppercase allowlist entries are invalid manifests, not allowlisted
+        // hosts; keep those cases on the deny path either way.
+        let response = authorize(&format!("reserved.suffix{index}"), allowlist, url);
+        assert_denied(&response, "private_host_not_allowed");
+    }
+}
+
+#[test]
+fn single_label_intranet_hosts_need_an_explicit_allowlist() {
+    let allowed = authorize("single.label.allowed", &["intranet"], "https://intranet/x");
+    assert_allowed(&allowed, "https://intranet/x");
+
+    let denied = authorize(
+        "single.label.denied",
+        &["api.example.com"],
+        "https://intranet/x",
+    );
+    assert_denied(&denied, "host_not_allowlisted");
+}
+
+#[test]
+fn non_canonical_ipv4_spellings_are_classified_before_the_range_check() {
+    for (index, url) in [
+        // Decimal single-component form of 127.0.0.1.
+        "https://2130706433/",
+        // Octal and hex parts.
+        "https://0177.0.0.1/",
+        "https://0x7f.0.0.1/",
+        "https://0x7f000001/",
+        "https://017700000001/",
+        // Short forms.
+        "https://127.1/",
+        "https://127.0.1/",
+        "https://0x7f.1/",
+        // Octal spelling that Java's all-decimal resolver reads as loopback.
+        "https://0127.0.0.1/",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let response = authorize(&format!("ipv4.noncanonical{index}"), &[], url);
+        assert_denied(&response, "private_host_not_allowed");
+    }
+}
+
+#[test]
+fn userinfo_in_urls_is_rejected() {
+    for (index, url) in [
+        "https://user:pass@example.com/",
+        "https://user@example.com/",
+        "https://example.com@127.0.0.1/",
+        "https://127.0.0.1:443@example.com/",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let response = authorize(&format!("userinfo{index}"), &["example.com"], url);
+        assert_denied(&response, "userinfo_not_allowed");
+    }
+}
+
+#[test]
+fn idn_and_homoglyph_hosts_are_handled() {
+    // IDNA dot variants canonicalize to '.', so the private reading wins.
+    for (index, url) in [
+        "https://127\u{3002}0\u{3002}0\u{3002}1/",
+        "https://127\u{ff0e}0\u{ff0e}0\u{ff0e}1/",
+        "https://127\u{ff61}0\u{ff61}0\u{ff61}1/",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let response = authorize(&format!("idn.dot{index}"), &[], url);
+        assert_denied(&response, "private_host_not_allowed");
+    }
+
+    // A homoglyph dot on a public name normalizes to the ASCII host.
+    let response = call(
+        "validateNetwork",
+        json!({ "url": "https://Example\u{3002}COM/x" }),
+    );
+    assert_eq!(response["result"]["ok"], true, "{response}");
+    assert_eq!(
+        response["result"]["normalizedUrl"], "https://example.com/x",
+        "{response}"
+    );
+
+    // Punycode labels are refused, never decoded, even when the allowlist
+    // would match the surrounding suffix.
+    for (index, url) in [
+        "https://xn--80ak6aa92e.com/",
+        "https://xn--e1afmkfd.example.com/",
+        "https://XN--80AK6AA92E.com/",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let response = authorize(&format!("idn.punycode{index}"), &["*.example.com"], url);
+        assert_denied(&response, "invalid_url");
+    }
+
+    // A non-ASCII homoglyph label is rejected by hostname validation.
+    let response = authorize(
+        "idn.homoglyph",
+        &["example.com"],
+        "https://\u{0435}xample.com/",
+    );
+    assert_denied(&response, "invalid_url");
+}
+
+#[test]
+fn trailing_dot_hosts_normalize_to_the_same_host() {
+    let response = call("validateNetwork", json!({ "url": "https://example.com./x" }));
+    assert_eq!(response["result"]["ok"], true, "{response}");
+    assert_eq!(
+        response["result"]["normalizedUrl"], "https://example.com/x",
+        "{response}"
+    );
+
+    let allowed = authorize(
+        "trailing.dot",
+        &["example.com"],
+        "https://example.com.:443/x",
+    );
+    assert_allowed(&allowed, "https://example.com:443/x");
+
+    // A private host stays private with or without the FQDN dot.
+    for (index, url) in ["https://localhost./x", "https://127.0.0.1./x"]
+        .iter()
+        .enumerate()
+    {
+        let response = authorize(&format!("trailing.dot.private{index}"), &[], url);
+        assert_denied(&response, "private_host_not_allowed");
+    }
+
+    // Only one trailing dot is an FQDN marker; a second one is an empty label.
+    let response = authorize(
+        "trailing.dot.double",
+        &["example.com"],
+        "https://example.com../x",
+    );
+    assert_denied(&response, "invalid_url");
+}
+
+#[test]
+fn ports_are_validated_and_non_default_ports_are_allowed() {
+    // Every port in 1..=65535 is allowed on an allowlisted host; 443 is only
+    // the HTTPS default and is not special-cased.
+    for port in [1, 80, 443, 8443, 65535] {
+        let url = format!("https://api.example.com:{port}/x");
+        let response = authorize(&format!("port.allowed{port}"), &["api.example.com"], &url);
+        assert_allowed(&response, &url);
+    }
+
+    for (index, port) in ["0", "65536", "99999", "abc", "", "+443", "-1", "443.0"]
+        .iter()
+        .enumerate()
+    {
+        let url = format!("https://api.example.com:{port}/x");
+        let response = authorize(&format!("port.denied{index}"), &["api.example.com"], &url);
+        assert_denied(&response, "invalid_url");
+    }
+}
+
+fn arbitrary_url_text() -> impl Strategy<Value = String> {
+    let scheme = prop_oneof![
+        Just("https".to_owned()),
+        Just("http".to_owned()),
+        Just("HTTPS".to_owned()),
+        Just("file".to_owned()),
+        any::<String>(),
+    ];
+    let authority = prop_oneof![
+        4 => any::<String>(),
+        3 => prop::collection::vec(any::<char>(), 0..48)
+            .prop_map(|chars| chars.into_iter().collect::<String>()),
+        2 => (any::<u8>(), any::<u8>(), any::<u8>(), any::<u8>())
+            .prop_map(|(a, b, c, d)| format!("{a}.{b}.{c}.{d}")),
+        2 => (any::<u16>(), any::<u16>())
+            .prop_map(|(a, b)| format!("[{a:x}::{b:x}]")),
+    ];
+    let port = prop::option::of(any::<u32>());
+
+    (scheme, authority, port).prop_map(|(scheme, authority, port)| match port {
+        Some(port) => format!("{scheme}://{authority}:{port}/path?q=1#f"),
+        None => format!("{scheme}://{authority}/path?q=1#f"),
+    })
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig {
+        cases: 256,
+        failure_persistence: None,
+        ..ProptestConfig::default()
+    })]
+
+    #[test]
+    fn arbitrary_urls_never_panic(url in arbitrary_url_text()) {
+        let response = call("validateNetwork", json!({ "url": url }));
+        prop_assert!(response.get("ok").is_some());
+        prop_assert!(
+            response["result"].is_object() || response["error"].is_object(),
+            "validateNetwork must answer with a report or a structured error: {response}"
+        );
+    }
 }

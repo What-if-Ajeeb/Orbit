@@ -83,6 +83,33 @@ fn lowercase_ascii(value: &str) -> Cow<'_, str> {
     }
 }
 
+/// Canonical hostname used for classification and for the normalized URL:
+/// IDNA dot variants fold to `.`, one trailing FQDN dot is dropped, and ASCII
+/// letters are lowercased. Other non-ASCII characters are kept so hostname
+/// validation still rejects them instead of silently accepting a homoglyph.
+fn canonicalize_host(host: &str) -> Cow<'_, str> {
+    let needs_dot_mapping = host
+        .chars()
+        .any(|ch| matches!(ch, '\u{3002}' | '\u{ff0e}' | '\u{ff61}'));
+    let needs_trim = host.ends_with('.');
+    let needs_lowercase = host.bytes().any(|byte| byte.is_ascii_uppercase());
+
+    if !needs_dot_mapping && !needs_trim && !needs_lowercase {
+        return Cow::Borrowed(host);
+    }
+
+    let mapped: String = host
+        .chars()
+        .map(|ch| match ch {
+            '\u{3002}' | '\u{ff0e}' | '\u{ff61}' => '.',
+            other => other,
+        })
+        .collect();
+    let trimmed = mapped.strip_suffix('.').unwrap_or(&mapped);
+
+    Cow::Owned(trimmed.to_ascii_lowercase())
+}
+
 /// Normalized authority: a lowercase host and the raw port digits, if any.
 type HostPort<'a> = (Cow<'a, str>, Option<&'a str>);
 
@@ -138,9 +165,14 @@ fn parse_host_port(authority: &str) -> Result<HostPort<'_>, (&'static str, Strin
         return Err(("invalid_url", "URL host is empty.".to_owned()));
     }
 
-    Ok((lowercase_ascii(host), port))
+    Ok((canonicalize_host(host), port))
 }
 
+/// Rejects non-numeric, zero and out-of-range ports. Every port in
+/// `1..=65535` is accepted on an allowlisted host: the policy allowlist is
+/// host-based, so it does not restrict the port, and 443 is only the HTTPS
+/// default. Port digits are preserved verbatim in the normalized URL, so
+/// `:0443` and `:443` bind separate approvals (more restrictive, never less).
 fn validate_port(port: &str) -> Result<(), (&'static str, String)> {
     if port.is_empty() || !port.chars().all(|ch| ch.is_ascii_digit()) {
         return Err(("invalid_url", "URL port must be numeric.".to_owned()));
@@ -246,22 +278,35 @@ fn parse_ipv4_with(host: &str, parse_part: fn(&str) -> Option<u32>) -> Option<[u
     Some(octets)
 }
 
-fn is_private_ipv4(octets: [u8; 4]) -> bool {
-    let [first, second, third, _] = octets;
+/// IPv4 blocks that must never be fetched: everything that is not global
+/// unicast (private, loopback, link-local, shared, documentation, benchmarking,
+/// multicast and reserved space). `255.255.255.255` is inside `240.0.0.0/4`.
+const BLOCKED_IPV4_BLOCKS: [([u8; 4], u32); 14] = [
+    ([0, 0, 0, 0], 8),        // "this network"
+    ([10, 0, 0, 0], 8),       // private
+    ([100, 64, 0, 0], 10),    // carrier-grade NAT, which carries metadata endpoints
+    ([127, 0, 0, 0], 8),      // loopback
+    ([169, 254, 0, 0], 16),   // link-local, including 169.254.169.254 cloud metadata
+    ([172, 16, 0, 0], 12),    // private
+    ([192, 0, 0, 0], 24),     // IETF protocol assignments
+    ([192, 0, 2, 0], 24),     // TEST-NET-1
+    ([192, 168, 0, 0], 16),   // private
+    ([198, 18, 0, 0], 15),    // benchmarking
+    ([198, 51, 100, 0], 24),  // TEST-NET-2
+    ([203, 0, 113, 0], 24),   // TEST-NET-3
+    ([224, 0, 0, 0], 4),      // multicast
+    ([240, 0, 0, 0], 4),      // reserved, including 255.255.255.255 broadcast
+];
 
-    first == 0
-        || first == 10
-        || first == 127
-        // Carrier-grade NAT, which also carries some metadata endpoints.
-        || (first == 100 && (64..=127).contains(&second))
-        // Link-local, including 169.254.169.254 cloud metadata.
-        || (first == 169 && second == 254)
-        || (first == 172 && (16..=31).contains(&second))
-        || (first == 192 && second == 168)
-        || (first == 192 && second == 0 && third == 0)
-        || (first == 198 && matches!(second, 18 | 19))
-        // Multicast, reserved and broadcast space.
-        || first >= 224
+fn is_private_ipv4(octets: [u8; 4]) -> bool {
+    let address = u32::from_be_bytes(octets);
+
+    BLOCKED_IPV4_BLOCKS.iter().any(|(network, prefix)| {
+        // A /0 block would have no significant bits; checked_shl keeps that
+        // case from shifting by 32.
+        let mask = u32::MAX.checked_shl(32 - prefix).unwrap_or(0);
+        address & mask == u32::from_be_bytes(*network) & mask
+    })
 }
 
 fn parse_ipv6_side(side: &str) -> Option<Vec<u16>> {
@@ -362,6 +407,23 @@ fn is_private_ipv6(host: &str) -> bool {
         return true;
     }
 
+    // 6to4 (2002::/16) embeds the IPv4 destination in groups 1-2, so it is
+    // exactly as reachable as that address.
+    if groups[0] == 0x2002 {
+        return is_private_ipv4([
+            (groups[1] >> 8) as u8,
+            (groups[1] & 0xff) as u8,
+            (groups[2] >> 8) as u8,
+            (groups[2] & 0xff) as u8,
+        ]);
+    }
+
+    // Teredo (2001::/32) tunnels over UDP to an obfuscated client address and
+    // is never a legitimate fetch target.
+    if groups[0] == 0x2001 && groups[1] == 0 {
+        return true;
+    }
+
     // IPv4-mapped (::ffff:0:0/96), deprecated IPv4-compatible (::/96) and
     // NAT64 (64:ff9b::/96) literals all carry an IPv4 target.
     let carries_ipv4 = (zero_prefix(5) && groups[5] == 0xffff)
@@ -379,10 +441,28 @@ fn is_private_ipv6(host: &str) -> bool {
         ])
 }
 
-fn is_private_host(host: &str) -> bool {
-    let host = host.trim_end_matches('.');
+/// True when `host` is `suffix` itself or one of its subdomains, ignoring
+/// ASCII case.
+fn host_is_or_ends_with(host: &str, suffix: &str) -> bool {
+    host.eq_ignore_ascii_case(suffix)
+        || host
+            .len()
+            .checked_sub(suffix.len() + 1)
+            .is_some_and(|dot| {
+                host.as_bytes()[dot] == b'.' && host[dot + 1..].eq_ignore_ascii_case(suffix)
+            })
+}
 
-    if host.eq_ignore_ascii_case("localhost") || host.to_ascii_lowercase().ends_with(".localhost") {
+fn is_private_host(host: &str) -> bool {
+    let canonical = canonicalize_host(host);
+    let host = canonical.trim_end_matches('.');
+
+    // Reserved local and intranet suffixes stay denied even when a policy or
+    // manifest allowlist names them explicitly.
+    if ["localhost", "local", "internal"]
+        .iter()
+        .any(|suffix| host_is_or_ends_with(host, suffix))
+    {
         return true;
     }
 
@@ -784,6 +864,22 @@ pub(crate) fn validate_network_value(url: &str, policy: &Policy) -> Result<Strin
         return Err(("invalid_url", "URL host is invalid.".to_owned()));
     }
 
+    // IDN labels are refused rather than decoded: a punycode label can hide
+    // dots or an IP literal from every check below, and this validator never
+    // decodes it. Unicode dot variants were already folded by the host
+    // canonicalization, so a remaining non-ASCII label is also rejected here
+    // by `is_valid_hostname`.
+    if !bracketed
+        && host
+            .split('.')
+            .any(|label| label.len() >= 4 && label.as_bytes()[..4].eq_ignore_ascii_case(b"xn--"))
+    {
+        return Err((
+            "invalid_url",
+            "IDN (punycode) host labels are not allowed.".to_owned(),
+        ));
+    }
+
     if is_private_host(&host) {
         return Err((
             "private_host_not_allowed",
@@ -866,11 +962,18 @@ mod tests {
             "fe80::1",
             "fd00::1",
             "64:ff9b::7f00:1",
+            "2002:7f00:1::",
+            "2001::1",
         ] {
             assert!(is_private_host(host), "{host} must be private");
         }
 
-        for host in ["2606:4700:4700::1111", "::ffff:8.8.8.8"] {
+        for host in [
+            "2606:4700:4700::1111",
+            "::ffff:8.8.8.8",
+            "2002:808:808::",
+            "2001:4860:4860::8888",
+        ] {
             assert!(!is_private_host(host), "{host} must not be private");
         }
     }
