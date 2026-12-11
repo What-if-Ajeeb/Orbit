@@ -200,6 +200,9 @@ pub(crate) fn plan_file_operation(
     normalized_path: &str,
     policy: &Policy,
 ) -> Result<FileOperationPlan, (&'static str, String)> {
+    reject_field(&resource.method, operation, "method")?;
+    reject_field(&resource.body_hash, operation, "bodyHash")?;
+
     match operation {
         "file.write" => plan_write(resource, normalized_path, policy),
         "file.list" => plan_list(resource, normalized_path, policy),
