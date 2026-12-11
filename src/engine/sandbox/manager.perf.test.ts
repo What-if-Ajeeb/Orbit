@@ -172,6 +172,24 @@ const transport: SandboxTransport = {
       count: 1,
       truncated: false,
     }),
+  networkFetch: async () =>
+    reply({
+      decision: 'allow',
+      operation: 'network.request',
+      permission: 'network.access',
+      normalizedResource: 'https://example.com/api',
+      reason: '',
+      reasonCode: 'allowed',
+      policyVersion: 1,
+      limits,
+      audit: audit(),
+      url: 'https://example.com/api',
+      status: 200,
+      headers: {},
+      body: 'hello',
+      bytesRead: 5,
+      redirects: 0,
+    }),
   shutdown: async () => reply({}),
 };
 

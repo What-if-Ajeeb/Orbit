@@ -2,10 +2,12 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
 
 import { getMobileSandboxManager } from '@/engine/sandbox/manager';
-import type {
-  SandboxApprovalEvidence,
-  SandboxManifest,
-  SandboxPermission,
+import {
+  SANDBOX_FORBIDDEN_NETWORK_HEADERS,
+  SANDBOX_NETWORK_METHODS,
+  type SandboxApprovalEvidence,
+  type SandboxManifest,
+  type SandboxPermission,
 } from '@/engine/sandbox/types';
 
 import { seedPluginManifest } from '@/engine/plugins/manifest-seed';
@@ -44,13 +46,13 @@ export const sandboxManifest: PluginManifest = seedPluginManifest({
   name: 'ORBIT Sandbox',
   version: '2.1.0',
   description:
-    'Android-only security policy and permission mediation. It validates manifests, approvals, paths, URLs and request envelopes, and mediates approved, bounded app-private UTF-8 file reads, writes, listings, stats and text searches after Rust allows them. It never executes code and is absent on iOS and web.',
+    'Android-only security policy and permission mediation. It validates manifests, approvals, paths, URLs and request envelopes, and mediates approved, bounded app-private UTF-8 file reads, writes, listings, stats and text searches plus one approved HTTPS fetch after Rust allows them. It never executes code and is absent on iOS and web.',
   category: 'service',
   icon: 'shield-outline',
   minimumOrbitVersion: '1.0.0',
   platformSupport: ['android'],
   entryPoint: { kind: 'builtin', moduleId: 'orbit-native-sandbox' },
-  permissions: ['ai.invoke', 'files.read', 'files.write', 'sandbox.inspect'],
+  permissions: ['ai.invoke', 'files.read', 'files.write', 'network.access', 'sandbox.inspect'],
   capabilities: ['tools.ai'],
   dependencies: [{ pluginId: 'orbit.core.tools', version: '^1.0.0' }],
   lifecycleHooks: ['onStart', 'onStop', 'onError'],
@@ -337,6 +339,31 @@ const FILE_SEARCH_OUTPUT_SCHEMA = fileOperationOutputSchema(
   },
   ['matches', 'count']
 );
+
+const NETWORK_FETCH_OUTPUT_SCHEMA = nativeOutputSchema({
+  fetch: {
+    type: 'object',
+    properties: {
+      ...FILE_DECISION_PROPERTIES,
+      url: { type: ['string', 'null'] },
+      status: { type: 'number' },
+      headers: { type: 'object', additionalProperties: { type: 'string' } },
+      body: { type: 'string' },
+      bytesRead: { type: 'number' },
+      redirects: { type: 'number' },
+    },
+    required: [
+      'decision',
+      'operation',
+      'reasonCode',
+      'policyVersion',
+      'audit',
+      'status',
+      'body',
+      'bytesRead',
+    ],
+  },
+});
 
 function readRecord(
   args: Record<string, unknown>,
@@ -684,6 +711,51 @@ function grantedSandboxPermissions(
   );
 }
 
+const FORBIDDEN_NETWORK_HEADERS = new Set(
+  SANDBOX_FORBIDDEN_NETWORK_HEADERS.map((name) => name.toLowerCase())
+);
+
+/**
+ * Reads an optional header map and rejects credentials before any approval
+ * prompt. A plugin never supplies `Authorization`, `Cookie` or
+ * `Proxy-Authorization`; the host owns credentials.
+ */
+function readNetworkHeaders(
+  args: Record<string, unknown>
+): Record<string, string> | undefined {
+  for (const key of Object.keys(args)) {
+    if (FORBIDDEN_NETWORK_HEADERS.has(key.toLowerCase())) {
+      throw new Error(`The ${key} header cannot be supplied by a plugin.`);
+    }
+  }
+
+  const raw = args.headers;
+
+  if (raw === undefined) {
+    return undefined;
+  }
+
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error('headers must be an object of string values.');
+  }
+
+  const headers: Record<string, string> = {};
+
+  for (const [name, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (FORBIDDEN_NETWORK_HEADERS.has(name.toLowerCase())) {
+      throw new Error(`The ${name} header cannot be supplied by a plugin.`);
+    }
+
+    if (typeof value !== 'string') {
+      throw new Error('headers must be an object of string values.');
+    }
+
+    headers[name] = value;
+  }
+
+  return headers;
+}
+
 const writeFileTool = nativeHostTool('sandbox_write_file', {
   name: 'sandbox_write_file',
   description:
@@ -907,6 +979,101 @@ const searchFilesTool = nativeHostTool('sandbox_search_files', {
   },
 });
 
+const fetchUrlTool = nativeHostTool('sandbox_fetch_url', {
+  name: 'sandbox_fetch_url',
+  description:
+    'Fetch one HTTPS URL through the Android sandbox after a fresh approval bound to the exact URL, or the URL and SHA-256 of the request body for a body-carrying method, and a Rust allow. Android only; credentials, cookies and proxy headers are rejected, every redirect hop and resolved address is re-authorized, and the response is size-capped.',
+  permissions: ['network.access'],
+  parameters: objectSchema(
+    {
+      url: { type: 'string' },
+      // Validated in the body, case-insensitively, so a lowercase "post" from
+      // the model is normalized instead of failing schema validation.
+      method: { type: 'string' },
+      body: { type: 'string' },
+      headers: { type: 'object', additionalProperties: { type: 'string' } },
+    },
+    ['url']
+  ),
+  outputSchema: NETWORK_FETCH_OUTPUT_SCHEMA,
+  async execute(args, context) {
+    const requestedUrl = readString(args, 'url', {
+      required: true,
+      maxLength: 2_048,
+    })!;
+    const method = (
+      readString(args, 'method', { maxLength: 16 }) ?? 'GET'
+    ).toUpperCase();
+
+    if (!(SANDBOX_NETWORK_METHODS as readonly string[]).includes(method)) {
+      throw new Error(
+        `method must be one of: ${SANDBOX_NETWORK_METHODS.join(', ')}.`
+      );
+    }
+
+    const body = args.body;
+
+    if (body !== undefined && typeof body !== 'string') {
+      throw new Error('body must be a string.');
+    }
+
+    const bodyless = method === 'GET' || method === 'HEAD';
+
+    if (body !== undefined && bodyless) {
+      throw new Error(`${method} requests must not carry a body.`);
+    }
+
+    if (body === undefined && !bodyless) {
+      throw new Error(`${method} requires a body.`);
+    }
+
+    const headers = readNetworkHeaders(args);
+    const manager = getMobileSandboxManager();
+    await manager.initialize();
+
+    // Policy decides the exact normalized URL before the approval prompt; an
+    // invalid or disallowed URL never reaches the user as a question.
+    const networkReport = await manager.validateNetwork(requestedUrl);
+
+    if (!networkReport.ok || !networkReport.normalizedUrl) {
+      throw new Error(
+        networkReport.errors.join(' ') || 'The sandbox URL is invalid.'
+      );
+    }
+
+    const targetUrl = networkReport.normalizedUrl;
+    // The approval is bound to the exact bytes: Rust compares it with
+    // <url>#<bodyHash>, and Kotlin re-hashes the body it sends.
+    const bodyHash =
+      body !== undefined ? bytesToHex(sha256(utf8ToBytes(body))) : null;
+    const approvalResource = bodyHash ? `${targetUrl}#${bodyHash}` : targetUrl;
+
+    const approval = await manager.requestOperationApproval({
+      pluginId: SANDBOX_PLUGIN_ID,
+      pluginName: 'ORBIT Sandbox',
+      trustLevel: 'official',
+      permission: 'network.access',
+      resource: approvalResource,
+      reason: bodyHash
+        ? 'Fetch an HTTPS URL. The approval is bound to this exact URL and request-body hash.'
+        : 'Fetch an HTTPS URL. The approval is bound to this exact URL.',
+    });
+
+    const result = await manager.fetchUrl({
+      pluginId: SANDBOX_PLUGIN_ID,
+      manifest: sandboxPolicyManifest,
+      url: targetUrl,
+      method,
+      ...(body !== undefined ? { body } : {}),
+      ...(headers !== undefined ? { headers } : {}),
+      grantedPermissions: grantedSandboxPermissions(context.grantedPermissions),
+      approval,
+    });
+
+    return { fetch: result };
+  },
+});
+
 export const sandboxImplementation: PluginImplementation = {
   hooks: {
     onStart() {
@@ -932,5 +1099,6 @@ export const sandboxImplementation: PluginImplementation = {
     void sdk.tools.register(listFilesTool);
     void sdk.tools.register(statFileTool);
     void sdk.tools.register(searchFilesTool);
+    void sdk.tools.register(fetchUrlTool);
   },
 };
