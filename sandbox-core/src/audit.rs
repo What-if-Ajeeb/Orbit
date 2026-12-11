@@ -21,6 +21,10 @@ pub struct AuditRecord {
     pub policy_version: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
+    /// Set only when a `network.request` authorized one redirect hop, so a
+    /// chain can be reconstructed hop by hop from the audit events.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hop: Option<bool>,
 }
 
 pub(crate) fn now_ms() -> u64 {
@@ -59,6 +63,7 @@ pub(crate) fn audit_record(
         duration_ms: started.elapsed().as_millis() as u64,
         policy_version: policy.version,
         request_id: None,
+        hop: None,
     }
 }
 

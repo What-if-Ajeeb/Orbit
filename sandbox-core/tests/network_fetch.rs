@@ -980,6 +980,200 @@ fn malformed_resolved_address_types_are_rejected_without_panicking() {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Redirect hops
+// ---------------------------------------------------------------------------
+
+#[test]
+fn hop_with_a_valid_approval_to_a_second_allowlisted_host_is_allowed() {
+    let response = authorize_with_approval(
+        "hop.allowed",
+        &["api.example.com", "cdn.example.com"],
+        json!({ "url": "https://cdn.example.com/asset.js", "hop": true }),
+        "https://api.example.com/items",
+    );
+
+    assert_allowed(&response, "https://cdn.example.com/asset.js");
+    assert_eq!(response["result"]["audit"]["hop"], true, "{response}");
+}
+
+#[test]
+fn non_get_hop_with_a_body_hash_is_allowed() {
+    let url = "https://cdn.example.com/asset.js";
+    let response = authorize_with_approval(
+        "hop.post.hash",
+        &["api.example.com", "cdn.example.com"],
+        json!({ "url": url, "method": "POST", "bodyHash": HASH, "hop": true }),
+        &format!("https://api.example.com/items#{HASH}"),
+    );
+
+    assert_allowed(&response, url);
+}
+
+#[test]
+fn non_get_hop_still_requires_the_body_hash() {
+    let response = authorize_with_approval(
+        "hop.post.no.hash",
+        &["api.example.com", "cdn.example.com"],
+        json!({ "url": "https://cdn.example.com/asset.js", "method": "POST", "hop": true }),
+        "https://api.example.com/items",
+    );
+
+    assert_denied(&response, "body_hash_required");
+    assert_eq!(response["result"]["audit"]["hop"], true, "{response}");
+}
+
+#[test]
+fn hop_without_approval_is_denied() {
+    let plugin_id = unique_plugin_id("hop.no.approval");
+    let response = call(
+        "authorizeOperation",
+        json!({
+            "manifest": manifest(&plugin_id, &["api.example.com", "cdn.example.com"]),
+            "operation": "network.request",
+            "grantedPermissions": ["network.access"],
+            "resource": { "url": "https://cdn.example.com/asset.js", "hop": true },
+            "now": NOW
+        }),
+    );
+
+    assert_denied(&response, "approval_required");
+    assert_eq!(response["result"]["audit"]["hop"], true, "{response}");
+}
+
+#[test]
+fn hop_with_an_expired_approval_is_denied() {
+    let plugin_id = unique_plugin_id("hop.expired");
+    let response = call(
+        "authorizeOperation",
+        json!({
+            "manifest": manifest(&plugin_id, &["api.example.com", "cdn.example.com"]),
+            "operation": "network.request",
+            "grantedPermissions": ["network.access"],
+            "approval": {
+                "permission": "network.access",
+                "resource": "https://api.example.com/items",
+                "grantedAt": NOW - 120_000,
+                "expiresAt": NOW - 1,
+                "requestId": format!("approval-{plugin_id}")
+            },
+            "resource": { "url": "https://cdn.example.com/asset.js", "hop": true },
+            "now": NOW
+        }),
+    );
+
+    assert_denied(&response, "approval_expired");
+}
+
+#[test]
+fn hop_without_a_bound_approval_resource_is_denied() {
+    let plugin_id = unique_plugin_id("hop.no.resource");
+    let response = call(
+        "authorizeOperation",
+        json!({
+            "manifest": manifest(&plugin_id, &["api.example.com", "cdn.example.com"]),
+            "operation": "network.request",
+            "grantedPermissions": ["network.access"],
+            "approval": {
+                "permission": "network.access",
+                "grantedAt": NOW,
+                "expiresAt": NOW + 60_000,
+                "requestId": format!("approval-{plugin_id}")
+            },
+            "resource": { "url": "https://cdn.example.com/asset.js", "hop": true },
+            "now": NOW
+        }),
+    );
+
+    assert_denied(&response, "approval_resource_required");
+}
+
+#[test]
+fn hop_to_a_host_outside_the_manifest_allowlist_is_denied() {
+    let response = authorize_with_approval(
+        "hop.not.allowlisted",
+        &["api.example.com"],
+        json!({ "url": "https://cdn.example.com/asset.js", "hop": true }),
+        "https://api.example.com/items",
+    );
+
+    assert_denied(&response, "host_not_allowlisted");
+    assert_eq!(response["result"]["audit"]["hop"], true, "{response}");
+}
+
+#[test]
+fn hop_to_a_private_resolved_address_is_denied() {
+    let response = authorize_with_approval(
+        "hop.private.resolved",
+        &["api.example.com", "cdn.example.com"],
+        json!({
+            "url": "https://cdn.example.com/asset.js",
+            "hop": true,
+            "resolvedAddresses": ["10.0.0.5"]
+        }),
+        "https://api.example.com/items",
+    );
+
+    assert_denied(&response, "resolved_address_not_allowed");
+}
+
+#[test]
+fn hop_to_a_private_host_is_denied() {
+    let response = authorize_with_approval(
+        "hop.private.host",
+        &["api.example.com", "cdn.example.com"],
+        json!({ "url": "https://localhost/asset.js", "hop": true }),
+        "https://api.example.com/items",
+    );
+
+    assert_denied(&response, "private_host_not_allowed");
+}
+
+#[test]
+fn hop_field_is_rejected_for_file_operations() {
+    let plugin_id = unique_plugin_id("hop.file");
+    let response = call(
+        "authorizeOperation",
+        json!({
+            "manifest": {
+                "pluginId": plugin_id,
+                "version": "1.0.0",
+                "permissions": ["files.read"],
+                "capabilities": []
+            },
+            "operation": "file.read",
+            "grantedPermissions": ["files.read"],
+            "approval": {
+                "permission": "files.read",
+                "resource": "orbit/a.txt",
+                "grantedAt": NOW,
+                "expiresAt": NOW + 60_000,
+                "requestId": "approval-hop-file"
+            },
+            "resource": { "path": "orbit/a.txt", "hop": true },
+            "now": NOW
+        }),
+    );
+
+    assert_denied(&response, "unexpected_resource_field");
+}
+
+#[test]
+fn hop_false_keeps_the_approval_resource_binding() {
+    let response = authorize_with_approval(
+        "hop.false.mismatch",
+        &["api.example.com", "cdn.example.com"],
+        json!({ "url": "https://cdn.example.com/asset.js", "hop": false }),
+        "https://api.example.com/items",
+    );
+
+    assert_denied(&response, "approval_resource_mismatch");
+    assert!(
+        response["result"]["audit"].get("hop").is_none(),
+        "{response}"
+    );
+}
+
 fn arbitrary_url_text() -> impl Strategy<Value = String> {
     let scheme = prop_oneof![
         Just("https".to_owned()),
