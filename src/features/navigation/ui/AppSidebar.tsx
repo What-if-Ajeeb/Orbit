@@ -7,14 +7,11 @@ import {
   Animated,
   BackHandler,
   Easing,
-  KeyboardAvoidingView,
-  Modal,
   PanResponder,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   useWindowDimensions,
   View,
   type StyleProp,
@@ -46,13 +43,13 @@ type SidebarContentProps = {
   active?: boolean;
   onCollapse?: () => void;
   onNavigate: (href: Href) => void;
+  onAccountSwitched?: () => void;
   style?: StyleProp<ViewStyle>;
-  /** Bottom safe-area inset owned by the surrounding shell. */
-  bottomInset?: number;
 };
 
-/** Destinations grouped under More. Channels is an expandable row of its own. */
-export const MORE_NAV_ITEMS: NavItem[] = [
+/** The six destinations from the ORBIT sidebar reference. */
+export const PRIMARY_NAV_ITEMS: NavItem[] = [
+  { label: 'Chats', href: '/chat', icon: 'chatbubbles-outline', activeIcon: 'chatbubbles' },
   {
     label: 'Projects',
     href: '/projects' as Href,
@@ -72,19 +69,10 @@ export const MORE_NAV_ITEMS: NavItem[] = [
     activeIcon: 'storefront',
   },
   { label: 'Buddy', href: '/buddy', icon: 'paw-outline', activeIcon: 'paw' },
+  { label: 'Settings', href: '/settings', icon: 'settings-outline', activeIcon: 'settings' },
 ];
 
-const RECENT_LIMIT = 8;
-
-/**
- * Developer mode has no persisted setting yet. When Settings grows a toggle,
- * read it here; until then app-owned channels stay hidden from the drawer.
- */
-export const DEVELOPER_MODE_DEFAULT = false;
-
-export function useDeveloperMode(): boolean {
-  return DEVELOPER_MODE_DEFAULT;
-}
+const RECENT_LIMIT = 5;
 
 export function getInitials(name: string): string {
   return name
@@ -111,6 +99,10 @@ export function isNavActive(pathname: string, href: Href): boolean {
     return pathname === '/' || pathname === '/index';
   }
 
+  if (target === '/plugins') {
+    return pathname === '/plugins' || pathname.startsWith('/plugins/') || pathname.startsWith('/plugin/');
+  }
+
   return pathname === target || pathname.startsWith(`${target}/`);
 }
 
@@ -120,13 +112,9 @@ function navIcon(name: string): keyof typeof Ionicons.glyphMap {
     : 'extension-puzzle-outline';
 }
 
-function errorMessage(error: unknown, fallback: string): string {
-  return error instanceof Error ? error.message : fallback;
-}
-
 /**
  * Shared sidebar contents. The overlay drawer and the persistent tablet sidebar
- * render the same recents, More destinations, channels and bottom actions.
+ * render the same destinations, channels, recents and account footer.
  */
 export function SidebarContent({
   variant = 'overlay',
@@ -134,20 +122,17 @@ export function SidebarContent({
   active = true,
   onCollapse,
   onNavigate,
+  onAccountSwitched,
   style,
-  bottomInset = 0,
 }: SidebarContentProps) {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
-  const { user } = useSession();
+  const { user, accounts, switchAccount } = useSession();
   const db = useSQLiteContext();
   const pathname = usePathname();
   const snapshot = usePluginSnapshot();
-  const developerMode = useDeveloperMode();
   const [recents, setRecents] = useState<Conversation[]>([]);
-  const [channelsExpanded, setChannelsExpanded] = useState(true);
-  const [renameTarget, setRenameTarget] = useState<Conversation | null>(null);
-  const [renameDraft, setRenameDraft] = useState('');
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const userId = user?.id;
   const navigation = snapshot.navigation ?? [];
 
@@ -185,151 +170,62 @@ export function SidebarContent({
     onNavigate(href);
   }
 
-  function openRecentMenu(chat: Conversation) {
-    Alert.alert(chat.title, 'Recent chat', [
-      {
-        text: 'Rename',
-        onPress: () => {
-          setRenameDraft(chat.title);
-          setRenameTarget(chat);
-        },
-      },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: () => confirmDeleteRecent(chat),
-      },
-      { text: 'Cancel', style: 'cancel' },
-    ]);
-  }
+  async function selectAccount(nextUserId: number) {
+    setAccountMenuOpen(false);
 
-  async function saveRename() {
-    if (!renameTarget || userId === undefined) {
-      return;
-    }
-
-    const title = renameDraft.replace(/\s+/g, ' ').trim();
-
-    if (!title) {
-      return;
-    }
-
-    const target = renameTarget;
-    setRenameTarget(null);
-
-    try {
-      const updated = await getChatStore(db).renameConversation(userId, target.id, title);
-      setRecents((current) =>
-        current.map((chat) => (chat.id === updated.id ? updated : chat))
-      );
-    } catch (renameError) {
-      Alert.alert('Rename failed', errorMessage(renameError, 'Please try again.'));
-    }
-  }
-
-  function confirmDeleteRecent(chat: Conversation) {
-    Alert.alert(
-      'Delete chat?',
-      `“${chat.title}” and its messages will be permanently deleted.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: () => {
-            void deleteRecent(chat);
-          },
-        },
-      ]
-    );
-  }
-
-  async function deleteRecent(chat: Conversation) {
-    if (userId === undefined) {
+    if (nextUserId === userId) {
+      onAccountSwitched?.();
       return;
     }
 
     try {
-      await getChatStore(db).deleteConversation(userId, chat.id);
-      setRecents((current) => current.filter((item) => item.id !== chat.id));
-    } catch (deleteError) {
-      Alert.alert('Delete failed', errorMessage(deleteError, 'Please try again.'));
+      await switchAccount(nextUserId);
+      onAccountSwitched?.();
+      router.replace('/');
+    } catch (switchError) {
+      const message =
+        switchError instanceof Error ? switchError.message : 'The account could not be switched.';
+      Alert.alert('Account switch failed', message);
     }
   }
 
-  function renderMoreRow(item: NavItem) {
+  function renderNavRow(item: NavItem) {
     const activeItem = isNavActive(pathname, item.href);
 
     return (
       <Pressable
         key={item.label}
         accessibilityRole="button"
-        accessibilityLabel={`Open ${item.label}`}
+        accessibilityLabel={collapsed ? item.label : undefined}
         accessibilityState={{ selected: activeItem }}
         onPress={() => navigate(item.href)}
         style={({ pressed }) => [
-          collapsed ? styles.railRow : styles.moreRow,
-          activeItem && styles.rowActive,
+          collapsed ? styles.navItemRail : styles.navItem,
+          activeItem && styles.navItemActive,
           pressed && styles.pressed,
         ]}
       >
         <Ionicons
           name={activeItem ? item.activeIcon : item.icon}
-          size={collapsed ? 20 : 18}
+          size={22}
           color={activeItem ? colors.accent : colors.textMuted}
         />
         {!collapsed ? (
           <Text
             numberOfLines={1}
-            style={[styles.moreLabel, activeItem && styles.moreLabelActive]}
+            style={[styles.navLabel, activeItem && styles.navLabelActive]}
           >
             {item.label}
           </Text>
         ) : null}
+        {activeItem && !collapsed ? <View style={styles.activeMark} /> : null}
       </Pressable>
     );
   }
 
-  const channelDestinationActive = pathname.startsWith('/channels/');
-
-  function renderChannelsRow() {
-    const activeItem = channelDestinationActive && !channelsExpanded;
-
-    return (
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Channels"
-        accessibilityState={{ expanded: channelsExpanded, selected: activeItem }}
-        onPress={() => setChannelsExpanded((value) => !value)}
-        style={({ pressed }) => [
-          collapsed ? styles.railRow : styles.moreRow,
-          activeItem && styles.rowActive,
-          pressed && styles.pressed,
-        ]}
-      >
-        <Ionicons
-          name="chatbubbles-outline"
-          size={collapsed ? 20 : 18}
-          color={activeItem ? colors.accent : colors.textMuted}
-        />
-        {!collapsed ? (
-          <>
-            <Text
-              numberOfLines={1}
-              style={[styles.moreLabel, activeItem && styles.moreLabelActive]}
-            >
-              Channels
-            </Text>
-            <Ionicons
-              name={channelsExpanded ? 'chevron-down' : 'chevron-forward'}
-              size={14}
-              color={colors.textFaint}
-            />
-          </>
-        ) : null}
-      </Pressable>
-    );
-  }
+  const visibleAccounts = accounts.length > 0 ? accounts : [user];
+  const canSwitchAccount = visibleAccounts.length > 1;
+  const accountMenuVisible = accountMenuOpen && !collapsed;
 
   return (
     <View style={[styles.content, collapsed && styles.contentRail, style]}>
@@ -337,7 +233,7 @@ export function SidebarContent({
         <Brand size={30} />
         {!collapsed ? (
           <Text accessibilityRole="header" style={styles.wordmark}>
-            Orbit
+            ORBIT
           </Text>
         ) : null}
         {onCollapse ? (
@@ -345,7 +241,10 @@ export function SidebarContent({
             accessibilityRole="button"
             accessibilityLabel={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             hitSlop={8}
-            onPress={onCollapse}
+            onPress={() => {
+              setAccountMenuOpen(false);
+              onCollapse?.();
+            }}
             style={({ pressed }) => [styles.collapseButton, pressed && styles.pressed]}
           >
             <Ionicons
@@ -362,197 +261,184 @@ export function SidebarContent({
         contentContainerStyle={styles.navContent}
         showsVerticalScrollIndicator={false}
       >
+        {!collapsed ? <Text style={styles.primaryLabel}>WORKSPACE</Text> : null}
+        {PRIMARY_NAV_ITEMS.map(renderNavRow)}
+
+        <View style={styles.divider} />
+
+        <ChannelsSection collapsed={collapsed} onNavigate={navigate} />
+
         {!collapsed ? (
-          <View testID="sidebar-recents" style={styles.sectionBlock}>
-            <Text style={styles.sectionLabel}>Recents</Text>
-            {recents.length === 0 ? (
-              <Text style={styles.recentEmpty}>
-                Nothing recent yet. Chats you open will show up here.
-              </Text>
-            ) : (
-              recents.map((chat) => (
-                <Pressable
-                  key={chat.id}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Open chat ${chat.title}`}
-                  accessibilityHint="Long press to rename or delete"
-                  delayLongPress={400}
-                  onLongPress={() => openRecentMenu(chat)}
-                  onPress={() => navigate(chatLink({ c: chat.id }))}
-                  style={({ pressed }) => [styles.recentRow, pressed && styles.pressed]}
-                >
-                  <Text ellipsizeMode="tail" numberOfLines={1} style={styles.recentTitle}>
-                    {chat.title}
-                  </Text>
-                </Pressable>
-              ))
-            )}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Open chat history"
-              onPress={() => navigate('/conversations' as Href)}
-              style={({ pressed }) => [styles.viewAllRow, pressed && styles.pressed]}
-            >
-              <Text style={styles.viewAllLabel}>View all</Text>
-              <Ionicons name="chevron-forward" size={14} color={colors.textFaint} />
-            </Pressable>
-          </View>
-        ) : null}
-
-        <View testID="sidebar-more" style={styles.sectionBlock}>
-          {!collapsed ? <Text style={styles.sectionLabel}>More</Text> : null}
-          {MORE_NAV_ITEMS.map(renderMoreRow)}
-          {renderChannelsRow()}
-        </View>
-
-        {channelsExpanded ? (
-          <ChannelsSection
-            collapsed={collapsed}
-            embedded
-            expanded
-            systemChannelsVisible={developerMode}
-            onNavigate={navigate}
-          />
-        ) : null}
-
-        {!collapsed && variant === 'overlay' && navigation.length > 0 ? (
           <>
             <View style={styles.divider} />
-            <View style={styles.sectionBlock}>
-              <Text style={styles.sectionLabel}>Plugin apps</Text>
-              {navigation.map((entry) => {
-                const activeItem = pathname.startsWith(`/plugin/${entry.pluginId}`);
 
-                return (
+            <View style={styles.sectionBlock}>
+              <Text style={styles.sectionLabel}>Recents</Text>
+              {recents.length === 0 ? (
+                <Text style={styles.recentEmpty}>Your conversations will show up here.</Text>
+              ) : (
+                recents.map((chat) => (
                   <Pressable
-                    key={`${entry.pluginId}:${entry.id}`}
+                    key={chat.id}
                     accessibilityRole="button"
-                    accessibilityState={{ selected: activeItem }}
-                    onPress={() => navigate(entry.path as Href)}
-                    style={({ pressed }) => [
-                      styles.moreRow,
-                      activeItem && styles.rowActive,
-                      pressed && styles.pressed,
-                    ]}
+                    accessibilityLabel={`Open chat ${chat.title}`}
+                    onPress={() => navigate(chatLink({ c: chat.id }))}
+                    style={({ pressed }) => [styles.recentRow, pressed && styles.pressed]}
                   >
-                    <Ionicons
-                      name={navIcon(entry.icon)}
-                      size={18}
-                      color={activeItem ? colors.accent : colors.textMuted}
-                    />
-                    <Text
-                      numberOfLines={1}
-                      style={[styles.moreLabel, activeItem && styles.moreLabelActive]}
-                    >
-                      {entry.label}
+                    <Ionicons name="chatbubble-outline" size={18} color={colors.textMuted} />
+                    <Text numberOfLines={1} style={styles.recentTitle}>
+                      {chat.title}
                     </Text>
                   </Pressable>
-                );
-              })}
+                ))
+              )}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Open chat history"
+                onPress={() => navigate('/conversations' as Href)}
+                style={({ pressed }) => [styles.recentRow, pressed && styles.pressed]}
+              >
+                <Ionicons name="library-outline" size={18} color={colors.textMuted} />
+                <Text style={styles.recentTitle}>All conversations</Text>
+              </Pressable>
             </View>
+
+            {variant === 'overlay' && navigation.length > 0 ? (
+              <>
+                <View style={styles.divider} />
+                <View style={styles.sectionBlock}>
+                  <Text style={styles.sectionLabel}>Plugin apps</Text>
+                  {navigation.map((entry) => {
+                    const activeItem = pathname.startsWith(`/plugin/${entry.pluginId}`);
+
+                    return (
+                      <Pressable
+                        key={`${entry.pluginId}:${entry.id}`}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: activeItem }}
+                        onPress={() => navigate(entry.path as Href)}
+                        style={({ pressed }) => [
+                          styles.navItemCompact,
+                          activeItem && styles.navItemActive,
+                          pressed && styles.pressed,
+                        ]}
+                      >
+                        <Ionicons
+                          name={navIcon(entry.icon)}
+                          size={20}
+                          color={activeItem ? colors.accent : colors.textMuted}
+                        />
+                        <Text
+                          numberOfLines={1}
+                          style={[
+                            styles.navLabel,
+                            styles.navLabelCompact,
+                            activeItem && styles.navLabelActive,
+                          ]}
+                        >
+                          {entry.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </>
+            ) : null}
+
           </>
         ) : null}
       </ScrollView>
 
-      <View
-        testID="sidebar-bottom-bar"
-        style={[
-          styles.bottomBar,
-          { paddingBottom: bottomInset + spacing.md },
-          collapsed && styles.bottomBarRail,
-        ]}
-      >
+      {accountMenuVisible ? (
+        <View style={styles.accountMenu}>
+          <Text style={styles.sectionLabel}>Accounts on this device</Text>
+          {visibleAccounts.map((account) => {
+            const activeAccount = account.id === userId;
+
+            return (
+              <Pressable
+                key={account.id}
+                accessibilityRole="button"
+                accessibilityState={{ selected: activeAccount }}
+                onPress={() => void selectAccount(account.id)}
+                style={({ pressed }) => [styles.accountRow, pressed && styles.pressed]}
+              >
+                <View style={[styles.smallAvatar, activeAccount && styles.smallAvatarActive]}>
+                  <Text style={styles.smallAvatarText}>
+                    {getInitials(account.name) || 'O'}
+                  </Text>
+                </View>
+                <View style={styles.accountText}>
+                  <Text numberOfLines={1} style={styles.accountName}>
+                    {account.name}
+                  </Text>
+                  <Text numberOfLines={1} style={styles.accountEmail}>
+                    {account.email}
+                  </Text>
+                </View>
+                {activeAccount ? (
+                  <Ionicons name="checkmark" size={18} color={colors.accent} />
+                ) : null}
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
+
+      <View style={[styles.bottomBar, collapsed && styles.bottomBarRail]}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Settings"
-          accessibilityState={{ selected: pathname.startsWith('/settings') }}
-          onPress={() => navigate('/settings')}
+          accessibilityLabel={
+            canSwitchAccount && !collapsed ? 'Switch account' : 'Account settings'
+          }
+          accessibilityState={
+            canSwitchAccount && !collapsed ? { expanded: accountMenuVisible } : undefined
+          }
+          onPress={() => {
+            if (collapsed || !canSwitchAccount) {
+              onNavigate('/settings/account' as Href);
+              return;
+            }
+
+            setAccountMenuOpen((value) => !value);
+          }}
           style={({ pressed }) => [
-            styles.roundButton,
-            pathname.startsWith('/settings') && styles.roundButtonActive,
+            styles.bottomUser,
+            collapsed && styles.bottomUserRail,
+            accountMenuVisible && styles.bottomUserActive,
             pressed && styles.pressed,
           ]}
         >
-          <Ionicons
-            name="settings-outline"
-            size={22}
-            color={pathname.startsWith('/settings') ? colors.accent : colors.textMuted}
-          />
+          <View style={styles.avatar}>
+            <Text style={styles.avatarText}>{getInitials(user.name) || 'O'}</Text>
+          </View>
+          {!collapsed ? (
+            <View style={styles.bottomUserText}>
+              <Text numberOfLines={1} style={styles.bottomUserName}>
+                {user.name}
+              </Text>
+              <Text numberOfLines={1} style={styles.bottomUserHint}>
+                {canSwitchAccount ? 'Switch account' : 'Account settings'}
+              </Text>
+            </View>
+          ) : null}
         </Pressable>
 
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="New chat"
+          accessibilityLabel="Start a new chat"
           onPress={() => navigate(chatLink({ n: 1 }))}
           style={({ pressed }) => [
-            styles.roundPrimary,
-            collapsed && styles.roundPrimaryRail,
+            styles.newChat,
+            collapsed && styles.newChatRail,
             pressed && styles.pressed,
           ]}
         >
-          <Ionicons name="add" size={24} color={colors.onInverse} />
+          <Ionicons name="add" size={20} color={colors.onInverse} />
+          {!collapsed ? <Text style={styles.newChatText}>New chat</Text> : null}
         </Pressable>
-      </View>
 
-      <Modal
-        animationType="fade"
-        onRequestClose={() => setRenameTarget(null)}
-        transparent
-        visible={renameTarget !== null}
-      >
-        <KeyboardAvoidingView behavior="padding" style={styles.renameBackdrop}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Close rename dialog"
-            onPress={() => setRenameTarget(null)}
-            style={styles.renameBackdropPress}
-          />
-          <View accessibilityViewIsModal style={styles.renameCard}>
-            <Text accessibilityRole="header" style={styles.renameTitle}>
-              Rename chat
-            </Text>
-            <Text style={styles.renameDescription}>
-              Give this conversation a short, clear name.
-            </Text>
-            <TextInput
-              accessibilityLabel="Chat title"
-              autoFocus
-              maxLength={80}
-              onChangeText={setRenameDraft}
-              onSubmitEditing={() => void saveRename()}
-              returnKeyType="done"
-              style={styles.renameInput}
-              value={renameDraft}
-            />
-            <View style={styles.renameActions}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Cancel rename"
-                onPress={() => setRenameTarget(null)}
-                style={({ pressed }) => [
-                  styles.renameButton,
-                  styles.renameSecondary,
-                  pressed && styles.pressed,
-                ]}
-              >
-                <Text style={styles.renameSecondaryText}>Cancel</Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Save chat title"
-                onPress={() => void saveRename()}
-                style={({ pressed }) => [
-                  styles.renameButton,
-                  styles.renamePrimary,
-                  pressed && styles.pressed,
-                ]}
-              >
-                <Text style={styles.renamePrimaryText}>Save</Text>
-              </Pressable>
-            </View>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
+      </View>
     </View>
   );
 }
@@ -568,7 +454,7 @@ export function AppSidebar() {
   const [progress] = useState(() => new Animated.Value(0));
   const [dragX] = useState(() => new Animated.Value(0));
 
-  const panelWidth = width * 0.82;
+  const panelWidth = Math.min(width * 0.82, 320);
 
   useEffect(() => {
     Animated.timing(progress, {
@@ -706,12 +592,12 @@ export function AppSidebar() {
         pointerEvents={isOpen ? 'auto' : 'none'}
         accessibilityElementsHidden={!isOpen}
         importantForAccessibility={isOpen ? 'auto' : 'no-hide-descendants'}
-        onAccessibilityEscape={close}
         style={[
           styles.panel,
           {
             width: panelWidth,
             paddingTop: insets.top + spacing.md,
+            paddingBottom: Math.max(insets.bottom, spacing.md),
             transform: [{ translateX: panelTranslateX }],
           },
         ]}
@@ -719,8 +605,9 @@ export function AppSidebar() {
       >
         <SidebarContent
           active={isOpen}
-          bottomInset={insets.bottom}
+          onCollapse={close}
           onNavigate={navigate}
+          onAccountSwitched={close}
         />
       </Animated.View>
     </Animated.View>
@@ -785,7 +672,7 @@ const makeStyles = ({ colors }: AppTheme) =>
       alignItems: 'center',
       gap: spacing.sm,
       paddingHorizontal: spacing.xs,
-      paddingBottom: spacing.md,
+      paddingBottom: spacing.sm,
     },
     headerRowRail: {
       flexDirection: 'column',
@@ -796,6 +683,7 @@ const makeStyles = ({ colors }: AppTheme) =>
       flex: 1,
       color: colors.text,
       ...typography.title,
+      letterSpacing: 2,
     },
     collapseButton: {
       width: layout.iconButton,
@@ -811,11 +699,61 @@ const makeStyles = ({ colors }: AppTheme) =>
       flex: 1,
     },
     navContent: {
-      gap: spacing.md,
       paddingBottom: spacing.sm,
+    },
+    primaryLabel: {
+      color: colors.textFaint,
+      ...typography.overline,
+      paddingHorizontal: spacing.sm,
+      marginBottom: spacing.sm,
     },
     sectionBlock: {
       gap: 2,
+    },
+    navItem: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm + 2,
+      minHeight: layout.touchTarget,
+      paddingHorizontal: spacing.sm + 2,
+      borderRadius: radius.md,
+    },
+    navItemCompact: {
+      minHeight: layout.touchTarget,
+      paddingLeft: spacing.lg,
+    },
+    navItemRail: {
+      width: layout.touchTarget + 8,
+      minHeight: layout.touchTarget,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderRadius: radius.md,
+    },
+    navItemActive: {
+      backgroundColor: colors.accentSoft,
+    },
+    navLabel: {
+      flex: 1,
+      color: colors.textMuted,
+      ...typography.body,
+    },
+    navLabelCompact: {
+      ...typography.bodySmall,
+    },
+    navLabelActive: {
+      color: colors.accent,
+      fontWeight: '600',
+    },
+    activeMark: {
+      width: 4,
+      height: 20,
+      borderRadius: 2,
+      backgroundColor: colors.accent,
+    },
+    divider: {
+      height: StyleSheet.hairlineWidth,
+      backgroundColor: colors.border,
+      marginVertical: spacing.sm,
     },
     sectionLabel: {
       color: colors.textMuted,
@@ -824,36 +762,10 @@ const makeStyles = ({ colors }: AppTheme) =>
       paddingHorizontal: spacing.sm + 2,
       marginBottom: spacing.xs,
     },
-    moreRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm + 2,
-      minHeight: layout.touchTarget,
-      paddingHorizontal: spacing.sm + 2,
-      borderRadius: radius.md,
-    },
-    moreLabel: {
-      flex: 1,
-      color: colors.textMuted,
-      ...typography.body,
-    },
-    moreLabelActive: {
-      color: colors.accent,
-      fontWeight: '600',
-    },
-    rowActive: {
-      backgroundColor: colors.accentSoft,
-    },
-    railRow: {
-      width: layout.touchTarget + 8,
-      minHeight: layout.touchTarget,
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderRadius: radius.md,
-    },
     recentRow: {
       flexDirection: 'row',
       alignItems: 'center',
+      gap: spacing.sm,
       minHeight: layout.touchTarget,
       paddingHorizontal: spacing.sm + 2,
       borderRadius: radius.md,
@@ -869,131 +781,115 @@ const makeStyles = ({ colors }: AppTheme) =>
       paddingHorizontal: spacing.sm + 2,
       paddingVertical: spacing.xs,
     },
-    viewAllRow: {
+    accountMenu: {
+      gap: spacing.xs,
+      paddingTop: spacing.sm,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: colors.border,
+    },
+    accountRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: spacing.xs,
+      gap: spacing.sm,
       minHeight: layout.touchTarget,
-      paddingHorizontal: spacing.sm + 2,
+      paddingHorizontal: spacing.sm,
       borderRadius: radius.md,
     },
-    viewAllLabel: {
-      color: colors.textMuted,
+    smallAvatar: {
+      width: 32,
+      height: 32,
+      borderRadius: 16,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.surfaceAlt,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.border,
+    },
+    smallAvatarActive: {
+      backgroundColor: colors.accentSoft,
+      borderColor: colors.accent,
+    },
+    smallAvatarText: {
+      color: colors.text,
+      fontSize: 13,
+      fontWeight: '700',
+    },
+    accountText: {
+      flex: 1,
+      gap: 2,
+    },
+    accountName: {
+      color: colors.text,
       ...typography.bodySmall,
       fontWeight: '600',
     },
-    divider: {
-      height: StyleSheet.hairlineWidth,
-      backgroundColor: colors.border,
-      marginVertical: spacing.sm,
+    accountEmail: {
+      color: colors.textFaint,
+      ...typography.caption,
     },
     bottomBar: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: spacing.md,
+      gap: spacing.xs,
       paddingTop: spacing.sm,
       borderTopWidth: StyleSheet.hairlineWidth,
       borderTopColor: colors.border,
     },
     bottomBarRail: {
-      flexDirection: 'column',
       alignItems: 'center',
-      gap: spacing.sm,
     },
-    roundButton: {
-      width: layout.touchTarget,
-      height: layout.touchTarget,
-      borderRadius: radius.pill,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.surface,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.border,
-    },
-    roundButtonActive: {
-      backgroundColor: colors.accentSoft,
-      borderColor: colors.accent,
-    },
-    roundPrimary: {
-      width: layout.touchTarget,
-      height: layout.touchTarget,
-      borderRadius: radius.pill,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.inverse,
-    },
-    roundPrimaryRail: {
-      marginTop: spacing.xs,
-    },
-    renameBackdrop: {
-      flex: 1,
-      alignItems: 'center',
-      justifyContent: 'center',
-      padding: spacing.lg,
-      backgroundColor: 'rgba(0, 0, 0, 0.55)',
-    },
-    renameBackdropPress: {
-      position: 'absolute',
-      top: 0,
-      right: 0,
-      bottom: 0,
-      left: 0,
-    },
-    renameCard: {
-      width: '100%',
-      maxWidth: 420,
-      gap: spacing.sm,
-      padding: spacing.lg,
-      borderRadius: radius.lg,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.border,
-      backgroundColor: colors.surface,
-    },
-    renameTitle: {
-      color: colors.text,
-      ...typography.section,
-    },
-    renameDescription: {
-      color: colors.textMuted,
-      ...typography.bodySmall,
-    },
-    renameInput: {
-      minHeight: layout.touchTarget,
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.sm,
-      borderRadius: radius.sm,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.border,
-      backgroundColor: colors.surfaceAlt,
-      color: colors.text,
-      ...typography.body,
-    },
-    renameActions: {
+    bottomUser: {
       flexDirection: 'row',
-      justifyContent: 'flex-end',
+      alignItems: 'center',
       gap: spacing.sm,
-      marginTop: spacing.xs,
+      minHeight: layout.touchTarget + 4,
+      paddingHorizontal: spacing.sm,
+      borderRadius: radius.md,
     },
-    renameButton: {
-      minWidth: 88,
-      minHeight: layout.touchTarget,
+    bottomUserRail: {
+      paddingHorizontal: 0,
+    },
+    bottomUserActive: {
+      backgroundColor: colors.accentSoft,
+    },
+    bottomUserText: {
+      flex: 1,
+      gap: 2,
+    },
+    bottomUserName: {
+      color: colors.text,
+      ...typography.bodySmall,
+      fontWeight: '600',
+    },
+    bottomUserHint: {
+      color: colors.textFaint,
+      ...typography.caption,
+    },
+    avatar: {
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+      backgroundColor: colors.accent,
       alignItems: 'center',
       justifyContent: 'center',
+    },
+    avatarText: {
+      color: colors.onInverse,
+      fontSize: 18,
+      fontWeight: '700',
+    },
+    newChat: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: spacing.xs,
+      minHeight: layout.touchTarget,
       borderRadius: radius.pill,
-      paddingHorizontal: spacing.md,
-    },
-    renameSecondary: {
-      backgroundColor: colors.surfaceAlt,
-    },
-    renamePrimary: {
       backgroundColor: colors.inverse,
     },
-    renameSecondaryText: {
-      color: colors.text,
-      ...typography.button,
+    newChatRail: {
+      width: layout.touchTarget,
+      paddingHorizontal: 0,
     },
-    renamePrimaryText: {
+    newChatText: {
       color: colors.onInverse,
       ...typography.button,
     },
