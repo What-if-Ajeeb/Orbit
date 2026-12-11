@@ -267,6 +267,50 @@ function defaultRules(): ToolPolicyRule[] {
       enabled: true,
       sandbox: { deniedPaths: ['/etc', '/system', '/var', '/proc', '/sys'] },
     },
+    {
+      id: 'policy.sandbox.write',
+      name: 'Sandbox file writes',
+      description:
+        'Writing files in the Android sandbox is destructive and requires approval every time.',
+      match: 'exact',
+      pattern: 'sandbox_write_file',
+      decision: 'ask',
+      enabled: true,
+      sandbox: {},
+    },
+    {
+      id: 'policy.sandbox.list',
+      name: 'Sandbox directory listing',
+      description:
+        'Listing the app-private sandbox is read-only; the tool still asks for a path-bound approval.',
+      match: 'exact',
+      pattern: 'sandbox_list_files',
+      decision: 'allow',
+      enabled: true,
+      sandbox: {},
+    },
+    {
+      id: 'policy.sandbox.stat',
+      name: 'Sandbox file stat',
+      description:
+        'Inspecting sandbox metadata is read-only; the tool still asks for a path-bound approval.',
+      match: 'exact',
+      pattern: 'sandbox_stat_file',
+      decision: 'allow',
+      enabled: true,
+      sandbox: {},
+    },
+    {
+      id: 'policy.sandbox.search',
+      name: 'Sandbox text search',
+      description:
+        'Searching sandbox text files is read-only; the tool still asks for a path-bound approval.',
+      match: 'exact',
+      pattern: 'sandbox_search_files',
+      decision: 'allow',
+      enabled: true,
+      sandbox: {},
+    },
     ...GOOGLE_WRITE_TOOLS.map(
       (toolName): ToolPolicyRule => ({
         id: `policy.google.${toolName}`,

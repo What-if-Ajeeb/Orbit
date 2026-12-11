@@ -1,3 +1,6 @@
+import { sha256 } from '@noble/hashes/sha2.js';
+import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
+
 import { getMobileSandboxManager } from '@/engine/sandbox/manager';
 import type {
   SandboxApprovalEvidence,
@@ -30,6 +33,9 @@ const SANDBOX_PERMISSIONS: readonly SandboxPermission[] = [
 const SANDBOX_OPERATIONS = [
   'file.read',
   'file.stat',
+  'file.list',
+  'file.search',
+  'file.write',
   'network.request',
 ] as const;
 
@@ -38,13 +44,13 @@ export const sandboxManifest: PluginManifest = seedPluginManifest({
   name: 'ORBIT Sandbox',
   version: '2.1.0',
   description:
-    'Android-only security policy and permission mediation. It validates manifests, approvals, paths, URLs and request envelopes, and mediates approved, bounded app-private UTF-8 file reads after Rust allows them. It never executes code and is absent on iOS and web.',
+    'Android-only security policy and permission mediation. It validates manifests, approvals, paths, URLs and request envelopes, and mediates approved, bounded app-private UTF-8 file reads, writes, listings, stats and text searches after Rust allows them. It never executes code and is absent on iOS and web.',
   category: 'service',
   icon: 'shield-outline',
   minimumOrbitVersion: '1.0.0',
   platformSupport: ['android'],
   entryPoint: { kind: 'builtin', moduleId: 'orbit-native-sandbox' },
-  permissions: ['ai.invoke', 'files.read', 'sandbox.inspect'],
+  permissions: ['ai.invoke', 'files.read', 'files.write', 'sandbox.inspect'],
   capabilities: ['tools.ai'],
   dependencies: [{ pluginId: 'orbit.core.tools', version: '^1.0.0' }],
   lifecycleHooks: ['onStart', 'onStop', 'onError'],
@@ -239,6 +245,98 @@ const APPROVAL_SCHEMA = {
   required: ['permission', 'resource', 'grantedAt', 'expiresAt'],
   additionalProperties: false,
 };
+
+/** Decision fields every mediated file operation returns on an allow. */
+const FILE_DECISION_PROPERTIES = {
+  decision: { type: 'string', enum: ['allow'] },
+  operation: { type: 'string' },
+  permission: { type: ['string', 'null'] },
+  normalizedResource: { type: ['string', 'null'] },
+  reason: { type: 'string' },
+  reasonCode: { type: 'string' },
+  policyVersion: { type: 'number' },
+  approvalRequestId: { type: ['string', 'null'] },
+  limits: LIMITS_SCHEMA,
+  audit: AUDIT_SCHEMA,
+};
+
+function fileOperationOutputSchema(
+  key: string,
+  properties: Record<string, unknown>,
+  required: string[]
+): Record<string, unknown> {
+  return nativeOutputSchema({
+    [key]: {
+      type: 'object',
+      properties: {
+        ...FILE_DECISION_PROPERTIES,
+        ...properties,
+      },
+      required: [
+        'decision',
+        'operation',
+        'reasonCode',
+        'policyVersion',
+        'audit',
+        ...required,
+      ],
+    },
+  });
+}
+
+const FILE_WRITE_OUTPUT_SCHEMA = fileOperationOutputSchema(
+  'write',
+  {
+    path: { type: ['string', 'null'] },
+    bytesWritten: { type: 'number' },
+  },
+  ['bytesWritten']
+);
+
+const FILE_LIST_OUTPUT_SCHEMA = fileOperationOutputSchema(
+  'list',
+  {
+    path: { type: ['string', 'null'] },
+    entries: { type: 'array', items: { type: 'string' } },
+    count: { type: 'number' },
+    truncated: { type: 'boolean' },
+    maxDepth: { type: 'number' },
+  },
+  ['entries', 'count']
+);
+
+const FILE_STAT_OUTPUT_SCHEMA = fileOperationOutputSchema(
+  'stat',
+  {
+    path: { type: ['string', 'null'] },
+    type: { type: 'string', enum: ['file', 'directory', 'other'] },
+    size: { type: 'number' },
+    modifiedAt: { type: 'number' },
+  },
+  ['type', 'size', 'modifiedAt']
+);
+
+const FILE_SEARCH_OUTPUT_SCHEMA = fileOperationOutputSchema(
+  'search',
+  {
+    path: { type: ['string', 'null'] },
+    matches: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          path: { type: 'string' },
+          line: { type: 'number' },
+          text: { type: 'string' },
+        },
+        required: ['path', 'line', 'text'],
+      },
+    },
+    count: { type: 'number' },
+    truncated: { type: 'boolean' },
+  },
+  ['matches', 'count']
+);
 
 function readRecord(
   args: Record<string, unknown>,
@@ -470,7 +568,7 @@ const validateRequestTool = nativeHostTool('sandbox_validate_request', {
 const authorizeOperationTool = nativeHostTool('sandbox_authorize_operation', {
   name: 'sandbox_authorize_operation',
   description:
-    'Evaluate the fixed policy for file.read, file.stat or network.request and return allow or deny with an audit record. It does not perform the operation.',
+    'Evaluate the fixed policy for file.read, file.stat, file.list, file.search, file.write or network.request and return allow or deny with an audit record. It does not perform the operation.',
   parameters: objectSchema(
     {
       manifest: { type: 'object' },
@@ -563,6 +661,252 @@ const readFileTool = nativeHostTool('sandbox_read_file', {
   },
 });
 
+async function requireNormalizedSandboxPath(
+  manager: ReturnType<typeof getMobileSandboxManager>,
+  requestedPath: string
+): Promise<string> {
+  const pathReport = await manager.validatePath(requestedPath);
+
+  if (!pathReport.ok || !pathReport.normalizedPath) {
+    throw new Error(
+      pathReport.errors.join(' ') || 'The sandbox path is invalid.'
+    );
+  }
+
+  return pathReport.normalizedPath;
+}
+
+function grantedSandboxPermissions(
+  permissions: readonly string[] | undefined
+): SandboxPermission[] {
+  return (permissions ?? []).filter((permission): permission is SandboxPermission =>
+    (SANDBOX_PERMISSIONS as readonly string[]).includes(permission)
+  );
+}
+
+const writeFileTool = nativeHostTool('sandbox_write_file', {
+  name: 'sandbox_write_file',
+  description:
+    'Write bounded UTF-8 text to a file in the app-private sandbox directory after a fresh approval bound to the exact path and content hash and a Rust allow. Android only; it never executes code or accepts absolute paths.',
+  permissions: ['files.write'],
+  parameters: objectSchema(
+    {
+      path: { type: 'string' },
+      content: { type: 'string' },
+    },
+    ['path', 'content']
+  ),
+  outputSchema: FILE_WRITE_OUTPUT_SCHEMA,
+  async execute(args, context) {
+    const requestedPath = readString(args, 'path', {
+      required: true,
+      maxLength: 1_024,
+    })!;
+    const content = args.content;
+
+    if (typeof content !== 'string') {
+      throw new Error('content must be a string.');
+    }
+
+    const manager = getMobileSandboxManager();
+    const description = await manager.initialize();
+    const contentBytes = utf8ToBytes(content);
+    const maxFileBytes = description.limits?.maxFileBytes;
+
+    if (maxFileBytes !== undefined && contentBytes.length > maxFileBytes) {
+      throw new Error(
+        `The content is ${contentBytes.length} bytes; the limit is ${maxFileBytes}.`
+      );
+    }
+
+    const targetPath = await requireNormalizedSandboxPath(manager, requestedPath);
+    // The approval is bound to the exact bytes: Kotlin re-hashes the content
+    // before storing it and refuses anything the user did not approve.
+    const contentHash = bytesToHex(sha256(contentBytes));
+    const approval = await manager.requestOperationApproval({
+      pluginId: SANDBOX_PLUGIN_ID,
+      pluginName: 'ORBIT Sandbox',
+      trustLevel: 'official',
+      permission: 'files.write',
+      resource: `${targetPath}#${contentHash}`,
+      reason:
+        'Write UTF-8 text to a file in the app-private sandbox directory. The approval is bound to this exact path and content hash.',
+    });
+
+    const result = await manager.writeFile({
+      pluginId: SANDBOX_PLUGIN_ID,
+      manifest: sandboxPolicyManifest,
+      path: targetPath,
+      content,
+      contentHash,
+      grantedPermissions: grantedSandboxPermissions(context.grantedPermissions),
+      approval,
+    });
+
+    return { write: result };
+  },
+});
+
+const listFilesTool = nativeHostTool('sandbox_list_files', {
+  name: 'sandbox_list_files',
+  description:
+    'List entries of a directory in the app-private sandbox directory after a fresh, path-bound user approval and Rust allow. Android only; symlinks and anything outside the sandbox root are never listed.',
+  permissions: ['files.read'],
+  parameters: objectSchema(
+    {
+      path: { type: 'string' },
+      maxDepth: { type: 'number' },
+    },
+    ['path']
+  ),
+  outputSchema: FILE_LIST_OUTPUT_SCHEMA,
+  async execute(args, context) {
+    const requestedPath = readString(args, 'path', {
+      required: true,
+      maxLength: 1_024,
+    })!;
+    const maxDepth = readNumber(args, 'maxDepth', { min: 1 });
+
+    if (maxDepth !== undefined && !Number.isInteger(maxDepth)) {
+      throw new Error('maxDepth must be an integer.');
+    }
+
+    const manager = getMobileSandboxManager();
+    const description = await manager.initialize();
+    const depthLimit = description.limits?.maxFileListDepth;
+
+    if (maxDepth !== undefined && depthLimit !== undefined && maxDepth > depthLimit) {
+      throw new Error(`maxDepth must be between 1 and ${depthLimit}.`);
+    }
+
+    const targetPath = await requireNormalizedSandboxPath(manager, requestedPath);
+    const approval = await manager.requestOperationApproval({
+      pluginId: SANDBOX_PLUGIN_ID,
+      pluginName: 'ORBIT Sandbox',
+      trustLevel: 'official',
+      permission: 'files.read',
+      resource: targetPath,
+      reason: 'List a directory in the app-private sandbox directory.',
+    });
+
+    const result = await manager.listFiles({
+      pluginId: SANDBOX_PLUGIN_ID,
+      manifest: sandboxPolicyManifest,
+      path: targetPath,
+      ...(maxDepth !== undefined ? { maxDepth } : {}),
+      grantedPermissions: grantedSandboxPermissions(context.grantedPermissions),
+      approval,
+    });
+
+    return { list: result };
+  },
+});
+
+const statFileTool = nativeHostTool('sandbox_stat_file', {
+  name: 'sandbox_stat_file',
+  description:
+    'Inspect type, size and modification time of one path in the app-private sandbox directory after a fresh, path-bound user approval and Rust allow. Android only; it returns relative metadata and no absolute path.',
+  permissions: ['files.read'],
+  parameters: objectSchema({ path: { type: 'string' } }, ['path']),
+  outputSchema: FILE_STAT_OUTPUT_SCHEMA,
+  async execute(args, context) {
+    const requestedPath = readString(args, 'path', {
+      required: true,
+      maxLength: 1_024,
+    })!;
+    const manager = getMobileSandboxManager();
+    await manager.initialize();
+    const targetPath = await requireNormalizedSandboxPath(manager, requestedPath);
+    const approval = await manager.requestOperationApproval({
+      pluginId: SANDBOX_PLUGIN_ID,
+      pluginName: 'ORBIT Sandbox',
+      trustLevel: 'official',
+      permission: 'files.read',
+      resource: targetPath,
+      reason: 'Inspect a path in the app-private sandbox directory.',
+    });
+
+    const result = await manager.statFile({
+      pluginId: SANDBOX_PLUGIN_ID,
+      manifest: sandboxPolicyManifest,
+      path: targetPath,
+      grantedPermissions: grantedSandboxPermissions(context.grantedPermissions),
+      approval,
+    });
+
+    return { stat: result };
+  },
+});
+
+const searchFilesTool = nativeHostTool('sandbox_search_files', {
+  name: 'sandbox_search_files',
+  description:
+    'Search UTF-8 text files under a directory in the app-private sandbox directory after a fresh, path-bound user approval and Rust allow. Android only; results are bounded and binary or oversized files are skipped.',
+  permissions: ['files.read'],
+  parameters: objectSchema(
+    {
+      path: { type: 'string' },
+      query: { type: 'string' },
+      maxResults: { type: 'number' },
+    },
+    ['path', 'query']
+  ),
+  outputSchema: FILE_SEARCH_OUTPUT_SCHEMA,
+  async execute(args, context) {
+    const requestedPath = readString(args, 'path', {
+      required: true,
+      maxLength: 1_024,
+    })!;
+    const query = readString(args, 'query', {
+      required: true,
+      maxLength: 1_000,
+      trim: false,
+    })!;
+    const maxResults = readNumber(args, 'maxResults', { min: 1 });
+
+    if (maxResults !== undefined && !Number.isInteger(maxResults)) {
+      throw new Error('maxResults must be an integer.');
+    }
+
+    const manager = getMobileSandboxManager();
+    const description = await manager.initialize();
+    const queryLimit = description.limits?.maxFileSearchQueryChars;
+    const resultLimit = description.limits?.maxFileSearchResults;
+
+    if (queryLimit !== undefined && [...query].length > queryLimit) {
+      throw new Error(
+        `The query is ${[...query].length} characters; the limit is ${queryLimit}.`
+      );
+    }
+
+    if (maxResults !== undefined && resultLimit !== undefined && maxResults > resultLimit) {
+      throw new Error(`maxResults must be between 1 and ${resultLimit}.`);
+    }
+
+    const targetPath = await requireNormalizedSandboxPath(manager, requestedPath);
+    const approval = await manager.requestOperationApproval({
+      pluginId: SANDBOX_PLUGIN_ID,
+      pluginName: 'ORBIT Sandbox',
+      trustLevel: 'official',
+      permission: 'files.read',
+      resource: targetPath,
+      reason: 'Search text files in the app-private sandbox directory.',
+    });
+
+    const result = await manager.searchFiles({
+      pluginId: SANDBOX_PLUGIN_ID,
+      manifest: sandboxPolicyManifest,
+      path: targetPath,
+      query,
+      ...(maxResults !== undefined ? { maxResults } : {}),
+      grantedPermissions: grantedSandboxPermissions(context.grantedPermissions),
+      approval,
+    });
+
+    return { search: result };
+  },
+});
+
 export const sandboxImplementation: PluginImplementation = {
   hooks: {
     onStart() {
@@ -584,5 +928,9 @@ export const sandboxImplementation: PluginImplementation = {
     void sdk.tools.register(validateRequestTool);
     void sdk.tools.register(authorizeOperationTool);
     void sdk.tools.register(readFileTool);
+    void sdk.tools.register(writeFileTool);
+    void sdk.tools.register(listFilesTool);
+    void sdk.tools.register(statFileTool);
+    void sdk.tools.register(searchFilesTool);
   },
 };

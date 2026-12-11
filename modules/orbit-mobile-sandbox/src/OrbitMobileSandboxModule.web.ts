@@ -37,6 +37,22 @@ class OrbitMobileSandboxModule extends NativeModule<{}> {
     return Promise.reject(this.unavailable());
   }
 
+  writeFile(): Promise<string> {
+    return Promise.reject(this.unavailable());
+  }
+
+  listFiles(): Promise<string> {
+    return Promise.reject(this.unavailable());
+  }
+
+  statFile(): Promise<string> {
+    return Promise.reject(this.unavailable());
+  }
+
+  searchFiles(): Promise<string> {
+    return Promise.reject(this.unavailable());
+  }
+
   shutdown(): Promise<string> {
     return Promise.reject(this.unavailable());
   }

@@ -19,7 +19,7 @@ const TOOLSET_RULES: { id: string; label: string; pattern: RegExp }[] = [
   { id: 'plugins', label: 'Plugins and onboarding', pattern: /^orbit_plugin_|^plugin__/ },
   { id: 'skills', label: 'Declarative skills', pattern: /^skill_/ },
   { id: 'artifacts', label: 'Artifacts', pattern: /^artifact_/ },
-  { id: 'files', label: 'Files and sandbox reads', pattern: /^fs__|^sandbox_read_file|^read_file|^search_files/ },
+  { id: 'files', label: 'Files and sandbox reads', pattern: /^fs__|^sandbox_(?:read|write|list|stat|search)_files?|^read_file|^search_files/ },
 ];
 
 export function buildToolsets(input: {

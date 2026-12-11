@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { NATIVE_PLUGIN_MANIFESTS, SANDBOX_PLUGIN_ID } from '@/engine/plugins/native/index';
 import { createNativeHarness } from '@/engine/plugins/__tests__/native-harness';
+import { createTestDatabase } from '@/testing/node-sqlite';
 
 vi.mock('expo-crypto', () => ({ randomUUID: () => 'uuid-native-test' }));
 vi.mock('@/engine/safety/trash', () => ({
@@ -77,6 +78,10 @@ const mocks = vi.hoisted(() => ({
   authorizeOperation: vi.fn(),
   requestOperationApproval: vi.fn(),
   readFile: vi.fn(),
+  writeFile: vi.fn(),
+  listFiles: vi.fn(),
+  statFile: vi.fn(),
+  searchFiles: vi.fn(),
 }));
 
 vi.mock('@/engine/sandbox/manager', () => ({
@@ -91,6 +96,10 @@ vi.mock('@/engine/sandbox/manager', () => ({
     authorizeOperation: mocks.authorizeOperation,
     requestOperationApproval: mocks.requestOperationApproval,
     readFile: mocks.readFile,
+    writeFile: mocks.writeFile,
+    listFiles: mocks.listFiles,
+    statFile: mocks.statFile,
+    searchFiles: mocks.searchFiles,
     onAudit: () => () => undefined,
   }),
 }));
@@ -129,8 +138,12 @@ const audit = {
   policyVersion: 2,
 };
 
+/** SHA-256 of "hello", lowercase hex, as the host computes it. */
+const CONTENT_HASH =
+  '2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824';
+
 describe('ORBIT Sandbox native plugin', () => {
-  it('is Android-only and declares read-only sandbox inspection', () => {
+  it('is Android-only and declares its sandbox permissions', () => {
     const manifest = NATIVE_PLUGIN_MANIFESTS.find(
       (entry) => entry.pluginId === SANDBOX_PLUGIN_ID
     )!;
@@ -139,6 +152,7 @@ describe('ORBIT Sandbox native plugin', () => {
     expect(manifest.permissions).toEqual([
       'ai.invoke',
       'files.read',
+      'files.write',
       'sandbox.inspect',
     ]);
     expect(manifest.version).toBe('2.1.0');
@@ -412,5 +426,236 @@ describe('ORBIT Sandbox native plugin', () => {
     expect(result.error).toContain('path_traversal');
     expect(mocks.requestOperationApproval).not.toHaveBeenCalled();
     expect(mocks.readFile).not.toHaveBeenCalled();
+  });
+
+  it('writes content bound to the exact path and SHA-256 approval', async () => {
+    const { harness } = await enableSandbox();
+    const db = createTestDatabase();
+    mocks.requestOperationApproval.mockClear();
+    mocks.writeFile.mockClear();
+    mocks.initialize.mockResolvedValue({ limits: { maxFileBytes: 262_144 } });
+    mocks.validatePath.mockResolvedValue({
+      ok: true,
+      normalizedPath: 'orbit/notes/today.txt',
+      errors: [],
+      policyVersion: 2,
+      audit,
+    });
+    const approval = {
+      permission: 'files.write',
+      resource: `orbit/notes/today.txt#${CONTENT_HASH}`,
+      grantedAt: 1,
+      expiresAt: 2,
+      requestId: 'sandbox-approval-write',
+    };
+    mocks.requestOperationApproval.mockResolvedValue(approval);
+    mocks.writeFile.mockResolvedValue({
+      decision: 'allow',
+      operation: 'file.write',
+      permission: 'files.write',
+      normalizedResource: 'orbit/notes/today.txt',
+      path: 'orbit/notes/today.txt',
+      bytesWritten: 5,
+      reason: 'Permission, approval and path policy allowed the write.',
+      reasonCode: 'allowed',
+      policyVersion: 2,
+      limits: {},
+      audit: { ...audit, operation: 'file.write' },
+    });
+
+    try {
+      const tool = harness.toolHost.tools.get(
+        'plugin__orbit_builtin_sandbox__sandbox_write_file'
+      );
+      const result = JSON.parse(
+        (
+          await tool!.execute(
+            { db, userId: 7 },
+            { path: './orbit//notes/today.txt', content: 'hello' }
+          )
+        ).content
+      );
+
+      expect(result).toMatchObject({
+        ok: true,
+        write: { decision: 'allow', bytesWritten: 5 },
+      });
+      expect(mocks.requestOperationApproval).toHaveBeenCalledWith(
+        expect.objectContaining({
+          pluginId: SANDBOX_PLUGIN_ID,
+          permission: 'files.write',
+          resource: `orbit/notes/today.txt#${CONTENT_HASH}`,
+        })
+      );
+      expect(mocks.writeFile).toHaveBeenCalledWith(
+        expect.objectContaining({
+          path: 'orbit/notes/today.txt',
+          content: 'hello',
+          contentHash: CONTENT_HASH,
+          approval,
+          grantedPermissions: expect.arrayContaining(['files.write']),
+        })
+      );
+    } finally {
+      db.close();
+    }
+  });
+
+  it('lists, stats and searches only after separate path-bound approvals', async () => {
+    const { harness } = await enableSandbox();
+    const db = createTestDatabase();
+    mocks.requestOperationApproval.mockClear();
+    mocks.listFiles.mockClear();
+    mocks.statFile.mockClear();
+    mocks.searchFiles.mockClear();
+    mocks.initialize.mockResolvedValue({
+      limits: {
+        maxFileListDepth: 8,
+        maxFileSearchResults: 100,
+        maxFileSearchQueryChars: 200,
+      },
+    });
+    mocks.validatePath.mockResolvedValue({
+      ok: true,
+      normalizedPath: 'orbit/notes',
+      errors: [],
+      policyVersion: 2,
+      audit,
+    });
+    mocks.requestOperationApproval.mockResolvedValue({
+      permission: 'files.read',
+      resource: 'orbit/notes',
+      grantedAt: 1,
+      expiresAt: 2,
+      requestId: 'sandbox-approval-read',
+    });
+    mocks.listFiles.mockResolvedValue({
+      decision: 'allow',
+      operation: 'file.list',
+      permission: 'files.read',
+      normalizedResource: 'orbit/notes',
+      path: 'orbit/notes',
+      entries: ['orbit/notes/today.txt'],
+      count: 1,
+      truncated: false,
+      maxDepth: 2,
+      reason: 'Permission, approval and path policy allowed the listing.',
+      reasonCode: 'allowed',
+      policyVersion: 2,
+      limits: {},
+      audit: { ...audit, operation: 'file.list' },
+    });
+    mocks.statFile.mockResolvedValue({
+      decision: 'allow',
+      operation: 'file.stat',
+      permission: 'files.read',
+      normalizedResource: 'orbit/notes',
+      path: 'orbit/notes',
+      type: 'directory',
+      size: 0,
+      modifiedAt: 1,
+      reason: 'Permission, approval and path policy allowed the stat.',
+      reasonCode: 'allowed',
+      policyVersion: 2,
+      limits: {},
+      audit: { ...audit, operation: 'file.stat' },
+    });
+    mocks.searchFiles.mockResolvedValue({
+      decision: 'allow',
+      operation: 'file.search',
+      permission: 'files.read',
+      normalizedResource: 'orbit/notes',
+      path: 'orbit/notes',
+      matches: [{ path: 'orbit/notes/today.txt', line: 1, text: 'todo' }],
+      count: 1,
+      truncated: false,
+      reason: 'Permission, approval and path policy allowed the search.',
+      reasonCode: 'allowed',
+      policyVersion: 2,
+      limits: {},
+      audit: { ...audit, operation: 'file.search' },
+    });
+
+    try {
+      const host = harness.toolHost.tools;
+      const list = host.get('plugin__orbit_builtin_sandbox__sandbox_list_files');
+      const stat = host.get('plugin__orbit_builtin_sandbox__sandbox_stat_file');
+      const search = host.get('plugin__orbit_builtin_sandbox__sandbox_search_files');
+
+      const listed = JSON.parse(
+        (
+          await list!.execute({ db, userId: 7 }, { path: './orbit//notes', maxDepth: 2 })
+        ).content
+      );
+      const statted = JSON.parse(
+        (await stat!.execute({ db, userId: 7 }, { path: './orbit//notes' })).content
+      );
+      const searched = JSON.parse(
+        (
+          await search!.execute(
+            { db, userId: 7 },
+            { path: './orbit//notes', query: 'todo', maxResults: 5 }
+          )
+        ).content
+      );
+
+      expect(listed).toMatchObject({ ok: true, list: { count: 1 } });
+      expect(statted).toMatchObject({ ok: true, stat: { type: 'directory' } });
+      expect(searched).toMatchObject({ ok: true, search: { count: 1 } });
+      expect(mocks.listFiles).toHaveBeenCalledWith(
+        expect.objectContaining({ path: 'orbit/notes', maxDepth: 2 })
+      );
+      expect(mocks.statFile).toHaveBeenCalledWith(
+        expect.objectContaining({ path: 'orbit/notes' })
+      );
+      expect(mocks.searchFiles).toHaveBeenCalledWith(
+        expect.objectContaining({ path: 'orbit/notes', query: 'todo', maxResults: 5 })
+      );
+      expect(mocks.requestOperationApproval).toHaveBeenCalledTimes(3);
+      expect(mocks.requestOperationApproval).toHaveBeenCalledWith(
+        expect.objectContaining({
+          permission: 'files.read',
+          resource: 'orbit/notes',
+        })
+      );
+    } finally {
+      db.close();
+    }
+  });
+
+  it('rejects an unsafe write path before asking for approval', async () => {
+    const { harness } = await enableSandbox();
+    const db = createTestDatabase();
+    mocks.requestOperationApproval.mockClear();
+    mocks.writeFile.mockClear();
+    mocks.initialize.mockResolvedValue({ limits: { maxFileBytes: 262_144 } });
+    mocks.validatePath.mockResolvedValue({
+      ok: false,
+      normalizedPath: null,
+      errors: ['path_traversal: Path traversal segments are not allowed.'],
+      policyVersion: 2,
+      audit: { ...audit, decision: 'deny', operation: 'path.validate' },
+    });
+
+    try {
+      const tool = harness.toolHost.tools.get(
+        'plugin__orbit_builtin_sandbox__sandbox_write_file'
+      );
+      const result = JSON.parse(
+        (
+          await tool!.execute(
+            { db, userId: 7 },
+            { path: '../secret.txt', content: 'hello' }
+          )
+        ).content
+      );
+
+      expect(result).toMatchObject({ ok: false });
+      expect(result.error).toContain('path_traversal');
+      expect(mocks.requestOperationApproval).not.toHaveBeenCalled();
+      expect(mocks.writeFile).not.toHaveBeenCalled();
+    } finally {
+      db.close();
+    }
   });
 });

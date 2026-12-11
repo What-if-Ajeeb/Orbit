@@ -33,6 +33,18 @@ const transport: SandboxTransport = {
   async readFile(): Promise<string> {
     return unavailable();
   },
+  async writeFile(): Promise<string> {
+    return unavailable();
+  },
+  async listFiles(): Promise<string> {
+    return unavailable();
+  },
+  async statFile(): Promise<string> {
+    return unavailable();
+  },
+  async searchFiles(): Promise<string> {
+    return unavailable();
+  },
   async shutdown(): Promise<string> {
     return unavailable();
   },
