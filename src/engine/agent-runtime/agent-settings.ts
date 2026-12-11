@@ -79,6 +79,13 @@ export const DEFAULT_ALLOWED_TOOLS = [
   'channels_status',
   // Owner-gated raw peek (tool itself enforces ownership); last resort reads.
   'channel_peek',
+  // Local, read-only content scans. They never return raw secrets and have no
+  // side effect, so a new agent can always inspect untrusted input safely.
+  'untrusted_content_check',
+  'sensitive_check',
+  // Asking one structured question is the only way to surface a Needs-input
+  // card; it reads and writes nothing.
+  'ask_user',
 ];
 
 function clampText(value: unknown, max: number): string {
