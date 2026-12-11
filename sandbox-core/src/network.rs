@@ -957,7 +957,14 @@ pub(crate) fn validate_network_value(url: &str, policy: &Policy) -> Result<Strin
         String::with_capacity(scheme.len() + "://".len() + host.len() + port_len + path_and_query.len());
     normalized.push_str(&scheme);
     normalized.push_str("://");
-    normalized.push_str(&host);
+    if host.contains(':') {
+        // IPv6 literals must keep their brackets inside a URL authority.
+        normalized.push('[');
+        normalized.push_str(&host);
+        normalized.push(']');
+    } else {
+        normalized.push_str(&host);
+    }
     if let Some(port) = port {
         normalized.push(':');
         normalized.push_str(port);
@@ -977,6 +984,20 @@ mod tests {
             url: Some(url.to_owned()),
             ..ResourceRequest::default()
         }
+    }
+
+    #[test]
+    fn ipv6_literals_keep_their_brackets_when_normalized() {
+        let policy = crate::default_policy();
+        let normalized = validate_network_value("https://[2606:4700:4700::1111]/path", &policy)
+            .expect("a public IPv6 literal is allowed");
+        assert_eq!(normalized, "https://[2606:4700:4700::1111]/path");
+    }
+
+    #[test]
+    fn private_ipv6_literals_are_denied() {
+        let policy = crate::default_policy();
+        assert!(validate_network_value("https://[::1]/", &policy).is_err());
     }
 
     fn manifest(allowlist: &[&str]) -> Value {
