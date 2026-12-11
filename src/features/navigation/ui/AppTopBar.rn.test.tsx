@@ -4,6 +4,7 @@ import { act, fireEvent, render, type ReactTestInstance } from '@testing-library
 
 import { AccountSheet } from './AccountSheet';
 import { AppTopBar } from './AppTopBar';
+import { findTextWithoutFontFamily, flattenStyle } from '@/testing/typography-walk';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 jest.setTimeout(30_000);
@@ -90,6 +91,50 @@ describe('AppTopBar', () => {
     expect(onLogoPress).toHaveBeenCalled();
     expect(onAccount).toHaveBeenCalled();
     expect(view.getByText('AK')).toBeTruthy();
+  });
+
+  it('keeps the bar edge-to-edge with equal 16dp padding and 44dp round controls', async () => {
+    const view = await render(
+      <AppTopBar
+        variant="root"
+        onMenu={jest.fn()}
+        onAccount={jest.fn()}
+        initials="AK"
+        context={{ title: '2 need you', subtitle: 'Tap to review', state: 'needs' }}
+      />
+    );
+
+    expect(flattenStyle(view.getByTestId('app-top-bar').props.style)).toMatchObject({
+      paddingHorizontal: 16,
+    });
+    expect(flattenStyle(view.getByLabelText('Open menu').props.style)).toMatchObject({
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+    });
+    expect(flattenStyle(view.getByLabelText('Account').props.style)).toMatchObject({
+      width: 44,
+      height: 44,
+    });
+    expect(flattenStyle(view.getByTestId('app-top-bar-avatar').props.style)).toMatchObject({
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+    });
+  });
+
+  it('renders every text with an explicit font family', async () => {
+    const view = await render(
+      <AppTopBar
+        variant="root"
+        onMenu={jest.fn()}
+        onAccount={jest.fn()}
+        initials="AK"
+        context={{ title: '2 need you', subtitle: 'Tap to review', state: 'needs' }}
+      />
+    );
+
+    expect(findTextWithoutFontFamily(view.toJSON())).toEqual([]);
   });
 
   it('detail variant shows the status as text and announces running work', async () => {

@@ -87,6 +87,27 @@ export function toneForStatus(status: AgentTaskStatus): TaskTone {
   return TASK_GROUP_META[groupForStatus(status)].tone;
 }
 
+export type TaskPriorityCounts = {
+  needsInput: number;
+  readyForReview: number;
+};
+
+/**
+ * One-line priority wording shared by the top-bar pill and header counts.
+ * Needs input outranks work that is merely ready to read.
+ */
+export function priorityWording({ needsInput, readyForReview }: TaskPriorityCounts): string {
+  if (needsInput > 0) {
+    return `${needsInput} need you`;
+  }
+
+  if (readyForReview > 0) {
+    return `${readyForReview} ready to review`;
+  }
+
+  return 'Orbit - Ready';
+}
+
 function stringField(value: unknown, limit = 180): string | null {
   if (typeof value !== 'string') {
     return null;
@@ -94,6 +115,46 @@ function stringField(value: unknown, limit = 180): string | null {
 
   const trimmed = value.trim();
   return trimmed ? trimmed.slice(0, limit) : null;
+}
+
+/**
+ * First sentence of free text, collapsed to one line and capped so it fits a
+ * task row. The full text belongs to the task detail / activity log.
+ */
+export function firstSentence(value: string, limit = 80): string {
+  const text = value.replace(/\s+/g, ' ').trim();
+
+  if (!text) {
+    return '';
+  }
+
+  const end = text.search(/[.!?](?:\s|$)/);
+  const sentence = end === -1 ? text : text.slice(0, end + 1);
+
+  return sentence.length > limit ? `${sentence.slice(0, limit - 1).trimEnd()}…` : sentence;
+}
+
+const RESULT_TEXT_KEYS = ['reply', 'summary', 'text', 'message'] as const;
+
+/** What the agent produced, never the verifier's internal reasoning. */
+function resultSummary(task: AgentTask): string | null {
+  if (!task.result) {
+    return null;
+  }
+
+  for (const key of RESULT_TEXT_KEYS) {
+    const value = task.result[key];
+
+    if (typeof value === 'string') {
+      const sentence = firstSentence(value);
+
+      if (sentence) {
+        return sentence;
+      }
+    }
+  }
+
+  return null;
 }
 
 /** Descriptions are derived from real task fields; no sample copy is invented. */
@@ -112,13 +173,14 @@ export function describeAgentTask(task: AgentTask): string {
     case 'paused':
       return 'Paused. Open the conversation to resume this task.';
     case 'needs_review':
-      return stringField(task.verification?.reason, 240) ?? 'Review the result before it is finalized.';
+      // Verifier text is internal: the row shows what the agent produced.
+      return resultSummary(task) ?? 'Ready to read';
     case 'running':
       return `Working in the ${task.phase} phase · attempt ${task.attempts}.`;
     case 'queued':
       return 'Queued and waiting for an available worker.';
     case 'completed':
-      return stringField(task.verification?.reason, 240) ?? 'Finished without additional notes.';
+      return resultSummary(task) ?? 'Finished without additional notes.';
     case 'failed':
       return error ?? 'The task failed. Open it for details.';
     case 'cancelled':

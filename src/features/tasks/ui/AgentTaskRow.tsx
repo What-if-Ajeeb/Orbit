@@ -1,9 +1,16 @@
-import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, View } from 'react-native';
 
+import { AppText } from '@/shared/ui/AppText';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { useEntrance, usePressScale, usePulse } from '@/shared/hooks/useMotion';
 import type { AgentTask } from '@/engine/agent-runtime/types';
-import { describeAgentTask, statusLabel, toneForStatus, type TaskTone } from '@/engine/tasks/task-workspace';
+import {
+  canUserCompleteTask,
+  describeAgentTask,
+  statusLabel,
+  toneForStatus,
+  type TaskTone,
+} from '@/engine/tasks/task-workspace';
 import { spacing } from '@/shared/theme/theme';
 
 type Props = {
@@ -12,6 +19,11 @@ type Props = {
   /** Position within its group; used only to stagger the first entrance. */
   index?: number;
   onPress: () => void;
+  /**
+   * Wires the checkbox for work that reached review. Omit it where the row is
+   * read-only (the indicator then stays a dot).
+   */
+  onResolve?: (task: AgentTask) => void;
 };
 
 const LIVE_STATUSES = new Set(['running', 'awaiting_approval', 'needs_review']);
@@ -29,12 +41,13 @@ function toneColor(colors: AppTheme['colors'], tone: TaskTone): string {
   }
 }
 
-export function AgentTaskRow({ task, selected = false, index = 0, onPress }: Props) {
+export function AgentTaskRow({ task, selected = false, index = 0, onPress, onResolve }: Props) {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
   const tone = toneForStatus(task.status);
   const label = statusLabel(task.status);
   const description = describeAgentTask(task);
+  const canResolve = onResolve != null && canUserCompleteTask(task.status);
   const entrance = useEntrance({
     delay: Math.min(index, 6) * 26,
     offsetY: 5,
@@ -45,21 +58,20 @@ export function AgentTaskRow({ task, selected = false, index = 0, onPress }: Pro
 
   return (
     <Animated.View style={entrance}>
-      <Animated.View style={press.animatedStyle}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`${task.title}, ${label}. ${description}`}
-          accessibilityState={{ selected }}
-          onPress={onPress}
-          onPressIn={press.onPressIn}
-          onPressOut={press.onPressOut}
-          style={({ pressed }) => [
-            styles.row,
-            selected && styles.rowSelected,
-            pressed && styles.pressed,
-          ]}
-        >
-          {/* Status is announced by the text line; the dot is decorative. */}
+      <View style={[styles.row, selected && styles.rowSelected]}>
+        {canResolve ? (
+          <Pressable
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: false }}
+            accessibilityLabel={`Mark ${task.title} resolved`}
+            accessibilityHint="Moves the task to resolved. You can undo it."
+            onPress={() => onResolve?.(task)}
+            style={({ pressed }) => [styles.checkbox, pressed && styles.pressed]}
+          >
+            <View style={[styles.checkboxBox, { borderColor: toneColor(colors, tone) }]} />
+          </Pressable>
+        ) : (
+          // Status is announced by the text line; the dot is decorative.
           <View
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
@@ -74,18 +86,28 @@ export function AgentTaskRow({ task, selected = false, index = 0, onPress }: Pro
               />
             </View>
           </View>
+        )}
 
-          <View style={styles.body}>
-            <Text numberOfLines={1} style={styles.title}>
-              {task.title}
-            </Text>
-            <Text numberOfLines={2} style={styles.statusLine}>
-              <Text style={{ color: toneColor(colors, tone) }}>{label}</Text>
-              {` · ${description}`}
-            </Text>
-          </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${task.title}, ${label}. ${description}`}
+          accessibilityState={{ selected }}
+          onPress={onPress}
+          onPressIn={press.onPressIn}
+          onPressOut={press.onPressOut}
+          style={({ pressed }) => [styles.body, pressed && styles.pressed]}
+        >
+          <AppText numberOfLines={1} variant="body" style={styles.title}>
+            {task.title}
+          </AppText>
+          <AppText numberOfLines={2} variant="caption" tone="muted" style={styles.statusLine}>
+            <AppText variant="caption" style={{ color: toneColor(colors, tone) }}>
+              {label}
+            </AppText>
+            {` - ${description}`}
+          </AppText>
         </Pressable>
-      </Animated.View>
+      </View>
     </Animated.View>
   );
 }
@@ -110,9 +132,25 @@ const makeStyles = ({ colors }: AppTheme) =>
     pressed: {
       opacity: 0.72,
     },
+    checkbox: {
+      // One clear 44dp touch target around a 22dp box.
+      width: 44,
+      height: 44,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    checkboxBox: {
+      width: 22,
+      height: 22,
+      borderRadius: 6,
+      borderWidth: 1.5,
+      backgroundColor: colors.surface,
+    },
     dotWrap: {
-      // 22dp visual + hitSlop-free layout; the row itself is the touch target.
-      paddingHorizontal: 2,
+      width: 44,
+      height: 44,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
     dot: {
       width: 22,
@@ -130,16 +168,13 @@ const makeStyles = ({ colors }: AppTheme) =>
     body: {
       flex: 1,
       gap: 3,
+      paddingVertical: 2,
     },
     title: {
       color: colors.text,
-      fontSize: 15,
       fontWeight: '600',
-      lineHeight: 20,
     },
     statusLine: {
       color: colors.textMuted,
-      fontSize: 12,
-      lineHeight: 17,
     },
   });

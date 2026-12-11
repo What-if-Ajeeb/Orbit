@@ -1,14 +1,15 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState } from 'react';
-import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AppText } from '@/shared/ui/AppText';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { Brand } from '@/shared/ui/Brand';
 import { usePulse } from '@/shared/hooks/useMotion';
 import { useReducedMotion } from '@/shared/hooks/useReducedMotion';
 import { withAlpha } from '@/shared/utils/color';
-import { typography } from '@/shared/theme/theme';
+import { spacing } from '@/shared/theme/theme';
 
 /** Base row height, without the safe-area inset or vertical padding. */
 export const APP_TOP_BAR_BASE_HEIGHT = 52;
@@ -106,6 +107,7 @@ export function AppTopBar(props: AppTopBarProps) {
 
   return (
     <View
+      testID="app-top-bar"
       style={[
         styles.bar,
         { paddingTop: insets.top + 6 },
@@ -130,11 +132,7 @@ export function AppTopBar(props: AppTopBarProps) {
             accessibilityLabel="Orbit home"
             hitSlop={4}
             onPress={props.onLogoPress}
-            style={({ pressed }) => [
-              styles.pill,
-              elevated && styles.pillCompact,
-              pressed && styles.pressed,
-            ]}
+            style={({ pressed }) => [styles.pill, pressed && styles.pressed]}
           >
             <Animated.View
               style={[
@@ -153,15 +151,15 @@ export function AppTopBar(props: AppTopBarProps) {
               ) : null}
             </Animated.View>
             <View style={styles.pillMeta}>
-              <Text numberOfLines={1} style={styles.pillTitle}>
+              <AppText numberOfLines={1} variant="caption" style={styles.pillTitle}>
                 {props.context?.title ?? 'Orbit'}
-              </Text>
+              </AppText>
               {props.context?.subtitle ? (
                 <View style={styles.pillSubRow}>
                   <View style={[styles.stateDot, { backgroundColor: stateColor }]} />
-                  <Text numberOfLines={1} style={styles.pillSub}>
+                  <AppText numberOfLines={1} variant="caption" style={styles.pillSub}>
                     {props.context.subtitle}
-                  </Text>
+                  </AppText>
                 </View>
               ) : null}
             </View>
@@ -174,8 +172,10 @@ export function AppTopBar(props: AppTopBarProps) {
             onPress={props.onAccount}
             style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
           >
-            <View style={styles.avatar}>
-              <Text style={styles.avatarText}>{props.initials || 'O'}</Text>
+            <View testID="app-top-bar-avatar" style={styles.avatar}>
+              <AppText variant="caption" style={styles.avatarText}>
+                {props.initials || 'O'}
+              </AppText>
             </View>
           </Pressable>
         </>
@@ -198,9 +198,9 @@ export function AppTopBar(props: AppTopBarProps) {
             onPress={props.onOpenDetails}
             style={({ pressed }) => [styles.titlePill, pressed && styles.pressed]}
           >
-            <Text numberOfLines={1} style={styles.title}>
+            <AppText numberOfLines={1} variant="bodySmall" style={styles.title}>
               {props.title}
-            </Text>
+            </AppText>
             {props.statusLabel ? (
               <View style={styles.statusRow}>
                 <View
@@ -208,9 +208,9 @@ export function AppTopBar(props: AppTopBarProps) {
                   importantForAccessibility="no-hide-descendants"
                   style={[styles.statusDot, { backgroundColor: props.statusColor ?? colors.textMuted }]}
                 />
-                <Text numberOfLines={1} style={styles.statusText}>
+                <AppText numberOfLines={1} variant="caption" style={styles.statusText}>
                   {props.statusLabel}
-                </Text>
+                </AppText>
               </View>
             ) : null}
           </Pressable>
@@ -243,10 +243,8 @@ const makeStyles = ({ colors }: AppTheme) =>
       justifyContent: 'space-between',
       gap: 6,
       minHeight: APP_TOP_BAR_BASE_HEIGHT,
-      paddingHorizontal: 8,
+      paddingHorizontal: spacing.md,
       paddingBottom: 6,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: 'transparent',
       backgroundColor: 'transparent',
     },
     barFloating: {
@@ -260,6 +258,7 @@ const makeStyles = ({ colors }: AppTheme) =>
     barElevated: {
       // Translucent so content reads through while scrolling (no blur dependency).
       backgroundColor: withAlpha(colors.background, 0.92),
+      borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: colors.border,
     },
     iconButton: {
@@ -268,9 +267,6 @@ const makeStyles = ({ colors }: AppTheme) =>
       borderRadius: 22,
       alignItems: 'center',
       justifyContent: 'center',
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.border,
-      backgroundColor: colors.surface,
     },
     pill: {
       flex: 1,
@@ -279,12 +275,9 @@ const makeStyles = ({ colors }: AppTheme) =>
       alignItems: 'center',
       gap: 9,
       minHeight: 44,
-      paddingHorizontal: 12,
+      paddingHorizontal: 4,
       paddingVertical: 5,
       borderRadius: 22,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.border,
-      backgroundColor: colors.surface,
     },
     emblem: {
       width: 26,
@@ -308,9 +301,6 @@ const makeStyles = ({ colors }: AppTheme) =>
       justifyContent: 'center',
       backgroundColor: colors.surface,
     },
-    pillCompact: {
-      minHeight: 40,
-    },
     pillSubRow: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -326,12 +316,10 @@ const makeStyles = ({ colors }: AppTheme) =>
       minWidth: 0,
     },
     pillTitle: {
-      ...typography.caption,
       color: colors.text,
       fontWeight: '600',
     },
     pillSub: {
-      ...typography.caption,
       fontSize: 10,
       color: colors.textMuted,
     },
@@ -346,7 +334,6 @@ const makeStyles = ({ colors }: AppTheme) =>
       paddingVertical: 5,
     },
     title: {
-      ...typography.bodySmall,
       color: colors.text,
       fontWeight: '600',
     },
@@ -361,19 +348,17 @@ const makeStyles = ({ colors }: AppTheme) =>
       borderRadius: 3,
     },
     statusText: {
-      ...typography.caption,
       color: colors.textMuted,
     },
     avatar: {
-      width: 34,
-      height: 34,
-      borderRadius: 17,
+      width: 44,
+      height: 44,
+      borderRadius: 22,
       alignItems: 'center',
       justifyContent: 'center',
       backgroundColor: colors.accent,
     },
     avatarText: {
-      ...typography.caption,
       color: colors.onInverse,
       fontWeight: '700',
     },
