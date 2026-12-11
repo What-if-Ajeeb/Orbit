@@ -162,6 +162,35 @@ describe('Slack permission classification', () => {
   });
 });
 
+describe('sandbox file tool classification', () => {
+  it('classifies the mediated write as a fresh file write', () => {
+    const action = classifyArgs(
+      'plugin__orbit_builtin_sandbox__sandbox_write_file',
+      { path: 'orbit/note.txt', content: 'hello' }
+    );
+
+    expect(action.category).toBe('file_write');
+    expect(action.risk).toBe('medium');
+    expect(action.freshConfirmation).toBe(true);
+    expect(action.allowAlways).toBe(false);
+    expect(action.metadata).toMatchObject({ sandbox: true, operation: 'file.write' });
+  });
+
+  it('classifies list, stat and search as sandbox file reads', () => {
+    for (const toolName of [
+      'sandbox_list_files',
+      'sandbox_stat_file',
+      'sandbox_search_files',
+    ]) {
+      const action = classifyArgs(toolName, { path: 'orbit/notes', query: 'todo' });
+
+      expect(action.category).toBe('file_read');
+      expect(action.risk).toBe('low');
+      expect(action.metadata).toMatchObject({ sandbox: true });
+    }
+  });
+});
+
 function classifyArgs(toolName: string, args: Record<string, unknown>) {
   return classifyToolAction({
     toolName,

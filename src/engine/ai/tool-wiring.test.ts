@@ -62,6 +62,12 @@ const INTENTIONALLY_NOT_DEFAULT = new Set([
   'file_trash',
   'file_restore',
   'file_undo_last',
+  // Sandbox file operations are opt-in: the write is destructive and every
+  // operation is mediated by its own fresh, resource-bound approval.
+  'sandbox_write_file',
+  'sandbox_list_files',
+  'sandbox_stat_file',
+  'sandbox_search_files',
   // Privileged: needs a paired desktop or an explicit grant.
   'computer_execute',
   // Escalation primitives the model reaches for last, never by default.

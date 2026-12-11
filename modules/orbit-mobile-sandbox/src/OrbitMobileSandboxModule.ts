@@ -9,6 +9,10 @@ declare class OrbitMobileSandboxModule extends NativeModule<{}> {
   validateRequest(requestJson: string): Promise<string>;
   authorizeOperation(requestJson: string): Promise<string>;
   readFile(requestJson: string): Promise<string>;
+  writeFile(requestJson: string): Promise<string>;
+  listFiles(requestJson: string): Promise<string>;
+  statFile(requestJson: string): Promise<string>;
+  searchFiles(requestJson: string): Promise<string>;
   shutdown(): Promise<string>;
 }
 
@@ -44,6 +48,10 @@ function createUnavailableStub(): OrbitMobileSandboxModule {
     validateRequest: async (requestJson: string) => unavailableResponse(requestJson),
     authorizeOperation: async (requestJson: string) => unavailableResponse(requestJson),
     readFile: async (requestJson: string) => unavailableResponse(requestJson),
+    writeFile: async (requestJson: string) => unavailableResponse(requestJson),
+    listFiles: async (requestJson: string) => unavailableResponse(requestJson),
+    statFile: async (requestJson: string) => unavailableResponse(requestJson),
+    searchFiles: async (requestJson: string) => unavailableResponse(requestJson),
     shutdown: async () => unavailableResponse(),
   };
 

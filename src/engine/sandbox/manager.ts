@@ -11,8 +11,16 @@ import {
   type SandboxApprovalEvidence,
   type SandboxAuditRecord,
   type SandboxAuthorizeRequest,
+  type SandboxFileListRequest,
+  type SandboxFileListResult,
   type SandboxFileReadRequest,
   type SandboxFileReadResult,
+  type SandboxFileSearchRequest,
+  type SandboxFileSearchResult,
+  type SandboxFileStatRequest,
+  type SandboxFileStatResult,
+  type SandboxFileWriteRequest,
+  type SandboxFileWriteResult,
   type SandboxManifest,
   type SandboxNetworkReport,
   type SandboxOperationDecision,
@@ -430,6 +438,53 @@ export class MobileSandboxManager {
   }
 
   /**
+   * Runs one mediated file operation: opens a bounded session, forwards the
+   * exact request envelope, records the native audit decision and turns a
+   * denial into a structured error. The caller has already bound the approval
+   * to the normalized resource (a write to `<path>#<sha256>`).
+   */
+  private async mediateFileOperation<T extends SandboxOperationDecision>(
+    operation: 'file.write' | 'file.list' | 'file.stat' | 'file.search',
+    pluginId: string,
+    call: () => Promise<string>,
+    denialMessage: string
+  ): Promise<T> {
+    const session = this.startSession(pluginId, operation);
+
+    try {
+      const result = await this.run(async () => {
+        const parsed = parseResponse<T>(await call());
+        this.notePolicyVersion(parsed.policyVersion);
+        return parsed;
+      });
+      this.finishSession(
+        session.id,
+        result.decision === 'allow' ? 'allowed' : 'denied',
+        result.reasonCode,
+        result.audit
+      );
+      this.emitAudit(result.audit);
+
+      if (result.decision !== 'allow') {
+        throw new SandboxOperationDeniedError(
+          result.reasonCode,
+          result.reason || denialMessage,
+          result.audit
+        );
+      }
+
+      return result;
+    } catch (error) {
+      if (error instanceof SandboxOperationDeniedError) {
+        throw error;
+      }
+
+      this.finishSession(session.id, 'failed', 'bridge_failure');
+      throw error;
+    }
+  }
+
+  /**
    * Mediates a bounded file read. Rust decides; Kotlin performs the read only
    * after an allow and re-checks canonical containment, symlinks and size.
    */
@@ -469,6 +524,50 @@ export class MobileSandboxManager {
       this.finishSession(session.id, 'failed', 'bridge_failure');
       throw error;
     }
+  }
+
+  /**
+   * Mediates a bounded file write. The approval must be bound to
+   * `<normalizedPath>#<contentHash>`; Kotlin re-hashes the content and refuses
+   * to store bytes the user did not approve.
+   */
+  async writeFile(request: SandboxFileWriteRequest): Promise<SandboxFileWriteResult> {
+    return this.mediateFileOperation(
+      'file.write',
+      request.pluginId,
+      () => this.transport.writeFile(JSON.stringify(request)),
+      'Sandbox denied the file write.'
+    );
+  }
+
+  /** Mediates a bounded directory listing inside the app-private sandbox. */
+  async listFiles(request: SandboxFileListRequest): Promise<SandboxFileListResult> {
+    return this.mediateFileOperation(
+      'file.list',
+      request.pluginId,
+      () => this.transport.listFiles(JSON.stringify(request)),
+      'Sandbox denied the directory listing.'
+    );
+  }
+
+  /** Mediates metadata inspection of one sandbox path. */
+  async statFile(request: SandboxFileStatRequest): Promise<SandboxFileStatResult> {
+    return this.mediateFileOperation(
+      'file.stat',
+      request.pluginId,
+      () => this.transport.statFile(JSON.stringify(request)),
+      'Sandbox denied the file stat.'
+    );
+  }
+
+  /** Mediates a bounded text search inside the app-private sandbox. */
+  async searchFiles(request: SandboxFileSearchRequest): Promise<SandboxFileSearchResult> {
+    return this.mediateFileOperation(
+      'file.search',
+      request.pluginId,
+      () => this.transport.searchFiles(JSON.stringify(request)),
+      'Sandbox denied the file search.'
+    );
   }
 
   /** Unbinds the isolated service and clears host-side session state. */

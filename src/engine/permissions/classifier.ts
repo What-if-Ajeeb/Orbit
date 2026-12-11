@@ -63,6 +63,12 @@ const GOOGLE_WRITE_TOOLS = new Set([
 
 const SLACK_READ_TOOLS = new Set(['slack_channels_list']);
 
+/**
+ * The sandbox's reviewed file tools. `sandbox_read_file` keeps its existing
+ * generic file-read classification; only the newer operations are matched here.
+ */
+const SANDBOX_FILE_TOOL_PATTERN = /sandbox_(write|list|stat|search)_files?$/;
+
 const COMMAND_TOOL_PATTERN =
   /(?:^|_)(?:command|terminal|shell|exec|execute|run)(?:$|_)/i;
 
@@ -588,6 +594,41 @@ export function classifyToolAction(input: ClassifyInput): ClassifiedPermissionAc
         reason: critical.reason,
         fingerprint,
       },
+    });
+  }
+
+  const sandboxFileOperation = SANDBOX_FILE_TOOL_PATTERN.exec(name);
+
+  if (sandboxFileOperation) {
+    const operation = sandboxFileOperation[1];
+    const writing = operation === 'write';
+    const scope = `sandbox:${operation}:${input.projectId}:${path || 'sandbox'}`;
+
+    return makeAction(input, {
+      category: writing ? 'file_write' : 'file_read',
+      risk: writing ? 'medium' : 'low',
+      title: writing
+        ? `Allow ${input.agent.name} to write a sandbox file?`
+        : `Allow ${input.agent.name} to inspect sandbox files?`,
+      summary:
+        'This stays inside ORBIT’s app-private sandbox directory. Every operation needs a fresh approval bound to the exact path, and a write is bound to the exact content hash too.',
+      actions: [
+        writing ? 'Write approved UTF-8 text' : `Run ${display}`,
+        path ? `Target: ${path}` : 'Target: app-private sandbox',
+        ...summarizeArguments(args, 2),
+      ],
+      target: {
+        kind: 'file',
+        label: path || 'App-private sandbox',
+        detail: input.projectLabel,
+      },
+      reason:
+        'The agent needs a mediated sandbox file operation; Rust and the Android layer enforce containment, symlink and size limits.',
+      scopeKey: scope,
+      resourceKey: scope,
+      narrowable: Boolean(path),
+      freshConfirmation: writing,
+      metadata: { sandbox: true, operation: `file.${operation}`, localOnly: true },
     });
   }
 

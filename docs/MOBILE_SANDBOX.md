@@ -30,30 +30,36 @@ The canonical design is [`ORBIT_SANDBOX_CORE.md`](ORBIT_SANDBOX_CORE.md).
 | Kotlin Android layer | Enforces the platform boundary after Rust allows | Decide policy |
 | Approved operation | Returns allowed/denied result and a hash-only audit record | Execute guest code |
 
-## Approved file read
+## Approved file operations
 
-`sandbox_read_file` is the only production operation that touches a resource. It
-is exposed by the reviewed `orbit.builtin.sandbox` plugin and requires:
+The mediated file operations are exposed by the reviewed
+`orbit.builtin.sandbox` plugin: reads (`sandbox_read_file`), writes
+(`sandbox_write_file`), listings (`sandbox_list_files`), metadata
+(`sandbox_stat_file`) and bounded text search (`sandbox_search_files`). Every
+operation requires:
 
-1. A `files.read` grant and an active `ai.invoke` grant.
-2. A fresh approval bound to the exact normalized resource.
-3. A Rust `allow` decision for `file.read`.
-4. A Kotlin bounded read from the app-private `filesDir` only:
+1. A `files.read` or `files.write` grant and an active `ai.invoke` grant.
+2. A fresh approval bound to the exact normalized resource. A write approval is
+   bound to `<path>#<sha256(content)>`, so a grant for one payload cannot
+   authorize another.
+3. A Rust `allow` decision for `file.read`, `file.list`, `file.stat`,
+   `file.search` or `file.write`.
+4. A Kotlin bounded operation from the app-private `filesDir` only:
    - canonical containment;
    - no symlinks;
-   - regular file only;
-   - at most 256 KiB;
-   - valid UTF-8 text.
+   - regular files only, with writes atomically staged, fsynced and renamed;
+   - at most 256 KiB, valid UTF-8 text for reads and writes;
+   - bounded walk depth and result counts for listings and searches.
 5. A `sandbox_operation` audit record in `plugin_permission_audit`.
 
-Invalid paths are rejected before the approval prompt. An approval for one path
-cannot be replayed for another path or URL. Every unavailable, malformed,
-expired, disconnected or timed-out boundary fails closed.
+Invalid paths are rejected before the approval prompt. An approval for one
+path cannot be replayed for another path, URL or payload. Every unavailable,
+malformed, expired, disconnected or timed-out boundary fails closed.
 
 ## Active tools
 
 `orbit.builtin.sandbox` exposes read-only policy inspection plus the reviewed
-read operation:
+file operations:
 
 - `sandbox_policy`
 - `sandbox_validate_manifest`
@@ -63,7 +69,12 @@ read operation:
 - `sandbox_validate_request`
 - `sandbox_authorize_operation`
 - `sandbox_read_file`
+- `sandbox_write_file`
+- `sandbox_list_files`
+- `sandbox_stat_file`
+- `sandbox_search_files`
 
-`files.write`, arbitrary network transport and guest-code execution are not
-exposed. The isolated service has no network API and no Android file access; only
-the app-process Kotlin boundary performs the bounded read after Rust allows it.
+Arbitrary network transport and guest-code execution are not exposed. The
+isolated service has no network API and no Android file access; only the
+app-process Kotlin boundary performs the bounded file operation after Rust
+allows it.

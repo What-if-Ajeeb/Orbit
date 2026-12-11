@@ -122,8 +122,75 @@ function makeTransport(overrides: Partial<SandboxTransport> = {}): SandboxTransp
         audit,
       });
     },
+    async writeFile() {
+      return response('9', {
+        decision: 'allow',
+        operation: 'file.write',
+        permission: 'files.write',
+        normalizedResource: 'orbit/note.txt',
+        path: 'orbit/note.txt',
+        bytesWritten: 5,
+        reason: 'Policy allowed the write.',
+        reasonCode: 'allowed',
+        policyVersion: 2,
+        limits: description.limits,
+        audit: { ...audit, operation: 'file.write', permission: 'files.write', bytes: 5 },
+      });
+    },
+    async listFiles() {
+      return response('10', {
+        decision: 'allow',
+        operation: 'file.list',
+        permission: 'files.read',
+        normalizedResource: 'orbit',
+        path: 'orbit',
+        entries: ['orbit/note.txt'],
+        count: 1,
+        truncated: false,
+        maxDepth: 1,
+        reason: 'Policy allowed the listing.',
+        reasonCode: 'allowed',
+        policyVersion: 2,
+        limits: description.limits,
+        audit: { ...audit, operation: 'file.list' },
+      });
+    },
+    async statFile() {
+      return response('11', {
+        decision: 'allow',
+        operation: 'file.stat',
+        permission: 'files.read',
+        normalizedResource: 'orbit/note.txt',
+        path: 'orbit/note.txt',
+        type: 'file',
+        size: 5,
+        modifiedAt: 1_700_000_000_000,
+        reason: 'Policy allowed the stat.',
+        reasonCode: 'allowed',
+        policyVersion: 2,
+        limits: description.limits,
+        audit: { ...audit, operation: 'file.stat' },
+      });
+    },
+    async searchFiles() {
+      return response('12', {
+        decision: 'allow',
+        operation: 'file.search',
+        permission: 'files.read',
+        normalizedResource: 'orbit',
+        path: 'orbit',
+        matches: [{ path: 'orbit/note.txt', line: 1, text: 'hello' }],
+        count: 1,
+        truncated: false,
+        reason: 'Policy allowed the search.',
+        reasonCode: 'allowed',
+        policyVersion: 2,
+        limits: description.limits,
+        audit: { ...audit, operation: 'file.search' },
+      });
+    },
     async shutdown() {
-      return response('9', { shutdown: true });
+      return response('13', { shutdown: true });
     },
     ...overrides,
   };
@@ -290,6 +357,95 @@ describe('MobileSandboxManager', () => {
       reasonCode: 'bridge_failure',
       finishedAt: 5000,
     });
+  });
+
+  it('mediates a write through the exact approval-bound request', async () => {
+    const transport = makeTransport();
+    const writeFile = vi.spyOn(transport, 'writeFile');
+    const manager = new MobileSandboxManager({ transport, now: () => 2_000 });
+    const approval = {
+      permission: 'files.write',
+      resource: `orbit/note.txt#${'a'.repeat(64)}`,
+      grantedAt: 2_000,
+      expiresAt: 302_000,
+      requestId: 'sandbox-approval-2000-uuid-1',
+    } as const;
+
+    const result = await manager.writeFile({
+      pluginId: 'local.reader',
+      manifest,
+      path: 'orbit/note.txt',
+      content: 'hello',
+      contentHash: 'a'.repeat(64),
+      grantedPermissions: ['files.write'],
+      approval,
+    });
+
+    expect(result.bytesWritten).toBe(5);
+    expect(JSON.parse(writeFile.mock.calls[0][0])).toMatchObject({
+      pluginId: 'local.reader',
+      path: 'orbit/note.txt',
+      content: 'hello',
+      contentHash: 'a'.repeat(64),
+      approval,
+    });
+    expect(manager.getSnapshot().sessions[0]).toMatchObject({
+      operation: 'file.write',
+      status: 'allowed',
+    });
+  });
+
+  it('throws a structured error when Rust denies list, stat or search', async () => {
+    const denied = (operation: string) =>
+      response('deny', {
+        decision: 'deny',
+        operation,
+        permission: 'files.read',
+        normalizedResource: null,
+        reason: 'A fresh user approval is required for files.read.',
+        reasonCode: 'approval_required',
+        policyVersion: 2,
+        limits: description.limits,
+        audit: { ...audit, decision: 'deny', reasonCode: 'approval_required' },
+      });
+    const transport = makeTransport({
+      async listFiles() {
+        return denied('file.list');
+      },
+      async statFile() {
+        return denied('file.stat');
+      },
+      async searchFiles() {
+        return denied('file.search');
+      },
+    });
+    const manager = new MobileSandboxManager({ transport });
+
+    await expect(
+      manager.listFiles({
+        pluginId: 'local.reader',
+        manifest,
+        path: 'orbit',
+        grantedPermissions: ['files.read'],
+      })
+    ).rejects.toBeInstanceOf(SandboxOperationDeniedError);
+    await expect(
+      manager.statFile({
+        pluginId: 'local.reader',
+        manifest,
+        path: 'orbit/note.txt',
+        grantedPermissions: ['files.read'],
+      })
+    ).rejects.toBeInstanceOf(SandboxOperationDeniedError);
+    await expect(
+      manager.searchFiles({
+        pluginId: 'local.reader',
+        manifest,
+        path: 'orbit',
+        query: 'hello',
+        grantedPermissions: ['files.read'],
+      })
+    ).rejects.toBeInstanceOf(SandboxOperationDeniedError);
   });
 
   it('caches the immutable policy description and limits', async () => {

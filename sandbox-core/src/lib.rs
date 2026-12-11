@@ -11,6 +11,7 @@
 
 mod audit;
 mod ffi;
+mod file;
 mod limits;
 mod manifest;
 mod network;
@@ -19,6 +20,7 @@ mod policy;
 mod request;
 
 pub(crate) use audit::*;
+pub(crate) use file::*;
 pub(crate) use limits::*;
 pub(crate) use manifest::*;
 pub(crate) use network::*;

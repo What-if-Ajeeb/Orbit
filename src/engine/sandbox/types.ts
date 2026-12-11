@@ -16,6 +16,8 @@ export type SandboxPermission =
 export type SandboxOperation =
   | 'file.read'
   | 'file.stat'
+  | 'file.list'
+  | 'file.search'
   | 'file.write'
   | 'file.delete'
   | 'network.request';
@@ -44,6 +46,12 @@ export type SandboxLimits = {
   maxNetworkUrlBytes: number;
   maxRequestFields: number;
   approvalTtlSeconds: number;
+  /** Deepest directory walk a `file.list` may request. */
+  maxFileListDepth?: number;
+  /** Most entries a `file.search` may request. */
+  maxFileSearchResults?: number;
+  /** Longest `file.search` query, in Unicode scalar values. */
+  maxFileSearchQueryChars?: number;
 };
 
 export type SandboxAuditRecord = {
@@ -163,6 +171,77 @@ export type SandboxFileReadResult = SandboxOperationDecision & {
   bytesRead?: number;
 };
 
+export type SandboxFileWriteRequest = {
+  pluginId: string;
+  manifest: SandboxManifest;
+  path: string;
+  content: string;
+  /** SHA-256 of the UTF-8 content, computed by the trusted host. */
+  contentHash: string;
+  grantedPermissions: SandboxPermission[];
+  approval?: SandboxApprovalEvidence | null;
+};
+
+export type SandboxFileWriteResult = SandboxOperationDecision & {
+  path?: string | null;
+  bytesWritten?: number;
+};
+
+export type SandboxFileListRequest = {
+  pluginId: string;
+  manifest: SandboxManifest;
+  path: string;
+  maxDepth?: number;
+  grantedPermissions: SandboxPermission[];
+  approval?: SandboxApprovalEvidence | null;
+};
+
+export type SandboxFileListResult = SandboxOperationDecision & {
+  path?: string | null;
+  entries?: string[];
+  count?: number;
+  truncated?: boolean;
+  maxDepth?: number;
+};
+
+export type SandboxFileStatRequest = {
+  pluginId: string;
+  manifest: SandboxManifest;
+  path: string;
+  grantedPermissions: SandboxPermission[];
+  approval?: SandboxApprovalEvidence | null;
+};
+
+export type SandboxFileStatResult = SandboxOperationDecision & {
+  path?: string | null;
+  type?: 'file' | 'directory' | 'other';
+  size?: number;
+  modifiedAt?: number;
+};
+
+export type SandboxFileSearchMatch = {
+  path: string;
+  line: number;
+  text: string;
+};
+
+export type SandboxFileSearchRequest = {
+  pluginId: string;
+  manifest: SandboxManifest;
+  path: string;
+  query: string;
+  maxResults?: number;
+  grantedPermissions: SandboxPermission[];
+  approval?: SandboxApprovalEvidence | null;
+};
+
+export type SandboxFileSearchResult = SandboxOperationDecision & {
+  path?: string | null;
+  matches?: SandboxFileSearchMatch[];
+  count?: number;
+  truncated?: boolean;
+};
+
 export type SandboxRequestValidation = {
   method: string;
   envelopeBytes: number;
@@ -179,6 +258,10 @@ export type SandboxTransport = {
   validateRequest(requestJson: string): Promise<string>;
   authorizeOperation(requestJson: string): Promise<string>;
   readFile(requestJson: string): Promise<string>;
+  writeFile(requestJson: string): Promise<string>;
+  listFiles(requestJson: string): Promise<string>;
+  statFile(requestJson: string): Promise<string>;
+  searchFiles(requestJson: string): Promise<string>;
   shutdown(): Promise<string>;
 };
 
