@@ -311,6 +311,17 @@ function defaultRules(): ToolPolicyRule[] {
       enabled: true,
       sandbox: {},
     },
+    {
+      id: 'policy.sandbox.fetch',
+      name: 'Sandbox network fetch',
+      description:
+        'Fetching a URL leaves the device and requires approval every time, bound to the exact URL and body hash.',
+      match: 'exact',
+      pattern: 'sandbox_fetch_url',
+      decision: 'ask',
+      enabled: true,
+      sandbox: { allowNetwork: true },
+    },
     ...GOOGLE_WRITE_TOOLS.map(
       (toolName): ToolPolicyRule => ({
         id: `policy.google.${toolName}`,

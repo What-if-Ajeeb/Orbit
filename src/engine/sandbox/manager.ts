@@ -5,6 +5,9 @@ import type { PluginPermission, PluginTrustLevel } from '@/engine/plugins/types'
 
 import nativeTransport from '@/engine/sandbox/native';
 import {
+  SANDBOX_FORBIDDEN_NETWORK_HEADERS,
+  SANDBOX_NETWORK_BODYLESS_METHODS,
+  SANDBOX_NETWORK_METHODS,
   SandboxApprovalDeniedError,
   SandboxBridgeError,
   SandboxOperationDeniedError,
@@ -22,6 +25,9 @@ import {
   type SandboxFileWriteRequest,
   type SandboxFileWriteResult,
   type SandboxManifest,
+  type SandboxNetworkFetchRequest,
+  type SandboxNetworkFetchResult,
+  type SandboxNetworkMethod,
   type SandboxNetworkReport,
   type SandboxOperationDecision,
   type SandboxPathReport,
@@ -112,6 +118,86 @@ function copyValidationReport(report: SandboxValidationReport): SandboxValidatio
     errors: [...report.errors],
     audit: { ...report.audit },
   };
+}
+
+/**
+ * SHA-256 of a request body as lowercase hex, computed by the trusted host. The
+ * plugin never hashes its own payload: Rust compares the approval resource with
+ * `<url>#<bodyHash>`, and the Kotlin boundary re-hashes the bytes it sends.
+ */
+export async function hashSandboxRequestBody(body: string): Promise<string> {
+  return Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, body);
+}
+
+/** Host of an already-normalized URL, matching the Rust core's parser. */
+function normalizedUrlHost(url: string): string | null {
+  const separator = url.indexOf('://');
+
+  if (separator < 0) {
+    return null;
+  }
+
+  const rest = url.slice(separator + 3);
+  const authorityEnd = rest.search(/[/?#]/);
+  const authority = authorityEnd < 0 ? rest : rest.slice(0, authorityEnd);
+
+  if (!authority) {
+    return null;
+  }
+
+  if (authority.startsWith('[')) {
+    const closing = authority.indexOf(']');
+    return closing > 1 ? authority.slice(1, closing) : null;
+  }
+
+  const colon = authority.lastIndexOf(':');
+
+  if (colon > 0 && /^\d+$/.test(authority.slice(colon + 1))) {
+    return authority.slice(0, colon);
+  }
+
+  return authority;
+}
+
+/**
+ * Pins the mediated fetch to the exact host the user approved. The manifest
+ * allowlist is the only host gate (the Rust policy allowlist defaults to `*`),
+ * so it is derived from the already-normalized URL instead of being wider than
+ * the approval. Redirects to another host fail the allowlist before a socket
+ * opens.
+ */
+function manifestForNetworkFetch(
+  manifest: SandboxManifest,
+  normalizedUrl: string
+): SandboxManifest {
+  // A caller-declared allowlist is never widened; only a manifest with no
+  // network allowlist gets the exact approved host.
+  if (Array.isArray(manifest.networkAllowlist)) {
+    return manifest;
+  }
+
+  const host = normalizedUrlHost(normalizedUrl);
+
+  return { ...manifest, networkAllowlist: host ? [host] : [] };
+}
+
+function isBodylessMethod(method: string): boolean {
+  return (SANDBOX_NETWORK_BODYLESS_METHODS as readonly string[]).includes(method);
+}
+
+function assertNoCredentialHeaders(headers: Record<string, string>): void {
+  for (const name of Object.keys(headers)) {
+    if (
+      (SANDBOX_FORBIDDEN_NETWORK_HEADERS as readonly string[]).includes(
+        name.toLowerCase()
+      )
+    ) {
+      throw new SandboxOperationDeniedError(
+        'header_not_allowed',
+        `The ${name} header cannot be supplied by a plugin.`
+      );
+    }
+  }
 }
 
 /**
@@ -568,6 +654,151 @@ export class MobileSandboxManager {
       () => this.transport.searchFiles(JSON.stringify(request)),
       'Sandbox denied the file search.'
     );
+  }
+
+  /**
+   * Normalizes the target and binds the approval before the fetch.
+   *
+   * GET/HEAD approvals cover the normalized URL. Every body-carrying method
+   * covers `<url>#<sha256(body)>`, with the digest computed here, by the
+   * trusted host, from the exact UTF-8 bytes that will be sent.
+   */
+  private async prepareNetworkFetch(request: SandboxNetworkFetchRequest): Promise<{
+    envelope: Record<string, unknown>;
+  }> {
+    const report = await this.validateNetwork(request.url);
+
+    if (!report.ok || !report.normalizedUrl) {
+      throw new SandboxOperationDeniedError(
+        'invalid_url',
+        report.errors.join(' ') || 'The sandbox URL is invalid.',
+        report.audit
+      );
+    }
+
+    const url = report.normalizedUrl;
+    const method = (request.method ?? 'GET').trim().toUpperCase();
+
+    if (!(SANDBOX_NETWORK_METHODS as readonly string[]).includes(method)) {
+      throw new SandboxOperationDeniedError(
+        'invalid_method',
+        `Unsupported network method: ${method}.`
+      );
+    }
+
+    const body = request.body;
+
+    if (body !== undefined && isBodylessMethod(method)) {
+      throw new SandboxOperationDeniedError(
+        'body_not_allowed',
+        `${method} requests must not carry a body.`
+      );
+    }
+
+    if (body === undefined && !isBodylessMethod(method)) {
+      throw new SandboxOperationDeniedError(
+        'body_required',
+        `${method} requires a request body so the approval can bind its hash.`
+      );
+    }
+
+    const bodyHash = body !== undefined ? await hashSandboxRequestBody(body) : null;
+    const approvalResource = bodyHash ? `${url}#${bodyHash}` : url;
+
+    if (request.headers) {
+      assertNoCredentialHeaders(request.headers);
+    }
+
+    let approval = request.approval ?? null;
+
+    if (approval) {
+      if (approval.permission !== 'network.access' || approval.resource !== approvalResource) {
+        throw new SandboxOperationDeniedError(
+          'approval_resource_mismatch',
+          'The approval is not bound to this exact URL and body hash.'
+        );
+      }
+    } else {
+      approval = await this.requestOperationApproval({
+        pluginId: request.pluginId,
+        trustLevel: 'official',
+        permission: 'network.access',
+        resource: approvalResource,
+        reason: `Fetch ${method} ${approvalResource}.`,
+      });
+    }
+
+    return {
+      envelope: {
+        pluginId: request.pluginId,
+        manifest: manifestForNetworkFetch(request.manifest, url),
+        url,
+        method: method as SandboxNetworkMethod,
+        ...(body !== undefined ? { body } : {}),
+        ...(request.headers ? { headers: request.headers } : {}),
+        grantedPermissions: request.grantedPermissions,
+        approval,
+      },
+    };
+  }
+
+  /**
+   * Mediates one HTTPS fetch. Rust authorizes the URL, the manifest allowlist,
+   * the approval and the method; the Kotlin boundary resolves DNS through Rust
+   * and performs the bounded request only after that allow.
+   */
+  async fetchUrl(request: SandboxNetworkFetchRequest): Promise<SandboxNetworkFetchResult> {
+    const session = this.startSession(request.pluginId, 'network.request');
+    let settled = false;
+
+    try {
+      const prepared = await this.prepareNetworkFetch(request);
+      const result = await this.run(async () => {
+        const parsed = parseResponse<SandboxNetworkFetchResult>(
+          await this.transport.networkFetch(JSON.stringify(prepared.envelope))
+        );
+        this.notePolicyVersion(parsed.policyVersion);
+        return parsed;
+      });
+
+      settled = true;
+      this.finishSession(
+        session.id,
+        result.decision === 'allow' ? 'allowed' : 'denied',
+        result.reasonCode,
+        result.audit
+      );
+      this.emitAudit(result.audit);
+
+      if (result.decision !== 'allow') {
+        throw new SandboxOperationDeniedError(
+          result.reasonCode,
+          result.reason || 'Sandbox denied the network fetch.',
+          result.audit
+        );
+      }
+
+      return result;
+    } catch (error) {
+      if (error instanceof SandboxOperationDeniedError) {
+        if (!settled) {
+          // A URL-validation denial already emitted its audit; a method,
+          // body or approval-binding denial has none.
+          this.finishSession(session.id, 'denied', error.reasonCode, error.audit);
+        }
+        throw error;
+      }
+
+      if (error instanceof SandboxApprovalDeniedError) {
+        this.finishSession(session.id, 'denied', 'approval_denied');
+        throw error;
+      }
+
+      if (!settled) {
+        this.finishSession(session.id, 'failed', 'bridge_failure');
+      }
+      throw error;
+    }
   }
 
   /** Unbinds the isolated service and clears host-side session state. */

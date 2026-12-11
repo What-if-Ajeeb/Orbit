@@ -8,7 +8,16 @@ import {
   type SandboxTransport,
 } from '@/engine/sandbox/types';
 
-vi.mock('expo-crypto', () => ({ randomUUID: () => 'uuid-1' }));
+vi.mock('expo-crypto', async () => {
+  const { createHash } = await import('node:crypto');
+
+  return {
+    randomUUID: () => 'uuid-1',
+    CryptoDigestAlgorithm: { SHA256: 'SHA-256' },
+    digestStringAsync: async (_algorithm: string, data: string) =>
+      createHash('sha256').update(data, 'utf8').digest('hex'),
+  };
+});
 
 function response<T>(id: string, result: T): string {
   return JSON.stringify({ id, ok: true, result });
@@ -189,8 +198,27 @@ function makeTransport(overrides: Partial<SandboxTransport> = {}): SandboxTransp
         audit: { ...audit, operation: 'file.search' },
       });
     },
+    async networkFetch() {
+      return response('13', {
+        decision: 'allow',
+        operation: 'network.request',
+        permission: 'network.access',
+        normalizedResource: 'https://example.com/path',
+        url: 'https://example.com/path',
+        status: 200,
+        headers: { 'content-type': 'text/plain' },
+        body: 'hello',
+        bytesRead: 5,
+        redirects: 0,
+        reason: 'Permission, approval, URL and address policy allowed the fetch.',
+        reasonCode: 'allowed',
+        policyVersion: 2,
+        limits: description.limits,
+        audit: { ...audit, operation: 'network.request', permission: 'network.access' },
+      });
+    },
     async shutdown() {
-      return response('13', { shutdown: true });
+      return response('14', { shutdown: true });
     },
     ...overrides,
   };
@@ -582,6 +610,198 @@ describe('MobileSandboxManager', () => {
     expect(b).toEqual(description);
     expect(a).not.toBe(b);
     expect(a.limits).not.toBe(b.limits);
+  });
+
+  it('requests a fresh approval bound to the normalized URL before a GET fetch', async () => {
+    const transport = makeTransport();
+    const networkFetch = vi.spyOn(transport, 'networkFetch');
+    const requestApproval = vi.fn(async () => true);
+    const manager = new MobileSandboxManager({
+      transport,
+      requestApproval,
+      now: () => 1_000,
+    });
+    const networkManifest = {
+      ...manifest,
+      permissions: ['network.access' as const],
+    };
+
+    const result = await manager.fetchUrl({
+      pluginId: 'local.reader',
+      manifest: networkManifest,
+      url: 'HTTPS://Example.com/path',
+      grantedPermissions: ['network.access'],
+    });
+
+    expect(result.decision).toBe('allow');
+    expect(result.body).toBe('hello');
+    expect(requestApproval).toHaveBeenCalledWith(
+      expect.objectContaining({
+        permissions: ['network.access'],
+        reason: expect.stringContaining('Target: https://example.com'),
+      })
+    );
+
+    const envelope = JSON.parse(networkFetch.mock.calls[0][0]);
+    expect(envelope).toMatchObject({
+      pluginId: 'local.reader',
+      url: 'https://example.com',
+      method: 'GET',
+      approval: {
+        permission: 'network.access',
+        resource: 'https://example.com',
+      },
+      manifest: { networkAllowlist: ['example.com'] },
+    });
+    expect(manager.getSnapshot().sessions[0]).toMatchObject({
+      operation: 'network.request',
+      status: 'allowed',
+    });
+  });
+
+  it('binds a non-GET approval to the URL and SHA-256 of the body', async () => {
+    const transport = makeTransport({
+      async validateNetwork() {
+        return response('5', {
+          ok: true,
+          normalizedUrl: 'https://example.com/items',
+          errors: [],
+          policyVersion: 2,
+          audit,
+        });
+      },
+    });
+    const networkFetch = vi.spyOn(transport, 'networkFetch');
+    const requestApproval = vi.fn(async () => true);
+    const manager = new MobileSandboxManager({
+      transport,
+      requestApproval,
+      now: () => 1_000,
+    });
+    const body = 'hello';
+    /** SHA-256 of "hello". */
+    const bodyHash =
+      '2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824';
+
+    await manager.fetchUrl({
+      pluginId: 'local.reader',
+      manifest: { ...manifest, permissions: ['network.access'] },
+      url: 'https://example.com/items',
+      method: 'post',
+      body,
+      grantedPermissions: ['network.access'],
+    });
+
+    expect(requestApproval).toHaveBeenCalledWith(
+      expect.objectContaining({
+        permissions: ['network.access'],
+        reason: expect.stringContaining(
+          `Target: https://example.com/items#${bodyHash}`
+        ),
+      })
+    );
+
+    const envelope = JSON.parse(networkFetch.mock.calls[0][0]);
+    expect(envelope).toMatchObject({
+      url: 'https://example.com/items',
+      method: 'POST',
+      body,
+      approval: {
+        permission: 'network.access',
+        resource: `https://example.com/items#${bodyHash}`,
+      },
+    });
+  });
+
+  it('refuses an approval bound to another URL without calling native fetch', async () => {
+    const transport = makeTransport();
+    const networkFetch = vi.spyOn(transport, 'networkFetch');
+    const manager = new MobileSandboxManager({ transport });
+
+    await expect(
+      manager.fetchUrl({
+        pluginId: 'local.reader',
+        manifest: manifest,
+        url: 'https://example.com',
+        grantedPermissions: ['network.access'],
+        approval: {
+          permission: 'network.access',
+          resource: 'https://example.com/other',
+          grantedAt: 1,
+          expiresAt: 2,
+        },
+      })
+    ).rejects.toMatchObject({ reasonCode: 'approval_resource_mismatch' });
+    expect(networkFetch).not.toHaveBeenCalled();
+  });
+
+  it('never fetches a URL the policy rejects', async () => {
+    const transport = makeTransport({
+      async validateNetwork() {
+        return response('5', {
+          ok: false,
+          normalizedUrl: null,
+          errors: ['private_host_not_allowed: Private hosts are not allowed.'],
+          policyVersion: 2,
+          audit: { ...audit, decision: 'deny', operation: 'network.validate' },
+        });
+      },
+    });
+    const networkFetch = vi.spyOn(transport, 'networkFetch');
+    const requestApproval = vi.fn(async () => true);
+    const manager = new MobileSandboxManager({ transport, requestApproval });
+
+    await expect(
+      manager.fetchUrl({
+        pluginId: 'local.reader',
+        manifest: manifest,
+        url: 'https://127.0.0.1/',
+        grantedPermissions: ['network.access'],
+      })
+    ).rejects.toBeInstanceOf(SandboxOperationDeniedError);
+    expect(requestApproval).not.toHaveBeenCalled();
+    expect(networkFetch).not.toHaveBeenCalled();
+  });
+
+  it('throws a structured error when Rust denies the fetch', async () => {
+    const transport = makeTransport({
+      async networkFetch() {
+        return response('13', {
+          decision: 'deny',
+          operation: 'network.request',
+          permission: 'network.access',
+          normalizedResource: 'https://example.com',
+          reason: 'A fresh user approval is required for network.access.',
+          reasonCode: 'approval_required',
+          policyVersion: 2,
+          limits: description.limits,
+          audit: {
+            ...audit,
+            decision: 'deny',
+            operation: 'network.request',
+            permission: 'network.access',
+            reasonCode: 'approval_required',
+          },
+        });
+      },
+    });
+    const manager = new MobileSandboxManager({
+      transport,
+      requestApproval: async () => true,
+    });
+
+    await expect(
+      manager.fetchUrl({
+        pluginId: 'local.reader',
+        manifest: manifest,
+        url: 'https://example.com',
+        grantedPermissions: ['network.access'],
+      })
+    ).rejects.toBeInstanceOf(SandboxOperationDeniedError);
+    expect(manager.getSnapshot().sessions[0]).toMatchObject({
+      operation: 'network.request',
+      status: 'denied',
+    });
   });
 
   it('never caches approval-dependent evidence', async () => {
