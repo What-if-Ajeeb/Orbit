@@ -4,6 +4,7 @@ import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 
 import type { AgentTask, AgentTaskStatus } from '@/engine/agent-runtime/types';
 import { resetTaskWorkspaceState } from '@/engine/tasks/task-workspace';
+import { findTextWithoutFontFamily } from '@/testing/typography-walk';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 jest.setTimeout(30_000);
@@ -17,6 +18,7 @@ const mockListAgentTasks = jest.fn();
 const mockListAgentTaskAttemptTaskIds = jest.fn(
   async () => new Set(['t-review', 't-approval', 't-running', 't-done'])
 );
+const mockUpdateAgentTaskStatus = jest.fn(async () => undefined);
 const mockListTasks = jest.fn();
 const mockCreateTask = jest.fn();
 const mockCompleteTask = jest.fn();
@@ -107,7 +109,7 @@ jest.mock('@/shared/theme/context', () => {
   };
 
   return {
-    useAppTheme: () => ({ colors, isLight: true }),
+    useAppTheme: () => ({ colors, isLight: true, glass: { border: colors.border } }),
     useStyles: (factory: (theme: { colors: typeof colors }) => unknown) => factory({ colors }),
   };
 });
@@ -127,6 +129,7 @@ jest.mock('@/platform/layout/tablet-layout-context', () => ({
 jest.mock('@/engine/agent-runtime/task-manager', () => ({
   listAgentTaskAttemptTaskIds: (...args: unknown[]) => mockListAgentTaskAttemptTaskIds(...args),
   listAgentTasks: (...args: unknown[]) => mockListAgentTasks(...args),
+  updateAgentTaskStatus: (...args: unknown[]) => mockUpdateAgentTaskStatus(...args),
 }));
 
 jest.mock('@/engine/tasks/tasks', () => ({
@@ -139,62 +142,23 @@ jest.mock('@/engine/tasks/tasks', () => ({
 
 jest.mock('@/shared/utils/dates', () => ({
   parseTaskText: (value: string) => ({ title: value, dueAt: null }),
+  formatDue: () => 'today',
+  isPast: () => false,
 }));
 
 jest.mock('@/shared/ui/Brand', () => ({ Brand: () => null }));
-jest.mock('@/shared/ui/EmptyState', () => {
-  const ReactModule = require('react');
-  const { Text } = require('react-native');
-
-  return {
-    EmptyState: ({ title }: { title: string }) => ReactModule.createElement(Text, null, title),
-  };
-});
-jest.mock('@/shared/ui/FormError', () => {
-  const ReactModule = require('react');
-  const { Text, View } = require('react-native');
-
-  return {
-    FormError: ({ message, action }: { message: string; action?: React.ReactNode }) =>
-      ReactModule.createElement(
-        View,
-        null,
-        ReactModule.createElement(Text, null, message),
-        action
-      ),
-  };
-});
 jest.mock('@/shared/ui/GlassBackdrop', () => ({ GlassBackdrop: () => null }));
-jest.mock('@/features/navigation', () => ({
-  AccountSheet: () => null,
-  AppTopBar: () => null,
-  getInitials: (name: string) => name.slice(0, 1).toUpperCase(),
-  useBottomContentInset: () => 0,
-}));
-jest.mock('@/shared/ui/Skeleton', () => ({ Skeleton: () => null }));
-jest.mock('@/features/tasks/ui/TaskItem', () => {
-  const ReactModule = require('react');
-  const { Pressable, Text } = require('react-native');
+jest.mock('@/features/navigation', () => {
+  const topBar = jest.requireActual('@/features/navigation/ui/AppTopBar');
 
   return {
-    TaskItem: ({
-      task,
-      onToggle,
-    }: {
-      task: { id: number; title: string };
-      onToggle?: (task: unknown) => void;
-    }) =>
-      ReactModule.createElement(
-        Pressable,
-        {
-          accessibilityRole: 'button',
-          accessibilityLabel: `Toggle ${task.title}`,
-          onPress: () => onToggle?.(task),
-        },
-        ReactModule.createElement(Text, null, task.title)
-      ),
+    AccountSheet: () => null,
+    AppTopBar: topBar.AppTopBar,
+    getInitials: (name: string) => name.slice(0, 1).toUpperCase(),
+    useBottomContentInset: () => 0,
   };
 });
+jest.mock('@/shared/ui/Skeleton', () => ({ Skeleton: () => null }));
 jest.mock('@/features/tasks/ui/TaskDetail', () => ({ TaskDetail: () => null }));
 jest.mock('@/features/tasks/ui/TaskPulse', () => {
   const ReactModule = require('react');
@@ -296,14 +260,72 @@ describe('task workspace screen', () => {
     const view = await renderScreen();
 
     fireEvent.press(
-      view.getByLabelText(
-        'Draft Q3 report, Ready for review. Review the result before it is finalized.'
-      )
+      view.getByLabelText('Draft Q3 report, Ready for review. Ready to read')
     );
     expect(mockPush).toHaveBeenCalledWith({
       pathname: '/task/[id]',
       params: { id: 't-review' },
     });
+  });
+
+  it('renders every Text/TextInput with an explicit font family', async () => {
+    mockListTasks.mockResolvedValue([
+      {
+        id: 5,
+        userId: 1,
+        title: 'Pay rent',
+        notes: null,
+        dueAt: null,
+        remindAt: null,
+        priority: 'normal',
+        status: 'open',
+        createdAt: 1,
+        updatedAt: 1,
+      },
+    ]);
+
+    const view = await renderScreen();
+
+    await waitFor(() => expect(view.getByText('Draft Q3 report')).toBeTruthy());
+    expect(findTextWithoutFontFamily(view.toJSON())).toEqual([]);
+
+    fireEvent.press(view.getByRole('tab', { name: 'Up next' }));
+
+    await waitFor(() => expect(view.getByText('Pay rent')).toBeTruthy());
+    expect(findTextWithoutFontFamily(view.toJSON())).toEqual([]);
+  });
+
+  it('resolves reviewed work from the row checkbox and offers undo', async () => {
+    const view = await renderScreen();
+
+    await waitFor(() => expect(view.getByLabelText('Mark Draft Q3 report resolved')).toBeTruthy());
+
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Mark Draft Q3 report resolved'));
+    });
+
+    await waitFor(() =>
+      expect(mockUpdateAgentTaskStatus).toHaveBeenCalledWith(
+        {},
+        't-review',
+        'completed',
+        expect.objectContaining({ phase: 'done' })
+      )
+    );
+    await waitFor(() => expect(view.getByText('Task resolved')).toBeTruthy());
+
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Undo resolving task'));
+    });
+
+    await waitFor(() =>
+      expect(mockUpdateAgentTaskStatus).toHaveBeenCalledWith(
+        {},
+        't-review',
+        'needs_review',
+        expect.objectContaining({ phase: 'verify' })
+      )
+    );
   });
 
   it('keeps the inline add action on Up next', async () => {
@@ -367,7 +389,7 @@ describe('task workspace screen', () => {
     await waitFor(() => expect(view.getByText('Pay rent')).toBeTruthy());
 
     await act(async () => {
-      fireEvent.press(view.getByLabelText('Toggle Pay rent'));
+      fireEvent.press(view.getByLabelText('Mark Pay rent done'));
     });
 
     await waitFor(() => expect(view.getByText('Task resolved')).toBeTruthy());

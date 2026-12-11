@@ -82,6 +82,7 @@ const mocks = vi.hoisted(() => ({
   listFiles: vi.fn(),
   statFile: vi.fn(),
   searchFiles: vi.fn(),
+  fetchUrl: vi.fn(),
 }));
 
 vi.mock('@/engine/sandbox/manager', () => ({
@@ -100,6 +101,7 @@ vi.mock('@/engine/sandbox/manager', () => ({
     listFiles: mocks.listFiles,
     statFile: mocks.statFile,
     searchFiles: mocks.searchFiles,
+    fetchUrl: mocks.fetchUrl,
     onAudit: () => () => undefined,
   }),
 }));
@@ -153,6 +155,7 @@ describe('ORBIT Sandbox native plugin', () => {
       'ai.invoke',
       'files.read',
       'files.write',
+      'network.access',
       'sandbox.inspect',
     ]);
     expect(manifest.version).toBe('2.1.0');
@@ -618,6 +621,227 @@ describe('ORBIT Sandbox native plugin', () => {
           resource: 'orbit/notes',
         })
       );
+    } finally {
+      db.close();
+    }
+  });
+
+  it('fetches a normalized URL with an approval bound to that exact URL', async () => {
+    const { harness } = await enableSandbox();
+    const db = createTestDatabase();
+    mocks.requestOperationApproval.mockClear();
+    mocks.fetchUrl.mockClear();
+    mocks.initialize.mockResolvedValue({});
+    mocks.validateNetwork.mockResolvedValue({
+      ok: true,
+      normalizedUrl: 'https://api.example.com/v1/items',
+      errors: [],
+      policyVersion: 2,
+      audit: { ...audit, operation: 'network.validate' },
+    });
+    const approval = {
+      permission: 'network.access',
+      resource: 'https://api.example.com/v1/items',
+      grantedAt: 1,
+      expiresAt: 2,
+      requestId: 'sandbox-approval-fetch',
+    };
+    mocks.requestOperationApproval.mockResolvedValue(approval);
+    mocks.fetchUrl.mockResolvedValue({
+      decision: 'allow',
+      operation: 'network.request',
+      permission: 'network.access',
+      normalizedResource: 'https://api.example.com/v1/items',
+      url: 'https://api.example.com/v1/items',
+      status: 200,
+      headers: { 'content-type': 'text/plain' },
+      body: 'hello',
+      bytesRead: 5,
+      redirects: 0,
+      reason: 'Permission, approval, URL and address policy allowed the fetch.',
+      reasonCode: 'allowed',
+      policyVersion: 2,
+      limits: {},
+      audit: { ...audit, operation: 'network.request', permission: 'network.access' },
+    });
+
+    try {
+      const tool = harness.toolHost.tools.get(
+        'plugin__orbit_builtin_sandbox__sandbox_fetch_url'
+      );
+      const result = JSON.parse(
+        (
+          await tool!.execute(
+            { db, userId: 7 },
+            { url: '  HTTPS://API.Example.COM/v1/items  ' }
+          )
+        ).content
+      );
+
+      expect(result).toMatchObject({
+        ok: true,
+        fetch: { decision: 'allow', status: 200, body: 'hello', bytesRead: 5 },
+      });
+      expect(mocks.validateNetwork).toHaveBeenCalledWith(
+        'HTTPS://API.Example.COM/v1/items'
+      );
+      expect(mocks.requestOperationApproval).toHaveBeenCalledWith(
+        expect.objectContaining({
+          pluginId: SANDBOX_PLUGIN_ID,
+          permission: 'network.access',
+          resource: 'https://api.example.com/v1/items',
+        })
+      );
+      expect(mocks.fetchUrl).toHaveBeenCalledWith(
+        expect.objectContaining({
+          pluginId: SANDBOX_PLUGIN_ID,
+          url: 'https://api.example.com/v1/items',
+          method: 'GET',
+          approval,
+          grantedPermissions: expect.arrayContaining(['network.access']),
+        })
+      );
+    } finally {
+      db.close();
+    }
+  });
+
+  it('binds a POST approval to the URL and SHA-256 of the body', async () => {
+    const { harness } = await enableSandbox();
+    const db = createTestDatabase();
+    mocks.requestOperationApproval.mockClear();
+    mocks.fetchUrl.mockClear();
+    mocks.initialize.mockResolvedValue({});
+    mocks.validateNetwork.mockResolvedValue({
+      ok: true,
+      normalizedUrl: 'https://api.example.com/v1/items',
+      errors: [],
+      policyVersion: 2,
+      audit: { ...audit, operation: 'network.validate' },
+    });
+    const approval = {
+      permission: 'network.access',
+      resource: `https://api.example.com/v1/items#${CONTENT_HASH}`,
+      grantedAt: 1,
+      expiresAt: 2,
+      requestId: 'sandbox-approval-post',
+    };
+    mocks.requestOperationApproval.mockResolvedValue(approval);
+    mocks.fetchUrl.mockResolvedValue({
+      decision: 'allow',
+      operation: 'network.request',
+      permission: 'network.access',
+      normalizedResource: 'https://api.example.com/v1/items',
+      url: 'https://api.example.com/v1/items',
+      status: 201,
+      headers: {},
+      body: '{"ok":true}',
+      bytesRead: 11,
+      redirects: 0,
+      reason: 'Permission, approval, URL and address policy allowed the fetch.',
+      reasonCode: 'allowed',
+      policyVersion: 2,
+      limits: {},
+      audit: { ...audit, operation: 'network.request', permission: 'network.access' },
+    });
+
+    try {
+      const tool = harness.toolHost.tools.get(
+        'plugin__orbit_builtin_sandbox__sandbox_fetch_url'
+      );
+      const result = JSON.parse(
+        (
+          await tool!.execute(
+            { db, userId: 7 },
+            {
+              url: 'https://api.example.com/v1/items',
+              method: 'post',
+              body: 'hello',
+            }
+          )
+        ).content
+      );
+
+      expect(result).toMatchObject({ ok: true, fetch: { status: 201 } });
+      expect(mocks.requestOperationApproval).toHaveBeenCalledWith(
+        expect.objectContaining({
+          permission: 'network.access',
+          resource: `https://api.example.com/v1/items#${CONTENT_HASH}`,
+        })
+      );
+      expect(mocks.fetchUrl).toHaveBeenCalledWith(
+        expect.objectContaining({
+          method: 'POST',
+          body: 'hello',
+          approval,
+        })
+      );
+    } finally {
+      db.close();
+    }
+  });
+
+  it('rejects credential headers before asking for approval', async () => {
+    const { harness } = await enableSandbox();
+    const db = createTestDatabase();
+    mocks.requestOperationApproval.mockClear();
+    mocks.fetchUrl.mockClear();
+
+    try {
+      const tool = harness.toolHost.tools.get(
+        'plugin__orbit_builtin_sandbox__sandbox_fetch_url'
+      );
+
+      for (const args of [
+        { url: 'https://api.example.com', headers: { Authorization: 'Bearer secret' } },
+        { url: 'https://api.example.com', headers: { Cookie: 'session=1' } },
+        { url: 'https://api.example.com', headers: { 'Proxy-Authorization': 'Basic x' } },
+      ]) {
+        const result = JSON.parse(
+          (await tool!.execute({ db, userId: 7 }, args)).content
+        );
+        expect(result).toMatchObject({ ok: false });
+        expect(result.error).toMatch(/cannot be supplied by a plugin/);
+      }
+
+      expect(mocks.requestOperationApproval).not.toHaveBeenCalled();
+      expect(mocks.fetchUrl).not.toHaveBeenCalled();
+    } finally {
+      db.close();
+    }
+  });
+
+  it('rejects an unsafe URL before asking for approval', async () => {
+    const { harness } = await enableSandbox();
+    const db = createTestDatabase();
+    mocks.requestOperationApproval.mockClear();
+    mocks.fetchUrl.mockClear();
+    mocks.initialize.mockResolvedValue({});
+    mocks.validateNetwork.mockResolvedValue({
+      ok: false,
+      normalizedUrl: null,
+      errors: ['private_host_not_allowed: Private, loopback and link-local hosts are not allowed.'],
+      policyVersion: 2,
+      audit: { ...audit, decision: 'deny', operation: 'network.validate' },
+    });
+
+    try {
+      const tool = harness.toolHost.tools.get(
+        'plugin__orbit_builtin_sandbox__sandbox_fetch_url'
+      );
+      const result = JSON.parse(
+        (
+          await tool!.execute(
+            { db, userId: 7 },
+            { url: 'https://127.0.0.1/admin' }
+          )
+        ).content
+      );
+
+      expect(result).toMatchObject({ ok: false });
+      expect(result.error).toContain('private_host_not_allowed');
+      expect(mocks.requestOperationApproval).not.toHaveBeenCalled();
+      expect(mocks.fetchUrl).not.toHaveBeenCalled();
     } finally {
       db.close();
     }

@@ -1,4 +1,5 @@
-import { TextInput, type TextInputProps } from 'react-native';
+import type { Ref } from 'react';
+import { TextInput, type TextInputInstance, type TextInputProps } from 'react-native';
 
 import { useAppTheme } from '@/shared/theme/context';
 import { typography } from '@/shared/theme/theme';
@@ -6,6 +7,7 @@ import { typography } from '@/shared/theme/theme';
 type AppTextInputProps = TextInputProps & {
   /** Typography token; every variant carries its own font family. */
   variant?: keyof typeof typography;
+  ref?: Ref<TextInputInstance>;
 };
 
 /**
@@ -16,6 +18,7 @@ export function AppTextInput({
   variant = 'body',
   style,
   placeholderTextColor,
+  ref,
   ...rest
 }: AppTextInputProps) {
   const { colors } = useAppTheme();
@@ -23,6 +26,7 @@ export function AppTextInput({
   return (
     <TextInput
       {...rest}
+      ref={ref}
       placeholderTextColor={placeholderTextColor ?? colors.textFaint}
       style={[typography[variant], { color: colors.text }, style]}
     />

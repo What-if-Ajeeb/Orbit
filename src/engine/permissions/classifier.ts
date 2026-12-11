@@ -69,6 +69,9 @@ const SLACK_READ_TOOLS = new Set(['slack_channels_list']);
  */
 const SANDBOX_FILE_TOOL_PATTERN = /sandbox_(write|list|stat|search)_files?$/;
 
+/** One mediated HTTPS fetch, classified as external network access. */
+const SANDBOX_NETWORK_TOOL_PATTERN = /^sandbox_fetch_url$/;
+
 const COMMAND_TOOL_PATTERN =
   /(?:^|_)(?:command|terminal|shell|exec|execute|run)(?:$|_)/i;
 
@@ -593,6 +596,44 @@ export function classifyToolAction(input: ClassifyInput): ClassifiedPermissionAc
         criticalKind: critical.kind,
         reason: critical.reason,
         fingerprint,
+      },
+    });
+  }
+
+  if (SANDBOX_NETWORK_TOOL_PATTERN.test(name)) {
+    const scope = `sandbox:network:${input.projectId}:${url || 'url'}`;
+
+    return makeAction(input, {
+      category: 'network_access',
+      risk: 'medium',
+      title: `Allow ${input.agent.name} to fetch a URL through the sandbox?`,
+      summary:
+        'This request leaves your phone. Rust allows only HTTPS to an approved host, re-authorizes every redirect and resolved address, and the approval is bound to the exact URL (and body hash for non-GET).',
+      actions: [
+        url ? `Fetch: ${url}` : `Run ${display}`,
+        ...summarizeArguments(args, 2),
+      ],
+      target: {
+        kind: 'website',
+        label: url || 'Approved URL',
+        detail: input.projectLabel,
+      },
+      reason:
+        'The agent needs one mediated network fetch; the Android sandbox enforces the URL, allowlist, address and response-size policy.',
+      scopeKey: scope,
+      resourceKey: scope,
+      narrowable: Boolean(url),
+      external: true,
+      cancellable: false,
+      reversible: false,
+      consequences: [
+        'The request leaves this device and reaches an external service.',
+        'A non-GET request can change remote state and may not be undoable.',
+      ],
+      metadata: {
+        sandbox: true,
+        operation: 'network.request',
+        external: true,
       },
     });
   }

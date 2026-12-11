@@ -1,15 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState } from 'react';
-import {
-  Animated,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { Animated, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
+import { AppText } from '@/shared/ui/AppText';
+import { AppTextInput } from '@/shared/ui/AppTextInput';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { useEntrance, usePressScale } from '@/shared/hooks/useMotion';
 import { useReducedMotion } from '@/shared/hooks/useReducedMotion';
@@ -77,7 +71,9 @@ function TaskTab({
       onPressOut={press.onPressOut}
     >
       <Animated.View style={[styles.tab, press.animatedStyle]}>
-        <Text style={[styles.tabText, selected && styles.tabTextSelected]}>{item.label}</Text>
+        <AppText variant="button" style={[styles.tabText, selected && styles.tabTextSelected]}>
+          {item.label}
+        </AppText>
         <Animated.View pointerEvents="none" style={[styles.underline, { opacity: progress }]} />
       </Animated.View>
     </Pressable>
@@ -98,7 +94,7 @@ function SearchField({
   return (
     <Animated.View style={[styles.searchRow, entrance]}>
       <Ionicons name="search-outline" size={16} color={colors.textFaint} />
-      <TextInput
+      <AppTextInput
         value={query}
         onChangeText={onChange}
         placeholder="Search tasks"

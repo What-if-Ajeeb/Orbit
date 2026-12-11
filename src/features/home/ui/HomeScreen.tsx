@@ -2,20 +2,20 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Pressable,
   RefreshControl,
   ScrollView,
   type ScrollViewInstance,
   StyleSheet,
-  Text,
   View,
 } from 'react-native';
 
 import { AppText } from '@/shared/ui/AppText';
 import { FormError } from '@/shared/ui/FormError';
 import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
+import { UndoSnackbar } from '@/shared/ui/UndoSnackbar';
 import { AccountSheet, AppTopBar, appTopBarHeight, useBottomContentInset } from '@/features/navigation';
 import { Skeleton } from '@/shared/ui/Skeleton';
 import { TaskGroupSection, TaskItem } from '@/features/tasks';
@@ -30,10 +30,14 @@ import { animateNextLayout } from '@/shared/utils/layout-animation';
 import { loadMonitorSettings, saveMonitorSettings } from '@/engine/monitoring/settings';
 import { DIAGNOSTICS_PLUGIN_ID } from '@/engine/plugins/builtins';
 import { completeTask, listTasks, reopenTask, type Task } from '@/engine/tasks/tasks';
-import { listAgentTaskAttemptTaskIds, listAgentTasks } from '@/engine/agent-runtime/task-manager';
+import {
+  listAgentTaskAttemptTaskIds,
+  listAgentTasks,
+  updateAgentTaskStatus,
+} from '@/engine/agent-runtime/task-manager';
 import type { AgentTask } from '@/engine/agent-runtime/types';
-import { buildTaskGroups, isUserVisibleTask } from '@/engine/tasks/task-workspace';
-import { fonts, layout, radius, spacing } from '@/shared/theme/theme';
+import { buildTaskGroups, isUserVisibleTask, priorityWording } from '@/engine/tasks/task-workspace';
+import { layout, radius, spacing } from '@/shared/theme/theme';
 
 function getGreeting(): string {
   const hour = new Date().getHours();
@@ -72,8 +76,10 @@ export default function HomeScreen() {
   const [agentTasks, setAgentTasks] = useState<AgentTask[]>([]);
   const [monitoringDismissed, setMonitoringDismissed] = useState(false);
   const [accountSheetVisible, setAccountSheetVisible] = useState(false);
+  const [undoAgentTask, setUndoAgentTask] = useState<AgentTask | null>(null);
   const [scrolled, setScrolled] = useState(false);
   const scrollRef = useRef<ScrollViewInstance>(null);
+  const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const load = useCallback(async () => {
     if (!user) return;
@@ -111,6 +117,15 @@ export default function HomeScreen() {
     }, [load])
   );
 
+  useEffect(
+    () => () => {
+      if (undoTimer.current) {
+        clearTimeout(undoTimer.current);
+      }
+    },
+    []
+  );
+
   const agentGroups = useMemo(() => buildTaskGroups(agentTasks), [agentTasks]);
   const needsGroups = useMemo(
     () =>
@@ -120,10 +135,23 @@ export default function HomeScreen() {
       ),
     [agentGroups]
   );
-  const needsCount = needsGroups.reduce((total, group) => total + group.count, 0);
+  const needsInputCount = agentGroups.find((group) => group.id === 'needs-input')?.count ?? 0;
+  const readyReviewCount = agentGroups.find((group) => group.id === 'ready-for-review')?.count ?? 0;
   const workingCount = agentGroups.find((group) => group.id === 'working')?.count ?? 0;
   const pillState =
-    needsCount > 0 ? 'needs' : workingCount > 0 ? 'working' : 'idle';
+    needsInputCount > 0
+      ? 'needs'
+      : readyReviewCount > 0
+        ? 'ready'
+        : workingCount > 0
+          ? 'working'
+          : 'idle';
+  const priorityTitle =
+    needsInputCount > 0 || readyReviewCount > 0
+      ? priorityWording({ needsInput: needsInputCount, readyForReview: readyReviewCount })
+      : workingCount > 0
+        ? 'Working on it'
+        : priorityWording({ needsInput: 0, readyForReview: 0 });
 
   if (!user) return null;
 
@@ -194,6 +222,78 @@ export default function HomeScreen() {
     }
   }
 
+  function clearAgentUndo() {
+    if (undoTimer.current) {
+      clearTimeout(undoTimer.current);
+      undoTimer.current = null;
+    }
+
+    setUndoAgentTask(null);
+  }
+
+  function showAgentUndo(task: AgentTask) {
+    if (undoTimer.current) {
+      clearTimeout(undoTimer.current);
+    }
+
+    setUndoAgentTask(task);
+    undoTimer.current = setTimeout(() => {
+      undoTimer.current = null;
+      setUndoAgentTask(null);
+    }, 5_000);
+  }
+
+  async function resolveAgentTask(task: AgentTask) {
+    if (!user) return;
+
+    try {
+      await updateAgentTaskStatus(db, task.id, 'completed', {
+        phase: 'done',
+        finishedAt: Date.now(),
+        nextRunAt: null,
+        leaseOwner: null,
+        leaseUntil: null,
+        error: null,
+      });
+
+      haptic('success');
+
+      if (!reducedMotion) {
+        animateNextLayout();
+      }
+
+      showAgentUndo(task);
+      await load();
+    } catch (resolveError) {
+      console.warn('Could not resolve the agent task.', resolveError);
+      setError('Could not resolve that task. Try again.');
+      await load();
+    }
+  }
+
+  async function undoAgentResolve() {
+    const task = undoAgentTask;
+    clearAgentUndo();
+
+    if (!task || !user) return;
+
+    try {
+      await updateAgentTaskStatus(db, task.id, 'needs_review', {
+        phase: 'verify',
+        finishedAt: null,
+        nextRunAt: null,
+        leaseOwner: null,
+        leaseUntil: null,
+        error: null,
+      });
+      haptic('light');
+      await load();
+    } catch (undoError) {
+      console.warn('Could not undo the resolution.', undoError);
+      setError('Could not undo. Pull to refresh and try again.');
+    }
+  }
+
   return (
     <View style={styles.root}>
       <GlassBackdrop />
@@ -207,17 +307,19 @@ export default function HomeScreen() {
         initials={initials}
         elevated={scrolled}
         context={{
-          title: needsCount > 0 ? `${needsCount} need you` : workingCount > 0 ? 'Working on it' : 'Orbit',
+          title: priorityTitle,
           subtitle:
-            needsCount > 0
+            needsInputCount > 0
               ? 'Tap to review'
-              : workingCount > 0
-                ? 'Drafting the next step…'
-                : !isLoaded
-                  ? 'Starting…'
-                  : aiReady
-                    ? 'Ready · Master Agent'
-                    : 'Local mode',
+              : readyReviewCount > 0
+                ? `${readyReviewCount} to review`
+                : workingCount > 0
+                  ? 'Drafting the next step…'
+                  : !isLoaded
+                    ? 'Starting…'
+                    : aiReady
+                      ? 'Ready · Master Agent'
+                      : 'Local mode',
           state: pillState,
         }}
       />
@@ -257,11 +359,12 @@ export default function HomeScreen() {
           adjustsFontSizeToFit
           minimumFontScale={0.7}
           numberOfLines={2}
+          variant="greeting"
           style={styles.greeting}
         >
           {getGreeting()}, {firstName}
         </AppText>
-        <AppText style={styles.subGreeting}>
+        <AppText variant="body" tone="muted" style={styles.subGreeting}>
           {!isLoaded
             ? 'Checking your agent…'
             : aiReady
@@ -333,6 +436,7 @@ export default function HomeScreen() {
                 onOpenTask={(task) =>
                   router.push({ pathname: '/task/[id]', params: { id: task.id } } as Href)
                 }
+                onResolveTask={resolveAgentTask}
               />
             ))}
           </View>
@@ -417,6 +521,14 @@ export default function HomeScreen() {
 
       </ScrollView>
 
+      {undoAgentTask ? (
+        <UndoSnackbar
+          message="Task resolved"
+          onUndo={() => void undoAgentResolve()}
+          bottom={bottomInset + spacing.md}
+          undoAccessibilityLabel="Undo resolving task"
+        />
+      ) : null}
     </View>
   );
 }
@@ -434,17 +546,10 @@ const makeStyles = ({ colors }: AppTheme) =>
       paddingHorizontal: spacing.lg,
     },
     greeting: {
-      color: colors.text,
-      fontFamily: fonts.serif,
-      fontSize: 32,
-      fontWeight: '600',
-      letterSpacing: -0.4,
       marginTop: spacing.lg,
     },
     subGreeting: {
-      color: colors.textMuted,
-      fontSize: 15,
-      marginTop: 4,
+      marginTop: spacing.sm,
       marginBottom: spacing.md,
     },
     errorWrap: {
