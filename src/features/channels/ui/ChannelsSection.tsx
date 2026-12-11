@@ -14,7 +14,7 @@ import {
 
 import { useChannels } from '@/features/channels/state/context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
-import type { Channel } from '@/engine/channels/index';
+import { channelNameKey, type Channel } from '@/engine/channels/index';
 import { layout, radius, spacing, typography } from '@/shared/theme/theme';
 
 import { ChannelActionsSheet } from '@/features/channels/ui/ChannelActionsSheet';
@@ -27,7 +27,23 @@ import { useChannelDigests } from '@/features/channels/ui/useChannelDigests';
 type ChannelsSectionProps = {
   collapsed?: boolean;
   onNavigate: (href: Href) => void;
+  /** Render without the section heading; the parent owns the expandable row. */
+  embedded?: boolean;
+  /** When embedded, whether the channel list is shown. Defaults to true. */
+  expanded?: boolean;
+  /** Developer mode reveals app-owned channels such as Orbit Monitor. */
+  systemChannelsVisible?: boolean;
 };
+
+/** App-owned channels are hidden from the drawer unless Developer mode is on. */
+export const SYSTEM_CHANNEL_NAMES = ['Orbit Monitor'] as const;
+
+export function isSystemChannel(channel: Pick<Channel, 'name'>): boolean {
+  const key = channelNameKey(channel.name);
+
+  return SYSTEM_CHANNEL_NAMES.some((name) => channelNameKey(name) === key);
+}
+
 
 /** Row stride used to turn a vertical drag into a stable index change. */
 export const CHANNEL_ROW_STRIDE = layout.touchTarget + 12;
@@ -279,6 +295,9 @@ function ChannelRow({
 export function ChannelsSection({
   collapsed = false,
   onNavigate,
+  embedded = false,
+  expanded = true,
+  systemChannelsVisible = true,
 }: ChannelsSectionProps) {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
@@ -309,7 +328,17 @@ export function ChannelsSection({
     () => new Map(plugins.map((plugin) => [plugin.id, plugin])),
     [plugins]
   );
-  const digests = useChannelDigests(collapsed ? [] : channels);
+  const visibleChannels = useMemo(
+    () =>
+      systemChannelsVisible
+        ? channels
+        : channels.filter((channel) => !isSystemChannel(channel)),
+    [channels, systemChannelsVisible]
+  );
+  const listVisible = embedded ? expanded : !channelsCollapsed;
+  const digests = useChannelDigests(
+    collapsed || !listVisible ? [] : visibleChannels
+  );
   const actionsChannel =
     channels.find((channel) => channel.id === actionsChannelId) ?? null;
   const pluginChannel =
@@ -368,11 +397,11 @@ export function ChannelsSection({
 
   return (
     <View style={styles.sectionBlock}>
-      {!collapsed ? (
+      {!collapsed && !embedded ? (
         <View style={styles.sectionHeading}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`Channels, ${channels.length} items`}
+            accessibilityLabel={`Channels, ${visibleChannels.length} items`}
             accessibilityState={{ expanded: !channelsCollapsed }}
             onPress={() => setChannelsCollapsed((value) => !value)}
             style={styles.headingMain}
@@ -381,8 +410,8 @@ export function ChannelsSection({
             <Text accessibilityRole="header" style={styles.sectionLabel}>
               Channels
             </Text>
-            {channels.length > 0 ? (
-              <Text style={styles.sectionCount}>{channels.length}</Text>
+            {visibleChannels.length > 0 ? (
+              <Text style={styles.sectionCount}>{visibleChannels.length}</Text>
             ) : null}
             <Ionicons
               name={channelsCollapsed ? 'chevron-forward' : 'chevron-down'}
@@ -403,26 +432,30 @@ export function ChannelsSection({
         </View>
       ) : null}
 
-      <MainRow active={false} collapsed={collapsed} onNavigate={onNavigate} />
+      {!embedded ? (
+        <>
+          <MainRow active={false} collapsed={collapsed} onNavigate={onNavigate} />
+          <View style={collapsed ? styles.railDivider : styles.mainDivider} />
+        </>
+      ) : null}
 
-      <View style={collapsed ? styles.railDivider : styles.mainDivider} />
-
-      {!ready && channels.length === 0 ? (
+      {!ready && visibleChannels.length === 0 && listVisible ? (
         <View style={styles.loadingRow}>
           <ActivityIndicator size="small" color={colors.textFaint} />
           {!collapsed ? <Text style={styles.loadingText}>Loading channels…</Text> : null}
         </View>
       ) : null}
 
-      {error && !collapsed ? (
+      {error && !collapsed && listVisible ? (
         <Text accessibilityRole="alert" style={styles.errorText}>
           {error}
         </Text>
       ) : null}
 
-      {(channelsCollapsed ? [] : channels).map((channel, index) => {
+      {(listVisible ? visibleChannels : []).map((channel) => {
         const plugin = channel.pluginId ? pluginsById.get(channel.pluginId) : undefined;
         const active = pathname.startsWith(`/channels/${encodeURIComponent(channel.id)}`);
+        const index = channels.findIndex((item) => item.id === channel.id);
 
         return (
           <ChannelRow
@@ -443,23 +476,25 @@ export function ChannelsSection({
         );
       })}
 
-      {ready && channels.length === 0 && !collapsed ? (
+      {ready && visibleChannels.length === 0 && !collapsed && listVisible ? (
         <Text style={styles.emptyText}>No channels yet. Start one below.</Text>
       ) : null}
 
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="New channel"
-        accessibilityHint="Creates a topic channel, not a new main chat"
-        onPress={openCreate}
-        style={({ pressed }) => [
-          collapsed ? styles.railAction : styles.newAction,
-          pressed && styles.pressed,
-        ]}
-      >
-        <Ionicons name="add-circle-outline" size={17} color={colors.accent} />
-        {!collapsed ? <Text style={styles.newActionLabel}>New channel</Text> : null}
-      </Pressable>
+      {listVisible || !embedded ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="New channel"
+          accessibilityHint="Creates a topic channel, not a new main chat"
+          onPress={openCreate}
+          style={({ pressed }) => [
+            collapsed ? styles.railAction : styles.newAction,
+            pressed && styles.pressed,
+          ]}
+        >
+          <Ionicons name="add-circle-outline" size={17} color={colors.accent} />
+          {!collapsed ? <Text style={styles.newActionLabel}>New channel</Text> : null}
+        </Pressable>
+      ) : null}
 
       {editor ? (
         <ChannelEditorSheet
