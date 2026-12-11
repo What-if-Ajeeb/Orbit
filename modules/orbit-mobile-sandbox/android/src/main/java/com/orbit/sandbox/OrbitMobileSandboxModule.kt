@@ -14,22 +14,39 @@ import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
 import android.system.StructStat
+import com.orbit.sandbox.network.AuthorizedNetwork
+import com.orbit.sandbox.network.MediatedNetworkFetch
+import com.orbit.sandbox.network.NetworkAuthorizer
+import com.orbit.sandbox.network.NetworkDenied
+import com.orbit.sandbox.network.NetworkPolicy
+import com.orbit.sandbox.network.NetworkRequest
+import com.orbit.sandbox.network.NetworkResponse
+import com.orbit.sandbox.network.SafeHeaders
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileDescriptor
+import java.io.InterruptedIOException
+import java.net.UnknownHostException
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
 import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.ArrayDeque
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import javax.net.ssl.SSLException
 
 private const val DEFAULT_CALL_TIMEOUT_MS = 15_000L
 private const val DESCRIBE_TIMEOUT_MS = 5_000L
@@ -37,14 +54,23 @@ private const val VALIDATE_TIMEOUT_MS = 8_000L
 private const val AUTHORIZE_TIMEOUT_MS = 30_000L
 private const val FILE_IO_TIMEOUT_MS = 30_000L
 private const val SERVICE_IDLE_TIMEOUT_MS = 30_000L
+private const val AUTHORIZE_WAIT_MARGIN_MS = 5_000L
+private const val NETWORK_REAUTHORIZE_TIMEOUT_MS = 15_000L
 private const val DEFAULT_MAX_FILE_BYTES = 256L * 1024L
 private const val DEFAULT_MAX_FILE_LIST_DEPTH = 8
 private const val DEFAULT_MAX_FILE_SEARCH_RESULTS = 100
+private const val DEFAULT_MAX_NETWORK_REDIRECTS = 5
+private const val DEFAULT_MAX_NETWORK_RESPONSE_BYTES = 1024L * 1024L
+private const val DEFAULT_NETWORK_TIMEOUT_MS = 20_000L
+private const val DEFAULT_MAX_NETWORK_URL_BYTES = 2_048
 private const val MAX_LISTED_ENTRIES = 1024
 private const val MAX_SEARCH_ENTRIES = 1024
 private const val MAX_SEARCH_SCANNED_BYTES = 8L * 1024L * 1024L
 private const val MAX_SEARCH_MATCH_TEXT = 240
 private const val TEMP_FILE_MODE = 0x180 // 0600: owner read/write only.
+private val DEFAULT_ALLOWED_NETWORK_CONTENT_TYPES =
+  setOf("text/plain", "text/markdown", "application/json")
+private val NETWORK_METHODS = setOf("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE")
 
 /**
  * Expo Modules API bridge and Android platform boundary.
@@ -101,6 +127,15 @@ class OrbitMobileSandboxModule : Module() {
   private val pendingCalls = ConcurrentHashMap<String, Call>()
   private val waiters = ConcurrentLinkedQueue<(Messenger) -> Unit>()
   private val sequence = AtomicInteger(0)
+
+  /**
+   * Network fetches block on sockets and re-enter the bridge for Rust
+   * authorization, so they run here: the bridge thread must stay free to
+   * deliver the authorize replies those calls wait for.
+   */
+  private val networkExecutor = Executors.newCachedThreadPool { runnable ->
+    Thread(runnable, "OrbitSandboxNetwork").apply { isDaemon = true }
+  }
 
   @Volatile private var messenger: Messenger? = null
   @Volatile private var connection: ServiceConnection? = null
@@ -172,6 +207,30 @@ class OrbitMobileSandboxModule : Module() {
       postFileOperation(promise) { searchFilesOnBridge(requestJson, promise) }
     }
 
+    AsyncFunction("networkFetch") { requestJson: String, promise: Promise ->
+      try {
+        networkExecutor.execute {
+          try {
+            networkFetchOnWorker(requestJson, promise)
+          } catch (error: Throwable) {
+            // Last-resort settlement: the worker never runs on the JS thread,
+            // so an escaped exception would otherwise leave the promise open.
+            promise.reject(
+              "SANDBOX_NETWORK_FAILED",
+              error.message ?: "The mediated network fetch failed.",
+              error,
+            )
+          }
+        }
+      } catch (_: RejectedExecutionException) {
+        promise.reject(
+          "SANDBOX_SHUT_DOWN",
+          "Sandbox was shut down before the call started.",
+          null,
+        )
+      }
+    }
+
     AsyncFunction("shutdown") { promise: Promise ->
       shutdownInternal {
         promise.resolve(JSONObject().put("shutdown", true).toString())
@@ -180,6 +239,7 @@ class OrbitMobileSandboxModule : Module() {
 
     OnDestroy {
       shutdownInternal()
+      networkExecutor.shutdownNow()
       bridgeThread.quitSafely()
     }
   }
@@ -413,6 +473,63 @@ class OrbitMobileSandboxModule : Module() {
     }
     if (!bridgeHandler.post(task)) {
       onDone?.invoke()
+    }
+  }
+
+  /** A Rust authorization call that failed or timed out before a decision. */
+  private class AuthorizeFailure(val code: String, message: String) : Exception(message)
+
+  /**
+   * Runs one `authorizeOperation` call from a worker thread and waits for its
+   * reply. The call itself is registered on the bridge thread, which stays free
+   * to deliver the reply while this thread blocks.
+   */
+  private fun authorizeBlocking(
+    params: JSONObject,
+    timeoutMs: Long = AUTHORIZE_TIMEOUT_MS,
+  ): JSONObject {
+    val latch = CountDownLatch(1)
+    var response: String? = null
+    var failure: AuthorizeFailure? = null
+
+    val posted = bridgeHandler.post {
+      startCall(
+        "authorizeOperation",
+        params,
+        PendingCall.Callback(
+          onResponse = { value ->
+            response = value
+            latch.countDown()
+          },
+          onError = { code, message ->
+            failure = AuthorizeFailure(code, message)
+            latch.countDown()
+          },
+        ),
+        timeoutMs,
+      )
+    }
+
+    if (!posted) {
+      throw AuthorizeFailure("SANDBOX_SHUT_DOWN", "Sandbox was shut down before the call started.")
+    }
+
+    if (!latch.await(timeoutMs + AUTHORIZE_WAIT_MARGIN_MS, TimeUnit.MILLISECONDS)) {
+      throw AuthorizeFailure("SANDBOX_TIMEOUT", "Sandbox service did not respond in time.")
+    }
+
+    failure?.let { throw it }
+
+    val raw = response
+      ?: throw AuthorizeFailure("SANDBOX_INVALID_RESPONSE", "Sandbox policy returned no response.")
+
+    return try {
+      JSONObject(raw)
+    } catch (error: Exception) {
+      throw AuthorizeFailure(
+        "SANDBOX_INVALID_RESPONSE",
+        error.message ?: "Sandbox response is not JSON.",
+      )
     }
   }
 
@@ -1182,6 +1299,395 @@ class OrbitMobileSandboxModule : Module() {
         ),
       )
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Mediated network fetch
+  // ---------------------------------------------------------------------------
+
+  /**
+   * One mediated HTTPS fetch. Rust authorizes the URL, the approval and every
+   * resolved address; this boundary only performs the bounded request.
+   */
+  private fun networkFetchOnWorker(rawRequest: String, promise: Promise) {
+    val started = System.currentTimeMillis()
+    val request = try {
+      JSONObject(rawRequest)
+    } catch (error: Exception) {
+      promise.reject("SANDBOX_INVALID_JSON", error.message, error)
+      return
+    }
+
+    val manifest = request.optJSONObject("manifest")
+    if (manifest == null) {
+      promise.reject("SANDBOX_INVALID_REQUEST", "networkFetch requires a manifest object.", null)
+      return
+    }
+
+    val pluginId = request.optString("pluginId")
+    val manifestPluginId = manifest.optString("pluginId")
+    if (pluginId.isNotEmpty() && pluginId != manifestPluginId) {
+      promise.reject(
+        "SANDBOX_PLUGIN_MISMATCH",
+        "The request pluginId does not match the manifest.",
+        null,
+      )
+      return
+    }
+
+    val url = request.opt("url") as? String
+    if (url.isNullOrEmpty()) {
+      promise.reject("SANDBOX_INVALID_REQUEST", "networkFetch requires a URL.", null)
+      return
+    }
+
+    val methodValue = request.opt("method")
+    if (methodValue != null && methodValue != JSONObject.NULL && methodValue !is String) {
+      promise.reject("SANDBOX_INVALID_REQUEST", "method must be a string.", null)
+      return
+    }
+    val method = ((methodValue as? String) ?: "GET").trim().uppercase(Locale.ROOT)
+    if (method !in NETWORK_METHODS) {
+      promise.reject(
+        "SANDBOX_INVALID_REQUEST",
+        "method must be one of: ${NETWORK_METHODS.joinToString(", ")}.",
+        null,
+      )
+      return
+    }
+
+    val bodyValue = request.opt("body")
+    if (bodyValue != null && bodyValue != JSONObject.NULL && bodyValue !is String) {
+      promise.reject("SANDBOX_INVALID_REQUEST", "body must be a UTF-8 string.", null)
+      return
+    }
+    val body = bodyValue as? String
+    if (body != null && (method == "GET" || method == "HEAD")) {
+      promise.resolve(
+        deniedNetworkResponse(
+          envelope = null,
+          decision = null,
+          pluginId = pluginId,
+          url = url,
+          code = "body_not_allowed",
+          message = "$method requests must not carry a body.",
+          started = started,
+        ),
+      )
+      return
+    }
+    val bodyBytes = body?.toByteArray(Charsets.UTF_8)
+    // The body hash is computed here, by the trusted host, never by the
+    // plugin: Rust binds the approval to <url>#<hash>.
+    val bodyHash = bodyBytes?.let { sha256Hex(it) }
+
+    val headersValue = request.opt("headers")
+    if (headersValue != null && headersValue != JSONObject.NULL && headersValue !is JSONObject) {
+      promise.reject("SANDBOX_INVALID_REQUEST", "headers must be an object of string values.", null)
+      return
+    }
+    val headers = parseHeaders(headersValue as? JSONObject)
+    if (headers == null) {
+      promise.reject("SANDBOX_INVALID_REQUEST", "headers must be an object of string values.", null)
+      return
+    }
+
+    val granted = request.optJSONArray("grantedPermissions") ?: JSONArray()
+    val approval = request.optJSONObject("approval")
+
+    fun paramsFor(resource: JSONObject): JSONObject = JSONObject()
+      .put("manifest", manifest)
+      .put("operation", "network.request")
+      .put("grantedPermissions", granted)
+      .put("resource", resource)
+      .apply { approval?.let { put("approval", it) } }
+
+    // 1. Rust authorizes URL, allowlist, approval and method before any socket
+    //    is opened. A denial is returned to the caller unchanged.
+    val initial = try {
+      authorizeBlocking(
+        paramsFor(
+          JSONObject()
+            .put("url", url)
+            .put("method", method)
+            .apply { bodyHash?.let { put("bodyHash", it) } },
+        ),
+      )
+    } catch (error: AuthorizeFailure) {
+      promise.reject(error.code, error.message, null)
+      return
+    } catch (error: InterruptedException) {
+      promise.reject("SANDBOX_SHUT_DOWN", "Sandbox was shut down before the call completed.", null)
+      return
+    } catch (error: Exception) {
+      promise.reject("SANDBOX_INVALID_RESPONSE", error.message, error)
+      return
+    }
+
+    if (!initial.optBoolean("ok", false)) {
+      val error = initial.optJSONObject("error")
+      promise.reject(
+        error?.optString("code") ?: "SANDBOX_POLICY_FAILED",
+        error?.optString("message") ?: "Sandbox policy call failed.",
+        null,
+      )
+      return
+    }
+
+    val decision = initial.optJSONObject("result")
+    if (decision == null) {
+      promise.reject("SANDBOX_INVALID_RESPONSE", "Sandbox policy returned no decision.", null)
+      return
+    }
+
+    if (decision.optString("decision") != "allow") {
+      promise.resolve(initial.toString())
+      return
+    }
+
+    val normalizedUrl = decision.optString("normalizedResource")
+    if (normalizedUrl.isEmpty()) {
+      promise.reject(
+        "SANDBOX_INVALID_RESPONSE",
+        "Sandbox allowed a fetch without an authorized URL.",
+        null,
+      )
+      return
+    }
+
+    // 2. Kotlin enforces the header policy after Rust allowed the URL. The
+    //    plugin can never supply credentials or hop-by-hop headers.
+    val filtered = SafeHeaders.filter(headers)
+    if (filtered.denied.isNotEmpty()) {
+      promise.resolve(
+        deniedNetworkResponse(
+          envelope = initial,
+          decision = decision,
+          pluginId = pluginId,
+          url = normalizedUrl,
+          code = "header_not_allowed",
+          message = "Request headers are not allowed: ${filtered.denied.joinToString(", ")}",
+          started = started,
+        ),
+      )
+      return
+    }
+
+    val limits = decision.optJSONObject("limits")
+    val policy = NetworkPolicy(
+      maxRedirects = limits?.optInt("maxNetworkRedirects", DEFAULT_MAX_NETWORK_REDIRECTS)
+        ?: DEFAULT_MAX_NETWORK_REDIRECTS,
+      maxResponseBytes = limits?.optLong(
+        "maxNetworkResponseBytes",
+        DEFAULT_MAX_NETWORK_RESPONSE_BYTES,
+      ) ?: DEFAULT_MAX_NETWORK_RESPONSE_BYTES,
+      timeoutMs = limits?.optLong("networkTimeoutMs", DEFAULT_NETWORK_TIMEOUT_MS)
+        ?: DEFAULT_NETWORK_TIMEOUT_MS,
+      maxUrlBytes = limits?.optInt("maxNetworkUrlBytes", DEFAULT_MAX_NETWORK_URL_BYTES)
+        ?: DEFAULT_MAX_NETWORK_URL_BYTES,
+      allowedContentTypes = allowedContentTypes(limits),
+    )
+
+    // Every hop and every resolved address goes back through Rust. The
+    // approval is forwarded unchanged: Rust binds it to the exact URL (and
+    // body hash), so a hop it does not cover is denied.
+    val authorizer = NetworkAuthorizer { hopUrl, hopMethod, hopBodyHash, resolved ->
+      val resource = JSONObject().put("url", hopUrl).put("method", hopMethod)
+      if (hopBodyHash != null) resource.put("bodyHash", hopBodyHash)
+      if (resolved != null) {
+        val array = JSONArray()
+        for (entry in resolved) array.put(entry)
+        resource.put("resolvedAddresses", array)
+      }
+
+      val envelope = try {
+        authorizeBlocking(paramsFor(resource), NETWORK_REAUTHORIZE_TIMEOUT_MS)
+      } catch (error: AuthorizeFailure) {
+        throw NetworkDenied(error.code, error.message ?: error.code, hopUrl)
+      } catch (error: InterruptedException) {
+        throw NetworkDenied("SANDBOX_SHUT_DOWN", "Sandbox was shut down.", hopUrl)
+      }
+
+      if (!envelope.optBoolean("ok", false)) {
+        val error = envelope.optJSONObject("error")
+        throw NetworkDenied(
+          error?.optString("code") ?: "SANDBOX_POLICY_FAILED",
+          error?.optString("message") ?: "Sandbox policy call failed.",
+          hopUrl,
+        )
+      }
+
+      val hopDecision = envelope.optJSONObject("result")
+        ?: throw NetworkDenied(
+          "SANDBOX_INVALID_RESPONSE",
+          "Sandbox policy returned no decision.",
+          hopUrl,
+        )
+
+      AuthorizedNetwork(
+        allowed = hopDecision.optString("decision") == "allow",
+        normalizedUrl = hopDecision.optString("normalizedResource").ifEmpty { hopUrl },
+        reasonCode = hopDecision.optString("reasonCode"),
+        reason = hopDecision.optString("reason"),
+      )
+    }
+
+    val networkRequest = NetworkRequest(
+      url = normalizedUrl,
+      method = method,
+      body = bodyBytes,
+      bodyHash = bodyHash,
+      contentType = filtered.forwarded["content-type"]?.toMediaTypeOrNull(),
+      headers = filtered.forwarded,
+    )
+
+    try {
+      val response = MediatedNetworkFetch(authorizer).execute(networkRequest, policy)
+      promise.resolve(networkAllowedResponse(initial, decision, pluginId, response, started))
+    } catch (error: Exception) {
+      val denial = networkDenial(error)
+      val (code, message, at) = when {
+        denial != null -> Triple(denial.code, denial.message ?: denial.code, denial.url)
+        error is InterruptedIOException ->
+          Triple("timeout", "The network request timed out.", normalizedUrl)
+        error is UnknownHostException ->
+          Triple("dns_failed", error.message ?: "The host could not be resolved.", normalizedUrl)
+        error is SSLException ->
+          Triple("tls_failed", error.message ?: "The TLS handshake failed.", normalizedUrl)
+        else -> Triple(
+          "request_failed",
+          error.message ?: "The network request failed.",
+          normalizedUrl,
+        )
+      }
+      promise.resolve(
+        deniedNetworkResponse(
+          initial, decision, pluginId, at ?: normalizedUrl, code, message, started,
+        ),
+      )
+    }
+  }
+
+  /** Finds a [NetworkDenied] even when OkHttp wrapped it in a route exception. */
+  private fun networkDenial(error: Throwable): NetworkDenied? {
+    var current: Throwable? = error
+    var depth = 0
+    while (current != null && depth < 8) {
+      if (current is NetworkDenied) return current
+      current = current.cause
+      depth += 1
+    }
+    return null
+  }
+
+  private fun allowedContentTypes(limits: JSONObject?): Set<String> {
+    val array = limits?.optJSONArray("allowedNetworkContentTypes")
+      ?: return DEFAULT_ALLOWED_NETWORK_CONTENT_TYPES
+    val types = linkedSetOf<String>()
+    for (index in 0 until array.length()) {
+      val value = array.optString(index)
+      if (value.isNotEmpty()) types += value
+    }
+    return if (types.isEmpty()) DEFAULT_ALLOWED_NETWORK_CONTENT_TYPES else types
+  }
+
+  /** Copies header names and string values; null when any value is not a string. */
+  private fun parseHeaders(headers: JSONObject?): Map<String, String>? {
+    if (headers == null) return emptyMap()
+    val parsed = linkedMapOf<String, String>()
+    val names = headers.keys()
+    while (names.hasNext()) {
+      val name = names.next()
+      val value = headers.opt(name)
+      if (value !is String) return null
+      parsed[name] = value
+    }
+    return parsed
+  }
+
+  private fun networkAllowedResponse(
+    envelope: JSONObject,
+    decision: JSONObject,
+    pluginId: String,
+    response: NetworkResponse,
+    started: Long,
+  ): String {
+    val headers = JSONObject()
+    for ((name, values) in response.headers) {
+      headers.put(name, values.joinToString(", "))
+    }
+
+    val result = JSONObject(decision.toString())
+      .put("decision", "allow")
+      .put("operation", "network.request")
+      .put("url", response.url)
+      .put("status", response.status)
+      .put("headers", headers)
+      .put("body", response.body)
+      .put("bytesRead", response.bytesRead)
+      .put("redirects", response.redirects)
+      .put("reason", "Permission, approval, URL and address policy allowed the fetch.")
+      .put("reasonCode", "allowed")
+      .put(
+        "audit",
+        auditFor(
+          decision.optJSONObject("audit"),
+          pluginId,
+          "network.request",
+          "allow",
+          "allowed",
+          "network.access",
+          response.url,
+          minOf(response.bytesRead, Int.MAX_VALUE.toLong()).toInt(),
+          started,
+        ),
+      )
+
+    return JSONObject()
+      .put("id", envelope.optString("id"))
+      .put("ok", true)
+      .put("result", result)
+      .toString()
+  }
+
+  private fun deniedNetworkResponse(
+    envelope: JSONObject?,
+    decision: JSONObject?,
+    pluginId: String,
+    url: String?,
+    code: String,
+    message: String,
+    started: Long,
+  ): String {
+    val result = if (decision != null) JSONObject(decision.toString()) else JSONObject()
+    result
+      .put("decision", "deny")
+      .put("operation", "network.request")
+      .put("permission", "network.access")
+      .put("normalizedResource", url ?: JSONObject.NULL)
+      .put("policyVersion", decision?.optInt("policyVersion", 3) ?: 3)
+      .put("reason", message)
+      .put("reasonCode", code)
+      .put(
+        "audit",
+        auditFor(
+          decision?.optJSONObject("audit"),
+          pluginId,
+          "network.request",
+          "deny",
+          code,
+          "network.access",
+          url,
+          0,
+          started,
+        ),
+      )
+
+    return JSONObject()
+      .put("id", envelope?.optString("id") ?: "")
+      .put("ok", true)
+      .put("result", result)
+      .toString()
   }
 
   private fun deniedFileResponse(

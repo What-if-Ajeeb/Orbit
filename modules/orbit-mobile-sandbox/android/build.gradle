@@ -16,4 +16,22 @@ android {
   lintOptions {
     abortOnError false
   }
+  sourceSets {
+    test {
+      java.srcDirs += 'src/test/kotlin'
+    }
+  }
+}
+
+dependencies {
+  // React Native already ships OkHttp 4.9.2 (node_modules/react-native/gradle/libs.versions.toml),
+  // so pin the exact same version here and let Gradle resolve a single copy.
+  implementation 'com.squareup.okhttp3:okhttp:4.9.2'
+
+  // Same resolution Expo's plugin uses (default 2.0.21); the Groovy kotlin()
+  // helper is not available in this build.
+  def kotlinVersion = rootProject.ext.has('kotlinVersion')
+    ? rootProject.ext.get('kotlinVersion')
+    : '2.0.21'
+  testImplementation "org.jetbrains.kotlin:kotlin-test-junit:${kotlinVersion}"
 }

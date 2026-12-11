@@ -13,7 +13,8 @@ fn manifest() -> Value {
         "pluginId": "orbit.example.reader",
         "version": "1.0.0",
         "permissions": ["ai.invoke", "files.read", "network.access", "sandbox.inspect"],
-        "capabilities": ["tools.ai"]
+        "capabilities": ["tools.ai"],
+        "networkAllowlist": ["example.com"]
     })
 }
 

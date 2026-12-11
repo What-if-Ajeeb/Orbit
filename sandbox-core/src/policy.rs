@@ -82,6 +82,25 @@ fn default_max_file_search_query_chars() -> usize {
     DEFAULT_MAX_FILE_SEARCH_QUERY_CHARS
 }
 
+fn default_max_network_redirects() -> u32 {
+    DEFAULT_MAX_NETWORK_REDIRECTS
+}
+
+fn default_max_network_response_bytes() -> usize {
+    DEFAULT_MAX_NETWORK_RESPONSE_BYTES
+}
+
+fn default_network_timeout_ms() -> u64 {
+    DEFAULT_NETWORK_TIMEOUT_MS
+}
+
+fn default_allowed_network_content_types() -> Vec<String> {
+    DEFAULT_ALLOWED_NETWORK_CONTENT_TYPES
+        .iter()
+        .map(|content_type| (*content_type).to_owned())
+        .collect()
+}
+
 pub fn default_policy() -> Policy {
     Policy {
         version: POLICY_VERSION,
@@ -95,6 +114,10 @@ pub fn default_policy() -> Policy {
         max_file_search_results: DEFAULT_MAX_FILE_SEARCH_RESULTS,
         max_file_search_query_chars: DEFAULT_MAX_FILE_SEARCH_QUERY_CHARS,
         max_network_url_bytes: 2_048,
+        max_network_redirects: DEFAULT_MAX_NETWORK_REDIRECTS,
+        max_network_response_bytes: DEFAULT_MAX_NETWORK_RESPONSE_BYTES,
+        network_timeout_ms: DEFAULT_NETWORK_TIMEOUT_MS,
+        allowed_network_content_types: default_allowed_network_content_types(),
         max_request_fields: 32,
         approval_ttl_seconds: 300,
         calls_per_minute: 120,
@@ -124,6 +147,18 @@ pub struct Policy {
     #[serde(default = "default_max_file_search_query_chars")]
     pub max_file_search_query_chars: usize,
     pub max_network_url_bytes: usize,
+    /// Most redirects one mediated fetch may follow.
+    #[serde(default = "default_max_network_redirects")]
+    pub max_network_redirects: u32,
+    /// Largest response body a mediated fetch may read.
+    #[serde(default = "default_max_network_response_bytes")]
+    pub max_network_response_bytes: usize,
+    /// Wall-clock budget for one mediated fetch.
+    #[serde(default = "default_network_timeout_ms")]
+    pub network_timeout_ms: u64,
+    /// Content types a mediated fetch may return.
+    #[serde(default = "default_allowed_network_content_types")]
+    pub allowed_network_content_types: Vec<String>,
     pub max_request_fields: usize,
     pub approval_ttl_seconds: u64,
     /// Admitted sandbox calls per plugin inside one 60 s sliding window.
@@ -195,6 +230,21 @@ pub(crate) struct ResourceRequest {
     /// Requested walk depth of a `file.list`.
     #[serde(default)]
     pub(crate) max_depth: Option<u32>,
+    /// HTTP method of a `network.request`; GET when omitted.
+    #[serde(default)]
+    pub(crate) method: Option<String>,
+    /// SHA-256 of the request body, computed by the trusted host. Required
+    /// for methods other than GET/HEAD.
+    #[serde(default)]
+    pub(crate) body_hash: Option<String>,
+    /// Addresses the URL hostname resolved to, as literal IPv4 or IPv6
+    /// strings. Only `network.request` accepts this field. Each address is
+    /// checked against the same blocked ranges as a URL host, so a DNS answer
+    /// cannot rebind an allowlisted name onto a private address. At most 16
+    /// entries; an empty array means the name has not resolved yet and skips
+    /// the check just like an absent field.
+    #[serde(default)]
+    pub(crate) resolved_addresses: Option<Vec<String>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -236,6 +286,11 @@ struct Limits {
     max_file_search_results: u32,
     max_file_search_query_chars: usize,
     max_network_url_bytes: usize,
+    max_network_redirects: u32,
+    max_network_response_bytes: usize,
+    network_timeout_ms: u64,
+    allowed_network_content_types: Vec<String>,
+    max_network_allowlist_entries: usize,
     max_request_fields: usize,
     approval_ttl_seconds: u64,
     calls_per_minute: u32,
@@ -444,7 +499,9 @@ fn evaluate_approval_resource(
         "file.read" | "file.stat" | "file.list" | "file.search" | "file.write" | "file.delete" => {
             normalize_file_approval_resource(operation, bound_resource, policy)
         }
-        "network.request" => validate_network_value(bound_resource, policy),
+        "network.request" => {
+            normalize_network_approval_resource(bound_resource, expected_resource, policy)
+        }
         _ => {
             return Err((
                 "unsupported_operation",
@@ -712,15 +769,8 @@ pub(crate) fn authorize_operation(params: &AuthorizeParams, policy: &Policy) -> 
             }
         }
         "network.request" => {
-            let Some(url) = params.resource.url.as_deref() else {
-                return deny(
-                    "missing_resource",
-                    "A network operation requires a URL.".to_owned(),
-                );
-            };
-
-            match validate_network_value(url, policy) {
-                Ok(normalized) => (normalized.clone(), normalized, 0),
+            match plan_network_operation(&params.resource, &params.manifest, policy) {
+                Ok(plan) => (plan.normalized_url, plan.approval_resource, 0),
                 Err((code, message)) => return deny(code, message),
             }
         }
@@ -800,6 +850,11 @@ fn limits(policy: &Policy) -> Limits {
         max_file_search_results: policy.max_file_search_results,
         max_file_search_query_chars: policy.max_file_search_query_chars,
         max_network_url_bytes: policy.max_network_url_bytes,
+        max_network_redirects: policy.max_network_redirects,
+        max_network_response_bytes: policy.max_network_response_bytes,
+        network_timeout_ms: policy.network_timeout_ms,
+        allowed_network_content_types: policy.allowed_network_content_types.clone(),
+        max_network_allowlist_entries: NETWORK_ALLOWLIST_MAX_ENTRIES,
         max_request_fields: policy.max_request_fields,
         approval_ttl_seconds: policy.approval_ttl_seconds,
         calls_per_minute: policy.calls_per_minute,

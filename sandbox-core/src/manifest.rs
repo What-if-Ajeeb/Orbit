@@ -5,6 +5,10 @@ use std::time::Instant;
 
 const PLUGIN_ID_MAX_LEN: usize = 128;
 const VERSION_MAX_LEN: usize = 32;
+/// Most hosts one plugin may put on its network allowlist.
+pub(crate) const NETWORK_ALLOWLIST_MAX_ENTRIES: usize = 32;
+/// Longest accepted allowlist entry, matching the hostname limit.
+pub(crate) const NETWORK_ALLOWLIST_ENTRY_MAX_BYTES: usize = 253;
 
 /// Every permission a plugin manifest may declare. `sandbox.execute` is
 /// intentionally absent: execution is not a capability of this sandbox.
@@ -100,6 +104,54 @@ fn is_known_permission(permission: &str) -> bool {
     KNOWN_PERMISSIONS.contains(&permission)
 }
 
+/// One `networkAllowlist` entry: a lowercase hostname, optionally prefixed
+/// with `*.` for subdomains. Schemes, paths, ports, credentials, wildcards
+/// anywhere else and non-hostname characters are rejected.
+fn is_valid_network_allowlist_entry(entry: &str) -> bool {
+    if entry.is_empty() || entry.len() > NETWORK_ALLOWLIST_ENTRY_MAX_BYTES {
+        return false;
+    }
+
+    if entry.bytes().any(|byte| byte.is_ascii_uppercase())
+        || entry.contains("://")
+        || entry.chars().any(|ch| {
+            ch.is_whitespace()
+                || ch.is_control()
+                || matches!(ch, '/' | '?' | '#' | ':' | '@' | '\\')
+        })
+    {
+        return false;
+    }
+
+    let host = entry.strip_prefix("*.").unwrap_or(entry);
+    !host.is_empty() && !host.contains('*') && is_valid_hostname(host)
+}
+
+fn validate_network_allowlist(value: &Value, errors: &mut Vec<String>) {
+    let Some(entries) = value.as_array() else {
+        errors.push("networkAllowlist must be an array of hostnames.".to_owned());
+        return;
+    };
+
+    if entries.len() > NETWORK_ALLOWLIST_MAX_ENTRIES {
+        errors.push(format!(
+            "networkAllowlist has {} entries; the limit is {}.",
+            entries.len(),
+            NETWORK_ALLOWLIST_MAX_ENTRIES
+        ));
+    }
+
+    for (index, entry) in entries.iter().enumerate() {
+        match entry.as_str() {
+            Some(entry) if is_valid_network_allowlist_entry(entry) => {}
+            Some(_) => errors.push(format!(
+                "networkAllowlist[{index}] must be a lowercase hostname or *.suffix."
+            )),
+            None => errors.push(format!("networkAllowlist[{index}] must be a string.")),
+        }
+    }
+}
+
 /// Validates the security-relevant subset of a plugin manifest. Unknown fields
 /// are ignored because the full plugin manifest has presentation metadata; any
 /// execution-shaped field or `sandbox.execute` permission is rejected.
@@ -156,6 +208,10 @@ pub fn validate_manifest(manifest: &Value, policy: &Policy) -> ValidationReport 
             }
             None => errors.push("permissions must be an array.".to_owned()),
         }
+    }
+
+    if let Some(allowlist) = object.get("networkAllowlist") {
+        validate_network_allowlist(allowlist, &mut errors);
     }
 
     if let Some(capabilities) = object.get("capabilities") {

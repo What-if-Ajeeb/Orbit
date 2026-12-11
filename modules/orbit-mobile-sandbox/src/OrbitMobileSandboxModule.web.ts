@@ -53,6 +53,10 @@ class OrbitMobileSandboxModule extends NativeModule<{}> {
     return Promise.reject(this.unavailable());
   }
 
+  networkFetch(): Promise<string> {
+    return Promise.reject(this.unavailable());
+  }
+
   shutdown(): Promise<string> {
     return Promise.reject(this.unavailable());
   }
