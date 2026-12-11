@@ -186,6 +186,8 @@ export const spacing = {
 export const typography = {
   display: { fontFamily: fonts.serif, fontSize: 34, lineHeight: 40, fontWeight: '600', letterSpacing: -0.8 },
   title: { fontFamily: fonts.serif, fontSize: 27, lineHeight: 33, fontWeight: '600', letterSpacing: -0.4 },
+  /** Home greeting: 32/40 keeps descenders and commas inside the line box. */
+  greeting: { fontFamily: fonts.serif, fontSize: 32, lineHeight: 40, fontWeight: '600', letterSpacing: -0.4 },
   section: { fontFamily: fonts.serif, fontSize: 18, lineHeight: 24, fontWeight: '600', letterSpacing: -0.2 },
   body: { fontFamily: fonts.sans, fontSize: 15, lineHeight: 22, fontWeight: '400' },
   bodySmall: { fontFamily: fonts.sans, fontSize: 13, lineHeight: 19, fontWeight: '400' },

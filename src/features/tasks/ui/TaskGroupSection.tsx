@@ -1,6 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
+import { AppText } from '@/shared/ui/AppText';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import type { AgentTask } from '@/engine/agent-runtime/types';
 import type { TaskGroup } from '@/engine/tasks/task-workspace';
@@ -14,6 +15,8 @@ type Props = {
   selectedTaskId: string | null;
   onToggle: () => void;
   onOpenTask: (task: AgentTask) => void;
+  /** Wires the per-row checkbox where the screen owns an undo path. */
+  onResolveTask?: (task: AgentTask) => void;
 };
 
 export function TaskGroupSection({
@@ -22,6 +25,7 @@ export function TaskGroupSection({
   selectedTaskId,
   onToggle,
   onOpenTask,
+  onResolveTask,
 }: Props) {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
@@ -42,10 +46,12 @@ export function TaskGroupSection({
         onPress={group.collapsible ? onToggle : undefined}
         style={({ pressed }) => [styles.header, group.collapsible && pressed && styles.pressed]}
       >
-        <Text accessibilityRole="header" style={styles.title}>
+        <AppText variant="caption" tone="muted" accessibilityRole="header" style={styles.title}>
           {group.title}
-        </Text>
-        <Text style={styles.count}>{group.count}</Text>
+        </AppText>
+        <AppText variant="caption" tone="faint" style={styles.count}>
+          {group.count}
+        </AppText>
         {group.collapsible ? (
           <Ionicons
             name={expanded ? 'chevron-down' : 'chevron-forward'}
@@ -63,6 +69,7 @@ export function TaskGroupSection({
               task={task}
               selected={task.id === selectedTaskId}
               onPress={() => onOpenTask(task)}
+              onResolve={onResolveTask}
             />
           ))}
         </View>
@@ -71,7 +78,7 @@ export function TaskGroupSection({
   );
 }
 
-const makeStyles = ({ colors }: AppTheme) =>
+const makeStyles = (_theme: AppTheme) =>
   StyleSheet.create({
     section: {
       gap: 0,
@@ -89,13 +96,9 @@ const makeStyles = ({ colors }: AppTheme) =>
       opacity: 0.7,
     },
     title: {
-      color: colors.textMuted,
-      fontSize: 13,
       fontWeight: '600',
     },
     count: {
-      color: colors.textFaint,
-      fontSize: 13,
       fontWeight: '600',
     },
     rows: {

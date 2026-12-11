@@ -79,6 +79,35 @@ module.exports = defineConfig([
     },
   },
   {
+    // Converted areas are enforced, not warned: raw Text/TextInput fails lint.
+    files: [
+      'src/features/home/**/*.{ts,tsx}',
+      'src/features/navigation/ui/AppTopBar.tsx',
+      'src/features/tasks/ui/TaskGroupSection.tsx',
+      'src/features/tasks/ui/AgentTaskRow.tsx',
+      'src/features/tasks/ui/TaskItem.tsx',
+      'src/features/tasks/ui/TasksTabScreen.tsx',
+      'src/features/tasks/ui/TaskWorkspaceControls.tsx',
+      'src/shared/ui/StatusPill.tsx',
+    ],
+    ignores: ['**/*.test.ts', '**/*.test.tsx', '**/*.rn.test.ts', '**/*.rn.test.tsx'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: 'react-native',
+              importNames: ['Text', 'TextInput'],
+              message:
+                'Use AppText / AppTextInput from src/shared/ui so every text element has an explicit font family.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ['src/**/*.{ts,tsx}'],
     rules: {
       'import/no-restricted-paths': [
