@@ -245,6 +245,15 @@ pub(crate) struct ResourceRequest {
     /// the check just like an absent field.
     #[serde(default)]
     pub(crate) resolved_addresses: Option<Vec<String>>,
+    /// True when this authorization covers a redirect hop of an
+    /// already-approved `network.request`. A hop still requires the same
+    /// declared/granted permission, a valid unexpired approval with a
+    /// well-formed bound resource, the manifest network allowlist, the SSRF
+    /// host blocklist and resolved-address validation; only the exact
+    /// equality between the approval resource and the hop URL is skipped.
+    /// Only `network.request` accepts this field.
+    #[serde(default)]
+    pub(crate) hop: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -475,11 +484,16 @@ fn bind_approval_request_id(
 /// Checks that approval evidence is bound to the exact resource Rust authorized.
 /// This runs after operation-specific normalization so `./a//b` cannot be used
 /// to replay a grant for `a/b`, and a URL grant cannot be reused on another host.
+///
+/// `require_match` is false only for an explicit redirect hop: the grant was
+/// issued for the first URL of the chain, so exact equality is skipped, but the
+/// grant must still be present and normalize to a well-formed resource.
 fn evaluate_approval_resource(
     approval: Option<&ApprovalEvidence>,
     operation: &str,
     expected_resource: &str,
     policy: &Policy,
+    require_match: bool,
 ) -> Result<(), (&'static str, String)> {
     let Some(approval) = approval else {
         return Err((
@@ -518,7 +532,7 @@ fn evaluate_approval_resource(
 
     // Exact byte equality on the normalized forms, compared without an early
     // exit so the binding cannot be probed byte by byte through timing.
-    if !constant_time_eq(&normalized_bound, expected_resource) {
+    if require_match && !constant_time_eq(&normalized_bound, expected_resource) {
         return Err((
             "approval_resource_mismatch",
             "Approval evidence is bound to a different resource.".to_owned(),
@@ -682,18 +696,12 @@ pub(crate) fn authorize_operation(params: &AuthorizeParams, policy: &Policy) -> 
         .path
         .as_deref()
         .or(params.resource.url.as_deref());
+    // An explicit redirect hop only exists for `network.request`; every other
+    // operation rejects the field in its plan, so it never reads as a hop.
+    let hop = params.operation == "network.request" && params.resource.hop == Some(true);
 
-    let deny = |reason_code: &str, reason: String| OperationDecision {
-        decision: "deny".to_owned(),
-        operation: params.operation.clone(),
-        permission: permission.map(str::to_owned),
-        normalized_resource: None,
-        reason,
-        reason_code: reason_code.to_owned(),
-        policy_version: policy.version,
-        approval_request_id: None,
-        limits: limits(policy),
-        audit: audit_record(
+    let deny = |reason_code: &str, reason: String| {
+        let mut audit = audit_record(
             plugin_id,
             &params.operation,
             "deny",
@@ -703,7 +711,22 @@ pub(crate) fn authorize_operation(params: &AuthorizeParams, policy: &Policy) -> 
             0,
             started,
             policy,
-        ),
+        );
+        if hop {
+            audit.hop = Some(true);
+        }
+        OperationDecision {
+            decision: "deny".to_owned(),
+            operation: params.operation.clone(),
+            permission: permission.map(str::to_owned),
+            normalized_resource: None,
+            reason,
+            reason_code: reason_code.to_owned(),
+            policy_version: policy.version,
+            approval_request_id: None,
+            limits: limits(policy),
+            audit,
+        }
     };
 
     let Some(permission) = permission else {
@@ -787,6 +810,7 @@ pub(crate) fn authorize_operation(params: &AuthorizeParams, policy: &Policy) -> 
         &params.operation,
         &approval_resource,
         policy,
+        !hop,
     ) {
         return deny(code, message);
     }
@@ -824,6 +848,9 @@ pub(crate) fn authorize_operation(params: &AuthorizeParams, policy: &Policy) -> 
         policy,
     );
     audit.request_id = Some(approval_request_id.clone());
+    if hop {
+        audit.hop = Some(true);
+    }
 
     OperationDecision {
         decision: "allow".to_owned(),
