@@ -3,7 +3,7 @@ import React from 'react';
 import { Alert, Animated } from 'react-native';
 import { act, fireEvent, render, userEvent, waitFor } from '@testing-library/react-native';
 
-import { AppSidebar, getInitials, PRIMARY_NAV_ITEMS, SidebarContent } from '@/features/navigation/ui/AppSidebar';
+import { AppSidebar, getInitials, MORE_NAV_ITEMS, SidebarContent } from '@/features/navigation/ui/AppSidebar';
 
 const mockClose = jest.fn();
 const mockOpen = jest.fn();
@@ -67,6 +67,8 @@ const mockConversation = {
 
 const mockChatStore = {
   listConversations: jest.fn(async (..._args: unknown[]) => [mockConversation]),
+  renameConversation: jest.fn(async (..._args: unknown[]) => mockConversation),
+  deleteConversation: jest.fn(async (..._args: unknown[]) => undefined),
 };
 
 function makeChannel(overrides: Partial<(typeof mockChannelState.channels)[number]>) {
@@ -226,16 +228,27 @@ describe('AppSidebar', () => {
     expect(getInitials('Ada')).toBe('A');
   });
 
-  it('shows the six primary workspace destinations', async () => {
+  it('shows the More destinations, Channels and the bottom-bar actions', async () => {
     const view = await render(<AppSidebar />);
     await act(async () => {});
 
-    expect(view.getByText('Chats')).toBeTruthy();
     expect(view.getByText('Projects')).toBeTruthy();
     expect(view.getByText('Plugins')).toBeTruthy();
     expect(view.getByText('Marketplace')).toBeTruthy();
     expect(view.getByText('Buddy')).toBeTruthy();
-    expect(view.getByText('Settings')).toBeTruthy();
+    expect(view.getByText('Channels')).toBeTruthy();
+    expect(view.getByLabelText('Settings')).toBeTruthy();
+    expect(view.getByLabelText('New chat')).toBeTruthy();
+  });
+
+  it('removes the Chats row and the profile row from the drawer', async () => {
+    const view = await render(<AppSidebar />);
+    await act(async () => {});
+
+    expect(view.queryByText('Chats')).toBeNull();
+    expect(view.queryByLabelText('Account settings')).toBeNull();
+    expect(view.queryByLabelText('Switch account')).toBeNull();
+    expect(view.queryByText('Ajeeb')).toBeNull();
   });
 
   it('keeps secondary and advanced destinations out of the sidebar', async () => {
@@ -257,24 +270,32 @@ describe('AppSidebar', () => {
     expect(mockClose).toHaveBeenCalled();
   });
 
-  it('opens Settings from the primary navigation', async () => {
+  it('opens Settings from the fixed bottom bar', async () => {
     const view = await render(<AppSidebar />);
     await act(async () => {});
 
-    fireEvent.press(view.getByText('Settings'));
+    fireEvent.press(view.getByLabelText('Settings'));
 
     expect(mockNavigate).toHaveBeenCalledWith('/settings');
     expect(mockClose).toHaveBeenCalled();
   });
 
-  it('opens account settings when no other account is available', async () => {
+  it('keeps Settings and New chat in the fixed bottom bar', async () => {
     const view = await render(<AppSidebar />);
     await act(async () => {});
 
-    fireEvent.press(view.getByLabelText('Account settings'));
+    expect(view.getByTestId('sidebar-bottom-bar')).toBeTruthy();
 
-    expect(mockNavigate).toHaveBeenCalledWith('/settings/account');
-    expect(mockClose).toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('New chat'));
+    });
+    expect(mockNavigate).toHaveBeenCalledWith(expect.stringContaining('/chat?n=1'));
+
+    mockNavigate.mockClear();
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Settings'));
+    });
+    expect(mockNavigate).toHaveBeenCalledWith('/settings');
   });
 
   it('opens a readable recent conversation and excludes channel chats', async () => {
@@ -293,9 +314,9 @@ describe('AppSidebar', () => {
     expect(mockNavigate).toHaveBeenCalledWith(expect.stringContaining('/chat?c=7'));
   });
 
-  it('truncates recents and opens the selected conversation', async () => {
+  it('caps recents at eight rows and opens the selected conversation', async () => {
     mockChatStore.listConversations.mockResolvedValueOnce(
-      Array.from({ length: 9 }, (_, index) => ({
+      Array.from({ length: 12 }, (_, index) => ({
         ...mockConversation,
         id: index + 1,
         title: `Recent ${index + 1}`,
@@ -305,40 +326,62 @@ describe('AppSidebar', () => {
     const view = await render(<AppSidebar />);
 
     await waitFor(() => {
-      expect(view.getAllByLabelText(/^Open chat Recent /)).toHaveLength(5);
+      expect(view.getAllByLabelText(/^Open chat Recent /)).toHaveLength(8);
     });
 
-    fireEvent.press(view.getByLabelText('Open chat Recent 5'));
+    fireEvent.press(view.getByLabelText('Open chat Recent 8'));
 
-    expect(mockNavigate).toHaveBeenCalledWith(expect.stringContaining('/chat?c=5'));
+    expect(mockNavigate).toHaveBeenCalledWith(expect.stringContaining('/chat?c=8'));
   });
 
-  it('keeps New chat available from the drawer footer', async () => {
+  it('offers rename and delete from a long press on a recent chat', async () => {
+    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    const view = await render(<AppSidebar />);
+
+    await waitFor(() => {
+      expect(view.getByLabelText('Open chat Weekly email review')).toBeTruthy();
+    });
+
+    const user = userEvent.setup();
+    await user.longPress(view.getByLabelText('Open chat Weekly email review'));
+
+    const buttons = alertSpy.mock.calls[0]?.[2] as
+      | { text?: string; onPress?: () => void }[]
+      | undefined;
+
+    expect(buttons?.map((button) => button.text)).toEqual(['Rename', 'Delete', 'Cancel']);
+
+    await act(async () => {
+      buttons?.find((button) => button.text === 'Rename')?.onPress?.();
+    });
+
+    expect(view.getByText('Rename chat')).toBeTruthy();
+  });
+
+  it('keeps New chat available from the drawer bottom bar', async () => {
     const view = await render(<AppSidebar />);
     await act(async () => {});
 
-    fireEvent.press(view.getByLabelText('Start a new chat'));
+    fireEvent.press(view.getByLabelText('New chat'));
 
     expect(mockNavigate).toHaveBeenCalledWith(expect.stringContaining('/chat?n=1'));
   });
 
-  it('collapses from the header button', async () => {
+  it('has no collapse button in the overlay drawer', async () => {
     const view = await render(<AppSidebar />);
     await act(async () => {});
 
-    fireEvent.press(view.getByLabelText('Collapse sidebar'));
-
-    expect(mockClose).toHaveBeenCalled();
+    expect(view.queryByLabelText('Collapse sidebar')).toBeNull();
   });
 
-  it('opens each primary destination from its own row', async () => {
+  it('opens each More destination from its own row', async () => {
     const view = await render(<AppSidebar />);
     await act(async () => {});
 
-    for (const item of PRIMARY_NAV_ITEMS) {
+    for (const item of MORE_NAV_ITEMS) {
       mockNavigate.mockClear();
       await act(async () => {
-        fireEvent.press(view.getByText(item.label));
+        fireEvent.press(view.getByLabelText(`Open ${item.label}`));
       });
       expect(mockNavigate).toHaveBeenCalledWith(item.href);
     }
@@ -370,7 +413,6 @@ describe('AppSidebar', () => {
     await act(async () => {});
 
     expect(view.getByText('Channels')).toBeTruthy();
-    expect(view.getByText('Everything')).toBeTruthy();
     expect(view.getByText('No channels yet. Start one below.')).toBeTruthy();
     expect(view.getByLabelText('New channel')).toBeTruthy();
   });
@@ -586,24 +628,30 @@ describe('AppSidebar', () => {
     expect(mockNavigate).toHaveBeenCalledWith('/conversations');
   });
 
-  it('keeps the account footer free of a dropdown arrow', async () => {
-    const view = await render(<AppSidebar />);
-    await act(async () => {});
-
-    expect(view.getByLabelText('Account settings')).toBeTruthy();
-    expect(view.queryByLabelText('Switch account')).toBeNull();
-  });
-
-  it('collapses and expands the channels section', async () => {
+  it('collapses and expands the channels inline', async () => {
     mockChannelState.channels = [makeChannel({})];
 
     const view = await render(<AppSidebar />);
     await act(async () => {});
-    fireEvent.press(view.getByLabelText(/^Channels,/));
+    fireEvent.press(view.getByLabelText('Channels'));
     await waitFor(() => expect(view.queryByLabelText('Design channel')).toBeNull());
 
-    fireEvent.press(view.getByLabelText(/^Channels,/));
+    fireEvent.press(view.getByLabelText('Channels'));
     await waitFor(() => expect(view.getByLabelText('Design channel')).toBeTruthy());
+  });
+
+  it('hides system channels unless developer mode is on', async () => {
+    mockChannelState.channels = [
+      makeChannel({ id: 'ch_monitor', name: 'Orbit Monitor', position: 0 }),
+      makeChannel({ id: 'ch_design', name: 'Design', position: 1 }),
+    ];
+
+    const view = await render(<AppSidebar />);
+    await act(async () => {});
+
+    expect(view.getByLabelText('Design channel')).toBeTruthy();
+    expect(view.queryByText('Orbit Monitor')).toBeNull();
+    expect(view.queryByLabelText(/Orbit Monitor/)).toBeNull();
   });
 
   it('reveals channel actions only after a long press', async () => {
