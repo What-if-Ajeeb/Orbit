@@ -237,6 +237,14 @@ pub(crate) struct ResourceRequest {
     /// for methods other than GET/HEAD.
     #[serde(default)]
     pub(crate) body_hash: Option<String>,
+    /// Addresses the URL hostname resolved to, as literal IPv4 or IPv6
+    /// strings. Only `network.request` accepts this field. Each address is
+    /// checked against the same blocked ranges as a URL host, so a DNS answer
+    /// cannot rebind an allowlisted name onto a private address. At most 16
+    /// entries; an empty array means the name has not resolved yet and skips
+    /// the check just like an absent field.
+    #[serde(default)]
+    pub(crate) resolved_addresses: Option<Vec<String>>,
 }
 
 #[derive(Debug, Deserialize)]

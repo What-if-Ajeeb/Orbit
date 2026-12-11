@@ -761,6 +761,225 @@ fn ports_are_validated_and_non_default_ports_are_allowed() {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Resolved-address pinning
+// ---------------------------------------------------------------------------
+
+fn authorize_resolved(tag: &str, allowlist: &[&str], url: &str, resolved: Value) -> Value {
+    authorize_with_approval(
+        tag,
+        allowlist,
+        json!({ "url": url, "resolvedAddresses": resolved }),
+        url,
+    )
+}
+
+#[test]
+fn resolved_public_addresses_are_allowed() {
+    for (index, address) in [
+        "93.184.216.34",
+        "8.8.8.8",
+        "2606:4700:4700::1111",
+        // IPv4-mapped and tunnel forms that embed a public IPv4 stay allowed.
+        "::ffff:8.8.8.8",
+        "64:ff9b::808:808",
+        "2002:808:808::",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let response = authorize_resolved(
+            &format!("resolved.public{index}"),
+            &["api.example.com"],
+            "https://api.example.com/x",
+            json!([address]),
+        );
+        assert_allowed(&response, "https://api.example.com/x");
+    }
+}
+
+#[test]
+fn resolved_blocked_addresses_are_denied() {
+    for (index, address) in [
+        // private
+        "10.0.0.5",
+        "172.16.0.1",
+        "192.168.1.1",
+        // loopback
+        "127.0.0.1",
+        "::1",
+        // link-local and cloud metadata
+        "169.254.169.254",
+        "fe80::1",
+        // CGNAT
+        "100.64.0.1",
+        // TEST-NET
+        "192.0.2.1",
+        // multicast and reserved
+        "224.0.0.1",
+        "255.255.255.255",
+        // unique local
+        "fc00::1",
+        // embedded IPv4: mapped, 6to4, NAT64 and Teredo
+        "::ffff:127.0.0.1",
+        "2002:7f00:1::",
+        "64:ff9b::7f00:1",
+        "2001::1",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let response = authorize_resolved(
+            &format!("resolved.blocked{index}"),
+            &["api.example.com"],
+            "https://api.example.com/x",
+            json!([address]),
+        );
+        assert_denied(&response, "resolved_address_not_allowed");
+    }
+}
+
+#[test]
+fn one_blocked_resolved_address_denies_the_whole_request() {
+    let response = authorize_resolved(
+        "resolved.mixed",
+        &["api.example.com"],
+        "https://api.example.com/x",
+        json!(["93.184.216.34", "8.8.8.8", "127.0.0.1"]),
+    );
+
+    assert_denied(&response, "resolved_address_not_allowed");
+}
+
+#[test]
+fn empty_resolved_addresses_are_allowed() {
+    // Nothing resolved yet: the hostname checks above still apply.
+    let response = authorize_resolved(
+        "resolved.empty",
+        &["api.example.com"],
+        "https://api.example.com/x",
+        json!([]),
+    );
+
+    assert_allowed(&response, "https://api.example.com/x");
+}
+
+#[test]
+fn non_https_urls_still_deny_with_resolved_addresses() {
+    let response = authorize_resolved(
+        "resolved.http",
+        &["api.example.com"],
+        "http://api.example.com/x",
+        json!(["8.8.8.8"]),
+    );
+
+    assert_denied(&response, "scheme_not_allowed");
+}
+
+#[test]
+fn resolved_addresses_must_be_literal_addresses() {
+    for (index, entry) in [
+        // hostnames
+        "api.example.com",
+        "localhost",
+        // CIDR
+        "10.0.0.1/8",
+        // port
+        "10.0.0.1:443",
+        // brackets
+        "[::1]",
+        // zone id
+        "fe80::1%eth0",
+        // empty and padded
+        "",
+        " 8.8.8.8",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let response = authorize_resolved(
+            &format!("resolved.invalid{index}"),
+            &["api.example.com"],
+            "https://api.example.com/x",
+            json!([entry]),
+        );
+        assert_denied(&response, "resolved_address_invalid");
+    }
+}
+
+#[test]
+fn resolved_addresses_are_capped_at_sixteen() {
+    let exactly: Vec<String> = (0..16).map(|index| format!("1.1.1.{index}")).collect();
+    let response = authorize_resolved(
+        "resolved.limit.ok",
+        &["api.example.com"],
+        "https://api.example.com/x",
+        json!(exactly),
+    );
+    assert_allowed(&response, "https://api.example.com/x");
+
+    let too_many: Vec<String> = (0..17).map(|index| format!("1.1.1.{index}")).collect();
+    let response = authorize_resolved(
+        "resolved.limit.too.many",
+        &["api.example.com"],
+        "https://api.example.com/x",
+        json!(too_many),
+    );
+    assert_denied(&response, "resolved_address_invalid");
+}
+
+#[test]
+fn resolved_addresses_are_rejected_for_other_operations() {
+    let plugin_id = unique_plugin_id("resolved.file");
+    let response = call(
+        "authorizeOperation",
+        json!({
+            "manifest": {
+                "pluginId": plugin_id,
+                "version": "1.0.0",
+                "permissions": ["files.read"],
+                "capabilities": []
+            },
+            "operation": "file.read",
+            "grantedPermissions": ["files.read"],
+            "approval": {
+                "permission": "files.read",
+                "resource": "orbit/a.txt",
+                "grantedAt": NOW,
+                "expiresAt": NOW + 60_000,
+                "requestId": "approval-resolved-file"
+            },
+            "resource": { "path": "orbit/a.txt", "resolvedAddresses": ["8.8.8.8"] },
+            "now": NOW
+        }),
+    );
+
+    assert_denied(&response, "unexpected_resource_field");
+}
+
+#[test]
+fn malformed_resolved_address_types_are_rejected_without_panicking() {
+    for (index, resolved) in [
+        json!("8.8.8.8"),
+        json!([42]),
+        json!([null]),
+        json!({ "address": "8.8.8.8" }),
+        json!([["8.8.8.8"]]),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let response = authorize_with_approval(
+            &format!("resolved.malformed{index}"),
+            &["api.example.com"],
+            json!({ "url": "https://api.example.com/x", "resolvedAddresses": resolved }),
+            "https://api.example.com/x",
+        );
+        assert_eq!(response["ok"], false, "{response}");
+        assert_eq!(response["error"]["code"], "invalid_params", "{response}");
+    }
+}
+
 fn arbitrary_url_text() -> impl Strategy<Value = String> {
     let scheme = prop_oneof![
         Just("https".to_owned()),

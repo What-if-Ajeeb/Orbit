@@ -1,4 +1,5 @@
 use super::*;
+use core::net::IpAddr;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::borrow::Cow;
@@ -21,6 +22,8 @@ pub(crate) const DEFAULT_ALLOWED_NETWORK_CONTENT_TYPES: [&str; 3] =
     ["text/plain", "text/markdown", "application/json"];
 /// Most content types a policy may allow.
 pub(crate) const MAX_NETWORK_CONTENT_TYPES: usize = 32;
+/// Most addresses one `network.request` may pin a hostname to.
+pub(crate) const MAX_RESOLVED_ADDRESSES: usize = 16;
 /// Methods a mediated fetch may use.
 const NETWORK_METHODS: [&str; 6] = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"];
 /// Methods whose approval binds only the normalized URL.
@@ -499,6 +502,51 @@ fn is_private_host(host: &str) -> bool {
     )
 }
 
+/// True when a literal resolved address falls into a range that must never be
+/// fetched. IPv4 goes through the host blocklist directly; IPv6 reuses the host
+/// classifier so IPv4-mapped, 6to4, NAT64 and Teredo forms get exactly the same
+/// embedded-IPv4 treatment as a URL host.
+fn is_blocked_resolved_address(address: IpAddr) -> bool {
+    match address {
+        IpAddr::V4(ipv4) => is_private_ipv4(ipv4.octets()),
+        IpAddr::V6(ipv6) => is_private_ipv6(&ipv6.to_string()),
+    }
+}
+
+/// Validates the addresses a `network.request` hostname resolved to. Every
+/// entry must already be a literal IPv4 or IPv6 string (no hostname, CIDR,
+/// port, brackets or zone id) and none may be in a blocked range. An empty
+/// list is valid: it only means the host has not resolved the name yet.
+fn validate_resolved_addresses(addresses: &[String]) -> Result<(), (&'static str, String)> {
+    if addresses.len() > MAX_RESOLVED_ADDRESSES {
+        return Err((
+            "resolved_address_invalid",
+            format!(
+                "resolvedAddresses has {} entries; limit is {MAX_RESOLVED_ADDRESSES}.",
+                addresses.len()
+            ),
+        ));
+    }
+
+    for entry in addresses {
+        let Ok(address) = entry.parse::<IpAddr>() else {
+            return Err((
+                "resolved_address_invalid",
+                format!("resolvedAddresses entry is not a literal IPv4 or IPv6 address: {entry:?}"),
+            ));
+        };
+
+        if is_blocked_resolved_address(address) {
+            return Err((
+                "resolved_address_not_allowed",
+                format!("Resolved address is private, loopback, link-local or reserved: {address}"),
+            ));
+        }
+    }
+
+    Ok(())
+}
+
 fn host_is_allowed(host: &str, policy: &Policy) -> bool {
     if policy
         .allowed_network_hosts
@@ -718,6 +766,13 @@ pub(crate) fn plan_network_operation(
             "host_not_allowlisted",
             format!("URL host is not in the plugin network allowlist: {host}"),
         ));
+    }
+
+    // The allowlist stays keyed on the original hostname. Independently pin
+    // every address the name resolved to, so a DNS answer cannot point an
+    // allowlisted host at a private address (DNS rebinding / SSRF).
+    if let Some(addresses) = resource.resolved_addresses.as_deref() {
+        validate_resolved_addresses(addresses)?;
     }
 
     let requested_method = resource.method.as_deref().unwrap_or("GET");
