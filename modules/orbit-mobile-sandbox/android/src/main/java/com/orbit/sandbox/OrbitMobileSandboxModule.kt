@@ -899,7 +899,7 @@ class OrbitMobileSandboxModule : Module() {
         else -> "other"
       }
       // Only relative metadata leaves the process: no absolute path is echoed.
-      val modifiedAt = stat.st_mtime * 1000L + stat.st_mtime_nsec / 1_000_000L
+      val modifiedAt = stat.st_mtime * 1000L
 
       return JSONObject(decision.toString())
         .put("decision", "allow")
@@ -1480,8 +1480,8 @@ class OrbitMobileSandboxModule : Module() {
     val directoryFd = try {
       Os.open(
         parent.path,
-        OsConstants.O_RDONLY or OsConstants.O_DIRECTORY or
-          OsConstants.O_NOFOLLOW or OsConstants.O_CLOEXEC,
+        OsConstants.O_RDONLY or OsConstants.O_NOFOLLOW or
+          OsConstants.O_CLOEXEC or OsConstants.O_NONBLOCK,
         0,
       )
     } catch (error: ErrnoException) {
@@ -1499,6 +1499,9 @@ class OrbitMobileSandboxModule : Module() {
 
     try {
       val directoryStat = Os.fstat(directoryFd)
+      if (!OsConstants.S_ISDIR(directoryStat.st_mode)) {
+        throw ReadDenied("file_not_found", "The target directory does not exist.")
+      }
       if (directoryStat.st_dev != parentListed.st_dev ||
         directoryStat.st_ino != parentListed.st_ino
       ) {
@@ -1593,7 +1596,7 @@ class OrbitMobileSandboxModule : Module() {
       } finally {
         tempFd?.let { runCatching { Os.close(it) } }
         if (!moved) {
-          runCatching { Os.unlink(tempPath) }
+          runCatching { Os.remove(tempPath) }
         }
       }
     } finally {
