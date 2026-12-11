@@ -248,6 +248,61 @@ export type SandboxRequestValidation = {
   fields?: Record<string, unknown>;
 };
 
+/** Methods the mediated fetch accepts; the Rust core enforces the same set. */
+export const SANDBOX_NETWORK_METHODS = [
+  'GET',
+  'HEAD',
+  'POST',
+  'PUT',
+  'PATCH',
+  'DELETE',
+] as const;
+
+export type SandboxNetworkMethod = (typeof SANDBOX_NETWORK_METHODS)[number];
+
+/** Methods whose approval binds only the normalized URL, never a body hash. */
+export const SANDBOX_NETWORK_BODYLESS_METHODS: readonly SandboxNetworkMethod[] = [
+  'GET',
+  'HEAD',
+];
+
+/**
+ * Headers a plugin may never supply to a mediated fetch. Credentials stay in
+ * the host (see docs/SANDBOX_CREDENTIALS_DESIGN.md); hop-by-hop headers are
+ * filtered by the Android boundary.
+ */
+export const SANDBOX_FORBIDDEN_NETWORK_HEADERS: readonly string[] = [
+  'authorization',
+  'cookie',
+  'proxy-authorization',
+];
+
+export type SandboxNetworkFetchRequest = {
+  pluginId: string;
+  manifest: SandboxManifest;
+  /** URL to fetch. Rust normalizes it again before authorizing. */
+  url: string;
+  method?: string;
+  body?: string;
+  headers?: Record<string, string>;
+  grantedPermissions: SandboxPermission[];
+  /**
+   * Approval evidence bound to the normalized URL (GET/HEAD) or
+   * `<url>#<sha256(body)>` (a body-carrying method). When omitted the manager
+   * requests a fresh one.
+   */
+  approval?: SandboxApprovalEvidence | null;
+};
+
+export type SandboxNetworkFetchResult = SandboxOperationDecision & {
+  url?: string | null;
+  status?: number;
+  headers?: Record<string, string>;
+  body?: string;
+  bytesRead?: number;
+  redirects?: number;
+};
+
 /** The only surface the React Native layer has to the native sandbox. */
 export type SandboxTransport = {
   describe(): Promise<string>;
@@ -262,6 +317,7 @@ export type SandboxTransport = {
   listFiles(requestJson: string): Promise<string>;
   statFile(requestJson: string): Promise<string>;
   searchFiles(requestJson: string): Promise<string>;
+  networkFetch(requestJson: string): Promise<string>;
   shutdown(): Promise<string>;
 };
 

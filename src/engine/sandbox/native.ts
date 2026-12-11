@@ -45,6 +45,9 @@ const transport: SandboxTransport = {
   async searchFiles(): Promise<string> {
     return unavailable();
   },
+  async networkFetch(): Promise<string> {
+    return unavailable();
+  },
   async shutdown(): Promise<string> {
     return unavailable();
   },
