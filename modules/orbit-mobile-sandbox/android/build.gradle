@@ -16,4 +16,17 @@ android {
   lintOptions {
     abortOnError false
   }
+  sourceSets {
+    test {
+      java.srcDirs += 'src/test/kotlin'
+    }
+  }
+}
+
+dependencies {
+  // React Native already ships OkHttp 4.9.2 (node_modules/react-native/gradle/libs.versions.toml),
+  // so pin the exact same version here and let Gradle resolve a single copy.
+  implementation 'com.squareup.okhttp3:okhttp:4.9.2'
+
+  testImplementation kotlin('test')
 }

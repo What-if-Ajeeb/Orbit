@@ -1,4 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- The app-process module performs the mediated HTTPS fetch; the isolated
+       service process stays without file or network access. -->
+  <uses-permission android:name="android.permission.INTERNET" />
+
   <application>
     <service
       android:name=".OrbitSandboxService"
