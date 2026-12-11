@@ -68,6 +68,9 @@ const INTENTIONALLY_NOT_DEFAULT = new Set([
   'sandbox_list_files',
   'sandbox_stat_file',
   'sandbox_search_files',
+  // A fetch leaves the device: opt-in, and every call needs a fresh approval
+  // bound to the exact URL (and body hash).
+  'sandbox_fetch_url',
   // Privileged: needs a paired desktop or an explicit grant.
   'computer_execute',
   // Escalation primitives the model reaches for last, never by default.

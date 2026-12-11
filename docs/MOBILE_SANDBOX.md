@@ -73,8 +73,15 @@ file operations:
 - `sandbox_list_files`
 - `sandbox_stat_file`
 - `sandbox_search_files`
+- `sandbox_fetch_url`
+
+One mediated HTTPS fetch is available after a fresh approval bound to the exact
+URL (and to the SHA-256 of the body for non-GET methods). The manifest network
+allowlist, the URL policy, every redirect hop and every resolved address are
+re-authorized; response size and content type are capped. Plugin-supplied
+credentials, cookies and proxy headers are rejected.
 
 Arbitrary network transport and guest-code execution are not exposed. The
 isolated service has no network API and no Android file access; only the
-app-process Kotlin boundary performs the bounded file operation after Rust
-allows it.
+app-process Kotlin boundary performs the bounded file or network operation
+after Rust allows it.
