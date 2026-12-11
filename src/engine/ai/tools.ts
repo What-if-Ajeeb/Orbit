@@ -6,6 +6,7 @@ import { TASK_TOOLS } from '@/engine/ai/task-tools';
 import { CALENDAR_TOOLS } from '@/engine/ai/calendar-tools';
 import { ARTIFACT_TOOLS } from '@/engine/ai/artifact-tools';
 import { FILE_SAFETY_TOOLS } from '@/engine/ai/file-safety-tools';
+import { FOUNDATION_TOOLS } from '@/engine/ai/foundation-tools';
 import type { LlmToolDefinition } from '@/engine/ai/types';
 import type { AgentIdentity } from '@/engine/permissions/types';
 import { COMPUTER_EXECUTE_TOOL } from '@/engine/permissions/computer-tool';
@@ -25,6 +26,7 @@ for (const tool of [
   ...CALENDAR_TOOLS,
   ...ARTIFACT_TOOLS,
   ...FILE_SAFETY_TOOLS,
+  ...FOUNDATION_TOOLS,
   COMPUTER_EXECUTE_TOOL,
   AGENT_ACTION_PROPOSE_TOOL,
   SKILL_PROPOSE_TOOL,

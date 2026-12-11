@@ -76,6 +76,10 @@ const INTENTIONALLY_NOT_DEFAULT = new Set([
   // Escalation primitives the model reaches for last, never by default.
   'skill_propose',
   'delegate_task',
+  // Writes local data (a held message or a scheduled wait) even though it has
+  // no external effect: opt-in, and the policy asks before each call.
+  'outbound_hold',
+  'task_wait',
   // External accounts: always opt-in through Connections.
   'google_gmail_search',
   'google_gmail_read',
@@ -104,6 +108,11 @@ describe('tool wiring guard', () => {
       'calendar_delete',
       'list_tasks',
       'create_task',
+      'untrusted_content_check',
+      'sensitive_check',
+      'ask_user',
+      'outbound_hold',
+      'task_wait',
       'memory_remember',
       'memory_recall',
       'orbit_plugin_discover',
