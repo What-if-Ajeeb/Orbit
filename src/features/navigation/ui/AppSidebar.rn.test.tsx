@@ -10,25 +10,40 @@ const mockOpen = jest.fn();
 const mockNavigate = jest.fn();
 const mockReplace = jest.fn();
 const mockSwitchAccount = jest.fn(async (..._args: unknown[]) => undefined);
+const mockSetScope = jest.fn();
 const mockDb = {};
 let mockSidebarOpen = true;
 
+type MockChannel = {
+  id: string;
+  userId: number;
+  name: string;
+  icon: 'mail-outline' | null;
+  purpose: string | null;
+  pluginId: string | null;
+  setId: string | null;
+  position: number;
+  muted: boolean;
+  lastReadAt: number | null;
+  archivedAt: number | null;
+  createdAt: number;
+  conversationId: number | null;
+  unread: boolean;
+};
+
+type MockSet = {
+  id: string;
+  userId: number;
+  name: string;
+  icon: null;
+  position: number;
+  createdAt: number;
+  archivedAt: null;
+};
+
 const mockChannelState = {
-  channels: [] as {
-    id: string;
-    userId: number;
-    name: string;
-    icon: 'mail-outline' | null;
-    purpose: string | null;
-    pluginId: string | null;
-    position: number;
-    muted: boolean;
-    lastReadAt: number | null;
-    archivedAt: number | null;
-    createdAt: number;
-    conversationId: number | null;
-    unread: boolean;
-  }[],
+  channels: [] as MockChannel[],
+  sets: [] as MockSet[],
   ready: true,
   error: null as string | null,
 };
@@ -47,6 +62,28 @@ const mockChannelActions = {
   archiveChannel: jest.fn(async (..._args: unknown[]) => undefined),
   moveChannel: jest.fn(async (..._args: unknown[]) => undefined),
   markChannelRead: jest.fn(async (..._args: unknown[]) => undefined),
+  createSet: jest.fn(async (name: string, icon?: string | null) => ({
+    id: 'cs_new',
+    userId: 1,
+    name,
+    icon: icon ?? null,
+    position: 0,
+    createdAt: 1,
+    archivedAt: null,
+  })),
+  renameSet: jest.fn(async (setId: string, name: string) => ({
+    id: setId,
+    userId: 1,
+    name,
+    icon: null,
+    position: 0,
+    createdAt: 1,
+    archivedAt: null,
+  })),
+  archiveSet: jest.fn(async (..._args: unknown[]) => undefined),
+  deleteSet: jest.fn(async (..._args: unknown[]) => undefined),
+  reorderSets: jest.fn(async (..._args: unknown[]) => undefined),
+  assignChannelToSet: jest.fn(async (..._args: unknown[]) => undefined),
 };
 
 const mockPluginSnapshot = {
@@ -69,7 +106,7 @@ const mockChatStore = {
   listConversations: jest.fn(async (..._args: unknown[]) => [mockConversation]),
 };
 
-function makeChannel(overrides: Partial<(typeof mockChannelState.channels)[number]>) {
+function makeChannel(overrides: Partial<MockChannel>) {
   return {
     id: 'ch_design',
     userId: 1,
@@ -77,6 +114,7 @@ function makeChannel(overrides: Partial<(typeof mockChannelState.channels)[numbe
     icon: null,
     purpose: null,
     pluginId: null,
+    setId: null,
     position: 0,
     muted: false,
     lastReadAt: null,
@@ -84,6 +122,19 @@ function makeChannel(overrides: Partial<(typeof mockChannelState.channels)[numbe
     createdAt: 1,
     conversationId: null,
     unread: false,
+    ...overrides,
+  };
+}
+
+function makeSet(overrides: Partial<MockSet> = {}): MockSet {
+  return {
+    id: 'cs_work',
+    userId: 1,
+    name: 'Work',
+    icon: null,
+    position: 0,
+    createdAt: 1,
+    archivedAt: null,
     ...overrides,
   };
 }
@@ -161,6 +212,16 @@ jest.mock('@/features/channels/state/context', () => ({
   }),
 }));
 
+jest.mock('@/features/navigation/state/scope-context', () => ({
+  useScope: () => ({
+    scope: { kind: 'everything' },
+    setScope: (...args: unknown[]) => mockSetScope(...args),
+    label: 'Everything',
+    options: [],
+    notice: null,
+  }),
+}));
+
 jest.mock('expo-sqlite', () => ({
   useSQLiteContext: () => mockDb,
 }));
@@ -202,6 +263,7 @@ describe('AppSidebar', () => {
     jest.clearAllMocks();
     mockSidebarOpen = true;
     mockChannelState.channels = [];
+    mockChannelState.sets = [];
     mockChannelState.ready = true;
     mockChannelState.error = null;
     mockPluginSnapshot.navigation = [];
@@ -373,6 +435,77 @@ describe('AppSidebar', () => {
     expect(view.getByText('Everything')).toBeTruthy();
     expect(view.getByText('No channels yet. Start one below.')).toBeTruthy();
     expect(view.getByLabelText('New channel')).toBeTruthy();
+    expect(view.getByLabelText('New set')).toBeTruthy();
+  });
+
+  it('renders sets with their channels and the ungrouped channels', async () => {
+    mockChannelState.sets = [
+      makeSet({ id: 'cs_work', name: 'Work' }),
+      makeSet({ id: 'cs_personal', name: 'Personal', position: 1 }),
+    ];
+    mockChannelState.channels = [
+      makeChannel({ id: 'ch_design', name: 'Design', setId: 'cs_work' }),
+      makeChannel({ id: 'ch_ops', name: 'Ops', position: 1, setId: null }),
+    ];
+
+    const view = await render(<AppSidebar />);
+    await act(async () => {});
+
+    expect(view.getByLabelText('Open set Work')).toBeTruthy();
+    expect(view.getByLabelText('Open set Personal')).toBeTruthy();
+    expect(view.getByLabelText('Ungrouped channels')).toBeTruthy();
+    expect(view.getByLabelText('Design channel')).toBeTruthy();
+    expect(view.getByLabelText('Ops channel')).toBeTruthy();
+  });
+
+  it('collapses and expands a set', async () => {
+    mockChannelState.sets = [makeSet({ id: 'cs_work', name: 'Work' })];
+    mockChannelState.channels = [
+      makeChannel({ id: 'ch_design', name: 'Design', setId: 'cs_work' }),
+    ];
+
+    const view = await render(<AppSidebar />);
+    await act(async () => {});
+
+    fireEvent.press(view.getByLabelText('Collapse set Work'));
+    await waitFor(() => expect(view.queryByLabelText('Design channel')).toBeNull());
+
+    fireEvent.press(view.getByLabelText('Expand set Work'));
+    await waitFor(() => expect(view.getByLabelText('Design channel')).toBeTruthy());
+  });
+
+  it('narrows the scope when a set is selected', async () => {
+    mockChannelState.sets = [makeSet({ id: 'cs_work', name: 'Work' })];
+
+    const view = await render(<AppSidebar />);
+    await act(async () => {});
+
+    fireEvent.press(view.getByLabelText('Open set Work'));
+
+    expect(mockSetScope).toHaveBeenCalledWith({ kind: 'set', setId: 'cs_work' });
+  });
+
+  it('creates a set from the New set sheet', async () => {
+    const view = await render(<AppSidebar />);
+    await act(async () => {});
+
+    fireEvent.press(view.getByLabelText('New set'));
+
+    await waitFor(() => {
+      expect(view.getByLabelText('Set name')).toBeTruthy();
+    });
+
+    await act(async () => {
+      fireEvent.changeText(view.getByLabelText('Set name'), 'Research');
+    });
+
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Create set'));
+    });
+
+    await waitFor(() => {
+      expect(mockChannelActions.createSet).toHaveBeenCalledWith('Research', null);
+    });
   });
 
   it('shows the channel purpose under its name', async () => {
@@ -395,6 +528,7 @@ describe('AppSidebar', () => {
 
     fireEvent.press(view.getByLabelText('Design channel'));
 
+    expect(mockSetScope).toHaveBeenCalledWith({ kind: 'channel', channelId: 'ch_design' });
     expect(mockNavigate).toHaveBeenCalledWith('/channels/ch_design');
     expect(mockClose).toHaveBeenCalled();
   });
@@ -485,6 +619,7 @@ describe('AppSidebar', () => {
         pluginId: null,
         ownerAgentId: null,
         onlyBoundPluginTools: false,
+        setId: null,
       });
     });
   });

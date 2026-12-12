@@ -16,12 +16,14 @@ import {
   getChannelStore,
   type Channel,
   type ChannelInput,
+  type ChannelSet,
   type ChannelStatus,
   type ChannelUpdateInput,
 } from '@/engine/channels/index';
 
 type ChannelsContextValue = {
   channels: readonly Channel[];
+  sets: readonly ChannelSet[];
   ready: boolean;
   error: string | null;
   refresh: () => Promise<void>;
@@ -50,12 +52,19 @@ type ChannelsContextValue = {
   archiveChannel: (channelId: string) => Promise<void>;
   moveChannel: (channelId: string, targetIndex: number) => Promise<void>;
   markChannelRead: (channelId: string, readAt?: number) => Promise<void>;
+  createSet: (name: string, icon?: string | null) => Promise<ChannelSet>;
+  renameSet: (setId: string, name: string) => Promise<ChannelSet>;
+  archiveSet: (setId: string) => Promise<void>;
+  deleteSet: (setId: string) => Promise<void>;
+  reorderSets: (orderedSetIds: string[]) => Promise<void>;
+  assignChannelToSet: (channelId: string, setId: string | null) => Promise<void>;
   /** Recomputes one channel's stored digest; null when the channel is gone. */
   refreshChannelDigest: (channelId: string) => Promise<ChannelStatus | null>;
 };
 
 const ChannelsContext = createContext<ChannelsContextValue | null>(null);
 const EMPTY_CHANNELS: readonly Channel[] = [];
+const EMPTY_SETS: readonly ChannelSet[] = [];
 
 function unavailable(): Promise<never> {
   return Promise.reject(
@@ -65,6 +74,7 @@ function unavailable(): Promise<never> {
 
 const FALLBACK_VALUE: ChannelsContextValue = {
   channels: [],
+  sets: [],
   ready: true,
   error: null,
   refresh: async () => undefined,
@@ -78,6 +88,12 @@ const FALLBACK_VALUE: ChannelsContextValue = {
   archiveChannel: unavailable,
   moveChannel: unavailable,
   markChannelRead: unavailable,
+  createSet: unavailable,
+  renameSet: unavailable,
+  archiveSet: unavailable,
+  deleteSet: unavailable,
+  reorderSets: unavailable,
+  assignChannelToSet: unavailable,
   refreshChannelDigest: unavailable,
 };
 
@@ -96,11 +112,14 @@ export function ChannelsProvider({ children }: PropsWithChildren) {
   const userId = user?.id;
   const [channels, setChannels] = useState<Channel[]>([]);
   const [channelsUserId, setChannelsUserId] = useState<number | undefined>(undefined);
+  const [sets, setSets] = useState<ChannelSet[]>([]);
+  const [setsUserId, setSetsUserId] = useState<number | undefined>(undefined);
   const [readyUserId, setReadyUserId] = useState<number | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const requestId = useRef(0);
   const mounted = useRef(true);
   const visibleChannels = channelsUserId === userId ? channels : EMPTY_CHANNELS;
+  const visibleSets = setsUserId === userId ? sets : EMPTY_SETS;
   const ready = userId !== undefined && readyUserId === userId;
 
   useEffect(() => {
@@ -130,11 +149,17 @@ export function ChannelsProvider({ children }: PropsWithChildren) {
     }
 
     try {
-      const list = await getChannelStore(db).listChannels(userId);
+      const store = getChannelStore(db);
+      const [list, setList] = await Promise.all([
+        store.listChannels(userId),
+        store.listSets(userId),
+      ]);
 
       if (mounted.current && id === requestId.current) {
         setChannels(list);
         setChannelsUserId(userId);
+        setSets(setList);
+        setSetsUserId(userId);
         setError(null);
       }
     } catch (loadError) {
@@ -159,11 +184,17 @@ export function ChannelsProvider({ children }: PropsWithChildren) {
 
     void (async () => {
       try {
-        const list = await getChannelStore(db).listChannels(userId);
+        const store = getChannelStore(db);
+        const [list, setList] = await Promise.all([
+          store.listChannels(userId),
+          store.listSets(userId),
+        ]);
 
         if (mounted.current && id === requestId.current) {
           setChannels(list);
           setChannelsUserId(userId);
+          setSets(setList);
+          setSetsUserId(userId);
           setError(null);
         }
       } catch (loadError) {
@@ -327,6 +358,80 @@ export function ChannelsProvider({ children }: PropsWithChildren) {
     [db, refresh, userId]
   );
 
+  const createSet = useCallback(
+    async (name: string, icon?: string | null) => {
+      if (userId === undefined) {
+        return unavailable();
+      }
+
+      const set = await getChannelStore(db).createSet(userId, { name, icon });
+      await refresh();
+      return set;
+    },
+    [db, refresh, userId]
+  );
+
+  const renameSet = useCallback(
+    async (setId: string, name: string) => {
+      if (userId === undefined) {
+        return unavailable();
+      }
+
+      const set = await getChannelStore(db).renameSet(userId, setId, name);
+      await refresh();
+      return set;
+    },
+    [db, refresh, userId]
+  );
+
+  const archiveSet = useCallback(
+    async (setId: string) => {
+      if (userId === undefined) {
+        return unavailable();
+      }
+
+      await getChannelStore(db).archiveSet(userId, setId);
+      await refresh();
+    },
+    [db, refresh, userId]
+  );
+
+  const deleteSet = useCallback(
+    async (setId: string) => {
+      if (userId === undefined) {
+        return unavailable();
+      }
+
+      await getChannelStore(db).deleteSet(userId, setId);
+      await refresh();
+    },
+    [db, refresh, userId]
+  );
+
+  const reorderSets = useCallback(
+    async (orderedSetIds: string[]) => {
+      if (userId === undefined) {
+        return unavailable();
+      }
+
+      await getChannelStore(db).reorderSets(userId, orderedSetIds);
+      await refresh();
+    },
+    [db, refresh, userId]
+  );
+
+  const assignChannelToSet = useCallback(
+    async (channelId: string, setId: string | null) => {
+      if (userId === undefined) {
+        return unavailable();
+      }
+
+      await getChannelStore(db).assignChannelToSet(userId, channelId, setId);
+      await refresh();
+    },
+    [db, refresh, userId]
+  );
+
   const refreshChannelDigest = useCallback(
     async (channelId: string) => {
       if (userId === undefined) {
@@ -341,6 +446,7 @@ export function ChannelsProvider({ children }: PropsWithChildren) {
   const value = useMemo<ChannelsContextValue>(
     () => ({
       channels: visibleChannels,
+      sets: visibleSets,
       ready,
       error,
       refresh,
@@ -354,12 +460,22 @@ export function ChannelsProvider({ children }: PropsWithChildren) {
       archiveChannel,
       moveChannel,
       markChannelRead,
+      createSet,
+      renameSet,
+      archiveSet,
+      deleteSet,
+      reorderSets,
+      assignChannelToSet,
       refreshChannelDigest,
     }),
     [
       archiveChannel,
+      archiveSet,
+      assignChannelToSet,
       createChannel,
       createChannelForPlugin,
+      createSet,
+      deleteSet,
       saveConversationAsChannel,
       error,
       markChannelRead,
@@ -368,10 +484,13 @@ export function ChannelsProvider({ children }: PropsWithChildren) {
       refresh,
       refreshChannelDigest,
       renameChannel,
+      renameSet,
+      reorderSets,
       updateChannel,
       setChannelMuted,
       setChannelPlugin,
       visibleChannels,
+      visibleSets,
     ]
   );
 
