@@ -2,18 +2,41 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-const source = readFileSync(new URL('./AgentChatView.tsx', import.meta.url), 'utf8');
+function source(file: string): string {
+  return readFileSync(new URL(`./${file}`, import.meta.url), 'utf8');
+}
+
+const agentChat = source('AgentChatView.tsx');
+const chatBubble = source('ChatBubble.tsx');
+const thinking = source('ThinkingIndicator.tsx');
 
 describe('quiet chat UI', () => {
   it('does not render the internal activity timeline in chat', () => {
-    expect(source).not.toContain('AgentActivityTimeline');
+    expect(agentChat).not.toContain('AgentActivityTimeline');
   });
 
   it('does not render live tool names while working', () => {
-    expect(source).not.toMatch(/<ToolStatusList/);
+    expect(agentChat).not.toMatch(/<ToolStatusList/);
+    expect(agentChat).toContain('friendlyStepLabel(');
+    expect(thinking).not.toContain('toolName');
   });
 
   it('never badges the history icon with a count of internal activity', () => {
-    expect(source).not.toMatch(/conversations\.length > 9/);
+    expect(agentChat).not.toMatch(/conversations\.length > 9/);
+  });
+
+  it('keeps TurnWorkSummary collapsed by default', () => {
+    expect(chatBubble).toContain('<TurnWorkSummary events={toolEvents} />');
+    expect(chatBubble).not.toMatch(/<TurnWorkSummary[^>]*expanded/);
+  });
+
+  it('shows follow-ups only under the latest reply', () => {
+    expect(agentChat).toContain('index === lastAssistantIndex');
+    expect(agentChat).toContain("(item.message.kind === 'welcome' || item.showActions)");
+  });
+
+  it('shows Copy and Retry only on the last reply', () => {
+    expect(agentChat).toContain('index === lastUserIndex || index === lastAssistantIndex');
+    expect(agentChat).toContain('<MessageActions');
   });
 });
