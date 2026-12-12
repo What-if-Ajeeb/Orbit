@@ -224,6 +224,17 @@ function defaultRules(): ToolPolicyRule[] {
       sandbox: {},
     },
     {
+      id: 'policy.data-toolkit.local',
+      name: 'Local data transforms',
+      description:
+        'Pure, read-only transforms over supplied JSON, tables, lists and dates. They run no code, read no files, use no network and write nothing.',
+      match: 'prefix',
+      pattern: 'plugin__orbit_builtin_data_toolkit__',
+      decision: 'allow',
+      enabled: true,
+      sandbox: {},
+    },
+    {
       id: 'policy.agent.action.prepare',
       name: 'Prepare approval cards',
       description:

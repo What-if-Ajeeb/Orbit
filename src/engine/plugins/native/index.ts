@@ -22,6 +22,11 @@ import {
   codeManifest,
 } from '@/engine/plugins/native/code';
 import {
+  DATA_TOOLKIT_PLUGIN_ID,
+  dataToolkitImplementation,
+  dataToolkitManifest,
+} from '@/engine/plugins/native/data-toolkit';
+import {
   PROJECTS_PLUGIN_ID,
   projectsImplementation,
   projectsManifest,
@@ -67,6 +72,7 @@ export const NATIVE_PLUGIN_DEFINITIONS: NativePluginDefinition[] = [
   { manifest: filesManifest, implementation: filesImplementation },
   { manifest: browserManifest, implementation: browserImplementation },
   { manifest: codeManifest, implementation: codeImplementation },
+  { manifest: dataToolkitManifest, implementation: dataToolkitImplementation },
   { manifest: tasksManifest, implementation: tasksImplementation },
   { manifest: projectsManifest, implementation: projectsImplementation },
   { manifest: buddyManifest, implementation: buddyImplementation },
@@ -92,6 +98,8 @@ export const NATIVE_PLUGIN_READMES: Record<string, string> = {
     'Confirms and hands http(s) or mailto links to the operating system. It has no page fetcher, no browser automation and no arbitrary-URL WebView.',
   [CODE_PLUGIN_ID]:
     'Education-only programming tutor for DSA problems, code explanation, debugging, complexity and guided learning. Uses the existing AI provider; it has no editor, file editing, execution tool or sandbox coding surface.',
+  [DATA_TOOLKIT_PLUGIN_ID]:
+    'Pure local data transforms over JSON, CSV tables, lists and dates. It runs no code, reads no files, uses no network and writes nothing; every input is bounded and every failure is a bounded error.',
   [TASKS_PLUGIN_ID]:
     'Lists, creates, updates, completes and deletes tasks through the existing task store. Reminder sync and buddy rewards are not reimplemented; mutations require explicit approval.',
   [PROJECTS_PLUGIN_ID]:
@@ -109,6 +117,7 @@ export {
   BUDDY_PLUGIN_ID,
   BROWSER_PLUGIN_ID,
   CODE_PLUGIN_ID,
+  DATA_TOOLKIT_PLUGIN_ID,
   FILES_PLUGIN_ID,
   MCP_PLUGIN_ID,
   MEMORY_PLUGIN_ID,
