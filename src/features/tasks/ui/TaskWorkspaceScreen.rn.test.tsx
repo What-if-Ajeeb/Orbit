@@ -156,6 +156,13 @@ jest.mock('@/features/navigation', () => {
     AppTopBar: topBar.AppTopBar,
     getInitials: (name: string) => name.slice(0, 1).toUpperCase(),
     useBottomContentInset: () => 0,
+    useScope: () => ({
+      scope: { kind: 'everything' as const },
+      setScope: jest.fn(),
+      label: 'Everything',
+      options: [{ id: 'everything', label: 'Everything', kind: 'everything' as const }],
+      notice: null,
+    }),
   };
 });
 jest.mock('@/shared/ui/Skeleton', () => ({ Skeleton: () => null }));

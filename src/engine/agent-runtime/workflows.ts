@@ -2,6 +2,11 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { runAgent } from '@/engine/ai/agent';
 import { loadAiSettings } from '@/engine/ai/settings';
+import {
+  EVERYTHING_SCOPE,
+  buildConversationScopeFilter,
+  type Scope,
+} from '@/engine/channels/scope';
 import { getChatStore } from '@/engine/chat/chat';
 import { notifyTaskReadyForReview } from '@/lib/notifications';
 import { MASTER_AGENT } from '@/engine/permissions/index';
@@ -240,10 +245,23 @@ export class WorkflowStore {
     await this.db.runAsync('DELETE FROM workflows WHERE id = ? AND user_id = ?', id, userId);
   }
 
-  async listRuns(userId: number, limit = 30): Promise<WorkflowRun[]> {
+  /**
+   * Newest first. A scope narrows by the run's conversation channel; runs
+   * without a conversation appear only in Everything.
+   */
+  async listRuns(
+    userId: number,
+    limit = 30,
+    options: { scope?: Scope } = {}
+  ): Promise<WorkflowRun[]> {
+    const scope = buildConversationScopeFilter(
+      options.scope ?? EVERYTHING_SCOPE,
+      'r.conversation_id'
+    );
     const rows = await this.db.getAllAsync<RunRow>(
-      `${RUN_SELECT} WHERE r.user_id = ? ORDER BY r.id DESC LIMIT ?`,
+      `${RUN_SELECT} WHERE r.user_id = ? ${scope.clause} ORDER BY r.id DESC LIMIT ?`,
       userId,
+      ...scope.params,
       limit
     );
 

@@ -3,6 +3,18 @@ export { useBottomContentInset } from './hooks/useBottomContentInset';
 export { BOTTOM_NAV_SLOT_COUNT, BottomNavDestination } from './state/bottom-navigation';
 export { BottomNavigationProvider, useBottomNavigation } from './state/bottom-navigation-context';
 export { NavigationFooterProvider, useNavigationFooter } from './state/navigation-footer';
+export {
+  EVERYTHING_OPTION_ID,
+  buildScopeOptions,
+  parseStoredScope,
+  resolveScopeAvailability,
+  scopeLabel,
+  serializeScope,
+  type ScopeOption,
+  type ScopeResolution,
+  type ScopeSnapshot,
+} from './state/scope';
+export { ScopeProvider, useScope } from './state/scope-context';
 export { AccountSheet } from './ui/AccountSheet';
 export { AppSidebar, getInitials } from './ui/AppSidebar';
 export { AppTopBar, appTopBarHeight } from './ui/AppTopBar';

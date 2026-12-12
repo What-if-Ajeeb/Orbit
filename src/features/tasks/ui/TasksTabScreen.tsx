@@ -23,6 +23,7 @@ import { FormError } from '@/shared/ui/FormError';
 import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
 import { UndoSnackbar } from '@/shared/ui/UndoSnackbar';
 import { AccountSheet, AppTopBar, getInitials, useBottomContentInset } from '@/features/navigation';
+import { ScopeControl } from '@/features/scope/ui/ScopeControl';
 import { Skeleton } from '@/shared/ui/Skeleton';
 
 import { useSession } from '@/platform/auth/context';
@@ -516,6 +517,7 @@ export default function TasksScreen() {
       />
 
       <View style={styles.headerBody}>
+        <ScopeControl />
         <TaskWorkspaceControls
           tab={tab}
           sort={sort}

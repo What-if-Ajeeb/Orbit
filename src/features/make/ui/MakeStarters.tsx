@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 
 import { FormError } from '@/shared/ui/FormError';
+import { ScopeControl } from '@/features/scope/ui/ScopeControl';
 import { useSession } from '@/platform/auth/context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { ArtifactStore, artifactTypeLabel } from '@/engine/artifacts/index';
@@ -61,6 +62,7 @@ export function MakeStarters() {
 
   return (
     <View style={styles.section}>
+      <ScopeControl />
       <View style={styles.headingRow}>
         <View style={styles.headingText}>
           <Text accessibilityRole="header" style={styles.heading}>
