@@ -34,6 +34,32 @@ jest.mock('expo-router', () => ({
   useRouter: () => ({ navigate: (...args: unknown[]) => mockNavigate(...args) }),
 }));
 
+let mockScopeValue: {
+  kind: 'everything' | 'set' | 'channel';
+  setId?: string;
+  channelId?: string;
+} = { kind: 'everything' };
+const mockSetScope = jest.fn();
+const mockScopeOptions = [
+  { id: 'everything', label: 'Everything', kind: 'everything' as const },
+  { id: 'set_marketing', label: 'Marketing', kind: 'set' as const },
+  { id: 'ch_design', label: 'Design', kind: 'channel' as const },
+];
+
+jest.mock('@/features/navigation', () => ({
+  useScope: () => ({
+    scope: mockScopeValue,
+    setScope: (...args: unknown[]) => mockSetScope(...args),
+    label:
+      mockScopeValue.kind === 'everything'
+        ? 'Everything'
+        : mockScopeOptions.find((option) => option.id === (mockScopeValue.setId ?? mockScopeValue.channelId))
+            ?.label ?? 'Everything',
+    options: mockScopeOptions,
+    notice: null,
+  }),
+}));
+
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
@@ -119,9 +145,51 @@ async function renderBar(activeChannelId: string | null = null) {
 describe('ChatChannelsBar', () => {
   beforeEach(() => {
     mockChannels = [makeChannel({ unread: true })];
+    mockScopeValue = { kind: 'everything' };
+    mockSetScope.mockClear();
     mockNavigate.mockClear();
     mockCreateChannel.mockClear();
     mockUpdateChannel.mockClear();
+  });
+
+  it('returns Main to the Everything scope', async () => {
+    const view = await renderBar('ch_design');
+
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Main chat'));
+    });
+
+    expect(mockSetScope).toHaveBeenCalledWith({ kind: 'everything' });
+    expect(mockNavigate).toHaveBeenCalledWith('/chat');
+  });
+
+  it('opens the thread a channel scope points at', async () => {
+    mockScopeValue = { kind: 'channel', channelId: 'ch_design' };
+
+    await renderBar();
+
+    expect(mockNavigate).toHaveBeenCalledWith('/channels/ch_design');
+  });
+
+  it('opens a set scope on its last-used channel thread', async () => {
+    mockScopeValue = { kind: 'set', setId: 'set_marketing' };
+    mockChannels = [
+      makeChannel({ id: 'ch_old', setId: 'set_marketing', lastReadAt: 1 }),
+      makeChannel({ id: 'ch_recent', setId: 'set_marketing', lastReadAt: 9 }),
+    ];
+
+    await renderBar();
+
+    expect(mockNavigate).toHaveBeenCalledWith('/channels/ch_recent');
+  });
+
+  it('shows the set of the active channel in the header', async () => {
+    mockScopeValue = { kind: 'channel', channelId: 'ch_design' };
+    mockChannels = [makeChannel({ setId: 'set_marketing' })];
+
+    const view = await renderBar('ch_design');
+
+    expect(view.getByText('Marketing')).toBeTruthy();
   });
 
   it('keeps Main selected on the main thread and opens a channel chip', async () => {

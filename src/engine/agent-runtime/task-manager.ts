@@ -8,6 +8,11 @@ import type {
   HybridTaskState,
 } from '@/engine/hybrid-agent/types';
 import { publishTaskLifecycleEvent } from '@/engine/buddy/event-sources';
+import {
+  EVERYTHING_SCOPE,
+  buildConversationScopeFilter,
+  type Scope,
+} from '@/engine/channels/scope';
 import { getChannelStore } from '@/engine/channels/store';
 import { runInTransaction } from '@/platform/database/db-transaction';
 
@@ -516,16 +521,28 @@ export async function getAgentTask(
   return row ? rowToTask(row) : null;
 }
 
+/**
+ * Tasks for one user, newest first. Everything keeps the existing all-tasks
+ * result (callers still apply `isUserVisibleTask`); a set or channel scope
+ * keeps only tasks whose conversation belongs to that set/channel.
+ */
 export async function listAgentTasks(
   db: SQLiteDatabase,
   userId: number,
-  limit = 100
+  limit = 100,
+  options: { scope?: Scope } = {}
 ): Promise<AgentTask[]> {
   await ensureHybridSchema(db);
+  const scope = buildConversationScopeFilter(
+    options.scope ?? EVERYTHING_SCOPE,
+    't.conversation_id'
+  );
   const rows = (await db.getAllAsync(
-    `SELECT ${TASK_COLUMNS} FROM agent_tasks
-     WHERE user_id = ? ORDER BY created_at DESC LIMIT ?`,
+    `SELECT ${TASK_COLUMNS} FROM agent_tasks t
+     WHERE t.user_id = ? ${scope.clause}
+     ORDER BY t.created_at DESC LIMIT ?`,
     userId,
+    ...scope.params,
     Math.max(1, Math.min(500, limit))
   )) as TaskRow[];
   return rows.map(rowToTask);

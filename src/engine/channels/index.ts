@@ -67,6 +67,14 @@ export {
   formatMainChannelIndexSection,
   type MainChannelIndexEntry,
 } from '@/engine/channels/prompt';
+export {
+  EVERYTHING_SCOPE,
+  buildConversationScopeFilter,
+  normalizeScope,
+  scopeEquals,
+  type Scope,
+  type ScopeSqlFilter,
+} from '@/engine/channels/scope';
 export { getChannelStore, SqliteChannelStore } from '@/engine/channels/store';
 export {
   buildLegacyChannelSeeds,

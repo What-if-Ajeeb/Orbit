@@ -9,6 +9,7 @@ import {
   NavigationFooter,
   NavigationFooterProvider,
   OrientationController,
+  ScopeProvider,
   TabletShell,
   useNavigationFooter,
 } from '@/features/navigation';
@@ -187,13 +188,15 @@ export default function AppLayout() {
       <BottomNavigationProvider>
         <SidebarProvider>
           <ChannelsProvider>
-            <TabletLayoutProvider>
-              <NavigationFooterProvider>
-                <BuddyReactionProvider>
-                  <AppLayoutContent />
-                </BuddyReactionProvider>
-              </NavigationFooterProvider>
-            </TabletLayoutProvider>
+            <ScopeProvider>
+              <TabletLayoutProvider>
+                <NavigationFooterProvider>
+                  <BuddyReactionProvider>
+                    <AppLayoutContent />
+                  </BuddyReactionProvider>
+                </NavigationFooterProvider>
+              </TabletLayoutProvider>
+            </ScopeProvider>
           </ChannelsProvider>
         </SidebarProvider>
       </BottomNavigationProvider>

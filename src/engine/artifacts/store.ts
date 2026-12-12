@@ -1,5 +1,10 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
+import {
+  EVERYTHING_SCOPE,
+  buildConversationScopeFilter,
+  type Scope,
+} from '@/engine/channels/scope';
 import { runInTransaction } from '@/platform/database/db-transaction';
 import {
   ARTIFACT_CONTENT_MAX,
@@ -541,16 +546,29 @@ export class ArtifactStore {
     return owner ? mapVersion(row) : null;
   }
 
-  /** Newest first; content is never loaded here. */
-  async list(userId: number, limit = 200): Promise<ArtifactSummary[]> {
+  /**
+   * Newest first; content is never loaded here. A scope narrows by the
+   * artifact's conversation channel; detached artifacts appear only in
+   * Everything.
+   */
+  async list(
+    userId: number,
+    limit = 200,
+    options: { scope?: Scope } = {}
+  ): Promise<ArtifactSummary[]> {
+    const scope = buildConversationScopeFilter(
+      options.scope ?? EVERYTHING_SCOPE,
+      'a.conversation_id'
+    );
     const rows = await this.db.getAllAsync<ArtifactRow>(
       `SELECT a.id, a.user_id, a.conversation_id, a.title, a.type, a.language,
          a.current_version, a.created_at, a.updated_at
        FROM artifacts a
-       WHERE a.user_id = ?
+       WHERE a.user_id = ? ${scope.clause}
        ORDER BY a.updated_at DESC, a.id DESC
        LIMIT ?`,
       userId,
+      ...scope.params,
       Math.min(Math.max(limit, 1), 500)
     );
 

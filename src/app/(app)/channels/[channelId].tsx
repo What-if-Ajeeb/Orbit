@@ -1,13 +1,13 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, AppState, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AgentChatView , ChatChannelsBar , ensureWelcomeMessage } from '@/features/chat';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
-import { SidebarButton } from '@/features/navigation';
+import { SidebarButton, useScope } from '@/features/navigation';
 import { useChannelPlugins , useChannels } from '@/features/channels';
 import { useSession } from '@/platform/auth/context';
 import { useSidebar } from '@/shared/shell/sidebar-context';
@@ -44,10 +44,19 @@ export default function ChannelScreen() {
   const { user } = useSession();
   const { open: openSidebar } = useSidebar();
   const { markChannelRead } = useChannels();
+  const { setScope } = useScope();
   const plugins = useChannelPlugins();
   const params = useLocalSearchParams<{ channelId?: string | string[] }>();
   const channelId = paramValue(params.channelId);
   const [state, setState] = useState<ChannelScreenState>({ status: 'loading' });
+
+  // Opening a channel narrows the app-wide scope to it; leaving the channel
+  // keeps the scope until the user picks another one.
+  useEffect(() => {
+    if (channelId) {
+      setScope({ kind: 'channel', channelId });
+    }
+  }, [channelId, setScope]);
 
   const pluginNameFor = useCallback(
     (pluginId: string | null) =>

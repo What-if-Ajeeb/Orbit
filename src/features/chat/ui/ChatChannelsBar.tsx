@@ -10,9 +10,12 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  View,
 } from 'react-native';
 
 import { ChannelActionsSheet , ChannelEditorSheet , ChannelGlyph , ChannelPluginSheet , useChannelPlugins , useChannels } from '@/features/channels';
+import { useScope } from '@/features/navigation';
+import { scopeChatHref, scopeKey } from '@/features/scope/ui/scopeNavigation';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { useReducedMotion } from '@/shared/hooks/useReducedMotion';
 import { useEntrance, usePressScale, usePulse } from '@/shared/hooks/useMotion';
@@ -114,6 +117,7 @@ export function ChatChannelsBar({ activeChannelId = null }: ChatChannelsBarProps
     archiveChannel,
     moveChannel,
   } = useChannels();
+  const { scope, setScope, options } = useScope();
   const plugins = useChannelPlugins();
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [actionsChannelId, setActionsChannelId] = useState<string | null>(null);
@@ -135,6 +139,44 @@ export function ChatChannelsBar({ activeChannelId = null }: ChatChannelsBarProps
   const actionsIndex = actionsChannel
     ? channels.findIndex((channel) => channel.id === actionsChannel.id)
     : -1;
+  const handledScope = useRef<string | null>(null);
+  const activeChannel =
+    activeChannelId !== null
+      ? channels.find((channel) => channel.id === activeChannelId) ?? null
+      : null;
+  const activeSetName =
+    activeChannel?.setId != null
+      ? options.find(
+          (option) => option.kind === 'set' && option.id === activeChannel.setId
+        )?.label ?? null
+      : null;
+
+  // Scope is app-wide, so opening Chats lands on the thread it points at. The
+  // handled key stops a second jump when a channel route echoes the selection
+  // back into scope, and navigate (never push) keeps the stack flat.
+  useEffect(() => {
+    if (activeChannelId !== null) {
+      return;
+    }
+
+    const key = scopeKey(scope);
+
+    if (handledScope.current === key) {
+      return;
+    }
+
+    handledScope.current = key;
+
+    if (scope.kind === 'everything') {
+      return;
+    }
+
+    const href = scopeChatHref(scope, channels);
+
+    if (href) {
+      router.navigate(href);
+    }
+  }, [activeChannelId, channels, router, scope]);
 
   const scrollChipIntoView = useCallback((channelId: string, animated: boolean) => {
     const chipLayout = chipLayouts.current.get(channelId);
@@ -229,6 +271,14 @@ export function ChatChannelsBar({ activeChannelId = null }: ChatChannelsBarProps
 
   return (
     <Animated.View style={[styles.root, entrance]}>
+      {activeSetName ? (
+        <View style={styles.setRow}>
+          <Ionicons name="albums-outline" size={12} color={colors.textFaint} />
+          <Text numberOfLines={1} style={styles.setLabel}>
+            {activeSetName}
+          </Text>
+        </View>
+      ) : null}
       <ScrollView
         ref={scrollRef}
         horizontal
@@ -247,6 +297,9 @@ export function ChatChannelsBar({ activeChannelId = null }: ChatChannelsBarProps
                 haptic('selection');
               }
 
+              // Main is the Everything thread; keep the app-wide scope in sync
+              // so the scope redirect does not send the user back to a channel.
+              setScope({ kind: 'everything' });
               router.navigate('/chat' as Href);
             }}
             onPressIn={mainPress.onPressIn}
@@ -389,6 +442,21 @@ const makeStyles = ({ colors }: AppTheme) =>
   StyleSheet.create({
     root: {
       marginTop: spacing.xs,
+    },
+    setRow: {
+      minHeight: 24,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.xs,
+      paddingHorizontal: 2,
+      paddingBottom: 2,
+    },
+    setLabel: {
+      flexShrink: 1,
+      color: colors.textFaint,
+      fontFamily: fonts.medium,
+      fontSize: 11,
+      lineHeight: 15,
     },
     row: {
       alignItems: 'center',
