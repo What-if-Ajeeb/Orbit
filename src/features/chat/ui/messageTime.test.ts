@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatSeparator, needsSeparator, SEPARATOR_GAP_MS } from './messageTime';
+import { formatExactTime, formatSeparator, needsSeparator, SEPARATOR_GAP_MS } from './messageTime';
 
 // Fixed clock and locale so the tests are deterministic on any machine.
 const NOW = new Date(2026, 11, 12, 9, 0).getTime(); // Sat 12 Dec 2026, 09:00 local
@@ -39,6 +39,23 @@ describe('needsSeparator', () => {
 
   it('anchors the next message when the previous time is unknown', () => {
     expect(needsSeparator({ createdAt: 0 }, { createdAt: NOW })).toBe(true);
+  });
+});
+
+describe('formatExactTime', () => {
+  it('formats the full local date and time', () => {
+    expect(formatExactTime(at(2026, 11, 12, 5, 48), LOCALE)).toBe('Dec 12, 2026, 5:48 AM');
+  });
+
+  it('returns nothing for an unknown time', () => {
+    for (const createdAt of [0, -1, Number.NaN]) {
+      expect(formatExactTime(createdAt, LOCALE)).toBe('');
+    }
+  });
+
+  it('never renders an epoch sentinel as a 1970 date', () => {
+    expect(formatExactTime(1, LOCALE)).toBe('');
+    expect(formatSeparator(1, NOW, LOCALE)).toBe('');
   });
 });
 

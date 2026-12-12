@@ -3,7 +3,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter, type Href } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { memo, useEffect, useState } from 'react';
-import { Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AgentActionCard } from '@/features/chat/ui/actions/AgentActionCard';
 import { pluginIcon } from '@/features/channels';
@@ -18,8 +18,10 @@ import type { ChatAttachment, ChatMessage } from '@/engine/chat/chat';
 import { hasChatMarkdown } from '@/engine/chat/chat-markdown';
 import { layout, radius, spacing } from '@/shared/theme/theme';
 
-import { Brand } from '@/shared/ui/Brand';
 import { MarkdownText } from '@/features/chat/ui/MarkdownText';
+import { presentationFor } from '@/features/chat/ui/messagePresentation';
+import type { RunPosition } from '@/features/chat/ui/messageGrouping';
+import { formatExactTime } from '@/features/chat/ui/messageTime';
 
 import {
   ReportPreviewCard,
@@ -116,7 +118,34 @@ type ChatBubbleProps = {
   /** Task detail renders agent output as structured cards. */
   structured?: boolean;
   task?: AgentTask | null;
+  /** Corner geometry inside a same-sender run. */
+  runPosition?: RunPosition;
+  /** True while this reply streams; keeps bubble/document from flipping. */
+  streaming?: boolean;
 };
+
+const CORNER_FULL = radius.lg;
+const CORNER_TIGHT = radius.sm;
+
+/** Full radius on a run's outer corners, tight on the inner ones. */
+function runCorners(side: 'left' | 'right', position: RunPosition) {
+  const top = position === 'first' || position === 'single' ? CORNER_FULL : CORNER_TIGHT;
+  const bottom = position === 'last' || position === 'single' ? CORNER_FULL : CORNER_TIGHT;
+
+  return side === 'right'
+    ? {
+        borderTopLeftRadius: CORNER_FULL,
+        borderBottomLeftRadius: CORNER_FULL,
+        borderTopRightRadius: top,
+        borderBottomRightRadius: bottom,
+      }
+    : {
+        borderTopRightRadius: CORNER_FULL,
+        borderBottomRightRadius: CORNER_FULL,
+        borderTopLeftRadius: top,
+        borderBottomLeftRadius: bottom,
+      };
+}
 
 function AttachmentCard({
   attachment,
@@ -170,7 +199,12 @@ export const ChatBubble = memo(function ChatBubble({
   message,
   structured = false,
   task = null,
+  runPosition = 'single',
+  streaming = false,
 }: ChatBubbleProps) {
+  // Streamed text only grows, so the natural decision never flips back.
+  // presentationFor also supports an explicit previous value for other callers.
+  const presentation = presentationFor(message, { streaming });
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
   const router = useRouter();
@@ -211,19 +245,38 @@ export const ChatBubble = memo(function ChatBubble({
   );
 
   return (
-    <View style={[styles.wrap, isUser ? styles.wrapUser : styles.wrapAssistant]}>
-      {!isUser && !message.buddy ? (
-        <View accessibilityLabel="Orbit reply" accessibilityRole="text" style={styles.orbitHeader}>
-          <Brand size={20} />
-          <Text style={styles.orbitLabel}>ORBIT</Text>
-        </View>
-      ) : null}
-
+    <View
+      style={[
+        styles.wrap,
+        isUser
+          ? styles.wrapUser
+          : presentation === 'document'
+            ? styles.wrapDocument
+            : styles.wrapAssistant,
+      ]}
+    >
       {hasText || hasAttachments ? (
-        <View
+        <Pressable
+          accessibilityLabel={
+            !isUser && hasText ? `Orbit said: ${message.content.slice(0, 80)}` : undefined
+          }
+          accessibilityRole={!isUser && hasText ? 'text' : undefined}
+          delayLongPress={400}
+          onLongPress={() => {
+            const exact = formatExactTime(message.createdAt);
+            if (exact) Alert.alert('Message time', exact);
+          }}
           style={[
             styles.bubble,
-            isUser ? styles.userBubble : styles.assistantBubble,
+            isUser
+              ? [
+                  styles.userBubble,
+                  runCorners('right', runPosition),
+                  runPosition === 'single' && styles.userBubbleTail,
+                ]
+              : presentation === 'document'
+                ? styles.documentBubble
+                : [styles.assistantBubble, runCorners('left', runPosition)],
             structured && !isUser && styles.structuredBubble,
             hasText && hasAttachments && styles.bubbleGroup,
           ]}
@@ -320,7 +373,7 @@ export const ChatBubble = memo(function ChatBubble({
               ))}
             </View>
           ) : null}
-        </View>
+        </Pressable>
       ) : null}
 
       {message.interrupted ? (
@@ -414,22 +467,16 @@ const makeStyles = ({ colors }: AppTheme) =>
   wrapUser: {
     alignSelf: 'flex-end',
     alignItems: 'flex-end',
+    maxWidth: '80%',
   },
   wrapAssistant: {
     alignSelf: 'flex-start',
     alignItems: 'flex-start',
   },
-  orbitHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingLeft: 1,
-  },
-  orbitLabel: {
-    color: colors.textMuted,
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 1.4,
+  wrapDocument: {
+    alignSelf: 'stretch',
+    alignItems: 'flex-start',
+    maxWidth: '100%',
   },
   agentRow: {
     flexDirection: 'row',
@@ -453,14 +500,20 @@ const makeStyles = ({ colors }: AppTheme) =>
   },
   userBubble: {
     backgroundColor: colors.accentSoft,
-    borderWidth: 1,
-    borderColor: `${colors.accent}33`,
-    borderRadius: radius.lg,
+    borderWidth: 0,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.xs + 3,
   },
-  // Assistant replies are plain text on the page, like a document — no bubble.
+  userBubbleTail: {
+    borderBottomRightRadius: radius.sm,
+  },
+  // Short assistant replies are soft bubbles; long/structured ones read as a document.
   assistantBubble: {
+    backgroundColor: colors.surfaceAlt,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  documentBubble: {
     paddingVertical: 2,
   },
   structuredBubble: {
