@@ -107,7 +107,25 @@ jest.mock('expo-router', () => ({
 }));
 
 jest.mock('@/features/navigation/state/bottom-navigation-context', () => ({
-  useBottomNavigation: () => ({ slots: mockSlots }),
+  useBottomNavigation: () => ({
+    slots: mockSlots,
+    dots: { chat: false, tasks: false, make: false },
+    pinnedChannelIds: [],
+    pinChannel: async () => undefined,
+    unpinSlot: async () => undefined,
+    quickSwitchOptions: [],
+    restoreDefaults: async () => undefined,
+  }),
+}));
+
+jest.mock('@/features/navigation/state/scope-context', () => ({
+  useScope: () => ({
+    scope: { kind: 'everything' },
+    setScope: jest.fn(),
+    label: 'Everything',
+    options: [],
+    notice: null,
+  }),
 }));
 
 jest.mock('@/platform/layout/tablet-layout-context', () => ({

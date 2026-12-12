@@ -2,9 +2,12 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { EVERYTHING_SCOPE, getChannelStore } from '@/engine/channels';
 import {
+  QUICK_SWITCH_CHANNEL_LIMIT,
+  buildQuickSwitchOptions,
   buildScopeOptions,
   parseStoredScope,
   resolveScopeAvailability,
+  scopeForOption,
   scopeLabel,
   serializeScope,
   type ScopeSnapshot,
@@ -57,6 +60,52 @@ describe('Sets/Scope state', () => {
     expect(parseStoredScope(null)).toEqual(EVERYTHING_SCOPE);
     expect(parseStoredScope('{not json')).toEqual(EVERYTHING_SCOPE);
     expect(parseStoredScope('{"kind":"set"}')).toEqual(EVERYTHING_SCOPE);
+  });
+
+  it('orders quick switch as Everything, the last five channels, then sets', () => {
+    const snapshot = {
+      sets: [
+        { id: 'set_1', name: 'Work' },
+        { id: 'set_2', name: 'Home' },
+      ],
+      channels: ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => ({
+        id,
+        name: id.toUpperCase(),
+      })),
+    } as unknown as ScopeSnapshot;
+
+    const options = buildQuickSwitchOptions(snapshot, [
+      'c',
+      'a',
+      'c',
+      'missing',
+      'b',
+      'd',
+      'e',
+      'f',
+    ]);
+
+    expect(options.map((option) => option.id)).toEqual([
+      'everything',
+      'c',
+      'a',
+      'b',
+      'd',
+      'e',
+      'set_1',
+      'set_2',
+    ]);
+    expect(options).toHaveLength(1 + QUICK_SWITCH_CHANNEL_LIMIT + 2);
+    expect(scopeForOption({ id: 'set_1', label: 'Work', kind: 'set' })).toEqual({
+      kind: 'set',
+      setId: 'set_1',
+    });
+    expect(
+      scopeForOption({ id: 'c', label: 'C', kind: 'channel' })
+    ).toEqual({ kind: 'channel', channelId: 'c' });
+    expect(
+      scopeForOption({ id: 'everything', label: 'Everything', kind: 'everything' })
+    ).toEqual(EVERYTHING_SCOPE);
   });
 
   it('keeps a saved set scope that still exists and labels it', async () => {

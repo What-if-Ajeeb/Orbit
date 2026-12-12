@@ -29,9 +29,25 @@ function navIcon(icon: string): keyof typeof Ionicons.glyphMap {
     : 'extension-puzzle-outline';
 }
 
+/**
+ * Fields from the footer contract landing in parallel. They are optional so
+ * this screen renders against today's context and picks them up later.
+ */
+type FooterExtras = {
+  pinnedChannelIds?: readonly string[];
+  unpinSlot?: (index: number) => void;
+};
+
+type SlotPeek = {
+  index?: number;
+  requestedId?: string | null;
+  destination?: { id?: string; label?: string };
+};
+
 export default function NavigationSettingsScreen() {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
+  const navigation = useBottomNavigation();
   const {
     draftSlots,
     destinations,
@@ -41,7 +57,10 @@ export default function NavigationSettingsScreen() {
     saveDraft,
     discardDraft,
     restoreDefaults,
-  } = useBottomNavigation();
+  } = navigation;
+  const extras = navigation as typeof navigation & FooterExtras;
+  const pinnedChannelIds = extras.pinnedChannelIds ?? [];
+  const rawSlots = (navigation.slots ?? []) as unknown as SlotPeek[];
   const [pickerSlot, setPickerSlot] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -138,6 +157,64 @@ export default function NavigationSettingsScreen() {
             </View>
           </View>
         ))}
+      </SettingsGroup>
+
+      <SettingsGroup
+        title="Pinned channels"
+        description="A pinned channel takes one of the three footer slots."
+        footer="Long-press a pinned slot in the footer to unpin it, or unpin it here."
+      >
+        {pinnedChannelIds.length === 0 ? (
+          <View style={styles.emptyPinned}>
+            <Text style={styles.slotDescription}>
+              No pinned channels. Open the quick switcher from the Chat slot and
+              long-press a channel to pin it.
+            </Text>
+          </View>
+        ) : (
+          pinnedChannelIds.map((channelId, position) => {
+            const slot = rawSlots.find(
+              (entry) =>
+                entry.destination?.id === `channel:${channelId}` ||
+                entry.destination?.id === channelId ||
+                entry.requestedId === `channel:${channelId}` ||
+                entry.requestedId === channelId
+            );
+            const slotIndex = slot?.index ?? position;
+            const label = slot?.destination?.label ?? channelId;
+
+            return (
+              <View
+                key={channelId}
+                style={styles.slotRow}
+                testID={`pinned-channel-${channelId}`}
+              >
+                <Ionicons name="pin-outline" size={19} color={colors.accent} />
+                <View style={styles.slotCopy}>
+                  <Text style={styles.slotTitle}>{label}</Text>
+                  <Text style={styles.slotDescription}>
+                    Pinned to slot {slotIndex + 1}
+                  </Text>
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Unpin slot ${slotIndex + 1}`}
+                  onPress={() => extras.unpinSlot?.(slotIndex)}
+                  style={({ pressed }) => [
+                    styles.unpinButton,
+                    pressed && styles.reorderPressed,
+                  ]}
+                >
+                  <Ionicons
+                    name="close-circle-outline"
+                    size={19}
+                    color={colors.textMuted}
+                  />
+                </Pressable>
+              </View>
+            );
+          })
+        )}
       </SettingsGroup>
 
       <SettingsGroup title="Preview" description="This is how the bottom bar will look.">
@@ -261,6 +338,18 @@ const makeStyles = ({ colors, glass }: AppTheme) =>
     slotDescription: {
       color: colors.textMuted,
       ...typography.caption,
+    },
+    emptyPinned: {
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.sm,
+      backgroundColor: colors.surface,
+    },
+    unpinButton: {
+      width: layout.iconButton,
+      height: layout.iconButton,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderRadius: radius.pill,
     },
     reorder: {
       flexDirection: 'row',
