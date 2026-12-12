@@ -38,9 +38,17 @@ vi.mock('@/engine/plugins/platform', () => ({ getPluginPlatform: () => ({}) }));
 vi.mock('@/engine/plugins/demand-runtime', () => ({ getSmartPluginInstaller: () => ({}) }));
 
 /**
- * Registered by the declarative skill layer at turn start, not by `tools.ts`.
+ * Registered at runtime instead of by `tools.ts`: the declarative web-search
+ * skill, and the reviewed orbit.data-toolkit plugin tools that only exist once
+ * that native plugin is enabled.
  */
-const DYNAMICALLY_REGISTERED = new Set(['skill_web_search_search_web']);
+const DYNAMICALLY_REGISTERED = new Set([
+  'skill_web_search_search_web',
+  'plugin__orbit_builtin_data_toolkit__json_transform',
+  'plugin__orbit_builtin_data_toolkit__table_summarize',
+  'plugin__orbit_builtin_data_toolkit__dedupe_compare',
+  'plugin__orbit_builtin_data_toolkit__date_time_math',
+]);
 
 /**
  * Registered tools that are deliberately absent from the default allowlist.

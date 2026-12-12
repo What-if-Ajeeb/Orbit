@@ -16,7 +16,16 @@ const TOOLSET_RULES: { id: string; label: string; pattern: RegExp }[] = [
   { id: 'memory', label: 'Memory', pattern: /^memory_/ },
   { id: 'web', label: 'Web', pattern: /^(?:web_|search_web)|search_web$/ },
   { id: 'mcp', label: 'Connected MCP servers', pattern: /^mcp__/ },
-  { id: 'plugins', label: 'Plugins and onboarding', pattern: /^orbit_plugin_|^plugin__/ },
+  {
+    id: 'data',
+    label: 'Data transforms',
+    pattern: /^plugin__orbit_builtin_data_toolkit__/,
+  },
+  {
+    id: 'plugins',
+    label: 'Plugins and onboarding',
+    pattern: /^orbit_plugin_|^plugin__(?!orbit_builtin_data_toolkit__)/,
+  },
   { id: 'skills', label: 'Declarative skills', pattern: /^skill_/ },
   { id: 'artifacts', label: 'Artifacts', pattern: /^artifact_/ },
   { id: 'files', label: 'Files and sandbox reads', pattern: /^fs__|^sandbox_(?:read|write|list|stat|search)_files?|^read_file|^search_files/ },

@@ -14,6 +14,10 @@ describe('friendlyStepLabel', () => {
     expect(friendlyStepLabel('outbound_hold')).toBe('Holding a message');
     expect(friendlyStepLabel('task_wait')).toBe('Waiting for the task');
     expect(friendlyStepLabel('ask_user')).toBe('Asking you');
+    expect(friendlyStepLabel('json_transform')).toBe('Working through your data');
+    expect(friendlyStepLabel('table_summarize')).toBe('Working through your data');
+    expect(friendlyStepLabel('dedupe_compare')).toBe('Working through your data');
+    expect(friendlyStepLabel('date_time_math')).toBe('Working through your data');
   });
 
   it('falls back to a calm generic label', () => {

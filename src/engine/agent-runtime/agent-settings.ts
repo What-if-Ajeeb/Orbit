@@ -86,6 +86,13 @@ export const DEFAULT_ALLOWED_TOOLS = [
   // Asking one structured question is the only way to surface a Needs-input
   // card; it reads and writes nothing.
   'ask_user',
+  // orbit.data-toolkit: pure local transforms over supplied data. They run no
+  // code, read no files, use no network and write nothing, so they are safe by
+  // default. The names only exist once the native plugin is enabled.
+  'plugin__orbit_builtin_data_toolkit__json_transform',
+  'plugin__orbit_builtin_data_toolkit__table_summarize',
+  'plugin__orbit_builtin_data_toolkit__dedupe_compare',
+  'plugin__orbit_builtin_data_toolkit__date_time_math',
 ];
 
 function clampText(value: unknown, max: number): string {
