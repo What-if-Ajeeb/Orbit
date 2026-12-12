@@ -32,7 +32,7 @@ export async function migrateDbIfNeeded(
   db: SQLiteDatabase,
   options: DbMigrationOptions = {}
 ): Promise<void> {
-  const DATABASE_VERSION = 29;
+  const DATABASE_VERSION = 30;
 
   const result = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
   let currentDbVersion = result?.user_version ?? 0;
@@ -1789,6 +1789,44 @@ export async function migrateDbIfNeeded(
     }
 
     currentDbVersion = 29;
+  }
+
+  if (currentDbVersion === 29) {
+    // Channel sets group channels into named, ordered buckets. A set is only a
+    // grouping label: archiving or deleting it never deletes a channel,
+    // conversation or message.
+    const channelColumns = await db.getAllAsync<{ name: string }>(
+      'PRAGMA table_info(channels)'
+    );
+    const hasSetId = channelColumns.some((column) => column.name === 'set_id');
+
+    if (!hasSetId) {
+      await runInTransaction(db, async () => {
+        await db.execAsync(`
+          CREATE TABLE IF NOT EXISTS channel_sets (
+            id TEXT PRIMARY KEY,
+            user_id INTEGER NOT NULL,
+            name TEXT NOT NULL COLLATE NOCASE,
+            icon TEXT,
+            position INTEGER NOT NULL DEFAULT 0,
+            created_at INTEGER NOT NULL,
+            archived_at INTEGER,
+            FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+          );
+
+          CREATE INDEX IF NOT EXISTS idx_channel_sets_user_archived_position
+            ON channel_sets (user_id, archived_at, position);
+
+          ALTER TABLE channels ADD COLUMN set_id TEXT
+            REFERENCES channel_sets (id) ON DELETE SET NULL;
+
+          CREATE INDEX IF NOT EXISTS idx_channels_user_set
+            ON channels (user_id, set_id);
+        `);
+      });
+    }
+
+    currentDbVersion = 30;
   }
 
   if (currentDbVersion !== DATABASE_VERSION) {

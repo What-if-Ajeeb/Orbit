@@ -18,9 +18,11 @@ import type { Channel } from '@/engine/channels/index';
 import { layout, radius, spacing, typography } from '@/shared/theme/theme';
 
 import { ChannelActionsSheet } from '@/features/channels/ui/ChannelActionsSheet';
+import { ChannelBindingChip } from '@/features/channels/ui/ChannelBindingChip';
 import { ChannelEditorSheet } from '@/features/channels/ui/ChannelEditorSheet';
 import { ChannelGlyph } from '@/features/channels/ui/ChannelGlyph';
 import { ChannelPluginSheet } from '@/features/channels/ui/ChannelPluginSheet';
+import { channelBindingFor, type ChannelBinding } from '@/features/channels/ui/channelBinding';
 import { useChannelPlugins } from '@/features/channels/ui/useChannelPlugins';
 import { useChannelDigests } from '@/features/channels/ui/useChannelDigests';
 
@@ -36,13 +38,17 @@ function channelHref(channelId: string): Href {
   return `/channels/${encodeURIComponent(channelId)}` as Href;
 }
 
-function channelLabel(channel: Channel): string {
-  const status = [
+function channelLabel(
+  channel: Channel,
+  binding: ChannelBinding | null = null
+): string {
+  const details = [
+    binding ? `connected to ${binding.name}` : null,
     channel.unread ? 'unread' : null,
     channel.muted ? 'muted' : null,
   ].filter(Boolean);
 
-  return `${channel.name} channel${status.length > 0 ? `, ${status.join(', ')}` : ''}`;
+  return `${channel.name} channel${details.length > 0 ? `, ${details.join(', ')}` : ''}`;
 }
 
 function MainRow({
@@ -88,6 +94,7 @@ function MainRow({
 
 type ChannelRowProps = {
   channel: Channel;
+  binding: ChannelBinding | null;
   digestSummary?: string | null;
   icon?: keyof typeof Ionicons.glyphMap | null;
   index: number;
@@ -103,6 +110,7 @@ type ChannelRowProps = {
 
 function ChannelRow({
   channel,
+  binding,
   digestSummary = null,
   icon,
   index,
@@ -156,7 +164,7 @@ function ChannelRow({
     return (
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={channelLabel(channel)}
+        accessibilityLabel={channelLabel(channel, binding)}
         accessibilityState={{ selected: active }}
         onPress={() => onNavigate(channelHref(channel.id))}
         onLongPress={() => onOpenActions(channel)}
@@ -206,7 +214,7 @@ function ChannelRow({
 
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={channelLabel(channel)}
+          accessibilityLabel={channelLabel(channel, binding)}
           accessibilityState={{ selected: active }}
           onPress={() => onNavigate(channelHref(channel.id))}
           onLongPress={onStartEditing}
@@ -223,20 +231,25 @@ function ChannelRow({
             >
               {channel.name}
             </Text>
-            {digestSummary && digestSummary !== 'Nothing pending' ? (
-              <Text
-                numberOfLines={1}
-                style={[styles.rowPurpose, active && styles.rowPurposeActive]}
-              >
-                {digestSummary}
-              </Text>
-            ) : channel.purpose ? (
-              <Text
-                numberOfLines={1}
-                style={[styles.rowPurpose, active && styles.rowPurposeActive]}
-              >
-                {channel.purpose}
-              </Text>
+            {binding || digestSummary || channel.purpose ? (
+              <View style={styles.rowMeta}>
+                <ChannelBindingChip binding={binding} />
+                {digestSummary && digestSummary !== 'Nothing pending' ? (
+                  <Text
+                    numberOfLines={1}
+                    style={[styles.rowPurpose, active && styles.rowPurposeActive]}
+                  >
+                    {digestSummary}
+                  </Text>
+                ) : channel.purpose ? (
+                  <Text
+                    numberOfLines={1}
+                    style={[styles.rowPurpose, active && styles.rowPurposeActive]}
+                  >
+                    {channel.purpose}
+                  </Text>
+                ) : null}
+              </View>
             ) : null}
           </View>
           {channel.muted ? (
@@ -428,6 +441,7 @@ export function ChannelsSection({
           <ChannelRow
             key={channel.id}
             channel={channel}
+            binding={channelBindingFor(channel, plugins)}
             digestSummary={digests[channel.id] ?? null}
             icon={channel.icon ?? plugin?.icon ?? null}
             index={index}
@@ -687,6 +701,12 @@ const makeStyles = ({ colors }: AppTheme) =>
       minWidth: 0,
       gap: 1,
     },
+    rowMeta: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.xs,
+      minWidth: 0,
+    },
     rowLabel: {
       color: colors.textMuted,
       ...typography.body,
@@ -696,6 +716,7 @@ const makeStyles = ({ colors }: AppTheme) =>
       fontWeight: '600',
     },
     rowPurpose: {
+      flexShrink: 1,
       color: colors.textFaint,
       ...typography.caption,
     },
