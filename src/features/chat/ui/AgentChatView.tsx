@@ -61,6 +61,7 @@ import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { announce } from '@/platform/observability/announcements';
 import { useChatDraft } from '@/features/chat/hooks/useChatDraft';
 import { useChatTurn } from '@/features/chat/hooks/useChatTurn';
+import { useConversationState } from '@/features/chat/hooks/useConversationState';
 import { useEntrance, usePressScale } from '@/shared/hooks/useMotion';
 import { useReducedMotion } from '@/shared/hooks/useReducedMotion';
 import { fitChannelName } from '@/engine/channels/index';
@@ -438,7 +439,6 @@ export function AgentChatView({
   } = useLocalSearchParams<{ prompt?: string; t?: string; c?: string; n?: string; h?: string }>();
 
   const scrollRef = useRef<FlatList<ChatRow>>(null);
-  const activeIdRef = useRef<number | null>(null);
   const handledPromptRef = useRef<string | null>(null);
   const handledNavRef = useRef<string | null>(null);
   const [mountedAt] = useState(() => Date.now());
@@ -449,9 +449,29 @@ export function AgentChatView({
   const reducedMotion = useReducedMotion();
 
   const [loading, setLoading] = useState(true);
-  const [conversations, setConversations] = useState<Conversation[]>([]);
-  const [activeId, setActiveId] = useState<number | null>(null);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const {
+    activeId,
+    activeIdRef,
+    conversations,
+    messages,
+    notice: conversationNotice,
+    refreshList,
+    openConversation,
+    openFromParam,
+    startNewChat: startNewChatState,
+    adoptConversation,
+    updateConversation,
+    removeConversation: removeStoredConversation,
+    pickInitial,
+    clearActive,
+    setMessages,
+    setNotice,
+    invalidate: invalidateConversation,
+  } = useConversationState({
+    store,
+    userId: user?.id ?? null,
+    scopeKey: scopeAgentId,
+  });
   const [attachments, setAttachments] = useState<PickedAttachment[]>([]);
   const [aiReady, setAiReady] = useState<boolean | null>(null);
   const [aiLabel, setAiLabel] = useState('Local mode');
@@ -499,13 +519,8 @@ export function AgentChatView({
   const previousReactionModeRef = useRef<'minimal' | 'full'>('full');
 
   const refreshConversations = useCallback(async () => {
-    if (!user) return;
-    setConversations(
-      await store.listConversations(user.id, 50, scopeAgentId, {
-        excludeChannels: true,
-      })
-    );
-  }, [scopeAgentId, setConversations, store, user]);
+    await refreshList();
+  }, [refreshList]);
 
   useEffect(() => {
     if (!channel?.id) {
@@ -550,10 +565,7 @@ export function AgentChatView({
     channelId: channel?.id ?? null,
     store,
     activeIdRef,
-    onConversationCreated: (conversation) => {
-      setActiveId(conversation.id);
-      setConversations((current) => [conversation, ...current]);
-    },
+    onConversationCreated: adoptConversation,
     onMessagesChanged: setMessages,
     onConversationsRefreshed: refreshConversations,
     onSettingsLoaded: (configured, label) => {
@@ -723,11 +735,9 @@ mainChannelIndex:
         const turnKey = Crypto.randomUUID();
         let conversationId = activeIdRef.current;
         if (conversationId == null) {
-          const conversation = await store.createConversation(user.id, 'New chat', scopeAgentId);
-          activeIdRef.current = conversation.id;
-          setActiveId(conversation.id);
-          setConversations((current) => [conversation, ...current]);
-          conversationId = conversation.id;
+          const created = await store.createConversation(user.id, 'New chat', scopeAgentId);
+          adoptConversation(created);
+          conversationId = created.id;
         }
 
         await store.addMessage(
@@ -795,12 +805,12 @@ mainChannelIndex:
     },
     [
       activeIdRef,
+      adoptConversation,
       buddyEvents,
       messages,
       refreshConversations,
       scopeAgentId,
-      setActiveId,
-      setConversations,
+      setMessages,
       store,
       user,
     ]
@@ -1024,7 +1034,7 @@ mainChannelIndex:
         announce('Could not save feedback');
       }
     },
-    [store, user]
+    [activeIdRef, setMessages, store, user]
   );
 
   const scrollToLatest = useCallback(() => {
@@ -1108,6 +1118,14 @@ mainChannelIndex:
     !isChannelChat &&
     (historyManualOpen || (historyNavKey !== null && historyDismissedKey !== historyNavKey));
 
+  const isSendingRef = useRef(false);
+
+  useEffect(() => {
+    isSendingRef.current = isSending;
+  }, [isSending]);
+
+  const hasExplicitTarget = Boolean(conversationParam || newParam);
+
   const load = useCallback(async () => {
     if (!user) {
       return;
@@ -1116,25 +1134,24 @@ mainChannelIndex:
     setLoading(true);
 
     if (isTaskDetail && lockedConversationId === null) {
-      setActiveId(null);
-      setMessages([]);
+      clearActive();
       setLoading(false);
       return;
     }
 
     try {
-      const [initialList, settings] = await Promise.all([
-        store.listConversations(user.id, 50, scopeAgentId, {
-          excludeChannels: true,
-        }),
-        loadAiSettings(),
-      ]);
+      const [list, settings] = await Promise.all([refreshList(), loadAiSettings()]);
       const aiConfigured = isAiConfigured(settings);
-      let list = initialList;
 
       setAiReady(aiConfigured);
       setAiLabel(describeAiMode(settings));
       setWebSearchEnabled(settings.webSearch !== false);
+
+      if (!list) {
+        return;
+      }
+
+      let currentList = list;
 
       // A fresh primary chat gets one local welcome. Existing accounts already
       // have conversations, so this never rewrites their history.
@@ -1147,7 +1164,6 @@ mainChannelIndex:
       ) {
         try {
           const created = await store.createConversation(user.id, 'New chat', scopeAgentId);
-          list = [created, ...list];
           await ensureWelcomeMessage({
             store,
             userId: user.id,
@@ -1155,28 +1171,20 @@ mainChannelIndex:
             trigger: 'user-first-chat',
             aiConfigured,
           });
+          currentList = (await refreshList()) ?? [created, ...list];
         } catch (welcomeError) {
           console.warn('Could not create the first-chat welcome.', welcomeError);
         }
       }
 
-      let currentId = activeIdRef.current;
-
       if (lockedConversationId !== null) {
-        currentId = lockedConversationId;
-        activeIdRef.current = currentId;
-        setActiveId(currentId);
-      } else if (currentId === null || !list.some((item) => item.id === currentId)) {
-        // Open the most recently updated chat that has messages. A blank
-        // "New chat" is only the fallback when the account has no history yet.
-        const lastUsed = list.find((item) => item.messageCount > 0);
-        currentId = lastUsed?.id ?? list[0]?.id ?? null;
-        activeIdRef.current = currentId;
-        setActiveId(currentId);
+        // Locked chats (task detail, channel) keep their single thread.
+        await openConversation(lockedConversationId);
+      } else if (!hasExplicitTarget && !isSendingRef.current) {
+        // F2: only the first focus of a mount/scope may choose a chat, and it
+        // never replaces an active one or a running turn.
+        await pickInitial(currentList);
       }
-
-      setConversations(list);
-      setMessages(currentId === null ? [] : await store.listMessages(user.id, currentId, 200));
 
       try {
         setActiveBuddy(await getActiveBuddy(db, user.id));
@@ -1191,12 +1199,29 @@ mainChannelIndex:
     } finally {
       setLoading(false);
     }
-  }, [agent.role, db, isChannelChat, isTaskDetail, lockedConversationId, scopeAgentId, store, user]);
+  }, [
+    agent.role,
+    clearActive,
+    db,
+    hasExplicitTarget,
+    isChannelChat,
+    isTaskDetail,
+    lockedConversationId,
+    openConversation,
+    pickInitial,
+    refreshList,
+    scopeAgentId,
+    store,
+    user,
+  ]);
 
   useFocusEffect(
     useCallback(() => {
       void load();
-    }, [load])
+
+      // Blurring the screen drops every response still in flight.
+      return () => invalidateConversation();
+    }, [invalidateConversation, load])
   );
 
   useEffect(() => {
@@ -1238,43 +1263,14 @@ mainChannelIndex:
 
     const userId = user.id;
     // A newer navigation can start while this one is still awaiting SQLite;
-    // only the latest effect may commit state.
+    // only the latest effect may commit the new-chat branch.
     let cancelled = false;
     const live = () => !cancelled;
 
     if (conversationParam) {
-      const id = Number(conversationParam);
-
-      if (!Number.isFinite(id)) {
-        return;
-      }
-
-      void (async () => {
-        try {
-          // Validate before binding the composer to the id: a deleted or
-          // foreign conversation link must not open an empty, unwritable thread.
-          const conversation = await store.getConversation(userId, id);
-
-          if (!live()) return;
-
-          if (!conversation) {
-            setError('That chat is not available on this account.');
-            return;
-          }
-
-          activeIdRef.current = id;
-          setActiveId(id);
-          const loaded = await store.listMessages(userId, id, 200);
-
-          if (live()) setMessages(loaded);
-        } catch (openError) {
-          if (live()) {
-            setError(
-              openError instanceof Error ? openError.message : 'Could not open that chat.'
-            );
-          }
-        }
-      })();
+      // F6: the controller validates the id against this user and agent scope
+      // before binding it, and falls back with a notice when it is not valid.
+      void openFromParam(conversationParam);
 
       return () => {
         cancelled = true;
@@ -1283,21 +1279,19 @@ mainChannelIndex:
 
     void (async () => {
       try {
-        const list = await store.listConversations(userId, 50, scopeAgentId, {
-          excludeChannels: true,
-        });
+        const list = await refreshList();
 
-        if (!live()) return;
+        if (!live() || !list) return;
 
         const empty = list.find((item) => item.messageCount === 0 && item.title === 'New chat');
         const target = empty ?? (await store.createConversation(userId, 'New chat', scopeAgentId));
 
         if (!live()) return;
 
-        activeIdRef.current = target.id;
-        setActiveId(target.id);
-        setMessages([]);
-        setConversations(empty ? list : [target, ...list]);
+        adoptConversation(target, {
+          conversations: empty ? list : [target, ...list],
+          messages: [],
+        });
       } catch (createError) {
         if (live()) {
           setError(
@@ -1311,12 +1305,15 @@ mainChannelIndex:
       cancelled = true;
     };
   }, [
+    adoptConversation,
     conversationParam,
     historyParam,
     isChannelChat,
     isTaskDetail,
     newParam,
+    openFromParam,
     promptStamp,
+    refreshList,
     scopeAgentId,
     store,
     user,
@@ -1593,9 +1590,7 @@ mainChannelIndex:
         activeConversation.id,
         title
       );
-      setConversations((current) =>
-        current.map((item) => (item.id === updated.id ? updated : item))
-      );
+      updateConversation(updated);
       setError(null);
     } catch {
       setError('Could not rename that chat. Try again.');
@@ -1667,28 +1662,16 @@ mainChannelIndex:
     setError(null);
     turn.reset();
 
-    const current = conversations.find((item) => item.id === activeIdRef.current);
+    const outcome = await startNewChatState();
 
-    if (!current || (current.messageCount === 0 && current.title === 'New chat')) {
-      setMessages([]);
+    if (outcome.status === 'already-new') {
       setError(ALREADY_NEW_CHAT_MESSAGE);
-      return;
-    }
-
-    try {
-      const created = await store.createConversation(activeUser.id, 'New chat', scopeAgentId);
-      activeIdRef.current = created.id;
-      setActiveId(created.id);
-      setConversations((prev) => [created, ...prev]);
-      setMessages([]);
-    } catch (createError) {
-      setError(
-        createError instanceof Error ? createError.message : 'Could not start a new chat.'
-      );
+    } else if (outcome.status === 'failed') {
+      setError(outcome.message);
     }
   }
 
-  async function selectConversation(conversation: Conversation) {
+  async function selectConversation(item: Conversation) {
     if (isChannelChat) {
       setError(CHANNEL_SINGLE_THREAD_MESSAGE);
       return;
@@ -1696,26 +1679,17 @@ mainChannelIndex:
 
     closeHistoryPanel();
 
-    if (isSending || conversation.id === activeIdRef.current) {
+    if (isSending || item.id === activeIdRef.current) {
       return;
     }
 
     setError(null);
     turn.reset();
-    activeIdRef.current = conversation.id;
-    setActiveId(conversation.id);
-
-    try {
-      setMessages(await store.listMessages(activeUser.id, conversation.id, 200));
-    } catch (selectError) {
-      setError(
-        selectError instanceof Error ? selectError.message : 'Could not load that chat.'
-      );
-    }
+    await openConversation(item.id);
   }
 
-  async function removeConversation(conversation: Conversation) {
-    if (isChannelChat || Boolean(conversation.channelId)) {
+  async function removeConversation(item: Conversation) {
+    if (isChannelChat || Boolean(item.channelId)) {
       setError('This channel keeps one conversation. Channel chats cannot be deleted.');
       return;
     }
@@ -1724,31 +1698,7 @@ mainChannelIndex:
       return;
     }
 
-    try {
-      await store.deleteConversation(activeUser.id, conversation.id);
-      const list = await store.listConversations(activeUser.id, 50, scopeAgentId, {
-        excludeChannels: true,
-      });
-
-      if (conversation.id === activeIdRef.current) {
-        if (list.length === 0) {
-          activeIdRef.current = null;
-          setActiveId(null);
-          setMessages([]);
-        } else {
-          const next = list[0];
-          activeIdRef.current = next.id;
-          setActiveId(next.id);
-          setMessages(await store.listMessages(activeUser.id, next.id, 200));
-        }
-      }
-
-      setConversations(list);
-    } catch (deleteError) {
-      setError(
-        deleteError instanceof Error ? deleteError.message : 'Could not delete that chat.'
-      );
-    }
+    await removeStoredConversation(item);
   }
 
   function confirmDeleteConversation(conversation: Conversation) {
@@ -2007,7 +1957,15 @@ mainChannelIndex:
             </View>
           ) : null}
 
-          {error ? <FormError message={error} onDismiss={() => setError(null)} /> : null}
+          {error || conversationNotice ? (
+            <FormError
+              message={(error ?? conversationNotice) as string}
+              onDismiss={() => {
+                setError(null);
+                setNotice(null);
+              }}
+            />
+          ) : null}
 
           {actionableTaskNotice ? (
             <View style={styles.taskBanner} accessibilityLiveRegion="polite">
