@@ -12,17 +12,24 @@ import {
 import {
   ChannelError,
   MAX_CHANNELS,
+  MAX_SETS,
+  RESERVED_CHANNEL_SET_NAME,
   fitChannelName,
+  isReservedSetName,
   isValidChannelName,
+  isValidSetName,
   normalizeChannelIcon,
   normalizeChannelName,
   normalizeChannelOnlyBoundPluginTools,
   normalizeChannelOwnerAgentId,
   normalizeChannelPluginId,
   normalizeChannelPurpose,
+  normalizeSetName,
   type Channel,
   type ChannelConversation,
   type ChannelInput,
+  type ChannelSet,
+  type ChannelSetInput,
   type ChannelStatus,
   type ChannelUpdateInput,
 } from '@/engine/channels/types';
@@ -34,6 +41,7 @@ type ChannelRow = {
   icon: string | null;
   purpose: string | null;
   plugin_id: string | null;
+  set_id: string | null;
   owner_agent_id: string | null;
   only_bound_plugin_tools: number;
   position: number;
@@ -43,6 +51,16 @@ type ChannelRow = {
   created_at: number;
   conversation_id: number | null;
   unread: number;
+};
+
+type ChannelSetRow = {
+  id: string;
+  user_id: number;
+  name: string;
+  icon: string | null;
+  position: number;
+  created_at: number;
+  archived_at: number | null;
 };
 
 type CountRow = { count: number };
@@ -71,8 +89,8 @@ const CHANNEL_STATUS_COLUMNS = `
 const CLOSED_TASK_STATUSES = ['completed', 'failed', 'cancelled', 'unknown'] as const;
 
 const CHANNEL_SELECT = `
-  SELECT c.id, c.user_id, c.name, c.icon, c.purpose, c.plugin_id, c.owner_agent_id,
-         c.only_bound_plugin_tools, c.position, c.muted,
+  SELECT c.id, c.user_id, c.name, c.icon, c.purpose, c.plugin_id, c.set_id,
+         c.owner_agent_id, c.only_bound_plugin_tools, c.position, c.muted,
          c.last_read_at, c.archived_at, c.created_at,
          conv.id AS conversation_id,
          CASE
@@ -114,6 +132,7 @@ function toChannel(row: ChannelRow): Channel {
     icon: normalizeChannelIcon(row.icon),
     purpose: normalizeChannelPurpose(row.purpose),
     pluginId: row.plugin_id,
+    setId: row.set_id,
     ownerAgentId: normalizeChannelOwnerAgentId(row.owner_agent_id),
     onlyBoundPluginTools: normalizeChannelOnlyBoundPluginTools(row.only_bound_plugin_tools),
     position: row.position,
@@ -141,11 +160,30 @@ function toChannelStatus(row: ChannelStatusRow): ChannelStatus {
   };
 }
 
+function toChannelSet(row: ChannelSetRow): ChannelSet {
+  return {
+    id: row.id,
+    userId: row.user_id,
+    name: row.name,
+    icon: normalizeChannelIcon(row.icon),
+    position: row.position,
+    createdAt: row.created_at,
+    archivedAt: row.archived_at,
+  };
+}
+
 /** Local-only IDs. Channels are namespaced by user through the table, not the id. */
 function createChannelId(): string {
   const random = Math.random().toString(36).slice(2, 8);
 
   return `ch_${Date.now().toString(36)}_${random}`;
+}
+
+/** Sets use their own prefix so an id can never be mistaken for a channel. */
+function createChannelSetId(): string {
+  const random = Math.random().toString(36).slice(2, 8);
+
+  return `cs_${Date.now().toString(36)}_${random}`;
 }
 
 function assertValidName(name: string): void {
@@ -154,6 +192,44 @@ function assertValidName(name: string): void {
       'invalid-name',
       'Channel names must be between 1 and 40 characters.'
     );
+  }
+}
+
+function assertValidSetName(name: string): void {
+  if (!isValidSetName(name)) {
+    throw new ChannelError(
+      'invalid-name',
+      'Set names must be between 1 and 40 characters.'
+    );
+  }
+
+  if (isReservedSetName(name)) {
+    throw new ChannelError(
+      'reserved-name',
+      `“${RESERVED_CHANNEL_SET_NAME}” is reserved for the all-channels view.`
+    );
+  }
+}
+
+async function assertSetNameAvailable(
+  db: SQLiteDatabase,
+  userId: number,
+  name: string,
+  excludeId?: string
+): Promise<void> {
+  const duplicate = await db.getFirstAsync<{ id: string }>(
+    `SELECT id FROM channel_sets
+     WHERE user_id = ? AND name = ? COLLATE NOCASE
+       AND (? IS NULL OR id <> ?)
+     LIMIT 1`,
+    userId,
+    name,
+    excludeId ?? null,
+    excludeId ?? null
+  );
+
+  if (duplicate) {
+    throw new ChannelError('name-taken', `A set named “${name}” already exists.`);
   }
 }
 
@@ -935,6 +1011,243 @@ export class SqliteChannelStore {
           userId
         );
       }
+    });
+  }
+
+  private async readSet(userId: number, setId: string): Promise<ChannelSet | null> {
+    const row = await this.db.getFirstAsync<ChannelSetRow>(
+      `SELECT id, user_id, name, icon, position, created_at, archived_at
+       FROM channel_sets
+       WHERE id = ? AND user_id = ?
+       LIMIT 1`,
+      setId,
+      userId
+    );
+
+    return row ? toChannelSet(row) : null;
+  }
+
+  /** Active sets by default; archived sets stay readable on request. */
+  async listSets(
+    userId: number,
+    options: { includeArchived?: boolean } = {}
+  ): Promise<ChannelSet[]> {
+    const rows = await this.db.getAllAsync<ChannelSetRow>(
+      `SELECT id, user_id, name, icon, position, created_at, archived_at
+       FROM channel_sets
+       WHERE user_id = ? ${options.includeArchived ? '' : 'AND archived_at IS NULL'}
+       ORDER BY position ASC, created_at ASC`,
+      userId
+    );
+
+    return rows.map(toChannelSet);
+  }
+
+  async createSet(userId: number, input: ChannelSetInput): Promise<ChannelSet> {
+    const name = normalizeSetName(input.name);
+    assertValidSetName(name);
+    const icon = normalizeChannelIcon(input.icon);
+
+    return runInTransaction(this.db, async () => {
+      const count = await this.db.getFirstAsync<CountRow>(
+        'SELECT COUNT(*) AS count FROM channel_sets WHERE user_id = ? AND archived_at IS NULL',
+        userId
+      );
+
+      if ((count?.count ?? 0) >= MAX_SETS) {
+        throw new ChannelError(
+          'set-limit-reached',
+          `You can keep up to ${MAX_SETS} sets. Archive or delete one to make room.`
+        );
+      }
+
+      await assertSetNameAvailable(this.db, userId, name);
+
+      const position = await this.db.getFirstAsync<PositionRow>(
+        'SELECT COALESCE(MAX(position), -1) + 1 AS next_position FROM channel_sets WHERE user_id = ?',
+        userId
+      );
+      const id = createChannelSetId();
+      const now = Date.now();
+
+      await this.db.runAsync(
+        `INSERT INTO channel_sets
+           (id, user_id, name, icon, position, created_at, archived_at)
+         VALUES (?, ?, ?, ?, ?, ?, NULL)`,
+        id,
+        userId,
+        name,
+        icon,
+        position?.next_position ?? 0,
+        now
+      );
+
+      const created = await this.readSet(userId, id);
+
+      if (!created) {
+        throw new Error('The set could not be read back after creation.');
+      }
+
+      return created;
+    });
+  }
+
+  async renameSet(userId: number, setId: string, rawName: string): Promise<ChannelSet> {
+    const name = normalizeSetName(rawName);
+    assertValidSetName(name);
+
+    return runInTransaction(this.db, async () => {
+      const current = await this.readSet(userId, setId);
+
+      if (!current) {
+        throw new ChannelError('not-found', 'That set no longer exists.');
+      }
+
+      if (name !== current.name) {
+        await assertSetNameAvailable(this.db, userId, name, setId);
+        await this.db.runAsync(
+          'UPDATE channel_sets SET name = ? WHERE id = ? AND user_id = ?',
+          name,
+          setId,
+          userId
+        );
+      }
+
+      const updated = await this.readSet(userId, setId);
+
+      if (!updated) {
+        throw new ChannelError('not-found', 'That set no longer exists.');
+      }
+
+      return updated;
+    });
+  }
+
+  /**
+   * Applies one explicit order. Ids the user does not own (or that no longer
+   * exist) are ignored; active sets missing from the list keep their relative
+   * order at the end.
+   */
+  async reorderSets(
+    userId: number,
+    orderedSetIds: readonly string[]
+  ): Promise<ChannelSet[]> {
+    return runInTransaction(this.db, async () => {
+      const rows = await this.db.getAllAsync<{ id: string }>(
+        `SELECT id FROM channel_sets
+         WHERE user_id = ? AND archived_at IS NULL
+         ORDER BY position ASC, created_at ASC`,
+        userId
+      );
+      const known = rows.map((row) => row.id);
+      const knownIds = new Set(known);
+      const seen = new Set<string>();
+      const next: string[] = [];
+
+      for (const id of orderedSetIds) {
+        if (knownIds.has(id) && !seen.has(id)) {
+          seen.add(id);
+          next.push(id);
+        }
+      }
+
+      for (const id of known) {
+        if (!seen.has(id)) {
+          next.push(id);
+        }
+      }
+
+      for (let index = 0; index < next.length; index += 1) {
+        await this.db.runAsync(
+          'UPDATE channel_sets SET position = ? WHERE id = ? AND user_id = ?',
+          index,
+          next[index],
+          userId
+        );
+      }
+
+      return this.listSets(userId);
+    });
+  }
+
+  /** Hides a set but never touches its channels or their conversations. */
+  async archiveSet(userId: number, setId: string, now = Date.now()): Promise<void> {
+    await runInTransaction(this.db, async () => {
+      const result = await this.db.runAsync(
+        `UPDATE channel_sets
+         SET archived_at = COALESCE(archived_at, ?)
+         WHERE id = ? AND user_id = ?`,
+        now,
+        setId,
+        userId
+      );
+
+      if (result.changes === 0) {
+        throw new ChannelError('not-found', 'That set no longer exists.');
+      }
+    });
+  }
+
+  /**
+   * Removes a set and moves its channels to ungrouped. Channels, conversations
+   * and messages are never deleted here.
+   */
+  async deleteSet(userId: number, setId: string): Promise<void> {
+    await runInTransaction(this.db, async () => {
+      const existing = await this.db.getFirstAsync<{ id: string }>(
+        'SELECT id FROM channel_sets WHERE id = ? AND user_id = ? LIMIT 1',
+        setId,
+        userId
+      );
+
+      if (!existing) {
+        throw new ChannelError('not-found', 'That set no longer exists.');
+      }
+
+      await this.db.runAsync(
+        'UPDATE channels SET set_id = NULL WHERE user_id = ? AND set_id = ?',
+        userId,
+        setId
+      );
+      await this.db.runAsync(
+        'DELETE FROM channel_sets WHERE id = ? AND user_id = ?',
+        setId,
+        userId
+      );
+    });
+  }
+
+  /** Moves one channel into a set, or to ungrouped when `setId` is null. */
+  async assignChannelToSet(
+    userId: number,
+    channelId: string,
+    setId: string | null
+  ): Promise<Channel> {
+    return runInTransaction(this.db, async () => {
+      const channel = await this.readChannel(userId, channelId);
+
+      if (!channel) {
+        throw new ChannelError('not-found', 'That channel no longer exists.');
+      }
+
+      if (setId !== null && !(await this.readSet(userId, setId))) {
+        throw new ChannelError('not-found', 'That set no longer exists.');
+      }
+
+      await this.db.runAsync(
+        'UPDATE channels SET set_id = ? WHERE id = ? AND user_id = ?',
+        setId,
+        channelId,
+        userId
+      );
+
+      const updated = await this.readChannel(userId, channelId);
+
+      if (!updated) {
+        throw new ChannelError('not-found', 'That channel no longer exists.');
+      }
+
+      return updated;
     });
   }
 

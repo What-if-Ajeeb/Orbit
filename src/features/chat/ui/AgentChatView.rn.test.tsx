@@ -1922,7 +1922,7 @@ describe('AgentChatView', () => {
     );
 
     await waitFor(() => expect(mockStore.listMessages).toHaveBeenCalledWith(1, 42, 200));
-    const chip = view.getByLabelText('Open CI Bot plugin');
+    const chip = view.getByLabelText('Connected to CI Bot');
     expect(view.getByText('CI Bot')).toBeTruthy();
 
     await act(async () => {
@@ -1930,6 +1930,27 @@ describe('AgentChatView', () => {
     });
 
     expect(mockRouter.push).toHaveBeenCalledWith('/plugin/ci.plugin');
+  });
+
+  it('shows a read-only agent chip in a channel header owned by an agent', async () => {
+    const view = await render(
+      <AgentChatView
+        agent={AGENT}
+        channel={{
+          id: 'general',
+          name: 'general',
+          ownerAgentId: 'research',
+          conversationId: 42,
+          pluginName: null,
+        }}
+      />
+    );
+
+    await waitFor(() => expect(mockStore.listMessages).toHaveBeenCalledWith(1, 42, 200));
+
+    const chip = view.getByLabelText('Connected to Research Agent');
+    expect(view.getByText('Research Agent')).toBeTruthy();
+    expect(chip.props.accessibilityRole).toBe('text');
   });
 
   it('saves the active master chat as a channel from the overflow menu', async () => {

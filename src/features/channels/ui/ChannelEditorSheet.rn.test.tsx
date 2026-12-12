@@ -58,6 +58,11 @@ jest.mock('@/features/channels/ui/useChannelPlugins', () => ({
   useChannelPlugins: () => [
     { id: 'mail', name: 'Mail', icon: 'mail-outline' },
     { id: 'calendar', name: 'Calendar', icon: 'calendar-outline' },
+    {
+      id: 'mcp.server.github',
+      name: 'GitHub MCP',
+      icon: 'extension-puzzle-outline',
+    },
   ],
 }));
 
@@ -69,6 +74,7 @@ function channel(overrides: Partial<Channel> = {}): Channel {
     icon: null,
     purpose: null,
     pluginId: null,
+    ownerAgentId: null,
     onlyBoundPluginTools: false,
     position: 0,
     muted: false,
@@ -158,7 +164,7 @@ describe('ChannelEditorSheet', () => {
       '  Track launch notes.  '
     );
     await press(view.getByLabelText('More channel options'));
-    await press(view.getByLabelText('Use Mail'));
+    await press(view.getByLabelText('Connect to Mail'));
     await press(view.getByLabelText('Create channel'));
 
     await waitFor(() => {
@@ -180,7 +186,7 @@ describe('ChannelEditorSheet', () => {
     await press(view.getByLabelText('More channel options'));
     expect(view.queryByLabelText("Only this plugin's tools")).toBeNull();
 
-    await press(view.getByLabelText('Use Mail'));
+    await press(view.getByLabelText('Connect to Mail'));
     const toggle = view.getByLabelText("Only this plugin's tools");
     expect(toggle.props.value).toBe(false);
 
@@ -272,16 +278,16 @@ describe('ChannelEditorSheet', () => {
     });
   });
 
-  it('submits the selected specialist owner and defaults to Master', async () => {
+  it('connects to an agent through the one picker and defaults to none', async () => {
     const { view, onSubmit } = await renderSheet();
 
     await type(view.getByLabelText('Channel name'), 'Owned');
     await press(view.getByLabelText('More channel options'));
     expect(
-      view.getByLabelText('Owned by Master Agent').props.accessibilityState.selected
+      view.getByLabelText('Connect to nothing').props.accessibilityState.selected
     ).toBe(true);
 
-    await press(view.getByLabelText('Owned by Research Agent'));
+    await press(view.getByLabelText('Connect to Research Agent'));
     await press(view.getByLabelText('Create channel'));
 
     await waitFor(() => {
@@ -291,6 +297,51 @@ describe('ChannelEditorSheet', () => {
         purpose: null,
         pluginId: null,
         ownerAgentId: 'research',
+        onlyBoundPluginTools: false,
+      });
+    });
+  });
+
+  it('picking a plugin clears the connected agent', async () => {
+    const existing = channel({ name: 'Owned', ownerAgentId: 'research' });
+
+    const { view, onSubmit } = await renderSheet({ mode: 'edit', channel: existing });
+
+    await press(view.getByLabelText('Change connection, connected to Research Agent'));
+    expect(
+      view.getByLabelText('Connect to Research Agent').props.accessibilityState.selected
+    ).toBe(true);
+
+    await press(view.getByLabelText('Connect to Mail'));
+    await press(view.getByLabelText('Save channel'));
+
+    await waitFor(() => {
+      expect(onSubmit).toHaveBeenCalledWith({
+        name: 'Owned',
+        icon: null,
+        purpose: null,
+        pluginId: 'mail',
+        ownerAgentId: null,
+        onlyBoundPluginTools: false,
+      });
+    });
+  });
+
+  it('connects an MCP server through the plugin column', async () => {
+    const { view, onSubmit } = await renderSheet();
+
+    await type(view.getByLabelText('Channel name'), 'MCP');
+    await press(view.getByLabelText('More channel options'));
+    await press(view.getByLabelText('Connect to GitHub MCP'));
+    await press(view.getByLabelText('Create channel'));
+
+    await waitFor(() => {
+      expect(onSubmit).toHaveBeenCalledWith({
+        name: 'MCP',
+        icon: null,
+        purpose: null,
+        pluginId: 'mcp.server.github',
+        ownerAgentId: null,
         onlyBoundPluginTools: false,
       });
     });

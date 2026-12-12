@@ -3,6 +3,12 @@ export const CHANNEL_PURPOSE_MAX_LENGTH = 300;
 export const MAX_CHANNELS = 20;
 export const CHANNEL_PLUGIN_ID_MAX_LENGTH = 120;
 
+/** Sets share the channel name rules; the cap is separate from MAX_CHANNELS. */
+export const CHANNEL_SET_NAME_MAX_LENGTH = CHANNEL_NAME_MAX_LENGTH;
+export const MAX_SETS = 12;
+/** The all-channels view is implicit, so a stored set may never take its name. */
+export const RESERVED_CHANNEL_SET_NAME = 'Everything';
+
 /**
  * Icons a channel can pick. The list is an allowlist of Ionicons keys so a
  * stored value can never render as a blank glyph after an icon-set change.
@@ -51,6 +57,8 @@ export type Channel = {
   /** Bounded, user-written background for the channel. Never an instruction. */
   purpose: string | null;
   pluginId: string | null;
+  /** Grouping set, or null when the channel is ungrouped. */
+  setId: string | null;
   /** Agent that answers this channel. Null means the Master Agent. */
   ownerAgentId: string | null;
   /** Strict channel tool scope: bound plugin tools + core set only. */
@@ -87,6 +95,25 @@ export type ChannelUpdateInput = {
   onlyBoundPluginTools?: boolean | null;
 };
 
+/**
+ * A named, ordered group of channels. "Everything" is never stored as a set:
+ * it is the reserved ungrouped view over all channels.
+ */
+export type ChannelSet = {
+  id: string;
+  userId: number;
+  name: string;
+  icon: ChannelIcon | null;
+  position: number;
+  createdAt: number;
+  archivedAt: number | null;
+};
+
+export type ChannelSetInput = {
+  name: string;
+  icon?: string | null;
+};
+
 export type ChannelConversation = {
   channel: Channel;
   conversationId: number;
@@ -113,7 +140,9 @@ export type ChannelStatus = {
 export type ChannelErrorCode =
   | 'invalid-name'
   | 'name-taken'
+  | 'reserved-name'
   | 'limit-reached'
+  | 'set-limit-reached'
   | 'already-channel'
   | 'not-found';
 
@@ -222,4 +251,18 @@ export function normalizeChannelOwnerAgentId(value: unknown): string | null {
 
 export function channelNameKey(value: string): string {
   return normalizeChannelName(value).toLocaleLowerCase();
+}
+
+/** Sets follow the channel name rules: trimmed, 1-40 characters. */
+export function normalizeSetName(value: string): string {
+  return normalizeChannelName(value);
+}
+
+export function isValidSetName(value: string): boolean {
+  return isValidChannelName(value);
+}
+
+/** "Everything" names the implicit all-channels view, never a stored set. */
+export function isReservedSetName(value: string): boolean {
+  return channelNameKey(value) === channelNameKey(RESERVED_CHANNEL_SET_NAME);
 }

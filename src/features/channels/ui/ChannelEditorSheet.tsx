@@ -31,14 +31,16 @@ import {
   type Channel,
   type ChannelIcon,
 } from '@/engine/channels/index';
-import { BUILT_IN_AGENTS } from '@/engine/permissions/agents';
-import type { AgentIdentity } from '@/engine/permissions/types';
+import { BUILT_IN_AGENTS, channelOwnerAgent } from '@/engine/permissions/agents';
 import { fonts, layout, radius, spacing, typography } from '@/shared/theme/theme';
 
 import {
+  isMcpPluginId,
+  mcpServerLabel,
+} from '@/features/channels/ui/channelBinding';
+import {
   pluginIcon,
   useChannelPlugins,
-  type ChannelPluginOption,
 } from '@/features/channels/ui/useChannelPlugins';
 
 type ChannelEditorInput = {
@@ -62,6 +64,16 @@ type ChannelEditorSheetProps = {
   onClose: () => void;
   onSubmit: (input: ChannelEditorInput) => Promise<void>;
 };
+
+/**
+ * The editor's single connection choice. It maps onto the two stored columns:
+ * `agent` writes `owner_agent_id`, `plugin`/`mcp` write `plugin_id`.
+ */
+type ChannelBindingSelection =
+  | { kind: 'none' }
+  | { kind: 'agent'; id: string }
+  | { kind: 'plugin'; id: string }
+  | { kind: 'mcp'; id: string };
 
 function ChannelGlyph({
   icon,
@@ -128,12 +140,18 @@ function IconChoice({
   );
 }
 
-function PluginChoice({
-  option,
+function BindingChoice({
+  icon,
+  name,
+  hint,
+  accessibilityLabel,
   selected,
   onPress,
 }: {
-  option: ChannelPluginOption | null;
+  icon: keyof typeof Ionicons.glyphMap;
+  name: string;
+  hint: string;
+  accessibilityLabel: string;
   selected: boolean;
   onPress: () => void;
 }) {
@@ -143,7 +161,7 @@ function PluginChoice({
   return (
     <Pressable
       accessibilityRole="radio"
-      accessibilityLabel={option ? `Use ${option.name}` : 'Do not use a plugin'}
+      accessibilityLabel={accessibilityLabel}
       accessibilityState={{ selected }}
       onPress={onPress}
       style={({ pressed }) => [
@@ -153,55 +171,7 @@ function PluginChoice({
       ]}
     >
       <Ionicons
-        name={option ? option.icon : 'chatbubble-ellipses-outline'}
-        size={19}
-        color={selected ? colors.accent : colors.textMuted}
-      />
-      <View style={styles.pluginText}>
-        <Text numberOfLines={1} style={styles.pluginName}>
-          {option ? option.name : 'No plugin'}
-        </Text>
-        <Text numberOfLines={1} style={styles.pluginHint}>
-          {option ? option.id : 'A plain channel with no plugin label'}
-        </Text>
-      </View>
-      <Ionicons
-        name={selected ? 'radio-button-on' : 'radio-button-off'}
-        size={18}
-        color={selected ? colors.accent : colors.textFaint}
-      />
-    </Pressable>
-  );
-}
-
-function AgentChoice({
-  agent,
-  selected,
-  onPress,
-}: {
-  /** Null represents the Master Agent (no specialist owner). */
-  agent: AgentIdentity | null;
-  selected: boolean;
-  onPress: () => void;
-}) {
-  const { colors } = useAppTheme();
-  const styles = useStyles(makeStyles);
-  const name = agent?.name ?? 'Master Agent';
-
-  return (
-    <Pressable
-      accessibilityRole="radio"
-      accessibilityLabel={agent ? `Owned by ${agent.name}` : 'Owned by Master Agent'}
-      accessibilityState={{ selected }}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.pluginRow,
-        selected && styles.pluginRowSelected,
-        pressed && styles.pressed,
-      ]}
-    >
-      <Ionicons
-        name={pluginIcon(agent?.icon)}
+        name={icon}
         size={19}
         color={selected ? colors.accent : colors.textMuted}
       />
@@ -210,9 +180,7 @@ function AgentChoice({
           {name}
         </Text>
         <Text numberOfLines={1} style={styles.pluginHint}>
-          {agent
-            ? agent.description
-            : 'Answers this channel unless a specialist owns it'}
+          {hint}
         </Text>
       </View>
       <Ionicons
@@ -255,16 +223,25 @@ export function ChannelEditorSheet({
   const [purpose, setPurpose] = useState(
     mode === 'edit' ? channel?.purpose ?? '' : ''
   );
-  const [pluginId, setPluginId] = useState<string | null>(
-    mode === 'edit' ? channel?.pluginId ?? null : initialPluginId
-  );
+  const [binding, setBinding] = useState<ChannelBindingSelection>(() => {
+    const ownerAgentId = normalizeChannelOwnerAgentId(
+      mode === 'edit' ? channel?.ownerAgentId : initialOwnerAgentId
+    );
+
+    if (ownerAgentId) {
+      return { kind: 'agent', id: ownerAgentId };
+    }
+
+    const pluginId = mode === 'edit' ? channel?.pluginId ?? null : initialPluginId;
+
+    if (pluginId) {
+      return { kind: isMcpPluginId(pluginId) ? 'mcp' : 'plugin', id: pluginId };
+    }
+
+    return { kind: 'none' };
+  });
   const [onlyBoundPluginTools, setOnlyBoundPluginTools] = useState(
     mode === 'edit' ? channel?.onlyBoundPluginTools === true : false
-  );
-  const [ownerAgentId, setOwnerAgentId] = useState<string | null>(
-    mode === 'edit'
-      ? normalizeChannelOwnerAgentId(channel?.ownerAgentId)
-      : normalizeChannelOwnerAgentId(initialOwnerAgentId)
   );
   const [iconsOpen, setIconsOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(initialMoreOpen);
@@ -286,11 +263,20 @@ export function ChannelEditorSheet({
         channelNameKey(entry.name) === channelNameKey(normalizedName)
     );
   const canSubmit = lengthValid && !duplicate && !saving;
+  const pluginId =
+    binding.kind === 'plugin' || binding.kind === 'mcp' ? binding.id : null;
+  const ownerAgentId = binding.kind === 'agent' ? binding.id : null;
   const selectedPlugin =
     plugins.find((option) => option.id === pluginId) ?? null;
-  const selectedOwner =
-    BUILT_IN_AGENTS.find((agent) => agent.id === ownerAgentId && agent.role !== 'master') ??
-    null;
+  const selectedOwnerAgent = ownerAgentId
+    ? channelOwnerAgent(ownerAgentId)
+    : null;
+  const selectedBindingName =
+    selectedOwnerAgent?.name ??
+    selectedPlugin?.name ??
+    (pluginId ? mcpServerLabel(pluginId) : null);
+  const pluginOptions = plugins.filter((option) => !isMcpPluginId(option.id));
+  const mcpOptions = plugins.filter((option) => isMcpPluginId(option.id));
   const heroIcon = icon ?? selectedPlugin?.icon ?? null;
   const title = isEdit ? 'Edit channel' : 'New channel';
   const actionLabel = isEdit ? 'Save' : 'Create';
@@ -551,7 +537,11 @@ export function ChannelEditorSheet({
               <View style={styles.divider} />
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="More channel options"
+                accessibilityLabel={
+                  selectedBindingName
+                    ? `Change connection, connected to ${selectedBindingName}`
+                    : 'More channel options'
+                }
                 accessibilityState={{ expanded: moreOpen }}
                 onPress={toggleMore}
                 style={({ pressed }) => [
@@ -561,7 +551,7 @@ export function ChannelEditorSheet({
               >
                 <Text style={styles.moreLabel}>More</Text>
                 <Text numberOfLines={1} style={styles.moreValue}>
-                  {selectedOwner?.name ?? selectedPlugin?.name ?? 'No plugin'}
+                  {selectedBindingName ?? 'None'}
                 </Text>
                 <Ionicons
                   name={moreOpen ? 'chevron-up' : 'chevron-down'}
@@ -572,53 +562,77 @@ export function ChannelEditorSheet({
 
               {moreOpen ? (
                 <View style={styles.moreContent}>
-                  <Text style={styles.fieldLabel}>Agent</Text>
+                  <Text style={styles.fieldLabel}>Connect to</Text>
                   <Text style={styles.fieldHint}>
-                    Who answers in this channel. The owner&apos;s instructions,
-                    memory and tool access apply.
+                    Pick one thing this channel works with. Choosing another
+                    replaces it.
                   </Text>
                   <View accessibilityRole="radiogroup" style={styles.pluginList}>
-                    <AgentChoice
-                      agent={null}
-                      selected={ownerAgentId === null}
-                      onPress={() => setOwnerAgentId(null)}
+                    <BindingChoice
+                      icon="remove-circle-outline"
+                      name="None"
+                      hint="No agent or plugin is bound"
+                      accessibilityLabel="Connect to nothing"
+                      selected={binding.kind === 'none'}
+                      onPress={() => setBinding({ kind: 'none' })}
                     />
+
+                    <Text style={[styles.fieldLabel, styles.sectionSpacing]}>
+                      Agents
+                    </Text>
                     {BUILT_IN_AGENTS.filter((agent) => agent.role !== 'master').map(
                       (agent) => (
-                        <AgentChoice
+                        <BindingChoice
                           key={agent.id}
-                          agent={agent}
-                          selected={ownerAgentId === agent.id}
-                          onPress={() => setOwnerAgentId(agent.id)}
+                          icon={pluginIcon(agent.icon)}
+                          name={agent.name}
+                          hint={agent.description}
+                          accessibilityLabel={`Connect to ${agent.name}`}
+                          selected={binding.kind === 'agent' && binding.id === agent.id}
+                          onPress={() => setBinding({ kind: 'agent', id: agent.id })}
                         />
                       )
                     )}
-                  </View>
-                  <Text style={[styles.fieldLabel, styles.sectionSpacing]}>Plugin</Text>
-                  <Text style={styles.fieldHint}>
-                    Labels this channel with the plugin. Turn on the limit below
-                    to keep the agent to this plugin plus core actions.
-                  </Text>
-                  <View accessibilityRole="radiogroup" style={styles.pluginList}>
-                    <PluginChoice
-                      option={null}
-                      selected={pluginId === null}
-                      onPress={() => setPluginId(null)}
-                    />
-                    {plugins.map((option) => (
-                      <PluginChoice
+
+                    <Text style={[styles.fieldLabel, styles.sectionSpacing]}>
+                      Plugins
+                    </Text>
+                    {pluginOptions.map((option) => (
+                      <BindingChoice
                         key={option.id}
-                        option={option}
-                        selected={pluginId === option.id}
-                        onPress={() => setPluginId(option.id)}
+                        icon={option.icon}
+                        name={option.name}
+                        hint={option.id}
+                        accessibilityLabel={`Connect to ${option.name}`}
+                        selected={binding.kind === 'plugin' && binding.id === option.id}
+                        onPress={() => setBinding({ kind: 'plugin', id: option.id })}
                       />
                     ))}
+                    {pluginOptions.length === 0 ? (
+                      <Text style={styles.emptyPlugins}>
+                        No installed plugins yet. You can add one later.
+                      </Text>
+                    ) : null}
+
+                    {mcpOptions.length > 0 ? (
+                      <>
+                        <Text style={[styles.fieldLabel, styles.sectionSpacing]}>
+                          MCP servers
+                        </Text>
+                        {mcpOptions.map((option) => (
+                          <BindingChoice
+                            key={option.id}
+                            icon={option.icon}
+                            name={option.name}
+                            hint={option.id}
+                            accessibilityLabel={`Connect to ${option.name}`}
+                            selected={binding.kind === 'mcp' && binding.id === option.id}
+                            onPress={() => setBinding({ kind: 'mcp', id: option.id })}
+                          />
+                        ))}
+                      </>
+                    ) : null}
                   </View>
-                  {plugins.length === 0 ? (
-                    <Text style={styles.emptyPlugins}>
-                      No installed plugins yet. You can add one later.
-                    </Text>
-                  ) : null}
                   {pluginId ? (
                     <View style={styles.scopeRow}>
                       <View style={styles.scopeIcon}>
@@ -633,7 +647,7 @@ export function ChannelEditorSheet({
                           Only this plugin&apos;s tools
                         </Text>
                         <Text style={styles.scopeHint}>
-                          Keeps the agent to {selectedPlugin?.name ?? 'this plugin'} plus
+                          Keeps the agent to {selectedBindingName ?? 'this plugin'} plus
                           core actions. Permissions still apply.
                         </Text>
                       </View>

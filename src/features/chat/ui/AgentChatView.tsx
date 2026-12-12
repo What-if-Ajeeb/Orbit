@@ -32,7 +32,13 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AddToChatSheet } from '@/features/chat/ui/AddToChatSheet';
-import { ChannelEditorSheet , pluginIcon , useChannels } from '@/features/channels';
+import {
+  ChannelBindingChip,
+  ChannelEditorSheet,
+  channelBindingFor,
+  pluginIcon,
+  useChannels,
+} from '@/features/channels';
 import { usePluginMentions } from '@/features/chat/hooks/usePluginMentions';
 import { BuddyAvatar , BuddyProfileCard , DockedBuddyCompanion , useBuddyReactions } from '@/features/buddy';
 import { ChatBubble } from '@/features/chat/ui/ChatBubble';
@@ -134,6 +140,7 @@ export type ChannelChatHeader = {
   pluginId?: string | null;
   pluginIcon?: string | null;
   onlyBoundPluginTools?: boolean;
+  ownerAgentId?: string | null;
   conversationId: number;
   pluginName: string | null;
 };
@@ -402,6 +409,24 @@ export function AgentChatView({
   const isLandscape = responsive.layoutWidth > responsive.layoutHeight;
   const scopeAgentId = agentId ?? agent.id;
   const isChannelChat = channel !== null;
+  const channelBinding = channel
+    ? channelBindingFor(
+        channel,
+        channel.pluginId
+          ? [
+              {
+                id: channel.pluginId,
+                name: channel.pluginName ?? channel.pluginId,
+                icon: pluginIcon(channel.pluginIcon),
+              },
+            ]
+          : []
+      )
+    : null;
+  const channelBindingHref =
+    channelBinding && channelBinding.kind !== 'agent'
+      ? (`/plugin/${encodeURIComponent(channelBinding.id)}` as Href)
+      : null;
   const lockedConversationId = detail?.conversationId ?? channel?.conversationId ?? null;
   const isTaskDetail = detail !== null;
   const {
@@ -1814,32 +1839,22 @@ mainChannelIndex:
                     <Text style={styles.channelHash}># </Text>
                     {channel.name}
                   </Text>
-                  {channel.pluginName && channel.pluginId ? (
+                  {channelBinding ? (
                     <View style={styles.headerSubtitleRow}>
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={`Open ${channel.pluginName} plugin`}
-                        accessibilityHint="Opens the plugin bound to this channel"
-                        hitSlop={8}
-                        onPress={() =>
-                          router.push(
-                            `/plugin/${encodeURIComponent(channel.pluginId ?? '')}` as Href
-                          )
+                      <ChannelBindingChip
+                        binding={channelBinding}
+                        size="header"
+                        onPress={
+                          channelBindingHref
+                            ? () => router.push(channelBindingHref)
+                            : undefined
                         }
-                        style={({ pressed }) => [
-                          styles.pluginChip,
-                          pressed && styles.pressed,
-                        ]}
-                      >
-                        <Ionicons
-                          name={pluginIcon(channel.pluginIcon)}
-                          size={11}
-                          color={colors.accent}
-                        />
-                        <Text numberOfLines={1} style={styles.pluginChipText}>
-                          {channel.pluginName}
-                        </Text>
-                      </Pressable>
+                        pressHint={
+                          channelBindingHref
+                            ? 'Opens the plugin bound to this channel'
+                            : undefined
+                        }
+                      />
                       <Text style={styles.headerSubtitle}>channel</Text>
                     </View>
                   ) : (
@@ -2360,22 +2375,6 @@ const makeStyles = ({ colors }: AppTheme) =>
       alignItems: 'center',
       gap: 6,
       minWidth: 0,
-    },
-    pluginChip: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-      maxWidth: '70%',
-      minHeight: 28,
-      borderRadius: radius.pill,
-      backgroundColor: colors.accentSoft,
-      paddingHorizontal: 8,
-    },
-    pluginChipText: {
-      color: colors.accent,
-      fontSize: 11,
-      fontWeight: '700',
-      flexShrink: 1,
     },
     headerSubtitleButton: {
       alignItems: 'center',
