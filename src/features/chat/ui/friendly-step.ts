@@ -4,6 +4,7 @@
  */
 const STEPS: readonly [RegExp, string][] = [
   [/^(untrusted_content_check|sensitive_check)/, 'Checking what it can trust'],
+  [/^(json_transform|table_summarize|dedupe_compare|date_time_math)/, 'Working through your data'],
   [/^outbound_hold/, 'Holding a message'],
   [/^task_wait/, 'Waiting for the task'],
   [/^ask_user/, 'Asking you'],

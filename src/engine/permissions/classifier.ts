@@ -72,6 +72,12 @@ const SANDBOX_FILE_TOOL_PATTERN = /sandbox_(write|list|stat|search)_files?$/;
 /** One mediated HTTPS fetch, classified as external network access. */
 const SANDBOX_NETWORK_TOOL_PATTERN = /^sandbox_fetch_url$/;
 
+/**
+ * Reviewed orbit.data-toolkit transforms. They operate only on the supplied
+ * arguments: no code execution, file, network or storage effect.
+ */
+const DATA_TOOLKIT_TOOL_PATTERN = /^plugin__orbit_builtin_data_toolkit__/;
+
 const COMMAND_TOOL_PATTERN =
   /(?:^|_)(?:command|terminal|shell|exec|execute|run)(?:$|_)/i;
 
@@ -597,6 +603,30 @@ export function classifyToolAction(input: ClassifyInput): ClassifiedPermissionAc
         reason: critical.reason,
         fingerprint,
       },
+    });
+  }
+
+  if (DATA_TOOLKIT_TOOL_PATTERN.test(name)) {
+    return makeAction(input, {
+      category: 'database_operations',
+      risk: 'low',
+      title: `Run ${display} on supplied data`,
+      summary:
+        'This is a pure local transform over data you provide. It runs no code, reads no files, uses no network and writes nothing.',
+      actions: [`Run ${display}`, ...summarizeArguments(args, 2)],
+      target: {
+        kind: 'resource',
+        label: 'Supplied data',
+        detail: input.projectLabel,
+      },
+      reason: 'The agent needs to transform, summarize or compare data locally.',
+      scopeKey: `data-toolkit:${rawName}:${input.projectId}`,
+      resourceKey: `data-toolkit:${rawName}:${input.projectId}`,
+      narrowable: true,
+      reversible: true,
+      cancellable: true,
+      autoApprove: true,
+      metadata: { localOnly: true, noNetwork: true, dataToolkit: true },
     });
   }
 
