@@ -84,7 +84,8 @@ export type ChannelInput = {
 
 /**
  * Partial edit used by the channel sheet. Omitted fields keep their stored
- * value; an explicit null clears the icon, purpose, or plugin label.
+ * value; an explicit null clears the icon, purpose, plugin label, owner or set
+ * membership.
  */
 export type ChannelUpdateInput = {
   name?: string;
@@ -93,6 +94,8 @@ export type ChannelUpdateInput = {
   pluginId?: string | null;
   ownerAgentId?: string | null;
   onlyBoundPluginTools?: boolean | null;
+  /** Grouping set the user owns, or null to move the channel to ungrouped. */
+  setId?: string | null;
 };
 
 /**

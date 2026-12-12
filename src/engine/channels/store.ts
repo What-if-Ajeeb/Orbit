@@ -814,6 +814,7 @@ export class SqliteChannelStore {
     const hasPlugin = input.pluginId !== undefined;
     const hasOwner = input.ownerAgentId !== undefined;
     const hasOnlyBoundPluginTools = input.onlyBoundPluginTools !== undefined;
+    const hasSet = input.setId !== undefined;
     const name = hasName ? normalizeChannelName(input.name ?? '') : null;
 
     if (name !== null) {
@@ -904,6 +905,12 @@ export class SqliteChannelStore {
           channelId,
           userId
         );
+      }
+
+      if (hasSet) {
+        // Shared with assignChannelToSet so the set stays user-scoped, but the
+        // write joins this transaction instead of opening a nested one.
+        await this.assignChannelToSetInTransaction(userId, channelId, input.setId ?? null);
       }
 
       const updated = await this.readChannel(userId, channelId);
@@ -1217,6 +1224,33 @@ export class SqliteChannelStore {
     });
   }
 
+  /**
+   * Validates ownership and writes set membership. Callers must already be
+   * inside a transaction; `assignChannelToSet` and `updateChannel` both are.
+   */
+  private async assignChannelToSetInTransaction(
+    userId: number,
+    channelId: string,
+    setId: string | null
+  ): Promise<void> {
+    const channel = await this.readChannel(userId, channelId);
+
+    if (!channel) {
+      throw new ChannelError('not-found', 'That channel no longer exists.');
+    }
+
+    if (setId !== null && !(await this.readSet(userId, setId))) {
+      throw new ChannelError('not-found', 'That set no longer exists.');
+    }
+
+    await this.db.runAsync(
+      'UPDATE channels SET set_id = ? WHERE id = ? AND user_id = ?',
+      setId,
+      channelId,
+      userId
+    );
+  }
+
   /** Moves one channel into a set, or to ungrouped when `setId` is null. */
   async assignChannelToSet(
     userId: number,
@@ -1224,22 +1258,7 @@ export class SqliteChannelStore {
     setId: string | null
   ): Promise<Channel> {
     return runInTransaction(this.db, async () => {
-      const channel = await this.readChannel(userId, channelId);
-
-      if (!channel) {
-        throw new ChannelError('not-found', 'That channel no longer exists.');
-      }
-
-      if (setId !== null && !(await this.readSet(userId, setId))) {
-        throw new ChannelError('not-found', 'That set no longer exists.');
-      }
-
-      await this.db.runAsync(
-        'UPDATE channels SET set_id = ? WHERE id = ? AND user_id = ?',
-        setId,
-        channelId,
-        userId
-      );
+      await this.assignChannelToSetInTransaction(userId, channelId, setId);
 
       const updated = await this.readChannel(userId, channelId);
 

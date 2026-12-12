@@ -21,6 +21,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Brand } from '@/shared/ui/Brand';
 import { ChannelsSection } from '@/features/channels';
+import { useScope } from '@/features/navigation/state/scope-context';
 import { useSession } from '@/platform/auth/context';
 import { usePluginSnapshot } from '@/features/plugins';
 import { useSidebar } from '@/shared/shell/sidebar-context';
@@ -128,6 +129,7 @@ export function SidebarContent({
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
   const { user, accounts, switchAccount } = useSession();
+  const { scope, setScope } = useScope();
   const db = useSQLiteContext();
   const pathname = usePathname();
   const snapshot = usePluginSnapshot();
@@ -266,7 +268,12 @@ export function SidebarContent({
 
         <View style={styles.divider} />
 
-        <ChannelsSection collapsed={collapsed} onNavigate={navigate} />
+        <ChannelsSection
+          collapsed={collapsed}
+          onNavigate={navigate}
+          scope={scope}
+          onSelectScope={setScope}
+        />
 
         {!collapsed ? (
           <>

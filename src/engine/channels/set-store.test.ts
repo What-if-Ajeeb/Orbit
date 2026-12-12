@@ -279,6 +279,48 @@ describe('SQLite channel sets', () => {
     expect((await store.listSets(2)).map((set) => set.name)).toEqual(['Work']);
   });
 
+  it('persists set membership through updateChannel inside one transaction', async () => {
+    const store = getChannelStore(db);
+    const channel = await store.createChannel(1, { name: 'Design', purpose: 'UI work.' });
+    const work = await store.createSet(1, { name: 'Work' });
+
+    const assigned = await store.updateChannel(1, channel.id, { setId: work.id });
+    expect(assigned).toMatchObject({
+      id: channel.id,
+      setId: work.id,
+      name: 'Design',
+      purpose: 'UI work.',
+    });
+    expect((await store.getChannel(1, channel.id))?.setId).toBe(work.id);
+
+    // A later partial edit keeps membership.
+    const renamed = await store.updateChannel(1, channel.id, { name: 'Product' });
+    expect(renamed.setId).toBe(work.id);
+
+    await seedUser(db, 2, 'Other');
+    const theirSet = await store.createSet(2, { name: 'Theirs' });
+    const theirChannel = await store.createChannel(2, { name: 'Design' });
+
+    // A foreign set fails the whole edit, including the name change beside it.
+    await expect(
+      store.updateChannel(1, channel.id, { name: 'Stolen', setId: theirSet.id })
+    ).rejects.toMatchObject({ code: 'not-found' });
+    expect(await store.getChannel(1, channel.id)).toMatchObject({
+      name: 'Product',
+      setId: work.id,
+    });
+
+    // The channel is user-scoped too.
+    await expect(
+      store.updateChannel(2, channel.id, { setId: theirSet.id })
+    ).rejects.toMatchObject({ code: 'not-found' });
+
+    const unassigned = await store.updateChannel(1, channel.id, { setId: null });
+    expect(unassigned.setId).toBeNull();
+    expect((await store.assignChannelToSet(1, channel.id, work.id)).setId).toBe(work.id);
+    expect((await store.getChannel(2, theirChannel.id))?.setId).toBeNull();
+  });
+
   it('reorders sets and ignores stale or foreign ids', async () => {
     const store = getChannelStore(db);
     const first = await store.createSet(1, { name: 'First' });

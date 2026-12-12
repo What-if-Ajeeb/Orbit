@@ -14,7 +14,7 @@ import {
 
 import { useChannels } from '@/features/channels/state/context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
-import type { Channel } from '@/engine/channels/index';
+import type { Channel, ChannelSet, Scope } from '@/engine/channels/index';
 import { layout, radius, spacing, typography } from '@/shared/theme/theme';
 
 import { ChannelActionsSheet } from '@/features/channels/ui/ChannelActionsSheet';
@@ -22,6 +22,7 @@ import { ChannelBindingChip } from '@/features/channels/ui/ChannelBindingChip';
 import { ChannelEditorSheet } from '@/features/channels/ui/ChannelEditorSheet';
 import { ChannelGlyph } from '@/features/channels/ui/ChannelGlyph';
 import { ChannelPluginSheet } from '@/features/channels/ui/ChannelPluginSheet';
+import { ChannelSetSheet } from '@/features/channels/ui/ChannelSetSheet';
 import { channelBindingFor, type ChannelBinding } from '@/features/channels/ui/channelBinding';
 import { useChannelPlugins } from '@/features/channels/ui/useChannelPlugins';
 import { useChannelDigests } from '@/features/channels/ui/useChannelDigests';
@@ -29,6 +30,10 @@ import { useChannelDigests } from '@/features/channels/ui/useChannelDigests';
 type ChannelsSectionProps = {
   collapsed?: boolean;
   onNavigate: (href: Href) => void;
+  /** Current app scope, used only to mark the selected row. */
+  scope?: Scope | null;
+  /** Selecting a set or channel narrows the app scope. */
+  onSelectScope?: (scope: Scope) => void;
 };
 
 /** Row stride used to turn a vertical drag into a stable index change. */
@@ -51,14 +56,14 @@ function channelLabel(
   return `${channel.name} channel${details.length > 0 ? `, ${details.join(', ')}` : ''}`;
 }
 
-function MainRow({
+function EverythingRow({
   active,
   collapsed,
-  onNavigate,
+  onPress,
 }: {
   active: boolean;
   collapsed: boolean;
-  onNavigate: (href: Href) => void;
+  onPress: () => void;
 }) {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
@@ -66,9 +71,10 @@ function MainRow({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel="Main chat, everything"
+      accessibilityLabel="Everything"
+      accessibilityHint="Shows all sets and channels"
       accessibilityState={{ selected: active }}
-      onPress={() => onNavigate('/chat' as Href)}
+      onPress={onPress}
       style={({ pressed }) => [
         collapsed ? styles.railRow : styles.mainRow,
         active && (collapsed ? styles.railRowActive : styles.mainRowActive),
@@ -76,15 +82,17 @@ function MainRow({
       ]}
     >
       <Ionicons
-        name="chatbubbles-outline"
+        name="globe-outline"
         size={collapsed ? 20 : 18}
         color={active ? colors.accent : colors.textMuted}
       />
       {!collapsed ? (
         <View style={styles.rowText}>
-          <Text style={[styles.rowLabel, active && styles.rowLabelActive]}>Main</Text>
-          <Text style={[styles.rowPurpose, active && styles.rowPurposeActive]}>
+          <Text style={[styles.rowLabel, active && styles.rowLabelActive]}>
             Everything
+          </Text>
+          <Text style={[styles.rowPurpose, active && styles.rowPurposeActive]}>
+            All sets and channels
           </Text>
         </View>
       ) : null}
@@ -292,12 +300,15 @@ function ChannelRow({
 export function ChannelsSection({
   collapsed = false,
   onNavigate,
+  scope = null,
+  onSelectScope,
 }: ChannelsSectionProps) {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
   const pathname = usePathname();
   const {
     channels,
+    sets = [],
     ready,
     error,
     createChannel,
@@ -306,10 +317,17 @@ export function ChannelsSection({
     setChannelPlugin,
     archiveChannel,
     moveChannel,
-  } = useChannels();
-  const plugins = useChannelPlugins();
+    createSet,
+    renameSet,
+    assignChannelToSet,
+  } = useChannels();  const plugins = useChannelPlugins();
   const [editor, setEditor] = useState<
-    | { mode: 'create'; initialName: string; initialPluginId: string | null }
+    | {
+        mode: 'create';
+        initialName: string;
+        initialPluginId: string | null;
+        initialSetId: string | null;
+      }
     | { mode: 'edit'; channel: Channel }
     | null
   >(null);
@@ -317,6 +335,10 @@ export function ChannelsSection({
   const [pluginChannelId, setPluginChannelId] = useState<string | null>(null);
   const [channelsCollapsed, setChannelsCollapsed] = useState(false);
   const [editingChannelId, setEditingChannelId] = useState<string | null>(null);
+  const [collapsedSetIds, setCollapsedSetIds] = useState<string[]>([]);
+  const [setSheet, setSetSheet] = useState<
+    { mode: 'create' } | { mode: 'edit'; set: ChannelSet } | null
+  >(null);
 
   const pluginsById = useMemo(
     () => new Map(plugins.map((plugin) => [plugin.id, plugin])),
@@ -330,6 +352,32 @@ export function ChannelsSection({
   const actionsIndex = actionsChannel
     ? channels.findIndex((channel) => channel.id === actionsChannel.id)
     : -1;
+  const channelIndex = useMemo(
+    () => new Map(channels.map((channel, index) => [channel.id, index])),
+    [channels]
+  );
+  const channelsBySet = useMemo(() => {
+    const grouped = new Map<string, Channel[]>();
+
+    for (const set of sets) {
+      grouped.set(set.id, []);
+    }
+
+    for (const channel of channels) {
+      if (channel.setId && grouped.has(channel.setId)) {
+        grouped.get(channel.setId)?.push(channel);
+      }
+    }
+
+    return grouped;
+  }, [channels, sets]);
+  const ungroupedChannels = useMemo(
+    () =>
+      channels.filter(
+        (channel) => !channel.setId || !sets.some((set) => set.id === channel.setId)
+      ),
+    [channels, sets]
+  );
 
   const report = useCallback((action: string, actionError: unknown) => {
     Alert.alert(
@@ -352,7 +400,12 @@ export function ChannelsSection({
   }, []);
 
   function openCreate() {
-    setEditor({ mode: 'create', initialName: '', initialPluginId: null });
+    setEditor({
+      mode: 'create',
+      initialName: '',
+      initialPluginId: null,
+      initialSetId: scope?.kind === 'set' ? scope.setId : null,
+    });
   }
 
   function confirmArchive(channel: Channel) {
@@ -376,6 +429,45 @@ export function ChannelsSection({
           },
         },
       ]
+    );
+  }
+
+  function toggleSet(setId: string) {
+    setCollapsedSetIds((current) =>
+      current.includes(setId)
+        ? current.filter((id) => id !== setId)
+        : [...current, setId]
+    );
+  }
+
+  function selectScope(next: Scope) {
+    onSelectScope?.(next);
+  }
+
+  function renderChannel(channel: Channel) {
+    const plugin = channel.pluginId ? pluginsById.get(channel.pluginId) : undefined;
+    const active = pathname.startsWith(`/channels/${encodeURIComponent(channel.id)}`);
+
+    return (
+      <ChannelRow
+        key={channel.id}
+        channel={channel}
+        binding={channelBindingFor(channel, plugins)}
+        digestSummary={digests[channel.id] ?? null}
+        icon={channel.icon ?? plugin?.icon ?? null}
+        index={channelIndex.get(channel.id) ?? 0}
+        count={channels.length}
+        active={active}
+        collapsed={collapsed}
+        editing={editingChannelId === channel.id}
+        onNavigate={(href) => {
+          selectScope({ kind: 'channel', channelId: channel.id });
+          onNavigate(href);
+        }}
+        onOpenActions={openActions}
+        onStartEditing={() => setEditingChannelId(channel.id)}
+        onReorder={reorder}
+      />
     );
   }
 
@@ -416,7 +508,11 @@ export function ChannelsSection({
         </View>
       ) : null}
 
-      <MainRow active={false} collapsed={collapsed} onNavigate={onNavigate} />
+      <EverythingRow
+        active={scope?.kind === 'everything'}
+        collapsed={collapsed}
+        onPress={() => selectScope({ kind: 'everything' })}
+      />
 
       <View style={collapsed ? styles.railDivider : styles.mainDivider} />
 
@@ -433,29 +529,89 @@ export function ChannelsSection({
         </Text>
       ) : null}
 
-      {(channelsCollapsed ? [] : channels).map((channel, index) => {
-        const plugin = channel.pluginId ? pluginsById.get(channel.pluginId) : undefined;
-        const active = pathname.startsWith(`/channels/${encodeURIComponent(channel.id)}`);
+      {channelsCollapsed
+        ? []
+        : sets.map((set) => {
+            const members = channelsBySet.get(set.id) ?? [];
+            const setCollapsed = collapsedSetIds.includes(set.id);
+            const active = scope?.kind === 'set' && scope.setId === set.id;
 
-        return (
-          <ChannelRow
-            key={channel.id}
-            channel={channel}
-            binding={channelBindingFor(channel, plugins)}
-            digestSummary={digests[channel.id] ?? null}
-            icon={channel.icon ?? plugin?.icon ?? null}
-            index={index}
-            count={channels.length}
-            active={active}
-            collapsed={collapsed}
-            editing={editingChannelId === channel.id}
-            onNavigate={onNavigate}
-            onOpenActions={openActions}
-            onStartEditing={() => setEditingChannelId(channel.id)}
-            onReorder={reorder}
-          />
-        );
-      })}
+            return (
+              <View key={set.id} style={styles.setBlock}>
+                <View style={[styles.setRow, collapsed && styles.setRowRail]}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Open set ${set.name}`}
+                    accessibilityHint="Long press to rename this set"
+                    accessibilityState={{ selected: active }}
+                    onPress={() => selectScope({ kind: 'set', setId: set.id })}
+                    onLongPress={() => setSetSheet({ mode: 'edit', set })}
+                    style={({ pressed }) => [
+                      collapsed ? styles.railRow : styles.setMain,
+                      active && styles.mainRowActive,
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    <Ionicons
+                      name={set.icon ?? 'albums-outline'}
+                      size={collapsed ? 20 : 17}
+                      color={active ? colors.accent : colors.textMuted}
+                    />
+                    {!collapsed ? (
+                      <Text
+                        numberOfLines={1}
+                        style={[styles.rowLabel, active && styles.rowLabelActive]}
+                      >
+                        {set.name}
+                      </Text>
+                    ) : null}
+                    {!collapsed && members.length > 0 ? (
+                      <Text style={styles.sectionCount}>{members.length}</Text>
+                    ) : null}
+                  </Pressable>
+                  {!collapsed ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`${setCollapsed ? 'Expand' : 'Collapse'} set ${set.name}`}
+                      accessibilityState={{ expanded: !setCollapsed }}
+                      hitSlop={4}
+                      onPress={() => toggleSet(set.id)}
+                      style={({ pressed }) => [
+                        styles.setChevron,
+                        pressed && styles.pressed,
+                      ]}
+                    >
+                      <Ionicons
+                        name={setCollapsed ? 'chevron-forward' : 'chevron-down'}
+                        size={15}
+                        color={colors.textFaint}
+                      />
+                    </Pressable>
+                  ) : null}
+                </View>
+                {setCollapsed ? null : (
+                  <View style={collapsed ? undefined : styles.setChildren}>
+                    {members.map(renderChannel)}
+                  </View>
+                )}
+              </View>
+            );
+          })}
+
+      {channelsCollapsed ? null : (
+        <>
+          {sets.length > 0 && ungroupedChannels.length > 0 ? (
+            <Text
+              accessibilityRole="header"
+              accessibilityLabel="Ungrouped channels"
+              style={styles.groupLabel}
+            >
+              Ungrouped
+            </Text>
+          ) : null}
+          {ungroupedChannels.map(renderChannel)}
+        </>
+      )}
 
       {ready && channels.length === 0 && !collapsed ? (
         <Text style={styles.emptyText}>No channels yet. Start one below.</Text>
@@ -475,12 +631,26 @@ export function ChannelsSection({
         {!collapsed ? <Text style={styles.newActionLabel}>New channel</Text> : null}
       </Pressable>
 
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="New set"
+        accessibilityHint="Creates a group for channels"
+        onPress={() => setSetSheet({ mode: 'create' })}
+        style={({ pressed }) => [
+          collapsed ? styles.railAction : styles.newAction,
+          pressed && styles.pressed,
+        ]}
+      >
+        <Ionicons name="albums-outline" size={17} color={colors.accent} />
+        {!collapsed ? <Text style={styles.newActionLabel}>New set</Text> : null}
+      </Pressable>
+
       {editor ? (
         <ChannelEditorSheet
           key={
             editor.mode === 'edit'
               ? `edit:${editor.channel.id}`
-              : `create:${editor.initialName}:${editor.initialPluginId ?? ''}`
+              : `create:${editor.initialName}:${editor.initialPluginId ?? ''}:${editor.initialSetId ?? ''}`
           }
           visible
           mode={editor.mode}
@@ -491,8 +661,17 @@ export function ChannelsSection({
           initialPluginId={
             editor.mode === 'create' ? editor.initialPluginId : null
           }
+          initialSetId={editor.mode === 'create' ? editor.initialSetId : null}
           onClose={() => setEditor(null)}
-          onSubmit={async ({ name, icon, purpose, pluginId, ownerAgentId, onlyBoundPluginTools }) => {
+          onSubmit={async ({
+            name,
+            icon,
+            purpose,
+            pluginId,
+            ownerAgentId,
+            onlyBoundPluginTools,
+            setId,
+          }) => {
             if (editor.mode === 'edit') {
               await updateChannel(editor.channel.id, {
                 name,
@@ -501,12 +680,44 @@ export function ChannelsSection({
                 pluginId,
                 ownerAgentId,
                 onlyBoundPluginTools,
+                setId,
               });
               return;
             }
 
-            const created = await createChannel({ name, icon, purpose, pluginId, ownerAgentId, onlyBoundPluginTools });
+            const created = await createChannel({
+              name,
+              icon,
+              purpose,
+              pluginId,
+              ownerAgentId,
+              onlyBoundPluginTools,
+            });
+
+            if (setId) {
+              await assignChannelToSet(created.id, setId);
+            }
+
             onNavigate(channelHref(created.id));
+          }}
+        />
+      ) : null}
+
+      {setSheet ? (
+        <ChannelSetSheet
+          key={setSheet.mode === 'edit' ? `edit:${setSheet.set.id}` : 'create'}
+          visible
+          mode={setSheet.mode}
+          channelSet={setSheet.mode === 'edit' ? setSheet.set : null}
+          sets={sets}
+          onClose={() => setSetSheet(null)}
+          onSubmit={async ({ name, icon }) => {
+            if (setSheet.mode === 'edit') {
+              await renameSet(setSheet.set.id, name);
+              return;
+            }
+
+            await createSet(name, icon);
           }}
         />
       ) : null}
@@ -627,6 +838,41 @@ const makeStyles = ({ colors }: AppTheme) =>
     },
     mainRowActive: {
       backgroundColor: colors.accentSoft,
+    },
+    setBlock: {
+      gap: 2,
+    },
+    setRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+    },
+    setRowRail: {
+      justifyContent: 'center',
+    },
+    setMain: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      minHeight: layout.touchTarget,
+      paddingHorizontal: spacing.sm + 2,
+      borderRadius: radius.md,
+    },
+    setChevron: {
+      width: layout.iconButton,
+      minHeight: layout.touchTarget,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    setChildren: {
+      paddingLeft: spacing.md,
+    },
+    groupLabel: {
+      color: colors.textFaint,
+      ...typography.caption,
+      fontWeight: '600',
+      paddingHorizontal: spacing.sm + 2,
+      marginTop: spacing.xs,
     },
     mainDivider: {
       height: StyleSheet.hairlineWidth,
