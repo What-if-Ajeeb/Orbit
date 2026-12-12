@@ -11,6 +11,7 @@ const mockMoveDraftSlot = jest.fn();
 const mockSaveDraft = jest.fn(async () => undefined);
 const mockDiscardDraft = jest.fn();
 const mockRestoreDefaults = jest.fn(async () => undefined);
+const mockUnpinSlot = jest.fn();
 const mockUseBottomNavigation = jest.fn();
 
 const destination = (id: string, label: string) => ({
@@ -106,21 +107,27 @@ jest.mock('@/features/settings/ui/SettingsFeedback', () => ({
 }));
 
 describe('Navigation settings', () => {
+  const navigationValue = (overrides: Record<string, unknown> = {}) => ({
+    slots,
+    draftSlots: slots,
+    destinations: [
+      ...slots.map((slot) => slot.destination),
+      { ...destination('buddy', 'Buddy'), source: 'plugin' as const, description: 'Buddy plugin' },
+    ],
+    hasChanges: true,
+    setDraftSlot: mockSetDraftSlot,
+    moveDraftSlot: mockMoveDraftSlot,
+    saveDraft: mockSaveDraft,
+    discardDraft: mockDiscardDraft,
+    restoreDefaults: mockRestoreDefaults,
+    pinnedChannelIds: [],
+    unpinSlot: mockUnpinSlot,
+    ...overrides,
+  });
+
   beforeEach(() => {
     jest.clearAllMocks();
-    mockUseBottomNavigation.mockReturnValue({
-      draftSlots: slots,
-      destinations: [
-        ...slots.map((slot) => slot.destination),
-        { ...destination('buddy', 'Buddy'), source: 'plugin' as const, description: 'Buddy plugin' },
-      ],
-      hasChanges: true,
-      setDraftSlot: mockSetDraftSlot,
-      moveDraftSlot: mockMoveDraftSlot,
-      saveDraft: mockSaveDraft,
-      discardDraft: mockDiscardDraft,
-      restoreDefaults: mockRestoreDefaults,
-    });
+    mockUseBottomNavigation.mockReturnValue(navigationValue());
   });
 
   it('shows three slots and reorders them', async () => {
@@ -150,6 +157,36 @@ describe('Navigation settings', () => {
     });
 
     expect(mockSetDraftSlot).toHaveBeenCalledWith(0, 'buddy');
+  });
+
+  it('shows pinned channels and unpins them', async () => {
+    mockUseBottomNavigation.mockReturnValue(
+      navigationValue({
+        slots: [
+          slots[0],
+          slots[1],
+          {
+            index: 2,
+            requestedId: 'channel:design',
+            available: true,
+            destination: destination('channel:design', 'Design'),
+          },
+        ],
+        pinnedChannelIds: ['design'],
+      })
+    );
+
+    const view = await render(<NavigationSettingsScreen />);
+    await act(async () => {});
+
+    expect(view.getByTestId('pinned-channel-design')).toBeTruthy();
+    expect(view.getByText('Design')).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Unpin slot 3'));
+    });
+
+    expect(mockUnpinSlot).toHaveBeenCalledWith(2);
   });
 
   it('saves and restores defaults', async () => {

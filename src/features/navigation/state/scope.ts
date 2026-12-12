@@ -55,6 +55,62 @@ export function buildScopeOptions(snapshot: ScopeSnapshot): ScopeOption[] {
   ];
 }
 
+export const QUICK_SWITCH_CHANNEL_LIMIT = 5;
+
+/**
+ * Footer quick switch: Everything, the last five opened channels (newest
+ * first, only channels that still exist), then the sets. It reuses the same
+ * option shape as the scope picker so both surfaces stay in sync.
+ */
+export function buildQuickSwitchOptions(
+  snapshot: ScopeSnapshot,
+  recentChannelIds: readonly string[]
+): ScopeOption[] {
+  const channelsById = new Map(
+    snapshot.channels.map((channel) => [channel.id, channel])
+  );
+  const seen = new Set<string>();
+  const recentOptions: ScopeOption[] = [];
+
+  for (const id of recentChannelIds) {
+    if (seen.has(id)) {
+      continue;
+    }
+
+    seen.add(id);
+    const channel = channelsById.get(id);
+
+    if (!channel) {
+      continue;
+    }
+
+    recentOptions.push({ id: channel.id, label: channel.name, kind: 'channel' });
+
+    if (recentOptions.length >= QUICK_SWITCH_CHANNEL_LIMIT) {
+      break;
+    }
+  }
+
+  return [
+    { id: EVERYTHING_OPTION_ID, label: 'Everything', kind: 'everything' },
+    ...recentOptions,
+    ...snapshot.sets.map((set) => ({ id: set.id, label: set.name, kind: 'set' as const })),
+  ];
+}
+
+/** Turns a quick-switch/scope option back into the stored scope shape. */
+export function scopeForOption(option: ScopeOption): Scope {
+  if (option.kind === 'set') {
+    return { kind: 'set', setId: option.id };
+  }
+
+  if (option.kind === 'channel') {
+    return { kind: 'channel', channelId: option.id };
+  }
+
+  return { kind: 'everything' };
+}
+
 export function scopeLabel(scope: Scope, snapshot: ScopeSnapshot): string {
   if (scope.kind === 'set') {
     return snapshot.sets.find((set) => set.id === scope.setId)?.name ?? 'Everything';

@@ -5,9 +5,12 @@ export { BottomNavigationProvider, useBottomNavigation } from './state/bottom-na
 export { NavigationFooterProvider, useNavigationFooter } from './state/navigation-footer';
 export {
   EVERYTHING_OPTION_ID,
+  QUICK_SWITCH_CHANNEL_LIMIT,
+  buildQuickSwitchOptions,
   buildScopeOptions,
   parseStoredScope,
   resolveScopeAvailability,
+  scopeForOption,
   scopeLabel,
   serializeScope,
   type ScopeOption,

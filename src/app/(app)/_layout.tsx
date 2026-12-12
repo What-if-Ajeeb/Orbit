@@ -185,10 +185,10 @@ function AppLayoutContent() {
 export default function AppLayout() {
   return (
     <PluginPlatformProvider>
-      <BottomNavigationProvider>
-        <SidebarProvider>
-          <ChannelsProvider>
-            <ScopeProvider>
+      <SidebarProvider>
+        <ChannelsProvider>
+          <ScopeProvider>
+            <BottomNavigationProvider>
               <TabletLayoutProvider>
                 <NavigationFooterProvider>
                   <BuddyReactionProvider>
@@ -196,10 +196,10 @@ export default function AppLayout() {
                   </BuddyReactionProvider>
                 </NavigationFooterProvider>
               </TabletLayoutProvider>
-            </ScopeProvider>
-          </ChannelsProvider>
-        </SidebarProvider>
-      </BottomNavigationProvider>
+            </BottomNavigationProvider>
+          </ScopeProvider>
+        </ChannelsProvider>
+      </SidebarProvider>
     </PluginPlatformProvider>
   );
 }
