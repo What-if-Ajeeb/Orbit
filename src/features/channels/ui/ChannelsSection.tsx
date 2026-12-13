@@ -16,6 +16,7 @@ import { useChannels } from '@/features/channels/state/context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import type { Channel, ChannelSet, Scope } from '@/engine/channels/index';
 import { layout, radius, spacing, typography } from '@/shared/theme/theme';
+import { ChoiceSheet } from '@/shared/ui/ChoiceSheet';
 
 import { ChannelActionsSheet } from '@/features/channels/ui/ChannelActionsSheet';
 import { ChannelBindingChip } from '@/features/channels/ui/ChannelBindingChip';
@@ -43,6 +44,13 @@ function channelHref(channelId: string): Href {
   return `/channels/${encodeURIComponent(channelId)}` as Href;
 }
 
+/** Internal channels stay out of the tree until a Developer mode exists. */
+const SYSTEM_CHANNEL_NAMES = new Set(['orbit monitor']);
+
+function isSystemChannel(channel: Channel): boolean {
+  return SYSTEM_CHANNEL_NAMES.has(channel.name.trim().toLowerCase());
+}
+
 function channelLabel(
   channel: Channel,
   binding: ChannelBinding | null = null
@@ -53,7 +61,7 @@ function channelLabel(
     channel.muted ? 'muted' : null,
   ].filter(Boolean);
 
-  return `${channel.name} channel${details.length > 0 ? `, ${details.join(', ')}` : ''}`;
+  return `Channel ${channel.name}${details.length > 0 ? `, ${details.join(', ')}` : ''}`;
 }
 
 function EverythingRow({
@@ -82,7 +90,7 @@ function EverythingRow({
       ]}
     >
       <Ionicons
-        name="globe-outline"
+        name="layers-outline"
         size={collapsed ? 20 : 18}
         color={active ? colors.accent : colors.textMuted}
       />
@@ -92,7 +100,7 @@ function EverythingRow({
             Everything
           </Text>
           <Text style={[styles.rowPurpose, active && styles.rowPurposeActive]}>
-            All sets and channels
+            All chat context across every channel
           </Text>
         </View>
       ) : null}
@@ -110,6 +118,7 @@ type ChannelRowProps = {
   active: boolean;
   collapsed: boolean;
   editing: boolean;
+  tree?: boolean;
   onNavigate: (href: Href) => void;
   onOpenActions: (channel: Channel) => void;
   onStartEditing: () => void;
@@ -126,6 +135,7 @@ function ChannelRow({
   active,
   collapsed,
   editing,
+  tree = false,
   onNavigate,
   onOpenActions,
   onStartEditing,
@@ -203,6 +213,7 @@ function ChannelRow({
       ]}
     >
       <View style={[styles.rowSurface, active && styles.rowSurfaceActive]}>
+        {tree && !collapsed ? <View style={styles.treeConnector} /> : null}
         {editing ? (
           <Pressable
             accessibilityRole="button"
@@ -333,7 +344,7 @@ export function ChannelsSection({
   >(null);
   const [actionsChannelId, setActionsChannelId] = useState<string | null>(null);
   const [pluginChannelId, setPluginChannelId] = useState<string | null>(null);
-  const [channelsCollapsed, setChannelsCollapsed] = useState(false);
+  const [newSheet, setNewSheet] = useState(false);
   const [editingChannelId, setEditingChannelId] = useState<string | null>(null);
   const [collapsedSetIds, setCollapsedSetIds] = useState<string[]>([]);
   const [setSheet, setSetSheet] = useState<
@@ -344,7 +355,11 @@ export function ChannelsSection({
     () => new Map(plugins.map((plugin) => [plugin.id, plugin])),
     [plugins]
   );
-  const digests = useChannelDigests(collapsed ? [] : channels);
+  const visibleChannels = useMemo(
+    () => channels.filter((channel) => !isSystemChannel(channel)),
+    [channels]
+  );
+  const digests = useChannelDigests(collapsed ? [] : visibleChannels);
   const actionsChannel =
     channels.find((channel) => channel.id === actionsChannelId) ?? null;
   const pluginChannel =
@@ -363,20 +378,20 @@ export function ChannelsSection({
       grouped.set(set.id, []);
     }
 
-    for (const channel of channels) {
+    for (const channel of visibleChannels) {
       if (channel.setId && grouped.has(channel.setId)) {
         grouped.get(channel.setId)?.push(channel);
       }
     }
 
     return grouped;
-  }, [channels, sets]);
+  }, [sets, visibleChannels]);
   const ungroupedChannels = useMemo(
     () =>
-      channels.filter(
+      visibleChannels.filter(
         (channel) => !channel.setId || !sets.some((set) => set.id === channel.setId)
       ),
-    [channels, sets]
+    [sets, visibleChannels]
   );
 
   const report = useCallback((action: string, actionError: unknown) => {
@@ -460,6 +475,7 @@ export function ChannelsSection({
         active={active}
         collapsed={collapsed}
         editing={editingChannelId === channel.id}
+        tree
         onNavigate={(href) => {
           selectScope({ kind: 'channel', channelId: channel.id });
           onNavigate(href);
@@ -473,48 +489,25 @@ export function ChannelsSection({
 
   return (
     <View style={styles.sectionBlock}>
-      {!collapsed ? (
-        <View style={styles.sectionHeading}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Channels, ${channels.length} items`}
-            accessibilityState={{ expanded: !channelsCollapsed }}
-            onPress={() => setChannelsCollapsed((value) => !value)}
-            style={styles.headingMain}
-          >
-            <Ionicons name="chatbubbles-outline" size={16} color={colors.textMuted} />
-            <Text accessibilityRole="header" style={styles.sectionLabel}>
-              Channels
-            </Text>
-            {channels.length > 0 ? (
-              <Text style={styles.sectionCount}>{channels.length}</Text>
-            ) : null}
-            <Ionicons
-              name={channelsCollapsed ? 'chevron-forward' : 'chevron-down'}
-              size={13}
-              color={colors.textFaint}
-            />
-          </Pressable>
-          {editingChannelId ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Finish editing channels"
-              hitSlop={8}
-              onPress={() => setEditingChannelId(null)}
-            >
-              <Text style={styles.editingDone}>Done</Text>
-            </Pressable>
-          ) : null}
-        </View>
-      ) : null}
-
       <EverythingRow
         active={scope?.kind === 'everything'}
         collapsed={collapsed}
         onPress={() => selectScope({ kind: 'everything' })}
       />
 
-      <View style={collapsed ? styles.railDivider : styles.mainDivider} />
+      {!collapsed && editingChannelId ? (
+        <View style={styles.editingRow}>
+          <Text style={styles.sectionLabel}>Reorder channels</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Finish editing channels"
+            hitSlop={8}
+            onPress={() => setEditingChannelId(null)}
+          >
+            <Text style={styles.editingDone}>Done</Text>
+          </Pressable>
+        </View>
+      ) : null}
 
       {!ready && channels.length === 0 ? (
         <View style={styles.loadingRow}>
@@ -529,9 +522,7 @@ export function ChannelsSection({
         </Text>
       ) : null}
 
-      {channelsCollapsed
-        ? []
-        : sets.map((set) => {
+      {sets.map((set) => {
             const members = channelsBySet.get(set.id) ?? [];
             const setCollapsed = collapsedSetIds.includes(set.id);
             const active = scope?.kind === 'set' && scope.setId === set.id;
@@ -598,30 +589,17 @@ export function ChannelsSection({
             );
           })}
 
-      {channelsCollapsed ? null : (
-        <>
-          {sets.length > 0 && ungroupedChannels.length > 0 ? (
-            <Text
-              accessibilityRole="header"
-              accessibilityLabel="Ungrouped channels"
-              style={styles.groupLabel}
-            >
-              Ungrouped
-            </Text>
-          ) : null}
-          {ungroupedChannels.map(renderChannel)}
-        </>
-      )}
+      {ungroupedChannels.map(renderChannel)}
 
-      {ready && channels.length === 0 && !collapsed ? (
+      {ready && visibleChannels.length === 0 && !collapsed ? (
         <Text style={styles.emptyText}>No channels yet. Start one below.</Text>
       ) : null}
 
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="New channel"
-        accessibilityHint="Creates a topic channel, not a new main chat"
-        onPress={openCreate}
+        accessibilityHint="Creates a channel or a set"
+        onPress={() => setNewSheet(true)}
         style={({ pressed }) => [
           collapsed ? styles.railAction : styles.newAction,
           pressed && styles.pressed,
@@ -631,19 +609,28 @@ export function ChannelsSection({
         {!collapsed ? <Text style={styles.newActionLabel}>New channel</Text> : null}
       </Pressable>
 
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="New set"
-        accessibilityHint="Creates a group for channels"
-        onPress={() => setSetSheet({ mode: 'create' })}
-        style={({ pressed }) => [
-          collapsed ? styles.railAction : styles.newAction,
-          pressed && styles.pressed,
+      <ChoiceSheet
+        visible={newSheet}
+        title="What do you want to create?"
+        options={[
+          {
+            id: 'channel',
+            label: 'Channel',
+            detail: 'A topic conversation',
+            icon: 'chatbubbles-outline',
+          },
+          { id: 'set', label: 'Set', detail: 'A group for channels', icon: 'albums-outline' },
         ]}
-      >
-        <Ionicons name="albums-outline" size={17} color={colors.accent} />
-        {!collapsed ? <Text style={styles.newActionLabel}>New set</Text> : null}
-      </Pressable>
+        onSelect={(id) => {
+          setNewSheet(false);
+          if (id === 'channel') {
+            openCreate();
+          } else {
+            setSetSheet({ mode: 'create' });
+          }
+        }}
+        onClose={() => setNewSheet(false)}
+      />
 
       {editor ? (
         <ChannelEditorSheet
@@ -813,6 +800,14 @@ const makeStyles = ({ colors }: AppTheme) =>
       gap: spacing.xs,
       minHeight: 44,
     },
+    editingRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: spacing.xs,
+      minHeight: 44,
+      paddingHorizontal: spacing.sm + 2,
+    },
     editingDone: {
       color: colors.accent,
       ...typography.bodySmall,
@@ -835,9 +830,12 @@ const makeStyles = ({ colors }: AppTheme) =>
       minHeight: layout.touchTarget,
       paddingHorizontal: spacing.sm + 2,
       borderRadius: radius.md,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: 'transparent',
     },
     mainRowActive: {
       backgroundColor: colors.accentSoft,
+      borderColor: colors.accent,
     },
     setBlock: {
       gap: 2,
@@ -857,6 +855,8 @@ const makeStyles = ({ colors }: AppTheme) =>
       minHeight: layout.touchTarget,
       paddingHorizontal: spacing.sm + 2,
       borderRadius: radius.md,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: 'transparent',
     },
     setChevron: {
       width: layout.iconButton,
@@ -924,8 +924,17 @@ const makeStyles = ({ colors }: AppTheme) =>
       borderColor: 'transparent',
     },
     rowSurfaceActive: {
-      borderLeftWidth: 2,
-      borderLeftColor: colors.accent,
+      backgroundColor: colors.accentSoft,
+      borderColor: colors.accent,
+    },
+    treeConnector: {
+      width: 10,
+      height: 16,
+      marginLeft: 2,
+      borderLeftWidth: 1,
+      borderBottomWidth: 1,
+      borderColor: colors.border,
+      borderBottomLeftRadius: 4,
     },
     dragHandle: {
       width: 26,

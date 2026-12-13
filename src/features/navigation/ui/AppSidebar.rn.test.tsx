@@ -3,7 +3,8 @@ import React from 'react';
 import { Alert, Animated } from 'react-native';
 import { act, fireEvent, render, userEvent, waitFor } from '@testing-library/react-native';
 
-import { AppSidebar, getInitials, PRIMARY_NAV_ITEMS, SidebarContent } from '@/features/navigation/ui/AppSidebar';
+import { AppSidebar, getInitials, SidebarContent } from '@/features/navigation/ui/AppSidebar';
+import { flattenStyle } from '@/testing/typography-walk';
 
 const mockClose = jest.fn();
 const mockOpen = jest.fn();
@@ -161,6 +162,7 @@ jest.mock('@/shared/ui/Brand', () => {
 jest.mock('@/shared/theme/context', () => {
   const colors = {
     background: '#000',
+    backgroundElevated: '#111',
     surface: '#111',
     surfaceAlt: '#222',
     border: '#333',
@@ -178,10 +180,11 @@ jest.mock('@/shared/theme/context', () => {
     inverse: '#fff',
     onInverse: '#000',
   };
+  const theme = () => ({ colors, glass: { border: '#333' }, isLight: false });
 
   return {
-    useAppTheme: () => ({ colors, glass: { border: '#333' }, isLight: false }),
-    useStyles: (factory: (theme: { colors: typeof colors }) => unknown) => factory({ colors }),
+    useAppTheme: () => theme(),
+    useStyles: (factory: (value: ReturnType<typeof theme>) => unknown) => factory(theme()),
   };
 });
 
@@ -288,16 +291,16 @@ describe('AppSidebar', () => {
     expect(getInitials('Ada')).toBe('A');
   });
 
-  it('shows the six primary workspace destinations', async () => {
+  it('shows the channel tree, recents and bottom actions', async () => {
     const view = await render(<AppSidebar />);
     await act(async () => {});
 
-    expect(view.getByText('Chats')).toBeTruthy();
-    expect(view.getByText('Projects')).toBeTruthy();
-    expect(view.getByText('Plugins')).toBeTruthy();
-    expect(view.getByText('Marketplace')).toBeTruthy();
-    expect(view.getByText('Buddy')).toBeTruthy();
-    expect(view.getByText('Settings')).toBeTruthy();
+    expect(view.getByText('Everything')).toBeTruthy();
+    expect(view.getByText('Recents')).toBeTruthy();
+    expect(view.getByText('All conversations >')).toBeTruthy();
+    expect(view.getByLabelText('Settings')).toBeTruthy();
+    expect(view.getByLabelText('More')).toBeTruthy();
+    expect(view.getByLabelText('New chat')).toBeTruthy();
   });
 
   it('keeps secondary and advanced destinations out of the sidebar', async () => {
@@ -309,34 +312,33 @@ describe('AppSidebar', () => {
     expect(view.queryByText('Advanced')).toBeNull();
   });
 
-  it('navigates to the real Projects route and closes the drawer', async () => {
+  it('navigates to Projects from the More sheet and closes the drawer', async () => {
     const view = await render(<AppSidebar />);
     await act(async () => {});
 
-    fireEvent.press(view.getByText('Projects'));
+    fireEvent.press(view.getByLabelText('More'));
+    fireEvent.press(await view.findByText('Projects'));
 
     expect(mockNavigate).toHaveBeenCalledWith('/projects');
     expect(mockClose).toHaveBeenCalled();
   });
 
-  it('opens Settings from the primary navigation', async () => {
+  it('opens Settings from the bottom bar', async () => {
     const view = await render(<AppSidebar />);
     await act(async () => {});
 
-    fireEvent.press(view.getByText('Settings'));
+    fireEvent.press(view.getByLabelText('Settings'));
 
     expect(mockNavigate).toHaveBeenCalledWith('/settings');
     expect(mockClose).toHaveBeenCalled();
   });
 
-  it('opens account settings when no other account is available', async () => {
+  it('does not keep a profile row in the drawer', async () => {
     const view = await render(<AppSidebar />);
     await act(async () => {});
 
-    fireEvent.press(view.getByLabelText('Account settings'));
-
-    expect(mockNavigate).toHaveBeenCalledWith('/settings/account');
-    expect(mockClose).toHaveBeenCalled();
+    expect(view.queryByLabelText('Account settings')).toBeNull();
+    expect(view.queryByLabelText('Switch account')).toBeNull();
   });
 
   it('opens a readable recent conversation and excludes channel chats', async () => {
@@ -379,7 +381,7 @@ describe('AppSidebar', () => {
     const view = await render(<AppSidebar />);
     await act(async () => {});
 
-    fireEvent.press(view.getByLabelText('Start a new chat'));
+    fireEvent.press(view.getByLabelText('New chat'));
 
     expect(mockNavigate).toHaveBeenCalledWith(expect.stringContaining('/chat?n=1'));
   });
@@ -393,18 +395,17 @@ describe('AppSidebar', () => {
     expect(mockClose).toHaveBeenCalled();
   });
 
-  it('opens each primary destination from its own row', async () => {
+  it('lists the four More destinations', async () => {
     const view = await render(<AppSidebar />);
     await act(async () => {});
 
-    for (const item of PRIMARY_NAV_ITEMS) {
-      mockNavigate.mockClear();
-      await act(async () => {
-        fireEvent.press(view.getByText(item.label));
-      });
-      expect(mockNavigate).toHaveBeenCalledWith(item.href);
+    fireEvent.press(view.getByLabelText('More'));
+
+    for (const label of ['Projects', 'Plugins', 'Marketplace', 'Buddy']) {
+      expect(await view.findByText(label)).toBeTruthy();
     }
-    view.unmount();
+    expect(view.queryByText('Chats')).toBeNull();
+    expect(view.queryByText('Settings')).toBeNull();
   });
 
   it('exposes an edge swipe zone while collapsed', async () => {
@@ -431,11 +432,10 @@ describe('AppSidebar', () => {
     const view = await render(<AppSidebar />);
     await act(async () => {});
 
-    expect(view.getByText('Channels')).toBeTruthy();
     expect(view.getByText('Everything')).toBeTruthy();
     expect(view.getByText('No channels yet. Start one below.')).toBeTruthy();
     expect(view.getByLabelText('New channel')).toBeTruthy();
-    expect(view.getByLabelText('New set')).toBeTruthy();
+    expect(view.queryByLabelText('New set')).toBeNull();
   });
 
   it('renders sets with their channels and the ungrouped channels', async () => {
@@ -453,9 +453,8 @@ describe('AppSidebar', () => {
 
     expect(view.getByLabelText('Open set Work')).toBeTruthy();
     expect(view.getByLabelText('Open set Personal')).toBeTruthy();
-    expect(view.getByLabelText('Ungrouped channels')).toBeTruthy();
-    expect(view.getByLabelText('Design channel')).toBeTruthy();
-    expect(view.getByLabelText('Ops channel')).toBeTruthy();
+    expect(view.getByLabelText('Channel Design')).toBeTruthy();
+    expect(view.getByLabelText('Channel Ops')).toBeTruthy();
   });
 
   it('collapses and expands a set', async () => {
@@ -468,10 +467,10 @@ describe('AppSidebar', () => {
     await act(async () => {});
 
     fireEvent.press(view.getByLabelText('Collapse set Work'));
-    await waitFor(() => expect(view.queryByLabelText('Design channel')).toBeNull());
+    await waitFor(() => expect(view.queryByLabelText('Channel Design')).toBeNull());
 
     fireEvent.press(view.getByLabelText('Expand set Work'));
-    await waitFor(() => expect(view.getByLabelText('Design channel')).toBeTruthy());
+    await waitFor(() => expect(view.getByLabelText('Channel Design')).toBeTruthy());
   });
 
   it('narrows the scope when a set is selected', async () => {
@@ -485,11 +484,12 @@ describe('AppSidebar', () => {
     expect(mockSetScope).toHaveBeenCalledWith({ kind: 'set', setId: 'cs_work' });
   });
 
-  it('creates a set from the New set sheet', async () => {
+  it('creates a set from the New channel chooser', async () => {
     const view = await render(<AppSidebar />);
     await act(async () => {});
 
-    fireEvent.press(view.getByLabelText('New set'));
+    fireEvent.press(view.getByLabelText('New channel'));
+    fireEvent.press(await view.findByText('Set'));
 
     await waitFor(() => {
       expect(view.getByLabelText('Set name')).toBeTruthy();
@@ -526,7 +526,7 @@ describe('AppSidebar', () => {
     const view = await render(<AppSidebar />);
     await act(async () => {});
 
-    fireEvent.press(view.getByLabelText('Design channel'));
+    fireEvent.press(view.getByLabelText('Channel Design'));
 
     expect(mockSetScope).toHaveBeenCalledWith({ kind: 'channel', channelId: 'ch_design' });
     expect(mockNavigate).toHaveBeenCalledWith('/channels/ch_design');
@@ -548,8 +548,31 @@ describe('AppSidebar', () => {
     const view = await render(<AppSidebar />);
     await act(async () => {});
 
-    expect(view.getByLabelText('Design channel, unread')).toBeTruthy();
-    expect(view.getByLabelText('Ops channel, unread, muted')).toBeTruthy();
+    expect(view.getByLabelText('Channel Design, unread')).toBeTruthy();
+    expect(view.getByLabelText('Channel Ops, unread, muted')).toBeTruthy();
+  });
+
+  it('marks Everything as the selected pill', async () => {
+    const view = await render(<AppSidebar />);
+    await act(async () => {});
+
+    expect(flattenStyle(view.getByLabelText('Everything').props.style)).toMatchObject({
+      backgroundColor: '#421',
+      borderColor: '#f80',
+    });
+  });
+
+  it('hides internal system channels from the tree', async () => {
+    mockChannelState.channels = [
+      makeChannel({ id: 'ch_monitor', name: 'Orbit Monitor' }),
+      makeChannel({ id: 'ch_travel', name: 'Travel', position: 1 }),
+    ];
+
+    const view = await render(<AppSidebar />);
+    await act(async () => {});
+
+    expect(view.queryByText('Orbit Monitor')).toBeNull();
+    expect(view.getByLabelText('Channel Travel')).toBeTruthy();
   });
 
   it('creates a channel from the New channel sheet and opens it', async () => {
@@ -557,6 +580,7 @@ describe('AppSidebar', () => {
     await act(async () => {});
 
     fireEvent.press(view.getByLabelText('New channel'));
+    fireEvent.press(await view.findByText('Channel'));
 
     await waitFor(() => {
       expect(view.getByLabelText('Channel name')).toBeTruthy();
@@ -589,7 +613,7 @@ describe('AppSidebar', () => {
     await act(async () => {});
 
     const user = userEvent.setup();
-    await user.longPress(view.getByLabelText('Design channel'));
+    await user.longPress(view.getByLabelText('Channel Design'));
     fireEvent.press(view.getByLabelText('Channel options for Design'));
 
     await waitFor(() => {
@@ -631,7 +655,7 @@ describe('AppSidebar', () => {
     await act(async () => {});
 
     const user = userEvent.setup();
-    await user.longPress(view.getByLabelText('Design channel'));
+    await user.longPress(view.getByLabelText('Channel Design'));
     fireEvent.press(view.getByLabelText('Channel options for Design'));
     fireEvent.press(await view.findByLabelText('Mute channel'));
 
@@ -654,7 +678,7 @@ describe('AppSidebar', () => {
     await act(async () => {});
 
     const user = userEvent.setup();
-    await user.longPress(view.getByLabelText('Design channel'));
+    await user.longPress(view.getByLabelText('Channel Design'));
     fireEvent.press(view.getByLabelText('Channel options for Design'));
     fireEvent.press(await view.findByLabelText('Change plugin'));
 
@@ -678,7 +702,7 @@ describe('AppSidebar', () => {
     await act(async () => {});
 
     const user = userEvent.setup();
-    await user.longPress(view.getByLabelText('Design channel'));
+    await user.longPress(view.getByLabelText('Channel Design'));
     fireEvent.press(view.getByLabelText('Channel options for Design'));
     fireEvent.press(await view.findByLabelText('Move down'));
 
@@ -698,7 +722,7 @@ describe('AppSidebar', () => {
     await act(async () => {});
 
     const user = userEvent.setup();
-    await user.longPress(view.getByLabelText('Design channel'));
+    await user.longPress(view.getByLabelText('Channel Design'));
     fireEvent.press(view.getByLabelText('Channel options for Design'));
     fireEvent.press(await view.findByLabelText('Archive channel'));
 
@@ -721,25 +745,9 @@ describe('AppSidebar', () => {
     expect(mockNavigate).toHaveBeenCalledWith('/conversations');
   });
 
-  it('keeps the account footer free of a dropdown arrow', async () => {
-    const view = await render(<AppSidebar />);
-    await act(async () => {});
 
-    expect(view.getByLabelText('Account settings')).toBeTruthy();
-    expect(view.queryByLabelText('Switch account')).toBeNull();
-  });
 
-  it('collapses and expands the channels section', async () => {
-    mockChannelState.channels = [makeChannel({})];
 
-    const view = await render(<AppSidebar />);
-    await act(async () => {});
-    fireEvent.press(view.getByLabelText(/^Channels,/));
-    await waitFor(() => expect(view.queryByLabelText('Design channel')).toBeNull());
-
-    fireEvent.press(view.getByLabelText(/^Channels,/));
-    await waitFor(() => expect(view.getByLabelText('Design channel')).toBeTruthy());
-  });
 
   it('reveals channel actions only after a long press', async () => {
     mockChannelState.channels = [makeChannel({})];
@@ -750,7 +758,7 @@ describe('AppSidebar', () => {
     expect(view.queryByLabelText('Channel options for Design')).toBeNull();
 
     const user = userEvent.setup();
-    await user.longPress(view.getByLabelText('Design channel'));
+    await user.longPress(view.getByLabelText('Channel Design'));
 
     await waitFor(() => expect(view.getByLabelText('Channel options for Design')).toBeTruthy());
   });
@@ -771,12 +779,14 @@ describe('AppSidebar', () => {
     await act(async () => {});
 
     fireEvent.press(view.getByLabelText('Expand sidebar'));
-    fireEvent.press(view.getByLabelText('Design channel, unread'));
+    fireEvent.press(view.getByLabelText('Channel Design, unread'));
 
     expect(onCollapse).toHaveBeenCalled();
     expect(onNavigate).toHaveBeenCalledWith('/channels/ch_design');
     expect(view.getByLabelText('New channel')).toBeTruthy();
-    expect(view.queryByText('Channels')).toBeNull();
+    expect(view.getByLabelText('Settings')).toBeTruthy();
+    expect(view.getByLabelText('More')).toBeTruthy();
+    expect(view.getByLabelText('New chat')).toBeTruthy();
     expect(view.queryByLabelText('Channel options for Design')).toBeNull();
   });
 
