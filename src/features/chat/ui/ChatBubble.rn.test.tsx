@@ -49,13 +49,15 @@ jest.mock('@/shared/theme/context', () => {
   };
 });
 
-jest.mock('@/platform/auth/context', () => ({
-  useSession: () => ({ user: { id: 1 } }),
-}));
+jest.mock('@/platform/auth/context', () => {
+  const user = { id: 1 };
+  return { useSession: () => ({ user }) };
+});
 
-jest.mock('expo-sqlite', () => ({
-  useSQLiteContext: () => ({}),
-}));
+jest.mock('expo-sqlite', () => {
+  const db = {};
+  return { useSQLiteContext: () => db };
+});
 
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: jest.fn() }),

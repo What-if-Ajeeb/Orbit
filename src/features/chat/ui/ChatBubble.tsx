@@ -1,23 +1,20 @@
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter, type Href } from 'expo-router';
-import { useSQLiteContext } from 'expo-sqlite';
-import { memo, useEffect, useState } from 'react';
+import { memo, useState } from 'react';
 import { Alert, Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AgentActionCard } from '@/features/chat/ui/actions/AgentActionCard';
 import { pluginIcon } from '@/features/channels';
 import { TurnWorkSummary } from '@/features/chat/ui/TurnWorkSummary';
-import { useSession } from '@/platform/auth/context';
 import { usePluginSummary } from '@/features/plugins';
 import { parseAgentActionRef } from '@/engine/agent-actions/service';
-import { ArtifactStore } from '@/engine/artifacts/store';
-import { artifactTypeLabel, type ArtifactRef, type ArtifactType } from '@/engine/artifacts/types';
 import type { AgentTask } from '@/engine/agent-runtime/types';
 import type { ChatAttachment, ChatMessage } from '@/engine/chat/chat';
 import { hasChatMarkdown } from '@/engine/chat/chat-markdown';
 import { layout, radius, spacing } from '@/shared/theme/theme';
 
+import { ArtifactOutputCard } from '@/features/chat/ui/ArtifactOutputCard';
 import { MarkdownText } from '@/features/chat/ui/MarkdownText';
 import { presentationFor } from '@/features/chat/ui/messagePresentation';
 import type { RunPosition } from '@/features/chat/ui/messageGrouping';
@@ -28,90 +25,6 @@ import {
   ResearchSummaryCard,
   TaskResultCard,
 } from '@/features/tasks';
-
-const TYPE_ICONS: Record<ArtifactType, keyof typeof Ionicons.glyphMap> = {
-  markdown: 'document-text-outline',
-  html: 'globe-outline',
-  svg: 'image-outline',
-  code: 'code-slash-outline',
-};
-
-type ArtifactCardProps = {
-  artifact: ArtifactRef;
-};
-
-/** One tappable card per artifact under the assistant reply. */
-function ArtifactCard({ artifact }: ArtifactCardProps) {
-  const { colors } = useAppTheme();
-  const styles = useStyles(makeStyles);
-  const db = useSQLiteContext();
-  const router = useRouter();
-  const { user } = useSession();
-  const [exists, setExists] = useState(true);
-
-  useEffect(() => {
-    if (!user) {
-      return;
-    }
-
-    let cancelled = false;
-
-    void (async () => {
-      try {
-        const found = await new ArtifactStore(db).exists(user.id, artifact.id);
-
-        if (!cancelled) {
-          setExists(found);
-        }
-      } catch {
-        if (!cancelled) {
-          setExists(false);
-        }
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [artifact.id, db, user]);
-
-  const label = artifactTypeLabel(artifact.type);
-
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={
-        exists
-          ? `Open artifact ${artifact.title}, ${label} version ${artifact.version}`
-          : `Artifact ${artifact.title} was deleted`
-      }
-      disabled={!exists}
-      onPress={() =>
-        router.push({ pathname: '/artifact', params: { id: artifact.id } })
-      }
-      style={({ pressed }) => [styles.card, pressed && exists && styles.cardPressed]}
-    >
-      <View style={styles.cardIcon}>
-        <Ionicons
-          name={exists ? TYPE_ICONS[artifact.type] : 'trash-outline'}
-          size={20}
-          color={exists ? colors.accent : colors.textFaint}
-        />
-      </View>
-      <View style={styles.cardText}>
-        <Text numberOfLines={1} style={styles.cardTitle}>
-          {artifact.title}
-        </Text>
-        <Text style={[styles.cardSubtitle, !exists && styles.cardDeleted]}>
-          {exists ? `${label} · v${artifact.version}` : 'Deleted'}
-        </Text>
-      </View>
-      {exists ? (
-        <Ionicons name="chevron-forward" size={18} color={colors.textFaint} />
-      ) : null}
-    </Pressable>
-  );
-}
 
 type ChatBubbleProps = {
   message: ChatMessage;
@@ -386,7 +299,7 @@ export const ChatBubble = memo(function ChatBubble({
             structured ? (
               <ReportPreviewCard key={artifact.id} artifact={artifact} />
             ) : (
-              <ArtifactCard key={artifact.id} artifact={artifact} />
+              <ArtifactOutputCard key={artifact.id} artifact={artifact} />
             )
           )}
         </View>
@@ -609,23 +522,6 @@ const makeStyles = ({ colors }: AppTheme) =>
     color: colors.textMuted,
     fontSize: 11,
   },
-  card: {
-    minHeight: layout.iconButton,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm + 2,
-    maxWidth: '100%',
-    minWidth: 0,
-    backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-  },
-  cardPressed: {
-    opacity: 0.75,
-  },
   monitorRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -719,32 +615,6 @@ const makeStyles = ({ colors }: AppTheme) =>
     color: colors.textMuted,
     fontSize: 11,
     fontWeight: '600',
-  },
-  cardIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: radius.sm,
-    backgroundColor: colors.surfaceAlt,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cardText: {
-    flex: 1,
-    gap: 2,
-    maxWidth: '100%',
-    minWidth: 0,
-  },
-  cardTitle: {
-    color: colors.text,
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  cardSubtitle: {
-    color: colors.textMuted,
-    fontSize: 12,
-  },
-  cardDeleted: {
-    color: colors.danger,
   },
   actionCards: {
     alignSelf: 'stretch',
