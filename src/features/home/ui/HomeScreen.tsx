@@ -78,6 +78,7 @@ export default function HomeScreen() {
   const [accountSheetVisible, setAccountSheetVisible] = useState(false);
   const [undoAgentTask, setUndoAgentTask] = useState<AgentTask | null>(null);
   const [scrolled, setScrolled] = useState(false);
+  const [needsSectionY, setNeedsSectionY] = useState(0);
   const scrollRef = useRef<ScrollViewInstance>(null);
   const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -126,6 +127,7 @@ export default function HomeScreen() {
     []
   );
 
+
   const agentGroups = useMemo(() => buildTaskGroups(agentTasks), [agentTasks]);
   const needsGroups = useMemo(
     () =>
@@ -138,6 +140,7 @@ export default function HomeScreen() {
   const needsInputCount = agentGroups.find((group) => group.id === 'needs-input')?.count ?? 0;
   const readyReviewCount = agentGroups.find((group) => group.id === 'ready-for-review')?.count ?? 0;
   const workingCount = agentGroups.find((group) => group.id === 'working')?.count ?? 0;
+  const workingTitle = agentGroups.find((group) => group.id === 'working')?.tasks[0]?.title;
   const pillState =
     needsInputCount > 0
       ? 'needs'
@@ -151,11 +154,18 @@ export default function HomeScreen() {
       ? priorityWording({ needsInput: needsInputCount, readyForReview: readyReviewCount })
       : workingCount > 0
         ? 'Working on it'
-        : priorityWording({ needsInput: 0, readyForReview: 0 });
+        : '';
+
+  useEffect(() => {
+    if (!reducedMotion) {
+      animateNextLayout();
+    }
+  }, [pillState, reducedMotion]);
 
   if (!user) return null;
 
   const firstName = user.name.split(/\s+/)[0] ?? user.name;
+  const displayFirstName = firstName.charAt(0).toUpperCase() + firstName.slice(1);
   const initials = getInitials(user.name);
 
   const pluginNeedsAttention = snapshot.stats.errors > 0 || snapshot.stats.updates > 0;
@@ -166,6 +176,13 @@ export default function HomeScreen() {
     }
     return true;
   });
+
+  function scrollToNeeds() {
+    scrollRef.current?.scrollTo({
+      y: Math.max(needsSectionY - 12, 0),
+      animated: !reducedMotion,
+    });
+  }
 
   /** Opens the agent chat, optionally pre-filling the composer (the user still taps send). */
   function openChat(prompt?: string) {
@@ -302,26 +319,25 @@ export default function HomeScreen() {
         variant="root"
         floating
         onMenu={openSidebar}
-        onLogoPress={() => scrollRef.current?.scrollTo({ y: 0, animated: true })}
+        onLogoPress={() => scrollRef.current?.scrollTo({ y: 0, animated: !reducedMotion })}
+        onContextPress={
+          pillState === 'needs' || pillState === 'ready' ? scrollToNeeds : undefined
+        }
         onAccount={() => setAccountSheetVisible(true)}
-        initials={initials}
+        initials={displayFirstName.charAt(0)}
         elevated={scrolled}
-        context={{
-          title: priorityTitle,
-          subtitle:
-            needsInputCount > 0
-              ? 'Tap to review'
-              : readyReviewCount > 0
-                ? `${readyReviewCount} to review`
-                : workingCount > 0
-                  ? 'Drafting the next step…'
-                  : !isLoaded
-                    ? 'Starting…'
-                    : aiReady
-                      ? 'Ready · Master Agent'
-                      : 'Local mode',
-          state: pillState,
-        }}
+        context={
+          pillState === 'idle'
+            ? undefined
+            : {
+                title: priorityTitle,
+                subtitle:
+                  pillState === 'working'
+                    ? workingTitle ?? 'Drafting the next step…'
+                    : 'Tap to review',
+                state: pillState,
+              }
+        }
       />
       <AccountSheet
         visible={accountSheetVisible}
@@ -362,7 +378,7 @@ export default function HomeScreen() {
           variant="greeting"
           style={styles.greeting}
         >
-          {getGreeting()}, {firstName}
+          {getGreeting()}, {displayFirstName}
         </AppText>
         <AppText variant="body" tone="muted" style={styles.subGreeting}>
           {!isLoaded
@@ -401,7 +417,7 @@ export default function HomeScreen() {
         ) : null}
 
         {isLoaded && !monitoringEnabled && !monitoringDismissed ? (
-          <View style={styles.monitorBanner}>
+          <View style={styles.monitorBanner} testID="monitor-banner">
             <Ionicons name="scan-outline" size={18} color={colors.accent} />
             <AppText style={styles.monitorBody}>Orbit monitoring is off.</AppText>
             <Pressable
@@ -425,7 +441,15 @@ export default function HomeScreen() {
         ) : null}
 
         {needsGroups.length > 0 ? (
-          <View style={styles.needsSection}>
+          <View
+            onLayout={(event) => setNeedsSectionY(event.nativeEvent.layout.y)}
+            style={styles.needsSection}
+          >
+            <View style={styles.sectionRow}>
+              <AppText accessibilityRole="header" style={styles.sectionLabel}>
+                Needs you
+              </AppText>
+            </View>
             {needsGroups.map((group) => (
               <TaskGroupSection
                 key={group.id}
@@ -479,45 +503,46 @@ export default function HomeScreen() {
           </View>
         ) : null}
 
-        {/* Up next */}
-        <View style={styles.sectionRow}>
-          <AppText accessibilityRole="header" style={styles.sectionLabel}>
-            Up next
-          </AppText>
-          {tasks.length > 0 ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="View all tasks"
-              onPress={() => router.navigate('/tasks')}
-              hitSlop={12}
-            >
-              <AppText style={styles.link}>View all</AppText>
-            </Pressable>
-          ) : null}
-        </View>
-
-        <View style={styles.list}>
-          {!isLoaded ? (
-            <>
-              <Skeleton height={64} radius={radius.md} />
-              <Skeleton height={64} radius={radius.md} />
-              <Skeleton height={64} radius={radius.md} />
-            </>
-          ) : tasks.length > 0 ? (
-            tasks.map((task) => <TaskItem key={task.id} task={task} onToggle={toggleTask} />)
-          ) : (
-            <View style={styles.emptyPlain}>
-              <AppText style={styles.emptyTitle}>
-                {needsGroups.length > 0 ? 'No upcoming tasks' : 'Nothing needs you right now'}
-              </AppText>
-              <AppText style={styles.emptySubtitle}>
-                {needsGroups.length > 0
-                  ? 'Ask Orbit above to add one.'
-                  : 'New tasks and agent work will show up here.'}
+        {!isLoaded ? (
+          <>
+            <View style={styles.sectionRow}>
+              <AppText accessibilityRole="header" style={styles.sectionLabel}>
+                Up next
               </AppText>
             </View>
-          )}
-        </View>
+            <View style={styles.list}>
+              <Skeleton height={64} radius={radius.md} />
+              <Skeleton height={64} radius={radius.md} />
+              <Skeleton height={64} radius={radius.md} />
+            </View>
+          </>
+        ) : tasks.length > 0 ? (
+          <>
+            <View style={styles.sectionRow}>
+              <AppText accessibilityRole="header" style={styles.sectionLabel}>
+                Up next
+              </AppText>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="View all tasks"
+                onPress={() => router.navigate('/tasks')}
+                hitSlop={12}
+              >
+                <AppText style={styles.link}>View all</AppText>
+              </Pressable>
+            </View>
+            <View style={styles.list}>
+              {tasks.map((task) => (
+                <TaskItem key={task.id} task={task} onToggle={toggleTask} />
+              ))}
+            </View>
+          </>
+        ) : needsGroups.length === 0 ? (
+          <View style={styles.allCaughtUp}>
+            <AppText style={styles.caughtUpTitle}>You are all caught up</AppText>
+            <AppText style={styles.caughtUpSubtitle}>Ask Orbit above to add a task</AppText>
+          </View>
+        ) : null}
 
       </ScrollView>
 
@@ -578,6 +603,7 @@ const makeStyles = ({ colors }: AppTheme) =>
       fontSize: 14,
     },
     monitorBody: {
+      flex: 1,
       color: colors.textMuted,
       fontSize: 12,
       lineHeight: 17,
@@ -601,16 +627,6 @@ const makeStyles = ({ colors }: AppTheme) =>
     },
     list: {
       gap: spacing.sm,
-    },
-    emptyTitle: {
-      color: colors.text,
-      fontSize: 15,
-      fontWeight: '600',
-    },
-    emptySubtitle: {
-      color: colors.textMuted,
-      fontSize: 13,
-      lineHeight: 18,
     },
     pluginSection: {
       gap: spacing.xs,
@@ -660,7 +676,7 @@ const makeStyles = ({ colors }: AppTheme) =>
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.sm,
-      marginTop: spacing.md,
+      marginVertical: 12,
       borderRadius: radius.md,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: colors.border,
@@ -694,11 +710,24 @@ const makeStyles = ({ colors }: AppTheme) =>
     },
     needsSection: {
       gap: 0,
-      marginTop: spacing.sm,
     },
-    emptyPlain: {
+    allCaughtUp: {
+      alignItems: 'center',
       gap: 4,
-      paddingVertical: spacing.md,
+      marginTop: spacing.lg,
+      paddingVertical: spacing.xl,
+    },
+    caughtUpTitle: {
+      color: colors.text,
+      fontSize: 15,
+      fontWeight: '600',
+      textAlign: 'center',
+    },
+    caughtUpSubtitle: {
+      color: colors.textMuted,
+      fontSize: 13,
+      lineHeight: 18,
+      textAlign: 'center',
     },
     fab: {
       position: 'absolute',

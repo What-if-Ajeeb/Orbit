@@ -20,6 +20,7 @@ const mockListAgentTaskAttemptTaskIds = jest.fn(async () => new Set<string>());
 const mockListTasks = jest.fn();
 const mockUpdateAgentTaskStatus = jest.fn(async () => undefined);
 let mockLightMode = false;
+let mockMonitoringEnabled = true;
 
 function agentTask(overrides: Partial<AgentTask> = {}): AgentTask {
   return {
@@ -110,7 +111,7 @@ jest.mock('@/features/tasks', () => ({
 
 jest.mock('@/platform/auth/context', () => ({
   useSession: () => ({
-    user: { id: 1, name: 'Girishwarrao Venkata Subramanian', email: 'g@example.com' },
+    user: { id: 1, name: 'girishwarrao venkata subramanian', email: 'g@example.com' },
   }),
 }));
 
@@ -151,7 +152,7 @@ jest.mock('@/engine/ai/settings', () => ({
 }));
 
 jest.mock('@/engine/monitoring/settings', () => ({
-  loadMonitorSettings: async () => ({ enabled: true }),
+  loadMonitorSettings: async () => ({ enabled: mockMonitoringEnabled }),
   saveMonitorSettings: jest.fn(async () => undefined),
 }));
 
@@ -180,6 +181,7 @@ jest.mock('@/shared/ui/Brand', () => ({ Brand: () => null }));
 beforeEach(() => {
   jest.clearAllMocks();
   mockLightMode = false;
+  mockMonitoringEnabled = true;
   mockListAgentTasks.mockResolvedValue([agentTask()]);
   mockListTasks.mockResolvedValue([personalTask()]);
 });
@@ -206,7 +208,10 @@ describe('Home screen typography and layout', () => {
     jest.spyOn(PixelRatio, 'getFontScale').mockReturnValue(scale);
 
     const view = await render(<HomeScreen />);
-    const greeting = await waitFor(() => view.getByText(new RegExp(LONG_NAME.split(' ')[0])));
+    const greeting = await waitFor(() =>
+      view.getByText(new RegExp(`^Good (morning|afternoon|evening), ${LONG_NAME.split(' ')[0]}$`))
+    );
+    expect(view.getByText('G')).toBeTruthy();
     const style = flattenStyle(greeting.props.style);
     const fontSize = Number(style.fontSize);
     const lineHeight = Number(style.lineHeight);
@@ -226,13 +231,22 @@ describe('Home screen typography and layout', () => {
   it.each([
     [[agentTask({ id: 'a', status: 'awaiting_approval' })], '1 need you'],
     [[agentTask({ id: 'b', status: 'needs_review' })], '1 ready to review'],
-    [[], 'Orbit - Ready'],
+    [[agentTask({ id: 'c', status: 'running' })], 'Working on it'],
   ])('uses priority wording in the top bar pill', async (tasks, expected) => {
     mockListAgentTasks.mockResolvedValue(tasks);
 
     const view = await render(<HomeScreen />);
 
     await waitFor(() => expect(view.getByText(expected)).toBeTruthy());
+  });
+
+  it('shows only the logo when there is no agent state', async () => {
+    mockListAgentTasks.mockResolvedValue([]);
+
+    const view = await render(<HomeScreen />);
+
+    await waitFor(() => expect(view.getByLabelText('Orbit home')).toBeTruthy());
+    expect(view.queryByText('Orbit - Ready')).toBeNull();
   });
 
   it('resolves a reviewed task from its 44dp checkbox and undoes it', async () => {
@@ -271,14 +285,54 @@ describe('Home screen typography and layout', () => {
     );
   });
 
-  it('shows one calm empty block and no View all when both lists are empty', async () => {
+  it('shows one calm empty block and no section headers when both lists are empty', async () => {
     mockListAgentTasks.mockResolvedValue([]);
     mockListTasks.mockResolvedValue([]);
 
     const view = await render(<HomeScreen />);
 
-    await waitFor(() => expect(view.getByText('Nothing needs you right now')).toBeTruthy());
-
+    await waitFor(() => expect(view.getByText('You are all caught up')).toBeTruthy());
+    expect(view.getByText('Ask Orbit above to add a task')).toBeTruthy();
+    expect(view.queryByText('Needs you')).toBeNull();
+    expect(view.queryByText('Up next')).toBeNull();
+    expect(view.queryByText('Nothing needs you right now')).toBeNull();
     expect(view.queryByLabelText('View all tasks')).toBeNull();
+  });
+
+  it('hides the Up next header when only that list is empty', async () => {
+    mockListAgentTasks.mockResolvedValue([agentTask()]);
+    mockListTasks.mockResolvedValue([]);
+
+    const view = await render(<HomeScreen />);
+
+    await waitFor(() => expect(view.getByText('Draft Q3 report')).toBeTruthy());
+    expect(view.getByText('Needs you')).toBeTruthy();
+    expect(view.queryByText('Up next')).toBeNull();
+  });
+
+  it('hides the Needs you header when only that list is empty', async () => {
+    mockListAgentTasks.mockResolvedValue([]);
+    mockListTasks.mockResolvedValue([personalTask()]);
+
+    const view = await render(<HomeScreen />);
+
+    await waitFor(() => expect(view.getByText('Pay rent')).toBeTruthy());
+    expect(view.getByText('Up next')).toBeTruthy();
+    expect(view.queryByText('Needs you')).toBeNull();
+  });
+
+  it('lays out the monitoring banner with 12dp spacing and a 44dp dismiss target', async () => {
+    mockMonitoringEnabled = false;
+
+    const view = await render(<HomeScreen />);
+
+    await waitFor(() => expect(view.getByTestId('monitor-banner')).toBeTruthy());
+    expect(flattenStyle(view.getByTestId('monitor-banner').props.style)).toMatchObject({
+      marginVertical: 12,
+    });
+    expect(flattenStyle(view.getByLabelText('Dismiss monitoring banner').props.style)).toMatchObject(
+      { width: 44, height: 44 }
+    );
+    expect(view.getByText('Turn on')).toBeTruthy();
   });
 });
