@@ -12,6 +12,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   useWindowDimensions,
   View,
   type StyleProp,
@@ -23,7 +24,6 @@ import { Brand } from '@/shared/ui/Brand';
 import { ChannelsSection } from '@/features/channels';
 import { useScope } from '@/features/navigation/state/scope-context';
 import { useSession } from '@/platform/auth/context';
-import { ChatRenameDialog } from '@/features/chat/ui/ChatRenameDialog';
 import { useSidebar } from '@/shared/shell/sidebar-context';
 import { ChoiceSheet } from '@/shared/ui/ChoiceSheet';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
@@ -129,28 +129,46 @@ export function SidebarContent({
   const [recents, setRecents] = useState<Conversation[]>([]);
   const [moreSheetOpen, setMoreSheetOpen] = useState(false);
   const [renaming, setRenaming] = useState<Conversation | null>(null);
+  const [renameValue, setRenameValue] = useState('');
   const userId = user?.id;
 
-  const refreshRecents = useCallback(async () => {
+  const loadRecents = useCallback(async () => {
     if (userId === undefined) {
-      return;
+      return [];
     }
 
-    try {
-      const list = await getChatStore(db).listConversations(userId, 50, undefined, {
-        excludeChannels: true,
-      });
-      setRecents(list.filter((item) => item.messageCount > 0).slice(0, RECENT_LIMIT));
-    } catch (loadError) {
-      console.warn('Could not load recent chats.', loadError);
-    }
+    const list = await getChatStore(db).listConversations(userId, 50, undefined, {
+      excludeChannels: true,
+    });
+    return list.filter((item) => item.messageCount > 0).slice(0, RECENT_LIMIT);
   }, [db, userId]);
 
   useEffect(() => {
-    if (active) {
-      void refreshRecents();
+    if (!active) {
+      return;
     }
-  }, [active, refreshRecents]);
+
+    let cancelled = false;
+    void loadRecents()
+      .then((list) => {
+        if (!cancelled) {
+          setRecents(list);
+        }
+      })
+      .catch((loadError) => console.warn('Could not load recent chats.', loadError));
+
+    return () => {
+      cancelled = true;
+    };
+  }, [active, loadRecents]);
+
+  const refreshRecents = useCallback(async () => {
+    try {
+      setRecents(await loadRecents());
+    } catch (loadError) {
+      console.warn('Could not load recent chats.', loadError);
+    }
+  }, [loadRecents]);
 
   if (!user) {
     return null;
@@ -162,7 +180,13 @@ export function SidebarContent({
 
   function openRecentActions(chat: Conversation) {
     Alert.alert(chat.title, undefined, [
-      { text: 'Rename', onPress: () => setRenaming(chat) },
+      {
+        text: 'Rename',
+        onPress: () => {
+          setRenaming(chat);
+          setRenameValue(chat.title);
+        },
+      },
       {
         text: 'Delete',
         style: 'destructive',
@@ -315,13 +339,23 @@ export function SidebarContent({
       />
 
       {renaming ? (
-        <ChatRenameDialog
-          key={renaming.id}
-          visible
-          title={renaming.title}
-          onCancel={() => setRenaming(null)}
-          onSave={saveRecentTitle}
-        />
+        <View style={styles.renameRow}>
+          <TextInput
+            accessibilityLabel="Chat title"
+            autoFocus
+            maxLength={80}
+            onChangeText={setRenameValue}
+            onSubmitEditing={() => saveRecentTitle(renameValue)}
+            style={styles.renameInput}
+            value={renameValue}
+          />
+          <Pressable accessibilityRole="button" accessibilityLabel="Save chat title" onPress={() => saveRecentTitle(renameValue)}>
+            <Text style={styles.renameAction}>Save</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Cancel rename" onPress={() => setRenaming(null)}>
+            <Text style={styles.renameCancel}>Cancel</Text>
+          </Pressable>
+        </View>
       ) : null}
     </View>
   );
@@ -666,6 +700,32 @@ const makeStyles = ({ colors }: AppTheme) =>
       ...typography.bodySmall,
       paddingHorizontal: spacing.sm + 2,
       paddingVertical: spacing.xs,
+    },
+    renameRow: {
+      alignItems: 'center',
+      flexDirection: 'row',
+      gap: spacing.sm,
+      paddingHorizontal: spacing.sm,
+      paddingVertical: spacing.xs,
+    },
+    renameInput: {
+      backgroundColor: colors.surfaceAlt,
+      borderColor: colors.border,
+      borderRadius: radius.sm,
+      borderWidth: StyleSheet.hairlineWidth,
+      color: colors.text,
+      flex: 1,
+      minHeight: 44,
+      paddingHorizontal: spacing.sm,
+    },
+    renameAction: {
+      color: colors.accent,
+      ...typography.bodySmall,
+      fontWeight: '700',
+    },
+    renameCancel: {
+      color: colors.textFaint,
+      ...typography.bodySmall,
     },
     accountMenu: {
       gap: spacing.xs,
