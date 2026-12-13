@@ -1,5 +1,5 @@
 import React from 'react';
-import { render } from '@testing-library/react-native';
+import { act, render } from '@testing-library/react-native';
 
 import { ThinkingIndicator } from '@/features/chat/ui/ThinkingIndicator';
 
@@ -28,28 +28,36 @@ jest.mock('@/shared/hooks/useReducedMotion', () => ({
 }));
 
 describe('ThinkingIndicator', () => {
-  it('renders one compact, labelled busy state', async () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('renders one compact, labelled busy state without a logo or name', async () => {
     const view = await render(<ThinkingIndicator />);
 
     expect(view.getByTestId('thinking-indicator')).toBeTruthy();
-    expect(view.getByLabelText('Thinking...')).toBeTruthy();
-    expect(view.getByText('Thinking...')).toBeTruthy();
+    expect(view.getByLabelText('Working on it…')).toBeTruthy();
+    expect(view.queryByText('ORBIT')).toBeNull();
+    expect(view.queryByText('Working on it…')).toBeNull();
   });
 
-  it('accepts a custom status label', async () => {
-    const view = await render(<ThinkingIndicator label="Working..." />);
+  it('reveals the friendly step text after about three seconds', async () => {
+    const view = await render(<ThinkingIndicator label="Searching the web" />);
 
-    expect(view.getByLabelText('Working...')).toBeTruthy();
-  });
+    expect(view.queryByText('Searching the web')).toBeNull();
 
-  it('shows the real status line only when one exists', async () => {
-    const withStatus = await render(
-      <ThinkingIndicator label="Thinking..." status="Searching the web" />
-    );
-    expect(withStatus.getByText('Searching the web')).toBeTruthy();
-    expect(withStatus.getByText('ORBIT')).toBeTruthy();
+    await act(async () => {
+      jest.advanceTimersByTime(2999);
+    });
+    expect(view.queryByText('Searching the web')).toBeNull();
 
-    const withoutStatus = await render(<ThinkingIndicator />);
-    expect(withoutStatus.queryByText('Searching the web')).toBeNull();
+    await act(async () => {
+      jest.advanceTimersByTime(1);
+    });
+    expect(view.getByText('Searching the web')).toBeTruthy();
   });
 });

@@ -40,9 +40,13 @@ import {
   useChannels,
 } from '@/features/channels';
 import { usePluginMentions } from '@/features/chat/hooks/usePluginMentions';
-import { BuddyAvatar , BuddyProfileCard , DockedBuddyCompanion , useBuddyReactions } from '@/features/buddy';
+import { BuddyProfileCard , DockedBuddyCompanion , useBuddyReactions } from '@/features/buddy';
+import { BuddyReplyHeader } from '@/features/chat/ui/BuddyReplyHeader';
 import { ChatBubble } from '@/features/chat/ui/ChatBubble';
 import { ChatEmptyState } from '@/features/chat/ui/ChatEmptyState';
+import { ContextChip, type ContextChipData } from '@/features/chat/ui/ContextChip';
+import { MessageTimeSeparator } from '@/features/chat/ui/MessageTimeSeparator';
+import { buildThreadMeta, type ThreadMeta } from '@/features/chat/ui/threadRunMeta';
 import { ChatHistoryPanel } from '@/features/chat/ui/ChatHistoryPanel';
 import { ChatOptionsMenu } from '@/features/chat/ui/ChatOptionsMenu';
 import { ChatRenameDialog } from '@/features/chat/ui/ChatRenameDialog';
@@ -231,7 +235,7 @@ type ChatRow = {
   showActions: boolean;
   streaming: boolean;
   suggestions: string[];
-};
+} & ThreadMeta;
 
 function lastIndexWhere<T>(items: T[], predicate: (item: T) => boolean): number {
   for (let index = items.length - 1; index >= 0; index -= 1) {
@@ -273,34 +277,6 @@ type ChatListRowProps = {
   onSuggestion: (prompt: string) => void;
 };
 
-function BuddyReplyHeader({ buddy }: { buddy: NonNullable<ChatMessage['buddy']> }) {
-  const styles = useStyles(makeRowStyles);
-  if (buddy.source === 'user') return null;
-
-  const online = buddy.source === 'ai';
-  return (
-    <View
-      accessibilityLabel={online ? 'Buddy AI reply' : 'Buddy offline reply'}
-      accessibilityRole="text"
-      style={styles.buddyReplyHeader}
-      testID="buddy-reply-header"
-    >
-      <View style={styles.buddySprite}>
-        <BuddyAvatar
-          formId={buddy.formId}
-          interactive={false}
-          size={28}
-          speciesId={buddy.speciesId ?? 'fox'}
-          state="idle"
-        />
-      </View>
-      <Text style={[styles.buddyBadge, online ? styles.buddyBadgeAi : styles.buddyBadgeOffline]}>
-        {online ? 'AI reply' : 'Offline reply'}
-      </Text>
-    </View>
-  );
-}
-
 const ChatListRow = memo(function ChatListRow({
   item,
   structured,
@@ -322,10 +298,21 @@ const ChatListRow = memo(function ChatListRow({
     item.suggestions.length > 0 &&
     (item.message.kind === 'welcome' || item.showActions);
 
+  const tight = item.runPosition === 'middle' || item.runPosition === 'last';
+
   return (
-    <Animated.View style={[styles.row, entrance]}>
+    <Animated.View style={[styles.row, tight && styles.rowTight, entrance]}>
+      {item.showTimeSeparator ? (
+        <MessageTimeSeparator createdAt={item.message.createdAt} />
+      ) : null}
       {item.message.buddy ? <BuddyReplyHeader buddy={item.message.buddy} /> : null}
-      <ChatBubble message={item.message} structured={structured} task={task} />
+      <ChatBubble
+        message={item.message}
+        runPosition={item.runPosition}
+        streaming={item.streaming}
+        structured={structured}
+        task={task}
+      />
       {item.failure ? <TurnFailure failure={item.failure} onRetry={onRetry} /> : null}
       {item.showActions && !item.streaming ? (
         <MessageActions
@@ -351,6 +338,8 @@ const ChatListRow = memo(function ChatListRow({
     previous.item.failure === next.item.failure &&
     previous.item.showActions === next.item.showActions &&
     previous.item.streaming === next.item.streaming &&
+    previous.item.runPosition === next.item.runPosition &&
+    previous.item.showTimeSeparator === next.item.showTimeSeparator &&
     previous.item.suggestions === next.item.suggestions &&
     previous.animateIn === next.animateIn &&
     previous.structured === next.structured &&
@@ -859,7 +848,7 @@ mainChannelIndex:
         ? ['Summarize my status with AI', ...followUps]
         : followUps;
 
-    const result: ChatRow[] = visibleMessages.map((message, index) => {
+    const result: Omit<ChatRow, keyof ThreadMeta>[] = visibleMessages.map((message, index) => {
       const welcome = message.kind === 'welcome' ? message.welcome : undefined;
 
       return {
@@ -897,8 +886,19 @@ mainChannelIndex:
       });
     }
 
-    return result;
+    const meta = buildThreadMeta(result.map((row) => row.message));
+
+    return result.map((row, index) => ({ ...row, ...meta[index] }));
   }, [failure, isSending, messages, streamedText, turnState.payload?.replaceAssistantMessageId]);
+
+  const contextChip = useMemo<ContextChipData | null>(() => {
+    if (isTaskDetail) return null;
+    if (channel) return { icon: 'chatbubbles-outline', label: channel.name };
+    if (selectedProject && selectedProject.id !== WORKSPACE_PROJECT_ID) {
+      return { icon: 'folder-outline', label: selectedProject.label };
+    }
+    return null;
+  }, [channel, isTaskDetail, selectedProject]);
 
   const send = useCallback(
     async (rawText?: string) => {
@@ -1918,6 +1918,9 @@ mainChannelIndex:
             renderItem={renderChatRow}
             keyExtractor={keyExtractor}
             ListEmptyComponent={renderListEmpty}
+            ListHeaderComponent={
+              rows.length > 0 && contextChip ? <ContextChip chip={contextChip} /> : undefined
+            }
             ListFooterComponent={renderListFooter}
             style={styles.flex}
             contentContainerStyle={[
@@ -2235,7 +2238,7 @@ mainChannelIndex:
   );
 }
 
-const makeRowStyles = ({ colors }: AppTheme) =>
+const makeRowStyles = () =>
   StyleSheet.create({
     row: {
       width: '100%',
@@ -2243,32 +2246,9 @@ const makeRowStyles = ({ colors }: AppTheme) =>
       minWidth: 0,
       gap: spacing.sm,
     },
-    buddyReplyHeader: {
-      alignItems: 'center',
-      flexDirection: 'row',
-      gap: spacing.xs,
-    },
-    buddySprite: {
-      height: 28,
-      width: 28,
-    },
-    buddyBadge: {
-      borderRadius: radius.sm,
-      fontSize: 11,
-      fontWeight: '700',
-      letterSpacing: 0.4,
-      overflow: 'hidden',
-      paddingHorizontal: spacing.xs,
-      paddingVertical: 2,
-      textTransform: 'uppercase',
-    },
-    buddyBadgeAi: {
-      backgroundColor: colors.accentSoft,
-      color: colors.accent,
-    },
-    buddyBadgeOffline: {
-      backgroundColor: colors.surfaceAlt,
-      color: colors.textMuted,
+    // The list gap is 16; a same-sender run pulls the next row to a 4dp gap.
+    rowTight: {
+      marginTop: 4 - spacing.md,
     },
   });
 

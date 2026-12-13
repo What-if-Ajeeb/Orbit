@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 import React from 'react';
 import { act, fireEvent, render } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 
 import type { AgentTask } from '@/engine/agent-runtime/types';
 import type { ChatAttachment, ChatMessage } from '@/engine/chat/chat';
@@ -168,6 +169,40 @@ describe('ChatBubble structured output', () => {
     );
   });
 
+  it('keeps the assistant name out of the thread and carries it in the a11y label', async () => {
+    const view = await render(<ChatBubble message={message()} />);
+
+    expect(view.queryByText('ORBIT')).toBeNull();
+    expect(view.queryByLabelText('Orbit reply')).toBeNull();
+    expect(view.getByLabelText('Orbit said: Report ready')).toBeTruthy();
+  });
+
+  it('puts short assistant replies in a soft bubble', async () => {
+    const view = await render(<ChatBubble message={message()} />);
+    const bubble = view.getByText('Report ready').parent;
+    const style = StyleSheet.flatten(bubble?.props.style);
+
+    expect(style?.backgroundColor).toBe('#f5f0ea');
+  });
+
+  it('renders long assistant replies as a document without a bubble fill', async () => {
+    const view = await render(<ChatBubble message={message({ content: 'x'.repeat(601) })} />);
+    const bubble = view.getByText('x'.repeat(601)).parent;
+    const style = StyleSheet.flatten(bubble?.props.style);
+
+    expect(style?.backgroundColor).toBeUndefined();
+  });
+
+  it('uses an accent-soft, borderless tail bubble for the user', async () => {
+    const view = await render(<ChatBubble message={message({ role: 'user' })} />);
+    const bubble = view.getByText('Report ready').parent;
+    const style = StyleSheet.flatten(bubble?.props.style);
+
+    expect(style?.backgroundColor).toBe('#f8ece5');
+    expect(style?.borderWidth).toBe(0);
+    expect(style?.borderBottomRightRadius).toBe(12);
+  });
+
   it('renders report, research and task result cards on task detail', async () => {
     const { getByText } = await render(<ChatBubble message={message()} structured task={task} />);
 
@@ -321,11 +356,11 @@ describe('ChatBubble structured output', () => {
     const attachmentName = view.getByText('photo.jpg');
     const bubble = caption.parent;
 
-    expect(bubble?.props.style).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ backgroundColor: expect.any(String) }),
-        expect.objectContaining({ gap: expect.any(Number) }),
-      ])
+    expect(StyleSheet.flatten(bubble?.props.style)).toEqual(
+      expect.objectContaining({
+        backgroundColor: expect.any(String),
+        gap: expect.any(Number),
+      })
     );
     expect(attachmentName.parent?.parent?.parent?.parent).toBe(bubble);
   });

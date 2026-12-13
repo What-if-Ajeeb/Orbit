@@ -1,27 +1,34 @@
-import { useEffect, useMemo } from 'react';
-import { Animated, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { Animated, StyleSheet, View } from 'react-native';
 
-import { Brand } from '@/shared/ui/Brand';
-import { useStyles, type AppTheme } from '@/shared/theme/context';
 import { useReducedMotion } from '@/shared/hooks/useReducedMotion';
-import { radius } from '@/shared/theme/theme';
+import { useStyles, type AppTheme } from '@/shared/theme/context';
+import { radius, spacing } from '@/shared/theme/theme';
+import { AppText } from '@/shared/ui/AppText';
 
 type ThinkingIndicatorProps = {
+  /** Friendly, human step text; shown only after the first few seconds. */
   label?: string;
-  /** Latest real tool/status line; never a fabricated progress value. */
-  status?: string;
 };
 
 const DOT_COUNT = 3;
+const STEP_DELAY_MS = 3000;
 
-/** One quiet, inline busy state. No card, no spinner, no duplicate indicators. */
-export function ThinkingIndicator({ label = 'Thinking...', status }: ThinkingIndicatorProps) {
+/** One quiet, inline busy state. No card, spinner, logo or duplicate indicator. */
+export function ThinkingIndicator({ label = 'Working on it…' }: ThinkingIndicatorProps) {
   const styles = useStyles(makeStyles);
   const reducedMotion = useReducedMotion();
+  const [showStep, setShowStep] = useState(false);
   const dots = useMemo(
     () => Array.from({ length: DOT_COUNT }, () => new Animated.Value(0.4)),
     []
   );
+
+  useEffect(() => {
+    const timer = setTimeout(() => setShowStep(true), STEP_DELAY_MS);
+
+    return () => clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
     if (reducedMotion) {
@@ -54,20 +61,15 @@ export function ThinkingIndicator({ label = 'Thinking...', status }: ThinkingInd
       style={styles.container}
       testID="thinking-indicator"
     >
-      <View style={styles.header}>
-        <Brand size={20} />
-        <Text style={styles.name}>ORBIT</Text>
-        <View style={styles.dots}>
-          {dots.map((value, index) => (
-            <Animated.View key={index} style={[styles.dot, { opacity: value }]} />
-          ))}
-        </View>
-        <Text style={styles.label}>{label}</Text>
+      <View style={styles.bubble}>
+        {dots.map((value, index) => (
+          <Animated.View key={index} style={[styles.dot, { opacity: value }]} />
+        ))}
       </View>
-      {status ? (
-        <Text numberOfLines={2} style={styles.status}>
-          {status}
-        </Text>
+      {showStep ? (
+        <AppText style={styles.step} tone="faint" variant="caption">
+          {label}
+        </AppText>
       ) : null}
     </View>
   );
@@ -76,41 +78,28 @@ export function ThinkingIndicator({ label = 'Thinking...', status }: ThinkingInd
 const makeStyles = ({ colors }: AppTheme) =>
   StyleSheet.create({
     container: {
-      gap: 2,
+      alignSelf: 'flex-start',
+      gap: 4,
       paddingVertical: 2,
     },
-    header: {
+    bubble: {
       alignItems: 'center',
-      flexDirection: 'row',
-      gap: 6,
-    },
-    name: {
-      color: colors.textMuted,
-      fontSize: 10,
-      fontWeight: '700',
-      letterSpacing: 1.4,
-    },
-    dots: {
-      alignItems: 'center',
+      backgroundColor: colors.surfaceAlt,
+      borderRadius: radius.pill,
       flexDirection: 'row',
       gap: 4,
-      marginLeft: 2,
+      height: 32,
+      justifyContent: 'center',
+      paddingHorizontal: spacing.md,
+      width: 58,
     },
     dot: {
-      backgroundColor: colors.accent,
+      backgroundColor: colors.textMuted,
       borderRadius: radius.pill,
       height: 5,
       width: 5,
     },
-    label: {
-      color: colors.textMuted,
-      fontSize: 13,
-      lineHeight: 18,
-    },
-    status: {
-      color: colors.textFaint,
-      fontSize: 11,
-      lineHeight: 15,
-      paddingLeft: 26,
+    step: {
+      paddingLeft: 2,
     },
   });
