@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 
+import { useTabletLayout } from '@/platform/layout/tablet-layout-context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { pluginIcon } from '@/features/channels';
 import { usePressScale, usePulse } from '@/shared/hooks/useMotion';
@@ -20,6 +21,7 @@ import type { PickedAttachment } from '@/engine/chat/chat-attachments';
 import { CHAT_DRAFT_MAX_CHARS } from '@/features/chat/hooks/useChatDraft';
 import { haptic } from '@/platform/haptics/haptics';
 import { composerButtonState } from '@/features/chat/ui/composerButtonState';
+import { capComposerInputHeight } from '@/features/chat/ui/composerSpacing';
 import {
   activePluginMentionQuery,
   insertPluginMentionToken,
@@ -83,8 +85,14 @@ export function Composer({
 }: ComposerProps) {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
-  const maxInputHeight =
-    LINE_HEIGHT * (compact ? 3 : 5) + INPUT_VERTICAL_PADDING * 2;
+  const { layout: windowLayout } = useTabletLayout();
+  const maxInputHeight = capComposerInputHeight({
+    baseMax: LINE_HEIGHT * (compact ? 3 : 5) + INPUT_VERTICAL_PADDING * 2,
+    windowHeight: windowLayout.height,
+    keyboardVisible: windowLayout.keyboardVisible,
+    minHeight: MIN_INPUT_HEIGHT,
+    reservedChrome: spacing.xs * 2,
+  });
   const [inputHeight, setInputHeight] = useState<number>(MIN_INPUT_HEIGHT);
   const [focused, setFocused] = useState(false);
   const [selection, setSelection] = useState({ start: value.length, end: value.length });
@@ -527,13 +535,12 @@ const makeStyles = ({ colors }: AppTheme) =>
       backgroundColor: colors.surface,
       borderColor: colors.border,
       borderRadius: radius.lg,
-      borderWidth: StyleSheet.hairlineWidth,
+      borderWidth: 1.5,
       paddingHorizontal: spacing.xs,
       paddingVertical: spacing.xs,
     },
     containerFocused: {
       borderColor: colors.accent,
-      borderWidth: 1.5,
     },
     attachmentStrip: {
       maxHeight: layout.iconButton,

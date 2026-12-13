@@ -158,21 +158,23 @@ describe('Composer action button', () => {
     const container = StyleSheet.flatten(view.getByTestId('composer-container').props.style);
     const input = StyleSheet.flatten(view.getByTestId('composer-input').props.style);
 
-    expect(container.borderWidth).toBe(StyleSheet.hairlineWidth);
+    expect(container.borderWidth).toBe(1.5);
     expect(input.borderWidth).toBeUndefined();
     expect(input.backgroundColor).toBeUndefined();
   });
 
-  it('uses a 1.5dp accent border on focus', async () => {
+  it('changes only the border color on focus', async () => {
     const view = await renderComposer();
+    const idle = StyleSheet.flatten(view.getByTestId('composer-container').props.style);
 
     await act(async () => {
       fireEvent(view.getByTestId('composer-input'), 'focus');
     });
 
-    const container = StyleSheet.flatten(view.getByTestId('composer-container').props.style);
-    expect(container.borderWidth).toBe(1.5);
-    expect(container.borderColor).toBe('#c65f2e');
+    const focused = StyleSheet.flatten(view.getByTestId('composer-container').props.style);
+    expect(focused.borderWidth).toBe(idle.borderWidth);
+    expect(focused.borderWidth).toBe(1.5);
+    expect(focused.borderColor).toBe('#c65f2e');
   });
 
   it('centers one line and grows to five lines before scrolling', async () => {

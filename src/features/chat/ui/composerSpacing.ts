@@ -19,3 +19,25 @@ export function composerBottomPadding(keyboardVisible: boolean, safeBottom: numb
 export function shouldShowFollowUps(keyboardVisible: boolean, draft: string): boolean {
   return !keyboardVisible && draft.trim().length === 0;
 }
+
+/** Keeps the whole composer near 40% of the window when the keyboard is open. */
+export function capComposerInputHeight({
+  baseMax,
+  windowHeight,
+  keyboardVisible,
+  minHeight,
+  reservedChrome,
+}: {
+  baseMax: number;
+  windowHeight: number;
+  keyboardVisible: boolean;
+  minHeight: number;
+  reservedChrome: number;
+}): number {
+  if (!keyboardVisible || !Number.isFinite(windowHeight)) {
+    return baseMax;
+  }
+
+  const available = Math.floor(windowHeight * 0.4) - reservedChrome;
+  return Math.min(baseMax, Math.max(minHeight, available));
+}
