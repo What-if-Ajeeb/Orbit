@@ -14,10 +14,12 @@ import {
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { pluginIcon } from '@/features/channels';
 import { usePressScale, usePulse } from '@/shared/hooks/useMotion';
+import { useReducedMotion } from '@/shared/hooks/useReducedMotion';
 import { BUDDY_COMMAND_HINTS } from '@/engine/buddy/commands';
 import type { PickedAttachment } from '@/engine/chat/chat-attachments';
 import { CHAT_DRAFT_MAX_CHARS } from '@/features/chat/hooks/useChatDraft';
 import { haptic } from '@/platform/haptics/haptics';
+import { composerButtonState } from '@/features/chat/ui/composerButtonState';
 import {
   activePluginMentionQuery,
   insertPluginMentionToken,
@@ -38,7 +40,6 @@ export type ComposerProps = {
   canSend: boolean;
   isSending: boolean;
   onStop: () => void;
-  agentName: string;
   placeholder: string;
   attachments: PickedAttachment[];
   onRemoveAttachment: (id: string) => void;
@@ -66,7 +67,6 @@ export function Composer({
   canSend,
   isSending,
   onStop,
-  agentName,
   placeholder,
   attachments,
   onRemoveAttachment,
@@ -93,10 +93,47 @@ export function Composer({
     end: number;
   } | null>(null);
   const softReturnRef = useRef(false);
-  const sendPress = usePressScale(0.9);
-  const micPress = usePressScale(0.9);
+  const actionPress = usePressScale(0.9);
   const listeningPulse = usePulse(voice.listening, 0.18, 0.55, 900);
-  const [sendReady] = useState(() => new Animated.Value(canSend ? 1 : 0));
+  const reducedMotion = useReducedMotion();
+  const [buttonMorph] = useState(() => new Animated.Value(1));
+  const hasContent = value.trim().length > 0 || attachments.length > 0;
+  const buttonState = composerButtonState({
+    hasText: hasContent,
+    listening: voice.listening,
+    responding: isSending,
+  });
+  const voiceAvailable = voice.available !== false;
+  const actionDisabled =
+    (buttonState === 'send' && !canSend) || (buttonState === 'voice' && !voiceAvailable);
+  const actionLabel =
+    buttonState === 'voice'
+      ? 'Voice input'
+      : buttonState === 'listening'
+        ? 'Stop voice input'
+        : buttonState === 'send'
+          ? 'Send message'
+          : 'Stop Orbit';
+  const actionIcon: keyof typeof Ionicons.glyphMap =
+    buttonState === 'voice'
+      ? voiceAvailable
+        ? 'pulse-outline'
+        : 'mic-off-outline'
+      : buttonState === 'listening'
+        ? 'stop-circle'
+        : buttonState === 'send'
+          ? 'arrow-up'
+          : 'square';
+  const actionColor =
+    buttonState === 'send'
+      ? canSend
+        ? styles.iconOnInverse.color
+        : styles.iconFaint.color
+      : buttonState === 'listening'
+        ? colors.accent
+        : buttonState === 'stop'
+          ? colors.text
+          : colors.textMuted;
   const nearLimit = value.length >= NEAR_LIMIT_CHARS;
   const showCommandHints = value.trimStart().startsWith('/') && Boolean(onBuddyCommandHint);
   const mentionQuery = activePluginMentionQuery(value, selection.start);
@@ -113,13 +150,19 @@ export function Composer({
   const showMentionPicker = Boolean(mentionQuery) && visibleMentionOptions.length > 0;
 
   useEffect(() => {
-    Animated.spring(sendReady, {
-      toValue: canSend ? 1 : 0,
+    if (reducedMotion) {
+      buttonMorph.setValue(1);
+      return;
+    }
+
+    buttonMorph.setValue(0.82);
+    Animated.spring(buttonMorph, {
+      toValue: 1,
       speed: 20,
-      bounciness: 7,
+      bounciness: 8,
       useNativeDriver: true,
     }).start();
-  }, [canSend, sendReady]);
+  }, [buttonMorph, buttonState, reducedMotion]);
 
   function submit() {
     if (canSend) {
@@ -127,6 +170,28 @@ export function Composer({
       onSend();
       setInputHeight(MIN_INPUT_HEIGHT);
     }
+  }
+
+  function pressAction() {
+    if (buttonState === 'voice') {
+      haptic('selection');
+      if (voiceAvailable) void voice.start(value);
+      return;
+    }
+
+    if (buttonState === 'listening') {
+      haptic('selection');
+      voice.stop();
+      return;
+    }
+
+    if (buttonState === 'send') {
+      submit();
+      return;
+    }
+
+    haptic('light');
+    onStop();
   }
 
   function handleChangeText(next: string) {
@@ -323,11 +388,11 @@ export function Composer({
         {showAddMenu ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Add to chat"
+            accessibilityLabel="Add"
             onPress={onAdd}
             style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
           >
-            <Ionicons name="stats-chart-outline" size={22} color={styles.iconAccent.color} />
+            <Ionicons name="add" size={24} color={styles.iconMuted.color} />
           </Pressable>
         ) : null}
 
@@ -373,105 +438,65 @@ export function Composer({
           }}
         />
 
-        {voice.available !== false ? (
-          <Animated.View style={micPress.animatedStyle}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={voice.listening ? 'Stop voice input' : 'Voice input'}
-              onPress={() => {
-                haptic('selection');
-
-                if (voice.listening) {
-                  voice.stop();
-                } else {
-                  void voice.start(value);
-                }
-              }}
-              onPressIn={micPress.onPressIn}
-              onPressOut={micPress.onPressOut}
-              style={[styles.iconButton, voice.listening && styles.listeningButton]}
-            >
-              {voice.listening ? (
-                <Animated.View
-                  pointerEvents="none"
-                  style={[
-                    styles.listeningHalo,
-                    {
-                      opacity: listeningPulse,
-                      transform: [
-                        {
-                          scale: listeningPulse.interpolate({
-                            inputRange: [0.18, 0.55],
-                            outputRange: [1, 1.35],
-                          }),
-                        },
-                      ],
-                    },
-                  ]}
-                />
-              ) : null}
-              <Ionicons
-                name={voice.listening ? 'mic' : 'mic-outline'}
-                size={20}
-                color={voice.listening ? colors.accent : styles.iconMuted.color}
-              />
-            </Pressable>
-          </Animated.View>
-        ) : null}
-
-        {isSending ? (
-          <Animated.View style={sendPress.animatedStyle}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Stop ${agentName}`}
-              onPress={() => {
-                haptic('light');
-                onStop();
-              }}
-              onPressIn={sendPress.onPressIn}
-              onPressOut={sendPress.onPressOut}
-              style={[styles.iconButton, styles.stopButton]}
-            >
-              <Ionicons name="square" size={14} color={styles.iconMuted.color} />
-            </Pressable>
-          </Animated.View>
-        ) : (
-          <Animated.View style={sendPress.animatedStyle}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Send message"
-              accessibilityState={{ disabled: !canSend }}
-              disabled={!canSend}
-              onPress={submit}
-              onPressIn={sendPress.onPressIn}
-              onPressOut={sendPress.onPressOut}
-              style={[styles.iconButton, canSend ? styles.sendEnabled : styles.sendDisabled]}
-            >
+        <Animated.View style={actionPress.animatedStyle}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={actionLabel}
+            accessibilityState={{ disabled: actionDisabled }}
+            disabled={actionDisabled}
+            onPress={pressAction}
+            onPressIn={actionPress.onPressIn}
+            onPressOut={actionPress.onPressOut}
+            style={[
+              styles.iconButton,
+              buttonState === 'send'
+                ? canSend
+                  ? styles.sendEnabled
+                  : styles.sendDisabled
+                : buttonState === 'listening'
+                  ? styles.listeningButton
+                  : buttonState === 'stop'
+                    ? styles.stopButton
+                    : styles.voiceButton,
+              actionDisabled && styles.disabled,
+            ]}
+          >
+            {buttonState === 'listening' ? (
               <Animated.View
-                style={{
-                  opacity: sendReady.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [0.65, 1],
-                  }),
-                  transform: [
-                    {
-                      scale: sendReady.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [0.88, 1],
-                      }),
-                    },
-                  ],
-                }}
-              >
-                <Ionicons
-                  name="arrow-up"
-                  size={20}
-                  color={canSend ? styles.iconOnInverse.color : styles.iconFaint.color}
-                />
-              </Animated.View>
-            </Pressable>
-          </Animated.View>
-        )}
+                pointerEvents="none"
+                style={[
+                  styles.listeningHalo,
+                  {
+                    opacity: listeningPulse,
+                    transform: [
+                      {
+                        scale: listeningPulse.interpolate({
+                          inputRange: [0.18, 0.55],
+                          outputRange: [1, 1.35],
+                        }),
+                      },
+                    ],
+                  },
+                ]}
+              />
+            ) : null}
+            <Animated.View
+              style={{
+                opacity: buttonMorph.interpolate({
+                  inputRange: [0.82, 1],
+                  outputRange: [0.7, 1],
+                }),
+                transform: [{ scale: buttonMorph }],
+              }}
+            >
+              <Ionicons
+                name={actionIcon}
+                size={buttonState === 'stop' ? 14 : 20}
+                color={actionColor}
+              />
+            </Animated.View>
+          </Pressable>
+        </Animated.View>
       </View>
 
       {nearLimit ? (
@@ -628,17 +653,19 @@ const makeStyles = ({ colors }: AppTheme) =>
     inputRow: {
       alignItems: 'flex-end',
       flexDirection: 'row',
-      gap: 2,
+      gap: 4,
       minHeight: layout.touchTarget,
     },
     input: {
+      backgroundColor: colors.surfaceAlt,
+      borderRadius: radius.pill,
       color: colors.text,
       flex: 1,
       fontSize: 16,
       lineHeight: LINE_HEIGHT,
       minHeight: MIN_INPUT_HEIGHT,
       minWidth: 0,
-      paddingHorizontal: spacing.xs,
+      paddingHorizontal: spacing.sm,
       paddingVertical: 12,
     },
     counter: {
@@ -674,11 +701,17 @@ const makeStyles = ({ colors }: AppTheme) =>
     stopButton: {
       backgroundColor: colors.surfaceAlt,
     },
+    voiceButton: {
+      backgroundColor: colors.surfaceAlt,
+    },
     sendEnabled: {
       backgroundColor: colors.accent,
     },
     sendDisabled: {
       backgroundColor: colors.surfaceAlt,
+    },
+    disabled: {
+      opacity: 0.5,
     },
     pressed: {
       opacity: 0.8,
