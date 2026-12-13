@@ -34,6 +34,8 @@ type RootProps = {
   variant: 'root';
   onMenu: () => void;
   onLogoPress?: () => void;
+  /** Opens the section named by the expanded state pill. */
+  onContextPress?: () => void;
   onAccount: () => void;
   initials?: string;
   /** Adds the translucent surface + hairline once content scrolls under it. */
@@ -72,6 +74,14 @@ export function AppTopBar(props: AppTopBarProps) {
   const busy = props.variant === 'root' && props.context?.busy === true;
   const state: TopBarState =
     props.variant === 'root' ? props.context?.state ?? (busy ? 'working' : 'idle') : 'idle';
+  const contextVisible =
+    props.variant === 'root' && state !== 'idle' && Boolean(props.context?.title);
+  const onCenterPress =
+    props.variant === 'root'
+      ? contextVisible
+        ? props.onContextPress
+        : props.onLogoPress
+      : undefined;
   const needsPulse = usePulse(state === 'needs', 0.55, 1, 1600);
   const stateColor =
     state === 'working'
@@ -122,48 +132,63 @@ export function AppTopBar(props: AppTopBarProps) {
             accessibilityLabel="Open menu"
             hitSlop={4}
             onPress={props.onMenu}
-            style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
+            style={({ pressed }) => [styles.iconButton, styles.glass, pressed && styles.pressed]}
           >
             <Ionicons name="menu" size={22} color={colors.text} />
           </Pressable>
 
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Orbit home"
-            hitSlop={4}
-            onPress={props.onLogoPress}
-            style={({ pressed }) => [styles.pill, pressed && styles.pressed]}
-          >
-            <Animated.View
-              style={[
-                styles.emblem,
-                state === 'needs' && { opacity: needsPulse },
-                state === 'ready' && styles.emblemReady,
+          <View style={styles.centerSlot}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={
+                contextVisible
+                  ? `${props.context?.title}${props.context?.subtitle ? `, ${props.context.subtitle}` : ''}`
+                  : 'Orbit home'
+              }
+              accessibilityLiveRegion="polite"
+              disabled={!onCenterPress}
+              hitSlop={4}
+              onPress={onCenterPress}
+              style={({ pressed }) => [
+                styles.centerControl,
+                contextVisible ? styles.centerPill : styles.logoCircle,
+                styles.glass,
+                pressed && styles.pressed,
               ]}
             >
-              <Animated.View style={{ transform: [{ rotate: rotation }] }}>
-                <Brand size={18} />
+              <Animated.View
+                style={[
+                  contextVisible ? styles.emblem : styles.logoMark,
+                  state === 'needs' && { opacity: needsPulse },
+                  contextVisible && state === 'ready' && styles.emblemReady,
+                ]}
+              >
+                <Animated.View style={{ transform: [{ rotate: rotation }] }}>
+                  <Brand size={contextVisible ? 18 : 28} />
+                </Animated.View>
+                {contextVisible && state === 'ready' ? (
+                  <View style={styles.emblemCheck}>
+                    <Ionicons name="checkmark" size={11} color={colors.success} />
+                  </View>
+                ) : null}
               </Animated.View>
-              {state === 'ready' ? (
-                <View style={styles.emblemCheck}>
-                  <Ionicons name="checkmark" size={11} color={colors.success} />
-                </View>
-              ) : null}
-            </Animated.View>
-            <View style={styles.pillMeta}>
-              <AppText numberOfLines={1} variant="caption" style={styles.pillTitle}>
-                {props.context?.title ?? 'Orbit'}
-              </AppText>
-              {props.context?.subtitle ? (
-                <View style={styles.pillSubRow}>
-                  <View style={[styles.stateDot, { backgroundColor: stateColor }]} />
-                  <AppText numberOfLines={1} variant="caption" style={styles.pillSub}>
-                    {props.context.subtitle}
+              {contextVisible ? (
+                <View style={styles.pillMeta}>
+                  <AppText numberOfLines={1} variant="caption" style={styles.pillTitle}>
+                    {props.context?.title}
                   </AppText>
+                  {props.context?.subtitle ? (
+                    <View style={styles.pillSubRow}>
+                      <View style={[styles.stateDot, { backgroundColor: stateColor }]} />
+                      <AppText numberOfLines={1} variant="caption" style={styles.pillSub}>
+                        {props.context.subtitle}
+                      </AppText>
+                    </View>
+                  ) : null}
                 </View>
               ) : null}
-            </View>
-          </Pressable>
+            </Pressable>
+          </View>
 
           <Pressable
             accessibilityRole="button"
@@ -172,7 +197,7 @@ export function AppTopBar(props: AppTopBarProps) {
             onPress={props.onAccount}
             style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
           >
-            <View testID="app-top-bar-avatar" style={styles.avatar}>
+            <View testID="app-top-bar-avatar" style={[styles.avatar, styles.glass]}>
               <AppText variant="caption" style={styles.avatarText}>
                 {props.initials || 'O'}
               </AppText>
@@ -268,16 +293,41 @@ const makeStyles = ({ colors }: AppTheme) =>
       alignItems: 'center',
       justifyContent: 'center',
     },
-    pill: {
-      flex: 1,
-      alignSelf: 'center',
-      flexDirection: 'row',
+    centerSlot: {
       alignItems: 'center',
-      gap: 9,
+      flex: 1,
+      minWidth: 0,
+    },
+    centerControl: {
+      alignItems: 'center',
+      flexDirection: 'row',
+      gap: 8,
+      maxWidth: 220,
       minHeight: 44,
-      paddingHorizontal: 4,
-      paddingVertical: 5,
+      minWidth: 0,
+    },
+    centerPill: {
       borderRadius: 22,
+      paddingHorizontal: 8,
+      paddingVertical: 5,
+    },
+    logoCircle: {
+      alignItems: 'center',
+      borderRadius: 26,
+      height: 52,
+      justifyContent: 'center',
+      width: 52,
+    },
+    logoMark: {
+      alignItems: 'center',
+      height: 28,
+      justifyContent: 'center',
+      width: 28,
+    },
+    glass: {
+      backgroundColor: withAlpha(colors.surface, 0.72),
+      borderColor: colors.border,
+      borderWidth: StyleSheet.hairlineWidth,
     },
     emblem: {
       width: 26,
@@ -356,11 +406,11 @@ const makeStyles = ({ colors }: AppTheme) =>
       borderRadius: 22,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: colors.accent,
     },
     avatarText: {
-      color: colors.onInverse,
+      color: colors.text,
       fontWeight: '700',
+      textTransform: 'capitalize',
     },
     runningDot: {
       position: 'absolute',
