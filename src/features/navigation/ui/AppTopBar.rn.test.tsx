@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 import React from 'react';
 import { act, fireEvent, render, type ReactTestInstance } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 
 import { AccountSheet } from './AccountSheet';
 import { AppTopBar } from './AppTopBar';
@@ -8,6 +9,7 @@ import { findTextWithoutFontFamily, flattenStyle } from '@/testing/typography-wa
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 jest.setTimeout(30_000);
+let mockLightMode = false;
 
 jest.mock('@expo/vector-icons/Ionicons', () => {
   const ReactModule = require('react');
@@ -17,24 +19,19 @@ jest.mock('@expo/vector-icons/Ionicons', () => {
 });
 
 jest.mock('@/shared/theme/context', () => {
-  const colors = {
-    background: '#fff',
-    surface: '#fff',
-    surfaceAlt: '#f5f0ea',
-    border: '#e6ded4',
-    text: '#241f1b',
-    textMuted: '#6f675f',
-    textFaint: '#a49a90',
-    accent: '#c65f2e',
-    accentSoft: '#f8ece5',
-    inverse: '#241f1b',
-    onInverse: '#fff',
-    danger: '#b83243',
+  const theme = () => {
+    const values = require('@/shared/theme/theme');
+    const light = mockLightMode;
+
+    return {
+      colors: light ? values.lightColors : values.darkColors,
+      isLight: light,
+    };
   };
 
   return {
-    useAppTheme: () => ({ colors, isLight: true }),
-    useStyles: (factory: (theme: { colors: typeof colors }) => unknown) => factory({ colors }),
+    useAppTheme: () => theme(),
+    useStyles: (factory: (value: ReturnType<typeof theme>) => unknown) => factory(theme()),
   };
 });
 
@@ -66,6 +63,7 @@ async function press(element: ReactTestInstance) {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockLightMode = false;
 });
 
 describe('AppTopBar', () => {
@@ -121,6 +119,78 @@ describe('AppTopBar', () => {
       height: 44,
       borderRadius: 22,
     });
+  });
+
+  it('shows a 52dp glass logo when idle and no ready title', async () => {
+    const view = await render(
+      <AppTopBar
+        variant="root"
+        onMenu={jest.fn()}
+        onLogoPress={jest.fn()}
+        onAccount={jest.fn()}
+        initials="AK"
+      />
+    );
+
+    const center = view.getByLabelText('Orbit home');
+    expect(flattenStyle(center.props.style)).toMatchObject({
+      width: 52,
+      height: 52,
+      borderRadius: 26,
+      borderWidth: StyleSheet.hairlineWidth,
+    });
+    expect(center.props.accessibilityLiveRegion).toBe('polite');
+    expect(view.queryByText('Orbit - Ready')).toBeNull();
+  });
+
+  it.each([
+    ['working', 'Working on it', 'Draft Q3 report'],
+    ['needs', '2 need you', 'Tap to review'],
+    ['ready', '2 ready to review', 'Tap to review'],
+  ] as const)('expands the %s state into a capped pill', async (state, title, subtitle) => {
+    const onContextPress = jest.fn();
+    const view = await render(
+      <AppTopBar
+        variant="root"
+        onMenu={jest.fn()}
+        onAccount={jest.fn()}
+        onContextPress={onContextPress}
+        initials="AK"
+        context={{ title, subtitle, state }}
+      />
+    );
+
+    const center = view.getByLabelText(`${title}, ${subtitle}`);
+    expect(flattenStyle(center.props.style)).toMatchObject({ maxWidth: 220 });
+
+    await press(center);
+    expect(onContextPress).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([false, true])('uses the same glass style in light mode: %s', async (light) => {
+    mockLightMode = light;
+
+    const view = await render(
+      <AppTopBar
+        variant="root"
+        onMenu={jest.fn()}
+        onLogoPress={jest.fn()}
+        onAccount={jest.fn()}
+        initials="ak"
+      />
+    );
+
+    for (const element of [
+      view.getByLabelText('Open menu'),
+      view.getByLabelText('Orbit home'),
+      view.getByTestId('app-top-bar-avatar'),
+    ]) {
+      const style = flattenStyle(element.props.style);
+      expect(style).toMatchObject({ borderWidth: StyleSheet.hairlineWidth });
+      expect(style.backgroundColor).toEqual(expect.any(String));
+    }
+
+    expect(flattenStyle(view.getByText('ak').props.style).textTransform).toBe('capitalize');
   });
 
   it('renders every text with an explicit font family', async () => {
