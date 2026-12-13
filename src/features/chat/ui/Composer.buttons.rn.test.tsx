@@ -1,0 +1,155 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
+import React from 'react';
+import { fireEvent, render } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
+
+import { Composer } from '@/features/chat/ui/Composer';
+import type { VoiceInput } from '@/platform/voice/voice-input';
+
+jest.setTimeout(30_000);
+
+jest.mock('@expo/vector-icons/Ionicons', () => {
+  const ReactModule = require('react');
+  const { View } = require('react-native');
+
+  return {
+    __esModule: true,
+    default: () => ReactModule.createElement(View, null, null),
+    glyphMap: {},
+  };
+});
+
+jest.mock('@/shared/theme/context', () => {
+  const colors = {
+    background: '#fff',
+    surface: '#fff',
+    surfaceAlt: '#f5f0ea',
+    border: '#e6ded4',
+    text: '#241f1b',
+    textMuted: '#6f675f',
+    textFaint: '#a49a90',
+    accent: '#c65f2e',
+    accentSoft: '#f8ece5',
+    success: '#2f7a4f',
+    successSoft: '#e9f4ed',
+    warning: '#a86a16',
+    warningSoft: '#fbf1dd',
+    danger: '#b23c3c',
+    blue: '#3567a8',
+    inverse: '#241f1b',
+    onInverse: '#fff',
+  };
+
+  return {
+    useAppTheme: () => ({ colors, isLight: true }),
+    useStyles: (factory: (theme: { colors: typeof colors }) => unknown) => factory({ colors }),
+  };
+});
+
+jest.mock('@/features/channels/ui/useChannelPlugins', () => ({
+  pluginIcon: () => 'extension-puzzle-outline',
+}));
+
+jest.mock('@/shared/hooks/useMotion', () => ({
+  usePressScale: () => ({
+    animatedStyle: {},
+    onPressIn: jest.fn(),
+    onPressOut: jest.fn(),
+  }),
+  usePulse: () => new (require('react-native').Animated.Value)(1),
+}));
+
+jest.mock('@/shared/hooks/useReducedMotion', () => ({
+  useReducedMotion: () => false,
+}));
+
+jest.mock('@/platform/haptics/haptics', () => ({ haptic: jest.fn() }));
+
+function makeVoice(overrides: Partial<VoiceInput> = {}): VoiceInput {
+  return {
+    available: true,
+    listening: false,
+    error: null,
+    start: jest.fn(async () => undefined),
+    stop: jest.fn(),
+    cancel: jest.fn(),
+    ...overrides,
+  };
+}
+
+async function renderComposer(
+  overrides: Partial<React.ComponentProps<typeof Composer>> = {}
+) {
+  return render(
+    <Composer
+      value=""
+      onChangeText={jest.fn()}
+      onSend={jest.fn()}
+      canSend
+      isSending={false}
+      onStop={jest.fn()}
+      placeholder="Message"
+      attachments={[]}
+      onRemoveAttachment={jest.fn()}
+      showAddMenu={false}
+      onAdd={jest.fn()}
+      voice={makeVoice()}
+      {...overrides}
+    />
+  );
+}
+
+describe('Composer action button', () => {
+  it('opens the add sheet from the plus button', async () => {
+    const onAdd = jest.fn();
+    const view = await renderComposer({ showAddMenu: true, onAdd });
+
+    fireEvent.press(view.getByLabelText('Add'));
+
+    expect(onAdd).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows voice when empty and starts listening', async () => {
+    const voice = makeVoice();
+    const view = await renderComposer({ voice });
+
+    fireEvent.press(view.getByLabelText('Voice input'));
+
+    expect(voice.start).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows send when there is text and sends', async () => {
+    const onSend = jest.fn();
+    const view = await renderComposer({ value: 'Hello', onSend });
+
+    fireEvent.press(view.getByLabelText('Send message'));
+
+    expect(onSend).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows stop-listening while listening and stops voice', async () => {
+    const voice = makeVoice({ listening: true });
+    const view = await renderComposer({ voice });
+
+    fireEvent.press(view.getByLabelText('Stop voice input'));
+
+    expect(voice.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows stop while responding and stops the turn', async () => {
+    const onStop = jest.fn();
+    const view = await renderComposer({ isSending: true, onStop });
+
+    fireEvent.press(view.getByLabelText('Stop Orbit'));
+
+    expect(onStop).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the action touch target at least 44dp', async () => {
+    const view = await renderComposer({ value: 'Hello' });
+    const style = StyleSheet.flatten(view.getByLabelText('Send message').props.style);
+
+    expect(style.height).toBeGreaterThanOrEqual(44);
+    expect(style.width).toBeGreaterThanOrEqual(44);
+  });
+});

@@ -59,6 +59,10 @@ jest.mock('@/shared/hooks/useMotion', () => ({
   usePulse: () => new (require('react-native').Animated.Value)(1),
 }));
 
+jest.mock('@/shared/hooks/useReducedMotion', () => ({
+  useReducedMotion: () => false,
+}));
+
 jest.mock('@/platform/haptics/haptics', () => ({ haptic: jest.fn() }));
 
 const voice: VoiceInput = {
@@ -97,8 +101,7 @@ async function renderComposer(
       canSend
       isSending={false}
       onStop={jest.fn()}
-      agentName="Master Agent"
-      placeholder="Message Master Agent"
+      placeholder="Message"
       attachments={[]}
       onRemoveAttachment={jest.fn()}
       showAddMenu={false}
