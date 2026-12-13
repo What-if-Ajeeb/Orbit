@@ -15,7 +15,11 @@ import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import type { AgentActionRecord } from '@/engine/agent-actions/types';
 import { radius, spacing } from '@/shared/theme/theme';
 
-import { ApprovalCardNote } from './ApprovalCardNote';
+import {
+  ApprovalCardFrame,
+  ApprovalError,
+  type ApprovalCardAttachment,
+} from './ApprovalCardFrame';
 
 type Props = {
   action: AgentActionRecord;
@@ -29,13 +33,23 @@ function text(value: unknown, max = 10_000): string {
   return typeof value === 'string' ? value.trim().slice(0, max) : '';
 }
 
-function emailBodySummary(body: string): string {
-  const firstLine = body
-    .split('\n')
-    .map((line) => line.trim())
-    .find((line) => line.length > 0);
+function emailAttachment(payload: Record<string, unknown>): ApprovalCardAttachment | null {
+  const raw = payload.attachments ?? payload.attachment;
+  const first = Array.isArray(raw) ? raw[0] : raw;
 
-  return firstLine ? firstLine.slice(0, 120) : 'No message body';
+  if (!first || typeof first !== 'object') {
+    return null;
+  }
+
+  const record = first as Record<string, unknown>;
+  const name = text(record.name, 200);
+
+  if (!name) {
+    return null;
+  }
+
+  const size = Number(record.size);
+  return { name, size: Number.isFinite(size) && size > 0 ? size : undefined };
 }
 
 export function EmailCard({ action, busy, error, onSend, onOpenDetails }: Props) {
@@ -82,49 +96,94 @@ export function EmailCard({ action, busy, error, onSend, onOpenDetails }: Props)
     }, 2_000);
   }
 
-  return (
-    <View
-      accessibilityLabel={`Email draft: ${subject || 'no subject'}`}
-      accessibilityRole="summary"
-      style={styles.card}
-    >
-      <View style={styles.header}>
-        <View style={styles.icon}>
-          <Ionicons name="mail-outline" size={18} color={colors.accent} />
-        </View>
-        <View style={styles.headerCopy}>
-          <Text style={styles.eyebrow}>Email</Text>
-          <Text numberOfLines={2} style={styles.headerTitle}>
-            {subject || 'No subject'}
-          </Text>
-        </View>
+  const footer =
+    !completed && canSend && !postponed ? (
+      <View style={styles.actions}>
         <Pressable
-          accessibilityLabel="Copy email"
+          accessibilityLabel="Not now"
           accessibilityRole="button"
-          hitSlop={8}
-          onPress={() => void copyEmail()}
-          style={styles.moreButton}
+          onPress={() => setPostponed(true)}
+          style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
         >
-          <Ionicons name={copied ? 'checkmark' : 'copy-outline'} size={17} color={colors.textFaint} />
+          <Text style={styles.secondaryText}>Not now</Text>
         </Pressable>
         <Pressable
-          accessibilityLabel="Open full action details"
+          accessibilityLabel="Preview email"
           accessibilityRole="button"
-          hitSlop={8}
-          onPress={onOpenDetails}
-          style={styles.moreButton}
+          onPress={() => setViewVisible(true)}
+          style={({ pressed }) => [styles.iconAction, pressed && styles.pressed]}
         >
-          <Ionicons name="ellipsis-horizontal" size={18} color={colors.textFaint} />
+          <Ionicons name="mail-open-outline" size={16} color={colors.text} />
+        </Pressable>
+        <Pressable
+          accessibilityLabel={`Send email to ${recipient}`}
+          accessibilityRole="button"
+          disabled={busy !== null || executing}
+          onPress={onSend}
+          style={({ pressed }) => [
+            styles.primaryButton,
+            pressed && styles.pressed,
+            (busy !== null || executing) && styles.disabled,
+          ]}
+        >
+          {executing ? (
+            <ActivityIndicator color={colors.onInverse} size="small" />
+          ) : (
+            <>
+              <Ionicons name="send" size={15} color={colors.onInverse} />
+              <Text numberOfLines={1} style={styles.primaryText}>
+                Send to {recipient}
+              </Text>
+            </>
+          )}
         </Pressable>
       </View>
+    ) : null;
 
-      <View style={styles.details}>
-        <DetailRow label="To" value={to || '—'} />
-        {cc ? <DetailRow label="Cc" value={cc} /> : null}
-        {bcc ? <DetailRow label="Bcc" value={bcc} /> : null}
-        <DetailRow label="Subject" value={subject || '—'} />
-        <DetailRow label="Message" value={emailBodySummary(body)} />
-      </View>
+  return (
+    <>
+    <ApprovalCardFrame
+      accessibilityLabel={`Email draft: ${subject || 'no subject'}`}
+      typeLabel="Email"
+      typeIcon="mail-outline"
+      title={subject || 'No subject'}
+      headerActions={
+        <>
+          <Pressable
+            accessibilityLabel="Copy email"
+            accessibilityRole="button"
+            hitSlop={8}
+            onPress={() => void copyEmail()}
+            style={styles.moreButton}
+          >
+            <Ionicons
+              name={copied ? 'checkmark' : 'copy-outline'}
+              size={17}
+              color={colors.textFaint}
+            />
+          </Pressable>
+          <Pressable
+            accessibilityLabel="Open full action details"
+            accessibilityRole="button"
+            hitSlop={8}
+            onPress={onOpenDetails}
+            style={styles.moreButton}
+          >
+            <Ionicons name="ellipsis-horizontal" size={18} color={colors.textFaint} />
+          </Pressable>
+        </>
+      }
+      rows={[
+        { label: 'To', value: to || '—' },
+        ...(cc ? [{ label: 'Cc', value: cc }] : []),
+        ...(bcc ? [{ label: 'Bcc', value: bcc }] : []),
+        { label: 'Subject', value: subject || '—' },
+      ]}
+      body={body || 'No message body'}
+      attachment={emailAttachment(action.payload)}
+      effectLine={canSend ? `Sends from your account to ${recipient}` : undefined}
+      footer={footer}
+    >
 
       {completed ? (
         <View style={styles.successBox}>
@@ -163,33 +222,21 @@ export function EmailCard({ action, busy, error, onSend, onOpenDetails }: Props)
         </View>
       ) : null}
 
-      {!completed && action.status === 'failed' ? (
-        <View style={styles.errorBox}>
-          <Ionicons name="alert-circle-outline" size={15} color={colors.danger} />
-          <Text style={styles.errorText}>{action.error || 'The email could not be sent.'}</Text>
-        </View>
-      ) : null}
-
-      {!completed && error ? (
-        <View style={styles.errorBox}>
-          <Ionicons name="warning-outline" size={15} color={colors.danger} />
-          <Text style={styles.errorText}>{error}</Text>
-          {canSend ? (
-            <Pressable
-              accessibilityLabel="Retry sending email"
-              accessibilityRole="button"
-              hitSlop={4}
-              onPress={onSend}
-              style={styles.retryButton}
-            >
-              <Text style={styles.retryText}>Retry</Text>
-            </Pressable>
-          ) : null}
-        </View>
-      ) : null}
-
-      {!completed && canSend && !postponed ? (
-        <Text style={styles.consequence}>Will be sent to {recipient} from your account.</Text>
+      {!completed && (error || action.error || action.status === 'failed') ? (
+        <ApprovalError
+          message={error || action.error || 'The email could not be sent.'}
+          canRetry={
+            Boolean(error) &&
+            !action.error &&
+            canSend &&
+            action.status !== 'failed' &&
+            action.status !== 'executing'
+          }
+          onRetry={onSend}
+          retryLabel="Retry sending email"
+          retryDisabled={busy !== null || executing}
+          checkWhere="your sent mail"
+        />
       ) : null}
 
       {!completed && canSend && postponed ? (
@@ -207,49 +254,6 @@ export function EmailCard({ action, busy, error, onSend, onOpenDetails }: Props)
         </View>
       ) : null}
 
-      {!completed && canSend && !postponed ? (
-        <View style={styles.actions}>
-          <Pressable
-            accessibilityLabel="Not now"
-            accessibilityRole="button"
-            onPress={() => setPostponed(true)}
-            style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
-          >
-            <Text style={styles.secondaryText}>Not now</Text>
-          </Pressable>
-          <Pressable
-            accessibilityLabel="Preview email"
-            accessibilityRole="button"
-            onPress={() => setViewVisible(true)}
-            style={({ pressed }) => [styles.iconAction, pressed && styles.pressed]}
-          >
-            <Ionicons name="mail-open-outline" size={16} color={colors.text} />
-          </Pressable>
-          <Pressable
-            accessibilityLabel={`Send email to ${recipient}`}
-            accessibilityRole="button"
-            disabled={busy !== null || executing}
-            onPress={onSend}
-            style={({ pressed }) => [
-              styles.primaryButton,
-              pressed && styles.pressed,
-              (busy !== null || executing) && styles.disabled,
-            ]}
-          >
-            {executing ? (
-              <ActivityIndicator color={colors.onInverse} size="small" />
-            ) : (
-              <>
-                <Ionicons name="send" size={15} color={colors.onInverse} />
-                <Text numberOfLines={1} style={styles.primaryText}>
-                  Send to {recipient}
-                </Text>
-              </>
-            )}
-          </Pressable>
-        </View>
-      ) : null}
-
       {!completed && !canSend && action.status !== 'failed' ? (
         <View style={styles.noteBox}>
           <Ionicons name="time-outline" size={15} color={colors.textMuted} />
@@ -261,7 +265,7 @@ export function EmailCard({ action, busy, error, onSend, onOpenDetails }: Props)
         </View>
       ) : null}
 
-      <ApprovalCardNote />
+    </ApprovalCardFrame>
 
       <Modal
         animationType="slide"
@@ -315,19 +319,7 @@ export function EmailCard({ action, busy, error, onSend, onOpenDetails }: Props)
           </View>
         </View>
       </Modal>
-    </View>
-  );
-}
-
-function DetailRow({ label, value }: { label: string; value: string }) {
-  const styles = useStyles(makeStyles);
-  return (
-    <View style={styles.detailRow}>
-      <Text style={styles.detailLabel}>{label}</Text>
-      <Text numberOfLines={2} style={styles.detailValue}>
-        {value}
-      </Text>
-    </View>
+    </>
   );
 }
 

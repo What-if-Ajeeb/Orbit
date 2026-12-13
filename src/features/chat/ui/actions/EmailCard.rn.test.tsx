@@ -81,7 +81,7 @@ describe('EmailCard', () => {
     );
 
     expect(view.getByText('Send to maya@example.com')).toBeTruthy();
-    expect(view.getByText('Will be sent to maya@example.com from your account.')).toBeTruthy();
+    expect(view.getByText('Sends from your account to maya@example.com')).toBeTruthy();
     expect(view.getByText('Orbit is AI and can make mistakes.')).toBeTruthy();
   });
 
@@ -130,6 +130,72 @@ describe('EmailCard', () => {
     });
 
     expect(onSend).toHaveBeenCalled();
+  });
+
+  it('shows an attachment chip only when the payload carries one', async () => {
+    const without = await render(
+      <EmailCard
+        action={emailAction()}
+        busy={null}
+        error={null}
+        onSend={jest.fn()}
+        onOpenDetails={jest.fn()}
+      />
+    );
+    expect(without.queryByTestId('approval-attachment')).toBeNull();
+
+    const withFile = await render(
+      <EmailCard
+        action={emailAction({
+          payload: {
+            to: 'maya@example.com',
+            subject: 'Friday plan',
+            body: 'Here is the plan for Friday.',
+            attachments: [{ name: 'plan.pdf', size: 2048 }],
+          },
+        })}
+        busy={null}
+        error={null}
+        onSend={jest.fn()}
+        onOpenDetails={jest.fn()}
+      />
+    );
+
+    expect(withFile.getByTestId('approval-attachment')).toBeTruthy();
+    expect(withFile.getByText('plan.pdf')).toBeTruthy();
+    expect(withFile.getByText('2 KB')).toBeTruthy();
+  });
+
+  it('shows the sent state without an Undo control', async () => {
+    const view = await render(
+      <EmailCard
+        action={emailAction({ status: 'completed' })}
+        busy={null}
+        error={null}
+        onSend={jest.fn()}
+        onOpenDetails={jest.fn()}
+      />
+    );
+
+    expect(view.getByText('Email sent!')).toBeTruthy();
+    expect(view.queryByText(/undo/i)).toBeNull();
+  });
+
+  it('does not offer Retry when the outcome is unknown', async () => {
+    const view = await render(
+      <EmailCard
+        action={emailAction({ status: 'failed' })}
+        busy={null}
+        error="Network unavailable"
+        onSend={jest.fn()}
+        onOpenDetails={jest.fn()}
+      />
+    );
+
+    expect(
+      view.getByText('Could not confirm. Check your sent mail before trying again.')
+    ).toBeTruthy();
+    expect(view.queryByLabelText('Retry sending email')).toBeNull();
   });
 
   it('disables the send button while a send is in flight', async () => {
