@@ -23,8 +23,9 @@ import { Brand } from '@/shared/ui/Brand';
 import { ChannelsSection } from '@/features/channels';
 import { useScope } from '@/features/navigation/state/scope-context';
 import { useSession } from '@/platform/auth/context';
-import { usePluginSnapshot } from '@/features/plugins';
+import { ChatRenameDialog } from '@/features/chat/ui/ChatRenameDialog';
 import { useSidebar } from '@/shared/shell/sidebar-context';
+import { ChoiceSheet } from '@/shared/ui/ChoiceSheet';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { getChatStore, type Conversation } from '@/engine/chat/chat';
 import { layout, motion, radius, spacing, typography } from '@/shared/theme/theme';
@@ -44,7 +45,6 @@ type SidebarContentProps = {
   active?: boolean;
   onCollapse?: () => void;
   onNavigate: (href: Href) => void;
-  onAccountSwitched?: () => void;
   style?: StyleProp<ViewStyle>;
 };
 
@@ -74,6 +74,9 @@ export const PRIMARY_NAV_ITEMS: NavItem[] = [
 ];
 
 const RECENT_LIMIT = 5;
+const MORE_NAV_ITEMS = PRIMARY_NAV_ITEMS.filter(
+  (item) => item.label !== 'Chats' && item.label !== 'Settings'
+);
 
 export function getInitials(name: string): string {
   return name
@@ -107,62 +110,47 @@ export function isNavActive(pathname: string, href: Href): boolean {
   return pathname === target || pathname.startsWith(`${target}/`);
 }
 
-function navIcon(name: string): keyof typeof Ionicons.glyphMap {
-  return name in Ionicons.glyphMap
-    ? (name as keyof typeof Ionicons.glyphMap)
-    : 'extension-puzzle-outline';
-}
-
 /**
  * Shared sidebar contents. The overlay drawer and the persistent tablet sidebar
  * render the same destinations, channels, recents and account footer.
  */
 export function SidebarContent({
-  variant = 'overlay',
   collapsed = false,
   active = true,
   onCollapse,
   onNavigate,
-  onAccountSwitched,
   style,
 }: SidebarContentProps) {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
-  const { user, accounts, switchAccount } = useSession();
+  const { user } = useSession();
   const { scope, setScope } = useScope();
   const db = useSQLiteContext();
-  const pathname = usePathname();
-  const snapshot = usePluginSnapshot();
   const [recents, setRecents] = useState<Conversation[]>([]);
-  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [moreSheetOpen, setMoreSheetOpen] = useState(false);
+  const [renaming, setRenaming] = useState<Conversation | null>(null);
   const userId = user?.id;
-  const navigation = snapshot.navigation ?? [];
 
-  useEffect(() => {
-    if (!active || userId === undefined) {
+  const refreshRecents = useCallback(async () => {
+    if (userId === undefined) {
       return;
     }
 
-    let mounted = true;
+    try {
+      const list = await getChatStore(db).listConversations(userId, 50, undefined, {
+        excludeChannels: true,
+      });
+      setRecents(list.filter((item) => item.messageCount > 0).slice(0, RECENT_LIMIT));
+    } catch (loadError) {
+      console.warn('Could not load recent chats.', loadError);
+    }
+  }, [db, userId]);
 
-    void (async () => {
-      try {
-        const list = await getChatStore(db).listConversations(userId, 50, undefined, {
-          excludeChannels: true,
-        });
-
-        if (mounted) {
-          setRecents(list.filter((item) => item.messageCount > 0).slice(0, RECENT_LIMIT));
-        }
-      } catch (loadError) {
-        console.warn('Could not load recent chats.', loadError);
-      }
-    })();
-
-    return () => {
-      mounted = false;
-    };
-  }, [active, db, userId]);
+  useEffect(() => {
+    if (active) {
+      void refreshRecents();
+    }
+  }, [active, refreshRecents]);
 
   if (!user) {
     return null;
@@ -172,62 +160,35 @@ export function SidebarContent({
     onNavigate(href);
   }
 
-  async function selectAccount(nextUserId: number) {
-    setAccountMenuOpen(false);
-
-    if (nextUserId === userId) {
-      onAccountSwitched?.();
-      return;
-    }
-
-    try {
-      await switchAccount(nextUserId);
-      onAccountSwitched?.();
-      router.replace('/');
-    } catch (switchError) {
-      const message =
-        switchError instanceof Error ? switchError.message : 'The account could not be switched.';
-      Alert.alert('Account switch failed', message);
-    }
+  function openRecentActions(chat: Conversation) {
+    Alert.alert(chat.title, undefined, [
+      { text: 'Rename', onPress: () => setRenaming(chat) },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: () => {
+          if (userId === undefined) return;
+          void getChatStore(db)
+            .deleteConversation(userId, chat.id)
+            .then(refreshRecents)
+            .catch(() => Alert.alert('Delete failed', 'The chat could not be deleted.'));
+        },
+      },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
   }
 
-  function renderNavRow(item: NavItem) {
-    const activeItem = isNavActive(pathname, item.href);
+  function saveRecentTitle(title: string) {
+    const chat = renaming;
+    setRenaming(null);
 
-    return (
-      <Pressable
-        key={item.label}
-        accessibilityRole="button"
-        accessibilityLabel={collapsed ? item.label : undefined}
-        accessibilityState={{ selected: activeItem }}
-        onPress={() => navigate(item.href)}
-        style={({ pressed }) => [
-          collapsed ? styles.navItemRail : styles.navItem,
-          activeItem && styles.navItemActive,
-          pressed && styles.pressed,
-        ]}
-      >
-        <Ionicons
-          name={activeItem ? item.activeIcon : item.icon}
-          size={22}
-          color={activeItem ? colors.accent : colors.textMuted}
-        />
-        {!collapsed ? (
-          <Text
-            numberOfLines={1}
-            style={[styles.navLabel, activeItem && styles.navLabelActive]}
-          >
-            {item.label}
-          </Text>
-        ) : null}
-        {activeItem && !collapsed ? <View style={styles.activeMark} /> : null}
-      </Pressable>
-    );
+    if (!chat || userId === undefined) return;
+
+    void getChatStore(db)
+      .renameConversation(userId, chat.id, title)
+      .then(refreshRecents)
+      .catch(() => Alert.alert('Rename failed', 'The chat could not be renamed.'));
   }
-
-  const visibleAccounts = accounts.length > 0 ? accounts : [user];
-  const canSwitchAccount = visibleAccounts.length > 1;
-  const accountMenuVisible = accountMenuOpen && !collapsed;
 
   return (
     <View style={[styles.content, collapsed && styles.contentRail, style]}>
@@ -243,10 +204,7 @@ export function SidebarContent({
             accessibilityRole="button"
             accessibilityLabel={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             hitSlop={8}
-            onPress={() => {
-              setAccountMenuOpen(false);
-              onCollapse?.();
-            }}
+            onPress={onCollapse}
             style={({ pressed }) => [styles.collapseButton, pressed && styles.pressed]}
           >
             <Ionicons
@@ -263,11 +221,6 @@ export function SidebarContent({
         contentContainerStyle={styles.navContent}
         showsVerticalScrollIndicator={false}
       >
-        {!collapsed ? <Text style={styles.primaryLabel}>WORKSPACE</Text> : null}
-        {PRIMARY_NAV_ITEMS.map(renderNavRow)}
-
-        <View style={styles.divider} />
-
         <ChannelsSection
           collapsed={collapsed}
           onNavigate={navigate}
@@ -278,7 +231,6 @@ export function SidebarContent({
         {!collapsed ? (
           <>
             <View style={styles.divider} />
-
             <View style={styles.sectionBlock}>
               <Text style={styles.sectionLabel}>Recents</Text>
               {recents.length === 0 ? (
@@ -289,10 +241,11 @@ export function SidebarContent({
                     key={chat.id}
                     accessibilityRole="button"
                     accessibilityLabel={`Open chat ${chat.title}`}
+                    accessibilityHint="Long press to rename or delete"
                     onPress={() => navigate(chatLink({ c: chat.id }))}
+                    onLongPress={() => openRecentActions(chat)}
                     style={({ pressed }) => [styles.recentRow, pressed && styles.pressed]}
                   >
-                    <Ionicons name="chatbubble-outline" size={18} color={colors.textMuted} />
                     <Text numberOfLines={1} style={styles.recentTitle}>
                       {chat.title}
                     </Text>
@@ -305,147 +258,71 @@ export function SidebarContent({
                 onPress={() => navigate('/conversations' as Href)}
                 style={({ pressed }) => [styles.recentRow, pressed && styles.pressed]}
               >
-                <Ionicons name="library-outline" size={18} color={colors.textMuted} />
-                <Text style={styles.recentTitle}>All conversations</Text>
+                <Text style={styles.recentTitle}>All conversations &gt;</Text>
               </Pressable>
             </View>
-
-            {variant === 'overlay' && navigation.length > 0 ? (
-              <>
-                <View style={styles.divider} />
-                <View style={styles.sectionBlock}>
-                  <Text style={styles.sectionLabel}>Plugin apps</Text>
-                  {navigation.map((entry) => {
-                    const activeItem = pathname.startsWith(`/plugin/${entry.pluginId}`);
-
-                    return (
-                      <Pressable
-                        key={`${entry.pluginId}:${entry.id}`}
-                        accessibilityRole="button"
-                        accessibilityState={{ selected: activeItem }}
-                        onPress={() => navigate(entry.path as Href)}
-                        style={({ pressed }) => [
-                          styles.navItemCompact,
-                          activeItem && styles.navItemActive,
-                          pressed && styles.pressed,
-                        ]}
-                      >
-                        <Ionicons
-                          name={navIcon(entry.icon)}
-                          size={20}
-                          color={activeItem ? colors.accent : colors.textMuted}
-                        />
-                        <Text
-                          numberOfLines={1}
-                          style={[
-                            styles.navLabel,
-                            styles.navLabelCompact,
-                            activeItem && styles.navLabelActive,
-                          ]}
-                        >
-                          {entry.label}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </>
-            ) : null}
-
           </>
         ) : null}
       </ScrollView>
 
-      {accountMenuVisible ? (
-        <View style={styles.accountMenu}>
-          <Text style={styles.sectionLabel}>Accounts on this device</Text>
-          {visibleAccounts.map((account) => {
-            const activeAccount = account.id === userId;
-
-            return (
-              <Pressable
-                key={account.id}
-                accessibilityRole="button"
-                accessibilityState={{ selected: activeAccount }}
-                onPress={() => void selectAccount(account.id)}
-                style={({ pressed }) => [styles.accountRow, pressed && styles.pressed]}
-              >
-                <View style={[styles.smallAvatar, activeAccount && styles.smallAvatarActive]}>
-                  <Text style={styles.smallAvatarText}>
-                    {getInitials(account.name) || 'O'}
-                  </Text>
-                </View>
-                <View style={styles.accountText}>
-                  <Text numberOfLines={1} style={styles.accountName}>
-                    {account.name}
-                  </Text>
-                  <Text numberOfLines={1} style={styles.accountEmail}>
-                    {account.email}
-                  </Text>
-                </View>
-                {activeAccount ? (
-                  <Ionicons name="checkmark" size={18} color={colors.accent} />
-                ) : null}
-              </Pressable>
-            );
-          })}
-        </View>
-      ) : null}
-
       <View style={[styles.bottomBar, collapsed && styles.bottomBarRail]}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={
-            canSwitchAccount && !collapsed ? 'Switch account' : 'Account settings'
-          }
-          accessibilityState={
-            canSwitchAccount && !collapsed ? { expanded: accountMenuVisible } : undefined
-          }
-          onPress={() => {
-            if (collapsed || !canSwitchAccount) {
-              onNavigate('/settings/account' as Href);
-              return;
-            }
-
-            setAccountMenuOpen((value) => !value);
-          }}
-          style={({ pressed }) => [
-            styles.bottomUser,
-            collapsed && styles.bottomUserRail,
-            accountMenuVisible && styles.bottomUserActive,
-            pressed && styles.pressed,
-          ]}
+          accessibilityLabel="Settings"
+          onPress={() => navigate('/settings')}
+          style={({ pressed }) => [styles.bottomRound, pressed && styles.pressed]}
         >
-          <View style={styles.avatar}>
-            <Text style={styles.avatarText}>{getInitials(user.name) || 'O'}</Text>
-          </View>
-          {!collapsed ? (
-            <View style={styles.bottomUserText}>
-              <Text numberOfLines={1} style={styles.bottomUserName}>
-                {user.name}
-              </Text>
-              <Text numberOfLines={1} style={styles.bottomUserHint}>
-                {canSwitchAccount ? 'Switch account' : 'Account settings'}
-              </Text>
-            </View>
-          ) : null}
+          <Ionicons name="settings-outline" size={20} color={colors.text} />
         </Pressable>
 
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Start a new chat"
+          accessibilityLabel="More"
+          onPress={() => setMoreSheetOpen(true)}
+          style={({ pressed }) => [styles.bottomRound, pressed && styles.pressed]}
+        >
+          <Ionicons name="ellipsis-horizontal" size={20} color={colors.text} />
+        </Pressable>
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="New chat"
           onPress={() => navigate(chatLink({ n: 1 }))}
           style={({ pressed }) => [
+            styles.bottomRound,
             styles.newChat,
-            collapsed && styles.newChatRail,
             pressed && styles.pressed,
           ]}
         >
-          <Ionicons name="add" size={20} color={colors.onInverse} />
-          {!collapsed ? <Text style={styles.newChatText}>New chat</Text> : null}
+          <Ionicons name="add" size={22} color={colors.onInverse} />
         </Pressable>
-
       </View>
+
+      <ChoiceSheet
+        visible={moreSheetOpen}
+        title="More"
+        options={MORE_NAV_ITEMS.map((item) => ({
+          id: item.label,
+          label: item.label,
+          icon: item.icon,
+        }))}
+        onSelect={(id) => {
+          setMoreSheetOpen(false);
+          const item = MORE_NAV_ITEMS.find((entry) => entry.label === id);
+          if (item) navigate(item.href);
+        }}
+        onClose={() => setMoreSheetOpen(false)}
+      />
+
+      {renaming ? (
+        <ChatRenameDialog
+          key={renaming.id}
+          visible
+          title={renaming.title}
+          onCancel={() => setRenaming(null)}
+          onSave={saveRecentTitle}
+        />
+      ) : null}
     </View>
   );
 }
@@ -614,7 +491,6 @@ export function AppSidebar() {
           active={isOpen}
           onCollapse={close}
           onNavigate={navigate}
-          onAccountSwitched={close}
         />
       </Animated.View>
     </Animated.View>
@@ -680,6 +556,9 @@ const makeStyles = ({ colors }: AppTheme) =>
       gap: spacing.sm,
       paddingHorizontal: spacing.xs,
       paddingBottom: spacing.sm,
+      marginBottom: spacing.sm,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: colors.border,
     },
     headerRowRail: {
       flexDirection: 'column',
@@ -835,13 +714,28 @@ const makeStyles = ({ colors }: AppTheme) =>
       ...typography.caption,
     },
     bottomBar: {
-      gap: spacing.xs,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: spacing.sm,
       paddingTop: spacing.sm,
+      paddingBottom: spacing.xs,
       borderTopWidth: StyleSheet.hairlineWidth,
       borderTopColor: colors.border,
     },
     bottomBarRail: {
+      flexDirection: 'column',
       alignItems: 'center',
+    },
+    bottomRound: {
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.surfaceAlt,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.border,
     },
     bottomUser: {
       flexDirection: 'row',
@@ -884,13 +778,8 @@ const makeStyles = ({ colors }: AppTheme) =>
       fontWeight: '700',
     },
     newChat: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: spacing.xs,
-      minHeight: layout.touchTarget,
-      borderRadius: radius.pill,
       backgroundColor: colors.inverse,
+      borderColor: colors.inverse,
     },
     newChatRail: {
       width: layout.touchTarget,
