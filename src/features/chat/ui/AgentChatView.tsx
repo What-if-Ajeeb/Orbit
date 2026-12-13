@@ -45,6 +45,7 @@ import { BuddyReplyHeader } from '@/features/chat/ui/BuddyReplyHeader';
 import { ChatBubble } from '@/features/chat/ui/ChatBubble';
 import { ChatEmptyState } from '@/features/chat/ui/ChatEmptyState';
 import { ContextChip, type ContextChipData } from '@/features/chat/ui/ContextChip';
+import { composerBottomPadding, shouldShowFollowUps } from '@/features/chat/ui/composerSpacing';
 import { MessageTimeSeparator } from '@/features/chat/ui/MessageTimeSeparator';
 import { buildThreadMeta, type ThreadMeta } from '@/features/chat/ui/threadRunMeta';
 import { ChatHistoryPanel } from '@/features/chat/ui/ChatHistoryPanel';
@@ -842,11 +843,10 @@ mainChannelIndex:
         : [];
     const lastAssistantMessage =
       lastAssistantIndex >= 0 ? visibleMessages[lastAssistantIndex] : null;
-    const statusFollowUps =
-      lastAssistantMessage?.statusOverview &&
-      lastAssistantMessage.statusOverview.channels.length > 0
-        ? ['Summarize my status with AI', ...followUps]
-        : followUps;
+    const statusFollowUps = lastAssistantMessage?.statusOverview?.channels.length
+      ? ['Summarize my status with AI', ...followUps]
+      : followUps;
+    const followUpsAllowed = shouldShowFollowUps(responsive.keyboardVisible, input);
 
     const result: Omit<ChatRow, keyof ThreadMeta>[] = visibleMessages.map((message, index) => {
       const welcome = message.kind === 'welcome' ? message.welcome : undefined;
@@ -861,11 +861,12 @@ mainChannelIndex:
           !message.buddy &&
           (index === lastUserIndex || index === lastAssistantIndex),
         streaming: false,
-        suggestions: welcome
-          ? welcome.starters
-          : index === lastAssistantIndex
-            ? statusFollowUps
-            : [],
+        suggestions:
+          welcome && followUpsAllowed
+            ? welcome.starters
+            : index === lastAssistantIndex && followUpsAllowed
+              ? statusFollowUps
+              : [],
       };
     });
 
@@ -889,15 +890,14 @@ mainChannelIndex:
     const meta = buildThreadMeta(result.map((row) => row.message));
 
     return result.map((row, index) => ({ ...row, ...meta[index] }));
-  }, [failure, isSending, messages, streamedText, turnState.payload?.replaceAssistantMessageId]);
+  }, [failure, input, isSending, messages, responsive.keyboardVisible, streamedText, turnState.payload?.replaceAssistantMessageId]);
 
   const contextChip = useMemo<ContextChipData | null>(() => {
     if (isTaskDetail) return null;
     if (channel) return { icon: 'chatbubbles-outline', label: channel.name };
-    if (selectedProject && selectedProject.id !== WORKSPACE_PROJECT_ID) {
-      return { icon: 'folder-outline', label: selectedProject.label };
-    }
-    return null;
+    return selectedProject && selectedProject.id !== WORKSPACE_PROJECT_ID
+      ? { icon: 'folder-outline', label: selectedProject.label }
+      : null;
   }, [channel, isTaskDetail, selectedProject]);
 
   const send = useCallback(
@@ -1945,7 +1945,7 @@ mainChannelIndex:
           styles.composerWrap,
           responsive.isTablet && styles.contentWide,
           isLandscape && styles.landscapeComposer,
-          { paddingBottom: responsive.keyboardVisible ? 0 : bottomInset },
+          { paddingBottom: composerBottomPadding(responsive.keyboardVisible, bottomInset) },
         ]}
       >
           <DockedBuddyCompanion />

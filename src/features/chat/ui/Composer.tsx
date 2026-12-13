@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 
+import { useTabletLayout } from '@/platform/layout/tablet-layout-context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { pluginIcon } from '@/features/channels';
 import { usePressScale, usePulse } from '@/shared/hooks/useMotion';
@@ -20,6 +21,7 @@ import type { PickedAttachment } from '@/engine/chat/chat-attachments';
 import { CHAT_DRAFT_MAX_CHARS } from '@/features/chat/hooks/useChatDraft';
 import { haptic } from '@/platform/haptics/haptics';
 import { composerButtonState } from '@/features/chat/ui/composerButtonState';
+import { capComposerInputHeight } from '@/features/chat/ui/composerSpacing';
 import {
   activePluginMentionQuery,
   insertPluginMentionToken,
@@ -32,6 +34,7 @@ import { layout, radius, spacing } from '@/shared/theme/theme';
 const NEAR_LIMIT_CHARS = 18_000;
 const MIN_INPUT_HEIGHT = layout.touchTarget;
 const LINE_HEIGHT = 22;
+const INPUT_VERTICAL_PADDING = 12;
 
 export type ComposerProps = {
   value: string;
@@ -82,7 +85,14 @@ export function Composer({
 }: ComposerProps) {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
-  const maxInputHeight = LINE_HEIGHT * (compact ? 3 : 5) + spacing.xs * 2;
+  const { layout: windowLayout } = useTabletLayout();
+  const maxInputHeight = capComposerInputHeight({
+    baseMax: LINE_HEIGHT * (compact ? 3 : 5) + INPUT_VERTICAL_PADDING * 2,
+    windowHeight: windowLayout.height,
+    keyboardVisible: windowLayout.keyboardVisible,
+    minHeight: MIN_INPUT_HEIGHT,
+    reservedChrome: spacing.xs * 2,
+  });
   const [inputHeight, setInputHeight] = useState<number>(MIN_INPUT_HEIGHT);
   const [focused, setFocused] = useState(false);
   const [selection, setSelection] = useState({ start: value.length, end: value.length });
@@ -229,7 +239,10 @@ export function Composer({
   }
 
   return (
-    <View style={[styles.container, focused && styles.containerFocused]}>
+    <View
+      style={[styles.container, focused && styles.containerFocused]}
+      testID="composer-container"
+    >
       {attachments.length > 0 ? (
         <ScrollView
           horizontal
@@ -397,6 +410,7 @@ export function Composer({
         ) : null}
 
         <TextInput
+          testID="composer-input"
           value={value}
           onChangeText={handleChangeText}
           placeholder={placeholder}
@@ -412,7 +426,8 @@ export function Composer({
           enterKeyHint="enter"
           submitBehavior="newline"
           scrollEnabled={inputHeight >= maxInputHeight}
-          textAlignVertical="top"
+          textAlignVertical={inputHeight <= MIN_INPUT_HEIGHT ? 'center' : 'top'}
+          underlineColorAndroid="transparent"
           onFocus={() => setFocused(true)}
           onBlur={() => {
             setFocused(false);
@@ -433,7 +448,8 @@ export function Composer({
           onKeyPress={handleKeyPress}
           onSubmitEditing={handleSubmit}
           onContentSizeChange={(event) => {
-            const height = event.nativeEvent.contentSize.height + spacing.sm * 2;
+            const height =
+              event.nativeEvent.contentSize.height + INPUT_VERTICAL_PADDING * 2;
             setInputHeight(Math.min(Math.max(height, MIN_INPUT_HEIGHT), maxInputHeight));
           }}
         />
@@ -519,7 +535,7 @@ const makeStyles = ({ colors }: AppTheme) =>
       backgroundColor: colors.surface,
       borderColor: colors.border,
       borderRadius: radius.lg,
-      borderWidth: 1,
+      borderWidth: 1.5,
       paddingHorizontal: spacing.xs,
       paddingVertical: spacing.xs,
     },
@@ -657,16 +673,14 @@ const makeStyles = ({ colors }: AppTheme) =>
       minHeight: layout.touchTarget,
     },
     input: {
-      backgroundColor: colors.surfaceAlt,
-      borderRadius: radius.pill,
       color: colors.text,
       flex: 1,
       fontSize: 16,
       lineHeight: LINE_HEIGHT,
       minHeight: MIN_INPUT_HEIGHT,
       minWidth: 0,
-      paddingHorizontal: spacing.sm,
-      paddingVertical: 12,
+      paddingHorizontal: spacing.xs,
+      paddingVertical: INPUT_VERTICAL_PADDING,
     },
     counter: {
       color: colors.textMuted,
@@ -682,9 +696,9 @@ const makeStyles = ({ colors }: AppTheme) =>
       alignItems: 'center',
       borderRadius: radius.pill,
       flexShrink: 0,
-      height: layout.touchTarget,
+      height: 44,
       justifyContent: 'center',
-      width: layout.touchTarget,
+      width: 44,
     },
     listeningButton: {
       backgroundColor: colors.accentSoft,

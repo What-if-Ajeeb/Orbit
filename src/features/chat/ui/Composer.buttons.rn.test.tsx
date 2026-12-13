@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 import React from 'react';
-import { fireEvent, render } from '@testing-library/react-native';
+import { act, fireEvent, render } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 
 import { Composer } from '@/features/chat/ui/Composer';
@@ -151,5 +151,54 @@ describe('Composer action button', () => {
 
     expect(style.height).toBeGreaterThanOrEqual(44);
     expect(style.width).toBeGreaterThanOrEqual(44);
+  });
+
+  it('renders one bordered container and a borderless input', async () => {
+    const view = await renderComposer();
+    const container = StyleSheet.flatten(view.getByTestId('composer-container').props.style);
+    const input = StyleSheet.flatten(view.getByTestId('composer-input').props.style);
+
+    expect(container.borderWidth).toBe(1.5);
+    expect(input.borderWidth).toBeUndefined();
+    expect(input.backgroundColor).toBeUndefined();
+  });
+
+  it('changes only the border color on focus', async () => {
+    const view = await renderComposer();
+    const idle = StyleSheet.flatten(view.getByTestId('composer-container').props.style);
+
+    await act(async () => {
+      fireEvent(view.getByTestId('composer-input'), 'focus');
+    });
+
+    const focused = StyleSheet.flatten(view.getByTestId('composer-container').props.style);
+    expect(focused.borderWidth).toBe(idle.borderWidth);
+    expect(focused.borderWidth).toBe(1.5);
+    expect(focused.borderColor).toBe('#c65f2e');
+  });
+
+  it('centers one line and grows to five lines before scrolling', async () => {
+    const view = await renderComposer();
+
+    expect(view.getByTestId('composer-input').props.textAlignVertical).toBe('center');
+
+    await act(async () => {
+      fireEvent(view.getByTestId('composer-input'), 'contentSizeChange', {
+        nativeEvent: { contentSize: { height: 22 * 5 } },
+      });
+    });
+
+    const fiveLines = StyleSheet.flatten(view.getByTestId('composer-input').props.style);
+    expect(fiveLines.height).toBe(22 * 5 + 24);
+    expect(view.getByTestId('composer-input').props.scrollEnabled).toBe(true);
+
+    await act(async () => {
+      fireEvent(view.getByTestId('composer-input'), 'contentSizeChange', {
+        nativeEvent: { contentSize: { height: 22 * 6 } },
+      });
+    });
+
+    const sixLines = StyleSheet.flatten(view.getByTestId('composer-input').props.style);
+    expect(sixLines.height).toBe(22 * 5 + 24);
   });
 });

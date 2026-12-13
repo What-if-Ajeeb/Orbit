@@ -1518,6 +1518,7 @@ describe('AgentChatView', () => {
     await act(async () => {
       fireEvent.changeText(view.getByLabelText('Message'), 'Another turn');
     });
+    expect(view.queryByLabelText(/Suggested follow-up:/)).toBeNull();
     await act(async () => {
       fireEvent.press(view.getByLabelText('Send message'));
     });
@@ -1594,7 +1595,7 @@ describe('AgentChatView', () => {
     listenerSpy.mockRestore();
   });
 
-  it('drops the bottom reserve while the keyboard is visible', async () => {
+  it('keeps an 8dp gap above the keyboard', async () => {
     mockTabletLayout.layout.keyboardVisible = true;
 
     const view = await render(<AgentChatView agent={AGENT} />);
@@ -1603,7 +1604,7 @@ describe('AgentChatView', () => {
     expect(view.queryByText(/Images and text documents stay on this device/)).toBeNull();
     const composerWrap = view.getByTestId('chat-composer-wrap');
     expect(composerWrap?.props.style).toEqual(
-      expect.arrayContaining([expect.objectContaining({ paddingBottom: 0 })])
+      expect.arrayContaining([expect.objectContaining({ paddingBottom: 8 })])
     );
   });
 
@@ -1631,7 +1632,7 @@ describe('AgentChatView', () => {
       fireEvent(input, 'contentSizeChange', { nativeEvent: { contentSize: { height: 40 } } });
     });
     expect(input.props.style).toEqual(
-      expect.arrayContaining([expect.objectContaining({ height: 60, maxHeight: 122 })])
+      expect.arrayContaining([expect.objectContaining({ height: 64, maxHeight: 134 })])
     );
     expect(input.props.scrollEnabled).toBe(false);
 
@@ -1639,7 +1640,7 @@ describe('AgentChatView', () => {
       fireEvent(input, 'contentSizeChange', { nativeEvent: { contentSize: { height: 240 } } });
     });
     expect(input.props.style).toEqual(
-      expect.arrayContaining([expect.objectContaining({ height: 122, maxHeight: 122 })])
+      expect.arrayContaining([expect.objectContaining({ height: 134, maxHeight: 134 })])
     );
     expect(input.props.scrollEnabled).toBe(true);
   });
@@ -1658,7 +1659,7 @@ describe('AgentChatView', () => {
       expect.arrayContaining([expect.objectContaining({ paddingHorizontal: 16 })])
     );
     expect(view.getByLabelText('Message').props.style).toEqual(
-      expect.arrayContaining([expect.objectContaining({ maxHeight: 78 })])
+      expect.arrayContaining([expect.objectContaining({ maxHeight: 90 })])
     );
   });
 
