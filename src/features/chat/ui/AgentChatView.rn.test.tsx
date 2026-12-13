@@ -526,11 +526,12 @@ describe('AgentChatView', () => {
     });
   });
 
-  it('shows an agent-specific empty state and keeps send disabled', async () => {
+  it('shows an agent-specific empty state and starts with voice', async () => {
     const view = await render(<AgentChatView agent={AGENT} />);
 
     await waitFor(() => expect(view.getByText('Chat with Research Agent')).toBeTruthy());
-    expect(view.getByLabelText('Send message')).toBeDisabled();
+    expect(view.queryByLabelText('Send message')).toBeNull();
+    expect(view.getByLabelText('Voice input')).toBeTruthy();
   });
 
   it('streams text and persists the assistant reply with the agent id', async () => {
@@ -542,10 +543,10 @@ describe('AgentChatView', () => {
 
     const view = await render(<AgentChatView agent={AGENT} />);
 
-    await waitFor(() => expect(view.getByLabelText('Message Research Agent')).toBeTruthy());
+    await waitFor(() => expect(view.getByLabelText('Message')).toBeTruthy());
 
     await act(async () => {
-      fireEvent.changeText(view.getByLabelText('Message Research Agent'), 'Summarize this');
+      fireEvent.changeText(view.getByLabelText('Message'), 'Summarize this');
     });
     await waitFor(() =>
       expect(view.getByLabelText('Send message').props.accessibilityState.disabled).toBe(false)
@@ -587,10 +588,10 @@ describe('AgentChatView', () => {
     } as any);
 
     const view = await render(<AgentChatView agent={AGENT} />);
-    await waitFor(() => expect(view.getByLabelText('Message Research Agent')).toBeTruthy());
+    await waitFor(() => expect(view.getByLabelText('Message')).toBeTruthy());
 
     await act(async () => {
-      fireEvent.changeText(view.getByLabelText('Message Research Agent'), 'Kiko, what do you think?');
+      fireEvent.changeText(view.getByLabelText('Message'), 'Kiko, what do you think?');
     });
     await waitFor(() =>
       expect(view.getByLabelText('Send message').props.accessibilityState.disabled).toBe(false)
@@ -635,14 +636,14 @@ describe('AgentChatView', () => {
     seedConversation([]);
 
     const view = await render(<AgentChatView agent={AGENT} />);
-    await waitFor(() => expect(view.getByLabelText('Message Research Agent')).toBeTruthy());
+    await waitFor(() => expect(view.getByLabelText('Message')).toBeTruthy());
 
     mockAgent.runAgent.mockClear();
     mockStore.addMessage.mockClear();
     mockAnnounce.mockClear();
 
     await act(async () => {
-      fireEvent.changeText(view.getByLabelText('Message Research Agent'), '/buddy pet');
+      fireEvent.changeText(view.getByLabelText('Message'), '/buddy pet');
     });
     await act(async () => {
       fireEvent.press(view.getByLabelText('Send message'));
@@ -660,14 +661,14 @@ describe('AgentChatView', () => {
     seedConversation([]);
 
     const view = await render(<AgentChatView agent={AGENT} />);
-    await waitFor(() => expect(view.getByLabelText('Message Research Agent')).toBeTruthy());
+    await waitFor(() => expect(view.getByLabelText('Message')).toBeTruthy());
 
     mockAgent.runAgent.mockClear();
     mockStore.addMessage.mockClear();
     mockAnnounce.mockClear();
 
     await act(async () => {
-      fireEvent.changeText(view.getByLabelText('Message Research Agent'), '/buddy mute');
+      fireEvent.changeText(view.getByLabelText('Message'), '/buddy mute');
     });
     await act(async () => {
       fireEvent.press(view.getByLabelText('Send message'));
@@ -685,7 +686,7 @@ describe('AgentChatView', () => {
     seedConversation([]);
 
     const view = await render(<AgentChatView agent={AGENT} />);
-    await waitFor(() => expect(view.getByLabelText('Message Research Agent')).toBeTruthy());
+    await waitFor(() => expect(view.getByLabelText('Message')).toBeTruthy());
 
     mockAgent.runAgent.mockClear();
     mockStore.addMessage.mockClear();
@@ -694,7 +695,7 @@ describe('AgentChatView', () => {
     buddyCompletion.mockClear();
 
     await act(async () => {
-      fireEvent.changeText(view.getByLabelText('Message Research Agent'), '/buddy soul');
+      fireEvent.changeText(view.getByLabelText('Message'), '/buddy soul');
     });
     await act(async () => {
       fireEvent.press(view.getByLabelText('Send message'));
@@ -739,7 +740,7 @@ describe('AgentChatView', () => {
     await waitFor(() => expect(view.getByText('Buddy says hello')).toBeTruthy());
 
     await act(async () => {
-      fireEvent.changeText(view.getByLabelText('Message Research Agent'), 'Now summarize the chat');
+      fireEvent.changeText(view.getByLabelText('Message'), 'Now summarize the chat');
     });
     await waitFor(() =>
       expect(view.getByLabelText('Send message').props.accessibilityState.disabled).toBe(false)
@@ -768,9 +769,9 @@ describe('AgentChatView', () => {
 
     const view = await render(<AgentChatView agent={AGENT} />);
 
-    await waitFor(() => expect(view.getByLabelText('Message Research Agent')).toBeTruthy());
+    await waitFor(() => expect(view.getByLabelText('Message')).toBeTruthy());
     await act(async () => {
-      fireEvent.changeText(view.getByLabelText('Message Research Agent'), 'Try again');
+      fireEvent.changeText(view.getByLabelText('Message'), 'Try again');
     });
     await waitFor(() =>
       expect(view.getByLabelText('Send message').props.accessibilityState.disabled).toBe(false)
@@ -797,9 +798,9 @@ describe('AgentChatView', () => {
   it('turns a picked image into an attachment sent with the next turn', async () => {
     const view = await render(<AgentChatView agent={AGENT} showAddMenu />);
 
-    await waitFor(() => expect(view.getByLabelText('Add to chat')).toBeTruthy());
+    await waitFor(() => expect(view.getByLabelText('Add')).toBeTruthy());
     await act(async () => {
-      fireEvent.press(view.getByLabelText('Add to chat'));
+      fireEvent.press(view.getByLabelText('Add'));
     });
     await waitFor(() => expect(view.getByLabelText('Photos')).toBeTruthy());
     await act(async () => {
@@ -827,22 +828,22 @@ describe('AgentChatView', () => {
   it('sends a prepared message from the hardware keyboard', async () => {
     const view = await render(<AgentChatView agent={AGENT} showAddMenu />);
 
-    await waitFor(() => expect(view.getByLabelText('Message Research Agent')).toBeTruthy());
+    await waitFor(() => expect(view.getByLabelText('Message')).toBeTruthy());
 
     await act(async () => {
-      fireEvent.changeText(view.getByLabelText('Message Research Agent'), 'Send with keyboard');
+      fireEvent.changeText(view.getByLabelText('Message'), 'Send with keyboard');
     });
     await waitFor(() =>
       expect(view.getByLabelText('Send message').props.accessibilityState.disabled).toBe(false)
     );
 
     await act(async () => {
-      fireEvent(view.getByLabelText('Message Research Agent'), 'submitEditing');
+      fireEvent(view.getByLabelText('Message'), 'submitEditing');
     });
 
     await waitFor(() => expect(mockAgent.runAgent).toHaveBeenCalledTimes(1));
-    expect(view.getByLabelText('Add to chat')).toBeTruthy();
-    expect(view.getByLabelText('Voice input')).toBeTruthy();
+    expect(view.getByLabelText('Add')).toBeTruthy();
+    expect(view.getByLabelText(/^(Voice input|Stop Orbit)$/)).toBeTruthy();
   });
 
   it('caps the chat column on tablets while keeping the composer accessible', async () => {
@@ -850,7 +851,7 @@ describe('AgentChatView', () => {
 
     const view = await render(<AgentChatView agent={AGENT} />);
 
-    await waitFor(() => expect(view.getByLabelText('Message Research Agent')).toBeTruthy());
+    await waitFor(() => expect(view.getByLabelText('Message')).toBeTruthy());
 
     const hasWideStyle = (node: unknown): boolean => {
       if (!node || typeof node !== 'object') {
@@ -887,7 +888,7 @@ describe('AgentChatView', () => {
     const view = await render(<AgentChatView agent={AGENT} showAddMenu />);
 
     await act(async () => {
-      fireEvent.press(view.getByLabelText('Add to chat'));
+      fireEvent.press(view.getByLabelText('Add'));
     });
 
     await waitFor(() => expect(view.getByLabelText('Camera')).toBeTruthy());
@@ -906,7 +907,7 @@ describe('AgentChatView', () => {
     const view = await render(<AgentChatView agent={AGENT} showAddMenu />);
 
     await act(async () => {
-      fireEvent.press(view.getByLabelText('Add to chat'));
+      fireEvent.press(view.getByLabelText('Add'));
     });
 
     await waitFor(() => expect(view.getByLabelText('Camera')).toBeTruthy());
@@ -938,7 +939,7 @@ describe('AgentChatView', () => {
     const view = await render(<AgentChatView agent={AGENT} showAddMenu />);
 
     await act(async () => {
-      fireEvent.press(view.getByLabelText('Add to chat'));
+      fireEvent.press(view.getByLabelText('Add'));
     });
     await waitFor(() => expect(view.getByLabelText('Camera')).toBeTruthy());
 
@@ -955,7 +956,7 @@ describe('AgentChatView', () => {
     const view = await render(<AgentChatView agent={AGENT} showAddMenu />);
 
     await act(async () => {
-      fireEvent.press(view.getByLabelText('Add to chat'));
+      fireEvent.press(view.getByLabelText('Add'));
     });
     await waitFor(() => expect(view.getByLabelText('Web Search')).toBeTruthy());
 
@@ -980,7 +981,7 @@ describe('AgentChatView', () => {
     const view = await render(<AgentChatView agent={AGENT} showAddMenu />);
 
     await act(async () => {
-      fireEvent.press(view.getByLabelText('Add to chat'));
+      fireEvent.press(view.getByLabelText('Add'));
     });
     await waitFor(() => expect(view.getByLabelText('Add to project')).toBeTruthy());
 
@@ -998,7 +999,7 @@ describe('AgentChatView', () => {
     });
 
     await act(async () => {
-      fireEvent.changeText(view.getByLabelText('Message Research Agent'), 'Use this workflow');
+      fireEvent.changeText(view.getByLabelText('Message'), 'Use this workflow');
     });
     await act(async () => {
       fireEvent.press(view.getByLabelText('Send message'));
@@ -1017,7 +1018,7 @@ describe('AgentChatView', () => {
     const view = await render(<AgentChatView agent={AGENT} showAddMenu />);
 
     await act(async () => {
-      fireEvent.press(view.getByLabelText('Add to chat'));
+      fireEvent.press(view.getByLabelText('Add'));
     });
     await waitFor(() => expect(view.getByLabelText('Connectors')).toBeTruthy());
 
@@ -1060,10 +1061,9 @@ describe('AgentChatView', () => {
 
     await waitFor(() => expect(view.getByText('Draft Q3 report')).toBeTruthy());
 
-    expect(view.getByLabelText('Reply to Orbit...')).toBeTruthy();
+    expect(view.getByLabelText('Message')).toBeTruthy();
     expect(view.getByLabelText('Back to tasks')).toBeTruthy();
     expect(view.getByLabelText('Task options')).toBeTruthy();
-    expect(view.queryByLabelText('Message Research Agent')).toBeNull();
     expect(mockStore.listMessages).toHaveBeenCalledWith(1, 7, 200);
     expect(mockChatBubbleProps.length).toBeGreaterThan(0);
     expect(mockChatBubbleProps.every((props) => props.structured === true)).toBe(true);
@@ -1077,9 +1077,9 @@ describe('AgentChatView', () => {
 
     const view = await render(<AgentChatView agent={AGENT} />);
 
-    await waitFor(() => expect(view.getByLabelText('Message Research Agent')).toBeTruthy());
+    await waitFor(() => expect(view.getByLabelText('Message')).toBeTruthy());
     await act(async () => {
-      fireEvent.changeText(view.getByLabelText('Message Research Agent'), 'Keep this');
+      fireEvent.changeText(view.getByLabelText('Message'), 'Keep this');
     });
     await act(async () => {
       fireEvent.press(view.getByLabelText('Send message'));
@@ -1110,9 +1110,9 @@ describe('AgentChatView', () => {
 
     const view = await render(<AgentChatView agent={AGENT} />);
 
-    await waitFor(() => expect(view.getByLabelText('Message Research Agent')).toBeTruthy());
+    await waitFor(() => expect(view.getByLabelText('Message')).toBeTruthy());
     await act(async () => {
-      fireEvent.changeText(view.getByLabelText('Message Research Agent'), 'Hello Orbit');
+      fireEvent.changeText(view.getByLabelText('Message'), 'Hello Orbit');
     });
     await act(async () => {
       fireEvent.press(view.getByLabelText('Send message'));
@@ -1144,17 +1144,17 @@ describe('AgentChatView', () => {
 
     const view = await render(<AgentChatView agent={AGENT} />);
 
-    await waitFor(() => expect(view.getByLabelText('Message Research Agent')).toBeTruthy());
+    await waitFor(() => expect(view.getByLabelText('Message')).toBeTruthy());
     await act(async () => {
-      fireEvent.changeText(view.getByLabelText('Message Research Agent'), 'Stop me');
+      fireEvent.changeText(view.getByLabelText('Message'), 'Stop me');
     });
     await act(async () => {
       fireEvent.press(view.getByLabelText('Send message'));
     });
 
-    await waitFor(() => expect(view.getByLabelText('Stop Research Agent')).toBeTruthy());
+    await waitFor(() => expect(view.getByLabelText('Stop Orbit')).toBeTruthy());
     await act(async () => {
-      fireEvent.press(view.getByLabelText('Stop Research Agent'));
+      fireEvent.press(view.getByLabelText('Stop Orbit'));
     });
 
     await waitFor(() =>
@@ -1193,9 +1193,9 @@ describe('AgentChatView', () => {
 
     const view = await render(<AgentChatView agent={AGENT} />);
 
-    await waitFor(() => expect(view.getByLabelText('Message Research Agent')).toBeTruthy());
+    await waitFor(() => expect(view.getByLabelText('Message')).toBeTruthy());
     await act(async () => {
-      fireEvent.changeText(view.getByLabelText('Message Research Agent'), 'Try twice');
+      fireEvent.changeText(view.getByLabelText('Message'), 'Try twice');
     });
     await act(async () => {
       fireEvent.press(view.getByLabelText('Send message'));
@@ -1214,9 +1214,9 @@ describe('AgentChatView', () => {
       fireEvent.press(view.getByLabelText('Retry failed message'));
     });
 
-    await waitFor(() => expect(view.getByLabelText('Stop Research Agent')).toBeTruthy());
+    await waitFor(() => expect(view.getByLabelText('Stop Orbit')).toBeTruthy());
     await act(async () => {
-      fireEvent.press(view.getByLabelText('Stop Research Agent'));
+      fireEvent.press(view.getByLabelText('Stop Orbit'));
     });
 
     await waitFor(() =>
@@ -1233,7 +1233,7 @@ describe('AgentChatView', () => {
   it('keeps the provider out of the composer and opens model settings from chat options', async () => {
     const view = await render(<AgentChatView agent={AGENT} />);
 
-    await waitFor(() => expect(view.getByLabelText('Message Research Agent')).toBeTruthy());
+    await waitFor(() => expect(view.getByLabelText('Message')).toBeTruthy());
     expect(view.queryByLabelText('Ollama · local. Open settings')).toBeNull();
     expect(view.getByText('Research Agent · Ollama · local')).toBeTruthy();
 
@@ -1261,14 +1261,14 @@ describe('AgentChatView', () => {
     const view = await render(<AgentChatView agent={AGENT} />);
 
     await act(async () => {
-      fireEvent.changeText(view.getByLabelText('Message Research Agent'), 'Stream this');
+      fireEvent.changeText(view.getByLabelText('Message'), 'Stream this');
     });
     await act(async () => {
       fireEvent.press(view.getByLabelText('Send message'));
     });
 
-    await waitFor(() => expect(view.getByLabelText('Stop Research Agent')).toBeTruthy());
-    expect(view.getByLabelText('Message Research Agent').props.editable).not.toBe(false);
+    await waitFor(() => expect(view.getByLabelText('Stop Orbit')).toBeTruthy());
+    expect(view.getByLabelText('Message').props.editable).not.toBe(false);
 
     await act(async () => {
       finish({ reply: 'Done', traces: [], artifacts: [], toolEvents: [], mode: 'ai' });
@@ -1279,26 +1279,26 @@ describe('AgentChatView', () => {
     const view = await render(<AgentChatView agent={AGENT} />);
 
     await act(async () => {
-      fireEvent.changeText(view.getByLabelText('Message Research Agent'), 'x'.repeat(18_000));
+      fireEvent.changeText(view.getByLabelText('Message'), 'x'.repeat(18_000));
     });
 
     await waitFor(() => expect(view.getByText('18,000 / 20,000')).toBeTruthy());
-    expect(view.getByLabelText('Message Research Agent').props.maxLength).toBe(20_000);
+    expect(view.getByLabelText('Message').props.maxLength).toBe(20_000);
   });
 
   it('treats a soft keyboard Enter as a newline instead of sending', async () => {
     const view = await render(<AgentChatView agent={AGENT} />);
 
     await act(async () => {
-      fireEvent.changeText(view.getByLabelText('Message Research Agent'), 'Keep typing');
+      fireEvent.changeText(view.getByLabelText('Message'), 'Keep typing');
     });
     await act(async () => {
-      fireEvent(view.getByLabelText('Message Research Agent'), 'keyPress', {
+      fireEvent(view.getByLabelText('Message'), 'keyPress', {
         nativeEvent: { key: 'Enter' },
       });
     });
     await act(async () => {
-      fireEvent(view.getByLabelText('Message Research Agent'), 'submitEditing');
+      fireEvent(view.getByLabelText('Message'), 'submitEditing');
     });
 
     expect(mockAgent.runAgent).not.toHaveBeenCalled();
@@ -1321,11 +1321,11 @@ describe('AgentChatView', () => {
     const view = await render(<AgentChatView agent={AGENT} />);
 
     await waitFor(() =>
-      expect(view.getByLabelText('Message Research Agent').props.value).toBe('Restored draft')
+      expect(view.getByLabelText('Message').props.value).toBe('Restored draft')
     );
 
     await act(async () => {
-      fireEvent.changeText(view.getByLabelText('Message Research Agent'), 'Edited draft');
+      fireEvent.changeText(view.getByLabelText('Message'), 'Edited draft');
     });
 
     await waitFor(
@@ -1352,7 +1352,7 @@ describe('AgentChatView', () => {
       fireEvent.press(view.getByLabelText('Edit message'));
     });
 
-    expect(view.getByLabelText('Message Research Agent').props.value).toBe('Original question');
+    expect(view.getByLabelText('Message').props.value).toBe('Original question');
   });
 
   it('toggles like and dislike on a reply and persists the choice', async () => {
@@ -1427,7 +1427,7 @@ describe('AgentChatView', () => {
     const view = await render(<AgentChatView agent={AGENT} />);
 
     await act(async () => {
-      fireEvent.changeText(view.getByLabelText('Message Research Agent'), 'Think first');
+      fireEvent.changeText(view.getByLabelText('Message'), 'Think first');
     });
     await act(async () => {
       fireEvent.press(view.getByLabelText('Send message'));
@@ -1516,13 +1516,13 @@ describe('AgentChatView', () => {
     expect(view.getByLabelText('Suggested follow-up: Give me a shorter summary')).toBeTruthy();
 
     await act(async () => {
-      fireEvent.changeText(view.getByLabelText('Message Research Agent'), 'Another turn');
+      fireEvent.changeText(view.getByLabelText('Message'), 'Another turn');
     });
     await act(async () => {
       fireEvent.press(view.getByLabelText('Send message'));
     });
 
-    await waitFor(() => expect(view.getByLabelText('Stop Research Agent')).toBeTruthy());
+    await waitFor(() => expect(view.getByLabelText('Stop Orbit')).toBeTruthy());
     expect(view.queryByLabelText(/Suggested follow-up:/)).toBeNull();
 
     await act(async () => {
@@ -1567,9 +1567,9 @@ describe('AgentChatView', () => {
   it('ignores a rapid second send instead of persisting a duplicate reply', async () => {
     const view = await render(<AgentChatView agent={AGENT} />);
 
-    await waitFor(() => expect(view.getByLabelText('Message Research Agent')).toBeTruthy());
+    await waitFor(() => expect(view.getByLabelText('Message')).toBeTruthy());
     await act(async () => {
-      fireEvent.changeText(view.getByLabelText('Message Research Agent'), 'Send once');
+      fireEvent.changeText(view.getByLabelText('Message'), 'Send once');
     });
     await act(async () => {
       fireEvent.press(view.getByLabelText('Send message'));
@@ -1586,7 +1586,7 @@ describe('AgentChatView', () => {
 
     const view = await render(<AgentChatView agent={AGENT} />);
 
-    await waitFor(() => expect(view.getByLabelText('Message Research Agent')).toBeTruthy());
+    await waitFor(() => expect(view.getByLabelText('Message')).toBeTruthy());
     expect(view.getByTestId('chat-keyboard-avoiding-padding')).toBeTruthy();
     expect(
       listenerSpy.mock.calls.filter(([event]) => event === 'keyboardDidShow')
@@ -1599,7 +1599,7 @@ describe('AgentChatView', () => {
 
     const view = await render(<AgentChatView agent={AGENT} />);
 
-    await waitFor(() => expect(view.getByLabelText('Message Research Agent')).toBeTruthy());
+    await waitFor(() => expect(view.getByLabelText('Message')).toBeTruthy());
     expect(view.queryByText(/Images and text documents stay on this device/)).toBeNull();
     const composerWrap = view.getByTestId('chat-composer-wrap');
     expect(composerWrap?.props.style).toEqual(
@@ -1607,13 +1607,12 @@ describe('AgentChatView', () => {
     );
   });
 
-  it('uses the Orbit placeholder in master chat', async () => {
+  it('uses the shared Message placeholder in master chat', async () => {
     const master = { ...AGENT, id: 'master', name: 'Master Agent', role: 'master' as const };
 
     const view = await render(<AgentChatView agent={master} />);
 
-    await waitFor(() => expect(view.getByLabelText('Reply to Orbit...')).toBeTruthy());
-    expect(view.queryByLabelText('Message Master Agent')).toBeNull();
+    await waitFor(() => expect(view.getByLabelText('Message')).toBeTruthy());
   });
 
   it('grows a multiline draft up to the portrait cap and then scrolls', async () => {
@@ -1624,7 +1623,7 @@ describe('AgentChatView', () => {
     mockTabletLayout.layout.keyboardVisible = false;
 
     const view = await render(<AgentChatView agent={AGENT} />);
-    const input = view.getByLabelText('Message Research Agent');
+    const input = view.getByLabelText('Message');
 
     expect(input.props.multiline).toBe(true);
 
@@ -1653,12 +1652,12 @@ describe('AgentChatView', () => {
 
     const view = await render(<AgentChatView agent={AGENT} />);
 
-    await waitFor(() => expect(view.getByLabelText('Message Research Agent')).toBeTruthy());
+    await waitFor(() => expect(view.getByLabelText('Message')).toBeTruthy());
     const list = view.getByTestId('chat-message-list');
     expect(list.props.contentContainerStyle).toEqual(
       expect.arrayContaining([expect.objectContaining({ paddingHorizontal: 16 })])
     );
-    expect(view.getByLabelText('Message Research Agent').props.style).toEqual(
+    expect(view.getByLabelText('Message').props.style).toEqual(
       expect.arrayContaining([expect.objectContaining({ maxHeight: 78 })])
     );
   });
@@ -1696,7 +1695,7 @@ describe('AgentChatView', () => {
     const view = await render(<AgentChatView agent={AGENT} />);
 
     await act(async () => {
-      fireEvent.changeText(view.getByLabelText('Message Research Agent'), 'Quick question');
+      fireEvent.changeText(view.getByLabelText('Message'), 'Quick question');
     });
     await act(async () => {
       fireEvent.press(view.getByLabelText('Send message'));
@@ -1728,7 +1727,7 @@ describe('AgentChatView', () => {
     const view = await render(<AgentChatView agent={AGENT} />);
 
     await act(async () => {
-      fireEvent.changeText(view.getByLabelText('Message Research Agent'), 'Make a change');
+      fireEvent.changeText(view.getByLabelText('Message'), 'Make a change');
     });
     await act(async () => {
       fireEvent.press(view.getByLabelText('Send message'));

@@ -2016,10 +2016,7 @@ mainChannelIndex:
             onStop={() => {
               void stopCurrentAgent();
             }}
-            agentName={agent.name}
-            placeholder={
-              isTaskDetail || agent.id === 'master' ? 'Reply to Orbit...' : `Message ${agent.name}`
-            }
+            placeholder="Message"
             attachments={attachments}
             onRemoveAttachment={(id) =>
               setAttachments((current) => current.filter((item) => item.id !== id))
