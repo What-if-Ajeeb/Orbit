@@ -28,7 +28,7 @@ import {
 import type { AgentActionRecord, AgentActionStatus } from '@/engine/agent-actions/types';
 import { radius, spacing } from '@/shared/theme/theme';
 
-import { ApprovalCardNote } from './ApprovalCardNote';
+import { ApprovalCardFrame, ApprovalError } from './ApprovalCardFrame';
 import { EmailCard } from '@/features/chat/ui/actions/EmailCard';
 import { MeetingCard } from '@/features/chat/ui/actions/MeetingCard';
 
@@ -68,21 +68,6 @@ function toneColor(colors: AppTheme['colors'], tone: Tone): string {
       return colors.accent;
     default:
       return colors.textMuted;
-  }
-}
-
-function toneBackground(colors: AppTheme['colors'], tone: Tone): string {
-  switch (tone) {
-    case 'success':
-      return colors.successSoft;
-    case 'warning':
-      return colors.warningSoft;
-    case 'danger':
-      return colors.dangerSoft;
-    case 'accent':
-      return colors.accentSoft;
-    default:
-      return colors.surfaceAlt;
   }
 }
 
@@ -236,17 +221,13 @@ export function AgentActionCard({ actionId }: Props) {
   const payloadText = JSON.stringify(action.payload, null, 2);
 
   return (
-    <View style={styles.card} accessibilityRole="group" accessibilityLabel={`Agent action: ${action.title}`}>
-      <View style={styles.header}>
-        <View style={[styles.icon, { backgroundColor: toneBackground(colors, meta.tone) }]}>
-          <Ionicons name={meta.icon} size={17} color={iconColor} />
-        </View>
-        <View style={styles.headerCopy}>
-          <Text style={styles.title} numberOfLines={2}>
-            {action.title}
-          </Text>
-          <Text style={[styles.status, { color: iconColor }]}>{meta.label}</Text>
-        </View>
+    <>
+    <ApprovalCardFrame
+      accessibilityLabel={`Agent action: ${action.title}`}
+      typeLabel={action.kind}
+      typeIcon={meta.icon}
+      title={action.title}
+      headerActions={
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={expanded ? 'Collapse action details' : 'Expand action details'}
@@ -260,20 +241,16 @@ export function AgentActionCard({ actionId }: Props) {
             color={colors.textFaint}
           />
         </Pressable>
-      </View>
-
-      <View style={styles.targetRow}>
-        <Ionicons name="locate-outline" size={14} color={colors.textMuted} />
-        <Text style={styles.target} numberOfLines={2}>
-          {action.target || 'No external target'}
-        </Text>
-      </View>
-
-      {action.lines.map((line, index) => (
-        <Text key={`${line}-${index}`} style={styles.detailLine} numberOfLines={2}>
-          {line}
-        </Text>
-      ))}
+      }
+      rows={action.lines.map((line) => {
+        const split = line.indexOf(':');
+        return split > 0
+          ? { label: line.slice(0, split), value: line.slice(split + 1).trim() }
+          : { label: 'Detail', value: line };
+      })}
+      effectLine={action.target ? `Affects ${action.target}` : undefined}
+    >
+      <Text style={[styles.status, { color: iconColor }]}>{meta.label}</Text>
 
       {expanded ? (
         <View style={styles.expanded}>
@@ -307,13 +284,6 @@ export function AgentActionCard({ actionId }: Props) {
         </View>
       ) : null}
 
-      {action.error ? (
-        <View style={styles.errorBox}>
-          <Ionicons name="alert-circle-outline" size={14} color={colors.danger} />
-          <Text style={styles.errorText}>{action.error}</Text>
-        </View>
-      ) : null}
-
       {action.result ? (
         <View style={styles.resultBox}>
           <Ionicons name="terminal-outline" size={14} color={colors.success} />
@@ -323,11 +293,12 @@ export function AgentActionCard({ actionId }: Props) {
         </View>
       ) : null}
 
-      {error ? (
-        <View style={styles.errorBox}>
-          <Ionicons name="warning-outline" size={14} color={colors.danger} />
-          <Text style={styles.errorText}>{error}</Text>
-        </View>
+      {error || action.error ? (
+        <ApprovalError
+          message={error || action.error || ''}
+          canRetry={false}
+          checkWhere="the action details"
+        />
       ) : null}
 
       <View style={styles.actions}>
@@ -425,6 +396,7 @@ export function AgentActionCard({ actionId }: Props) {
           </Pressable>
         ) : null}
       </View>
+    </ApprovalCardFrame>
 
       <Modal visible={editorVisible} animationType="slide" transparent onRequestClose={() => setEditorVisible(false)}>
         <View style={styles.modalBackdrop}>
@@ -463,8 +435,7 @@ export function AgentActionCard({ actionId }: Props) {
           </View>
         </View>
       </Modal>
-      <ApprovalCardNote />
-    </View>
+    </>
   );
 }
 
