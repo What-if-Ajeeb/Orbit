@@ -10,7 +10,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  View,
 } from 'react-native';
 
 import { ChannelActionsSheet , ChannelEditorSheet , ChannelGlyph , ChannelPluginSheet , useChannelPlugins , useChannels } from '@/features/channels';
@@ -117,7 +116,7 @@ export function ChatChannelsBar({ activeChannelId = null }: ChatChannelsBarProps
     archiveChannel,
     moveChannel,
   } = useChannels();
-  const { scope, setScope, options } = useScope();
+  const { scope, setScope } = useScope();
   const plugins = useChannelPlugins();
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [actionsChannelId, setActionsChannelId] = useState<string | null>(null);
@@ -140,17 +139,6 @@ export function ChatChannelsBar({ activeChannelId = null }: ChatChannelsBarProps
     ? channels.findIndex((channel) => channel.id === actionsChannel.id)
     : -1;
   const handledScope = useRef<string | null>(null);
-  const activeChannel =
-    activeChannelId !== null
-      ? channels.find((channel) => channel.id === activeChannelId) ?? null
-      : null;
-  const activeSetName =
-    activeChannel?.setId != null
-      ? options.find(
-          (option) => option.kind === 'set' && option.id === activeChannel.setId
-        )?.label ?? null
-      : null;
-
   // Scope is app-wide, so opening Chats lands on the thread it points at. The
   // handled key stops a second jump when a channel route echoes the selection
   // back into scope, and navigate (never push) keeps the stack flat.
@@ -271,14 +259,6 @@ export function ChatChannelsBar({ activeChannelId = null }: ChatChannelsBarProps
 
   return (
     <Animated.View style={[styles.root, entrance]}>
-      {activeSetName ? (
-        <View style={styles.setRow}>
-          <Ionicons name="albums-outline" size={12} color={colors.textFaint} />
-          <Text numberOfLines={1} style={styles.setLabel}>
-            {activeSetName}
-          </Text>
-        </View>
-      ) : null}
       <ScrollView
         ref={scrollRef}
         horizontal

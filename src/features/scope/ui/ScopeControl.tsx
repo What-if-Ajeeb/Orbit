@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { View, type StyleProp, type ViewStyle } from 'react-native';
 
-import { useChannels } from '@/features/channels';
 import { useScope } from '@/features/navigation';
 
 import { ScopePill } from './ScopePill';
@@ -17,28 +16,13 @@ type ScopeControlProps = {
  */
 export function ScopeControl({ style }: ScopeControlProps) {
   const { scope, setScope, label, options, notice } = useScope();
-  const { channels } = useChannels();
   const [pickerOpen, setPickerOpen] = useState(false);
-
-  const channel =
-    scope.kind === 'channel'
-      ? channels.find((entry) => entry.id === scope.channelId) ?? null
-      : null;
-  const setName =
-    channel?.setId != null
-      ? options.find((option) => option.kind === 'set' && option.id === channel.setId)
-          ?.label ?? null
-      : null;
-  const pillLabel =
-    scope.kind === 'channel'
-      ? setName
-        ? `# ${label} · ${setName}`
-        : `# ${label}`
-      : label;
+  const kind = scope.kind === 'channel' ? 'channel' : 'everything';
+  const pillLabel = kind === 'channel' ? `# ${label}` : label;
 
   return (
     <View style={style}>
-      <ScopePill kind={scope.kind} label={pillLabel} onPress={() => setPickerOpen(true)} />
+      <ScopePill kind={kind} label={pillLabel} onPress={() => setPickerOpen(true)} />
       <ScopeSheet
         visible={pickerOpen}
         onClose={() => setPickerOpen(false)}

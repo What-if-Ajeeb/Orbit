@@ -18,10 +18,6 @@ type ScopeSheetProps = {
 };
 
 function optionScope(option: ScopeOption): Scope {
-  if (option.kind === 'set') {
-    return { kind: 'set', setId: option.id };
-  }
-
   if (option.kind === 'channel') {
     return { kind: 'channel', channelId: option.id };
   }
@@ -34,18 +30,10 @@ function isSelected(scope: Scope, option: ScopeOption): boolean {
     return scope.kind === 'everything';
   }
 
-  if (option.kind === 'set') {
-    return scope.kind === 'set' && scope.setId === option.id;
-  }
-
   return scope.kind === 'channel' && scope.channelId === option.id;
 }
 
 function optionIcon(option: ScopeOption): keyof typeof Ionicons.glyphMap {
-  if (option.kind === 'set') {
-    return 'albums-outline';
-  }
-
   if (option.kind === 'channel') {
     return 'chatbubbles-outline';
   }
@@ -54,15 +42,11 @@ function optionIcon(option: ScopeOption): keyof typeof Ionicons.glyphMap {
 }
 
 function optionDetail(option: ScopeOption): string {
-  if (option.kind === 'set') {
-    return 'Set';
-  }
-
   if (option.kind === 'channel') {
     return 'Channel';
   }
 
-  return 'All sets and channels';
+  return 'All channels';
 }
 
 function ScopeRow({
@@ -145,9 +129,8 @@ function Section({
 }
 
 /**
- * Bottom sheet for the app-wide Sets/Scope choice. Options are grouped in the
- * order the provider builds them: Everything, sets, then channels. Selecting
- * one closes the sheet through the caller's `onSelect`.
+ * Bottom sheet for the app-wide scope choice. Options are Everything or a
+ * channel; sets stay out of the UI. Selecting one closes through `onSelect`.
  */
 export function ScopeSheet({
   visible,
@@ -162,7 +145,6 @@ export function ScopeSheet({
   const insets = useSafeAreaInsets();
 
   const everything = options.filter((option) => option.kind === 'everything');
-  const sets = options.filter((option) => option.kind === 'set');
   const channels = options.filter((option) => option.kind === 'channel');
 
   return (
@@ -224,11 +206,10 @@ export function ScopeSheet({
             showsVerticalScrollIndicator={false}
           >
             <Section title="Everything" options={everything} scope={scope} onSelect={onSelect} />
-            <Section title="Sets" options={sets} scope={scope} onSelect={onSelect} />
             <Section title="Channels" options={channels} scope={scope} onSelect={onSelect} />
-            {sets.length === 0 && channels.length === 0 ? (
+            {channels.length === 0 ? (
               <AppText tone="faint" variant="caption" style={styles.empty}>
-                No sets or channels yet. They appear here once you create them.
+                No channels yet. They appear here once you create them.
               </AppText>
             ) : null}
           </ScrollView>

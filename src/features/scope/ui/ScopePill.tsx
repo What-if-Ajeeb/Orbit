@@ -13,20 +13,19 @@ import { radius, spacing } from '@/shared/theme/theme';
 type ScopePillProps = {
   /** Human label of the current scope, already formatted for display. */
   label: string;
-  kind?: 'everything' | 'set' | 'channel';
+  kind?: 'everything' | 'channel';
   onPress: () => void;
   style?: StyleProp<ViewStyle>;
 };
 
 const KIND_ICONS = {
   everything: 'globe-outline',
-  set: 'albums-outline',
   channel: 'chatbubbles-outline',
 } as const;
 
 /**
- * The current Sets/Scope selection as one compact pill. It is the only visible
- * state; the chevron and the accessibility label both say it opens a picker.
+ * The current scope as one compact pill. It is the only visible state; the
+ * chevron and the accessibility label both say it opens a picker.
  */
 export function ScopePill({ label, kind = 'everything', onPress, style }: ScopePillProps) {
   const { colors } = useAppTheme();

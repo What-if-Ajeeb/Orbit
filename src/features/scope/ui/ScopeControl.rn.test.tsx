@@ -11,22 +11,16 @@ import { ScopeControl } from './ScopeControl';
 
 let mockScope: Scope = { kind: 'everything' };
 let mockNotice: string | null = null;
-let mockChannels: { id: string; setId: string | null }[] = [];
 const mockSetScope = jest.fn((next: Scope) => {
   mockScope = next;
 });
 
 const OPTIONS: ScopeOption[] = [
   { id: 'everything', label: 'Everything', kind: 'everything' },
-  { id: 'set_marketing', label: 'Marketing', kind: 'set' },
   { id: 'ch_design', label: 'Design', kind: 'channel' },
 ];
 
 function mockScopeLabel(scope: Scope): string {
-  if (scope.kind === 'set') {
-    return OPTIONS.find((option) => option.id === scope.setId)?.label ?? 'Everything';
-  }
-
   if (scope.kind === 'channel') {
     return OPTIONS.find((option) => option.id === scope.channelId)?.label ?? 'Everything';
   }
@@ -44,10 +38,6 @@ jest.mock('@/features/navigation', () => ({
     options: OPTIONS,
     notice: mockNotice,
   }),
-}));
-
-jest.mock('@/features/channels', () => ({
-  useChannels: () => ({ channels: mockChannels }),
 }));
 
 jest.mock('@expo/vector-icons/Ionicons', () => {
@@ -75,7 +65,6 @@ describe('ScopeControl', () => {
   beforeEach(() => {
     mockScope = { kind: 'everything' };
     mockNotice = null;
-    mockChannels = [];
     mockSetScope.mockClear();
   });
 
@@ -88,16 +77,16 @@ describe('ScopeControl', () => {
     await fireEvent.press(view.getByLabelText('Scope: Everything, change'));
 
     expect(view.getByText('Scope')).toBeTruthy();
-    expect(view.getByText('Marketing')).toBeTruthy();
+    expect(view.getByText('# Design')).toBeTruthy();
   });
 
   it('selects a scope through the provider and closes the sheet', async () => {
     const view = await render(<ScopeControl />);
 
     await fireEvent.press(view.getByLabelText('Scope: Everything, change'));
-    await fireEvent.press(view.getByLabelText('Marketing, set'));
+    await fireEvent.press(view.getByLabelText('# Design, channel'));
 
-    expect(mockSetScope).toHaveBeenCalledWith({ kind: 'set', setId: 'set_marketing' });
+    expect(mockSetScope).toHaveBeenCalledWith({ kind: 'channel', channelId: 'ch_design' });
     expect(view.queryByText('Scope')).toBeNull();
   });
 
@@ -112,16 +101,7 @@ describe('ScopeControl', () => {
     ).toBeTruthy();
   });
 
-  it('formats a channel scope as # name with its set', async () => {
-    mockScope = { kind: 'channel', channelId: 'ch_design' };
-    mockChannels = [{ id: 'ch_design', setId: 'set_marketing' }];
-
-    const view = await render(<ScopeControl />);
-
-    expect(view.getByText('# Design · Marketing')).toBeTruthy();
-  });
-
-  it('formats a channel scope without a set as # name', async () => {
+  it('formats a channel scope as # name', async () => {
     mockScope = { kind: 'channel', channelId: 'ch_design' };
 
     const view = await render(<ScopeControl />);

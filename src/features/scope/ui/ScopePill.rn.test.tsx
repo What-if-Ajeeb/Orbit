@@ -39,7 +39,7 @@ jest.mock('@/shared/theme/context', () => {
 describe('ScopePill', () => {
   it('renders the scope label and opens the picker on press', async () => {
     const onPress = jest.fn();
-    const view = await render(<ScopePill label="Marketing" kind="set" onPress={onPress} />);
+    const view = await render(<ScopePill label="Marketing" kind="channel" onPress={onPress} />);
 
     expect(view.getByText('Marketing')).toBeTruthy();
 

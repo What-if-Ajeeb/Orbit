@@ -50,8 +50,6 @@ type ChannelEditorInput = {
   pluginId: string | null;
   ownerAgentId: string | null;
   onlyBoundPluginTools: boolean;
-  /** Grouping set chosen in the editor, or null for ungrouped. */
-  setId: string | null;
 };
 
 type ChannelEditorSheetProps = {
@@ -61,7 +59,6 @@ type ChannelEditorSheetProps = {
   initialName?: string;
   initialPluginId?: string | null;
   initialOwnerAgentId?: string | null;
-  initialSetId?: string | null;
   /** Opens the plugin picker immediately, e.g. from "Change plugin". */
   initialMoreOpen?: boolean;
   onClose: () => void;
@@ -195,47 +192,6 @@ function BindingChoice({
   );
 }
 
-function SetChoice({
-  name,
-  icon,
-  selected,
-  onPress,
-}: {
-  name: string;
-  icon: keyof typeof Ionicons.glyphMap;
-  selected: boolean;
-  onPress: () => void;
-}) {
-  const { colors } = useAppTheme();
-  const styles = useStyles(makeStyles);
-
-  return (
-    <Pressable
-      accessibilityRole="radio"
-      accessibilityLabel={name === 'None' ? 'No set' : `Set ${name}`}
-      accessibilityState={{ selected }}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.setChoice,
-        selected && styles.setChoiceSelected,
-        pressed && styles.pressed,
-      ]}
-    >
-      <Ionicons
-        name={icon}
-        size={14}
-        color={selected ? colors.accent : colors.textMuted}
-      />
-      <Text
-        numberOfLines={1}
-        style={[styles.setChoiceLabel, selected && styles.setChoiceLabelSelected]}
-      >
-        {name}
-      </Text>
-    </Pressable>
-  );
-}
-
 /**
  * Creates or edits a channel. The sheet owns local validation for a fast
  * disabled state; the SQLite store remains the final guard for uniqueness.
@@ -247,7 +203,6 @@ export function ChannelEditorSheet({
   initialName = '',
   initialPluginId = null,
   initialOwnerAgentId = null,
-  initialSetId = null,
   initialMoreOpen = false,
   onClose,
   onSubmit,
@@ -257,7 +212,7 @@ export function ChannelEditorSheet({
   const insets = useSafeAreaInsets();
   const reducedMotion = useReducedMotion();
   const plugins = useChannelPlugins();
-  const { channels, sets = [] } = useChannels();
+  const { channels } = useChannels();
 
   const [name, setName] = useState(
     mode === 'edit' ? channel?.name ?? '' : initialName
@@ -287,9 +242,6 @@ export function ChannelEditorSheet({
   });
   const [onlyBoundPluginTools, setOnlyBoundPluginTools] = useState(
     mode === 'edit' ? channel?.onlyBoundPluginTools === true : false
-  );
-  const [setId, setSetId] = useState<string | null>(
-    mode === 'edit' ? channel?.setId ?? null : initialSetId
   );
   const [iconsOpen, setIconsOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(initialMoreOpen);
@@ -354,7 +306,6 @@ export function ChannelEditorSheet({
         pluginId,
         ownerAgentId: normalizeChannelOwnerAgentId(ownerAgentId),
         onlyBoundPluginTools: pluginId ? onlyBoundPluginTools : false,
-        setId,
       });
       onClose();
     } catch (submitError) {
@@ -580,32 +531,6 @@ export function ChannelEditorSheet({
                   instruction.
                 </Text>
               </View>
-            </View>
-
-            <View>
-              <Text style={styles.fieldLabel}>Set</Text>
-              <View accessibilityRole="radiogroup" style={styles.setList}>
-                <SetChoice
-                  name="None"
-                  icon="remove-circle-outline"
-                  selected={setId === null}
-                  onPress={() => setSetId(null)}
-                />
-                {sets.map((entry) => (
-                  <SetChoice
-                    key={entry.id}
-                    name={entry.name}
-                    icon={entry.icon ?? 'albums-outline'}
-                    selected={setId === entry.id}
-                    onPress={() => setSetId(entry.id)}
-                  />
-                ))}
-              </View>
-              <Text style={styles.fieldHint}>
-                {sets.length === 0
-                  ? 'Group this channel in a sidebar set once you create one.'
-                  : 'Groups this channel in the sidebar. It never changes permissions.'}
-              </Text>
             </View>
 
             <View>

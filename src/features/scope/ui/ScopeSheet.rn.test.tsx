@@ -32,7 +32,6 @@ jest.mock('@/shared/theme/context', () => {
 
 const OPTIONS: ScopeOption[] = [
   { id: 'everything', label: 'Everything', kind: 'everything' },
-  { id: 'set_marketing', label: 'Marketing', kind: 'set' },
   { id: 'ch_design', label: 'Design', kind: 'channel' },
 ];
 
@@ -59,46 +58,43 @@ async function renderSheet({
 }
 
 describe('ScopeSheet', () => {
-  it('lists Everything, every set and every channel', async () => {
+  it('lists Everything and every channel', async () => {
     const { view } = await renderSheet();
 
-    expect(view.getByLabelText('Everything, all sets and channels')).toBeTruthy();
-    expect(view.getByText('Marketing')).toBeTruthy();
+    expect(view.getByLabelText('Everything, all channels')).toBeTruthy();
     expect(view.getByText('# Design')).toBeTruthy();
-    expect(view.getByText('Sets')).toBeTruthy();
+    expect(view.queryByText('Sets')).toBeNull();
     expect(view.getByText('Channels')).toBeTruthy();
   });
 
   it('reports the picked scope and lets the caller close the sheet', async () => {
     const { view, onSelect } = await renderSheet();
 
-    await fireEvent.press(view.getByLabelText('Marketing, set'));
     await fireEvent.press(view.getByLabelText('# Design, channel'));
-    await fireEvent.press(view.getByLabelText('Everything, all sets and channels'));
+    await fireEvent.press(view.getByLabelText('Everything, all channels'));
 
-    expect(onSelect).toHaveBeenNthCalledWith(1, { kind: 'set', setId: 'set_marketing' });
-    expect(onSelect).toHaveBeenNthCalledWith(2, { kind: 'channel', channelId: 'ch_design' });
-    expect(onSelect).toHaveBeenNthCalledWith(3, { kind: 'everything' });
+    expect(onSelect).toHaveBeenNthCalledWith(1, { kind: 'channel', channelId: 'ch_design' });
+    expect(onSelect).toHaveBeenNthCalledWith(2, { kind: 'everything' });
   });
 
   it('marks the current scope as selected', async () => {
-    const { view } = await renderSheet({ scope: { kind: 'set', setId: 'set_marketing' } });
+    const { view } = await renderSheet({ scope: { kind: 'channel', channelId: 'ch_design' } });
 
-    expect(view.getByLabelText('Marketing, set').props.accessibilityState).toMatchObject({
+    expect(view.getByLabelText('# Design, channel').props.accessibilityState).toMatchObject({
       selected: true,
     });
-    expect(view.getByLabelText('# Design, channel').props.accessibilityState).toMatchObject({
+    expect(view.getByLabelText('Everything, all channels').props.accessibilityState).toMatchObject({
       selected: false,
     });
   });
 
   it('shows the provider notice when a scope is no longer available', async () => {
     const { view } = await renderSheet({
-      notice: 'That set is no longer available. Showing Everything.',
+      notice: 'That channel is no longer available. Showing Everything.',
     });
 
     expect(
-      view.getByText('That set is no longer available. Showing Everything.')
+      view.getByText('That channel is no longer available. Showing Everything.')
     ).toBeTruthy();
   });
 
@@ -114,7 +110,7 @@ describe('ScopeSheet', () => {
     });
 
     expect(
-      view.getByText('No sets or channels yet. They appear here once you create them.')
+      view.getByText('No channels yet. They appear here once you create them.')
     ).toBeTruthy();
   });
 });

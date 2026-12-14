@@ -183,13 +183,13 @@ describe('ChatChannelsBar', () => {
     expect(mockNavigate).toHaveBeenCalledWith('/channels/ch_recent');
   });
 
-  it('shows the set of the active channel in the header', async () => {
+  it('does not show a set name under an active channel', async () => {
     mockScopeValue = { kind: 'channel', channelId: 'ch_design' };
     mockChannels = [makeChannel({ setId: 'set_marketing' })];
 
     const view = await renderBar('ch_design');
 
-    expect(view.getByText('Marketing')).toBeTruthy();
+    expect(view.queryByText('Marketing')).toBeNull();
   });
 
   it('keeps Main selected on the main thread and opens a channel chip', async () => {

@@ -38,7 +38,7 @@ async function loadSnapshot(db: TestDb): Promise<ScopeSnapshot> {
   return { sets, channels };
 }
 
-describe('Sets/Scope state', () => {
+describe('Scope state', () => {
   let db: TestDb;
 
   beforeEach(async () => {
@@ -62,7 +62,7 @@ describe('Sets/Scope state', () => {
     expect(parseStoredScope('{"kind":"set"}')).toEqual(EVERYTHING_SCOPE);
   });
 
-  it('orders quick switch as Everything, the last five channels, then sets', () => {
+  it('orders quick switch as Everything then the last five channels', () => {
     const snapshot = {
       sets: [
         { id: 'set_1', name: 'Work' },
@@ -92,10 +92,8 @@ describe('Sets/Scope state', () => {
       'b',
       'd',
       'e',
-      'set_1',
-      'set_2',
     ]);
-    expect(options).toHaveLength(1 + QUICK_SWITCH_CHANNEL_LIMIT + 2);
+    expect(options).toHaveLength(1 + QUICK_SWITCH_CHANNEL_LIMIT);
     expect(scopeForOption({ id: 'set_1', label: 'Work', kind: 'set' })).toEqual({
       kind: 'set',
       setId: 'set_1',
@@ -108,30 +106,20 @@ describe('Sets/Scope state', () => {
     ).toEqual(EVERYTHING_SCOPE);
   });
 
-  it('keeps a saved set scope that still exists and labels it', async () => {
+  it('silently falls back to Everything for a saved set scope', async () => {
     const store = getChannelStore(db);
     const set = await store.createSet(USER_ID, { name: 'Work' });
     const snapshot = await loadSnapshot(db);
-    const saved = { kind: 'set' as const, setId: set.id };
+    const resolved = resolveScopeAvailability({ kind: 'set', setId: set.id }, snapshot);
 
-    expect(resolveScopeAvailability(saved, snapshot)).toEqual({
-      scope: saved,
-      notice: null,
-    });
-    expect(scopeLabel(saved, snapshot)).toBe('Work');
-    expect(buildScopeOptions(snapshot)[0]).toEqual({
-      id: 'everything',
-      label: 'Everything',
-      kind: 'everything',
-    });
-    expect(buildScopeOptions(snapshot)).toContainEqual({
-      id: set.id,
-      label: 'Work',
-      kind: 'set',
-    });
+    expect(resolved).toEqual({ scope: EVERYTHING_SCOPE, notice: null });
+    expect(scopeLabel(resolved.scope, snapshot)).toBe('Everything');
+    expect(buildScopeOptions(snapshot)).toEqual([
+      { id: 'everything', label: 'Everything', kind: 'everything' },
+    ]);
   });
 
-  it('falls back to Everything with a notice when the set was archived', async () => {
+  it('silently falls back to Everything when the set was archived', async () => {
     const store = getChannelStore(db);
     const set = await store.createSet(USER_ID, { name: 'Work' });
     const channel = await store.createChannel(USER_ID, { name: 'Design' });
@@ -142,11 +130,10 @@ describe('Sets/Scope state', () => {
     const snapshot = await loadSnapshot(db);
     const resolved = resolveScopeAvailability({ kind: 'set', setId: set.id }, snapshot);
 
-    expect(resolved.scope).toEqual(EVERYTHING_SCOPE);
-    expect(resolved.notice).toMatch(/set is no longer available/i);
+    expect(resolved).toEqual({ scope: EVERYTHING_SCOPE, notice: null });
   });
 
-  it('falls back to Everything with a notice when the set was deleted', async () => {
+  it('silently falls back to Everything when the set was deleted', async () => {
     const store = getChannelStore(db);
     const set = await store.createSet(USER_ID, { name: 'Work' });
 
@@ -155,8 +142,7 @@ describe('Sets/Scope state', () => {
     const snapshot = await loadSnapshot(db);
     const resolved = resolveScopeAvailability({ kind: 'set', setId: set.id }, snapshot);
 
-    expect(resolved.scope).toEqual(EVERYTHING_SCOPE);
-    expect(resolved.notice).toMatch(/set is no longer available/i);
+    expect(resolved).toEqual({ scope: EVERYTHING_SCOPE, notice: null });
   });
 
   it('falls back to Everything with a notice when the channel was archived', async () => {

@@ -42,11 +42,10 @@ export function serializeScope(scope: Scope): string {
   return JSON.stringify(normalizeScope(scope));
 }
 
-/** Everything first, then sets, then channels in their stored order. */
+/** Everything first, then channels in their stored order. Sets stay out of the UI. */
 export function buildScopeOptions(snapshot: ScopeSnapshot): ScopeOption[] {
   return [
     { id: EVERYTHING_OPTION_ID, label: 'Everything', kind: 'everything' },
-    ...snapshot.sets.map((set) => ({ id: set.id, label: set.name, kind: 'set' as const })),
     ...snapshot.channels.map((channel) => ({
       id: channel.id,
       label: channel.name,
@@ -94,7 +93,6 @@ export function buildQuickSwitchOptions(
   return [
     { id: EVERYTHING_OPTION_ID, label: 'Everything', kind: 'everything' },
     ...recentOptions,
-    ...snapshot.sets.map((set) => ({ id: set.id, label: set.name, kind: 'set' as const })),
   ];
 }
 
@@ -137,14 +135,9 @@ export function resolveScopeAvailability(
 ): ScopeResolution {
   const normalized = normalizeScope(scope);
 
-  if (
-    normalized.kind === 'set' &&
-    !snapshot.sets.some((set) => set.id === normalized.setId)
-  ) {
-    return {
-      scope: EVERYTHING_SCOPE,
-      notice: 'That set is no longer available. Showing Everything.',
-    };
+  if (normalized.kind === 'set') {
+    // Sets are no longer a UI scope, whether the id still exists or not.
+    return { scope: EVERYTHING_SCOPE, notice: null };
   }
 
   if (
