@@ -349,7 +349,7 @@ export function AppSidebar() {
           {
             width: panelWidth,
             paddingTop: insets.top + spacing.md,
-            paddingBottom: Math.max(insets.bottom, spacing.md),
+            paddingBottom: insets.bottom + spacing.md,
             transform: [{ translateX: panelTranslateX }],
           },
         ]}
@@ -609,7 +609,6 @@ const makeStyles = ({ colors }: AppTheme) =>
       justifyContent: 'space-between',
       gap: spacing.sm,
       paddingTop: spacing.sm,
-      paddingBottom: spacing.xs,
       borderTopWidth: StyleSheet.hairlineWidth,
       borderTopColor: colors.border,
     },

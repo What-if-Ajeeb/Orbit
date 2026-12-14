@@ -14,6 +14,7 @@ const mockSwitchAccount = jest.fn(async (..._args: unknown[]) => undefined);
 const mockSetScope = jest.fn();
 const mockDb = {};
 let mockSidebarOpen = true;
+let mockPathname = '/settings';
 
 type MockChannel = {
   id: string;
@@ -235,7 +236,7 @@ jest.mock('expo-router', () => ({
     replace: (...args: unknown[]) => mockReplace(...args),
     push: jest.fn(),
   },
-  usePathname: () => '/settings',
+  usePathname: () => mockPathname,
   useFocusEffect: (callback: () => unknown) => {
     require('react').useEffect(callback, []);
   },
@@ -265,6 +266,7 @@ describe('AppSidebar', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockSidebarOpen = true;
+    mockPathname = '/settings';
     mockChannelState.channels = [];
     mockChannelState.sets = [];
     mockChannelState.ready = true;
@@ -362,74 +364,30 @@ describe('AppSidebar', () => {
     expect(view.queryByLabelText('New set')).toBeNull();
   });
 
-  it('renders sets with their channels and the ungrouped channels', async () => {
+  it('flattens set channels in set order, then channel order', async () => {
     mockChannelState.sets = [
       makeSet({ id: 'cs_work', name: 'Work' }),
       makeSet({ id: 'cs_personal', name: 'Personal', position: 1 }),
     ];
     mockChannelState.channels = [
-      makeChannel({ id: 'ch_design', name: 'Design', setId: 'cs_work' }),
-      makeChannel({ id: 'ch_ops', name: 'Ops', position: 1, setId: null }),
+      makeChannel({ id: 'ch_plain', name: 'Ungrouped', setId: null }),
+      makeChannel({ id: 'ch_personal', name: 'Personal channel', setId: 'cs_personal' }),
+      makeChannel({ id: 'ch_work_a', name: 'Work A', position: 1, setId: 'cs_work' }),
+      makeChannel({ id: 'ch_work_b', name: 'Work B', position: 2, setId: 'cs_work' }),
     ];
 
     const view = await render(<AppSidebar />);
     await act(async () => {});
 
-    expect(view.getByLabelText('Open set Work')).toBeTruthy();
-    expect(view.getByLabelText('Open set Personal')).toBeTruthy();
-    expect(view.getByLabelText('Channel Design')).toBeTruthy();
-    expect(view.getByLabelText('Channel Ops')).toBeTruthy();
-  });
-
-  it('collapses and expands a set', async () => {
-    mockChannelState.sets = [makeSet({ id: 'cs_work', name: 'Work' })];
-    mockChannelState.channels = [
-      makeChannel({ id: 'ch_design', name: 'Design', setId: 'cs_work' }),
-    ];
-
-    const view = await render(<AppSidebar />);
-    await act(async () => {});
-
-    fireEvent.press(view.getByLabelText('Collapse set Work'));
-    await waitFor(() => expect(view.queryByLabelText('Channel Design')).toBeNull());
-
-    fireEvent.press(view.getByLabelText('Expand set Work'));
-    await waitFor(() => expect(view.getByLabelText('Channel Design')).toBeTruthy());
-  });
-
-  it('narrows the scope when a set is selected', async () => {
-    mockChannelState.sets = [makeSet({ id: 'cs_work', name: 'Work' })];
-
-    const view = await render(<AppSidebar />);
-    await act(async () => {});
-
-    fireEvent.press(view.getByLabelText('Open set Work'));
-
-    expect(mockSetScope).toHaveBeenCalledWith({ kind: 'set', setId: 'cs_work' });
-  });
-
-  it('creates a set from the New channel chooser', async () => {
-    const view = await render(<AppSidebar />);
-    await act(async () => {});
-
-    fireEvent.press(view.getByLabelText('New channel'));
-    fireEvent.press(await view.findByText('Set'));
-
-    await waitFor(() => {
-      expect(view.getByLabelText('Set name')).toBeTruthy();
-    });
-
-    await act(async () => {
-      fireEvent.changeText(view.getByLabelText('Set name'), 'Research');
-    });
-
-    await act(async () => {
-      fireEvent.press(view.getByLabelText('Create set'));
-    });
-
-    await waitFor(() => {
-      expect(mockChannelActions.createSet).toHaveBeenCalledWith('Research', null);
-    });
+    expect(
+      view.getAllByLabelText(/^Channel /).map((row) => row.props.accessibilityLabel)
+    ).toEqual([
+      'Channel Work A',
+      'Channel Work B',
+      'Channel Personal channel',
+      'Channel Ungrouped',
+    ]);
+    expect(view.queryByLabelText(/^Open set /)).toBeNull();
   });
 
   it('shows the channel purpose under its name', async () => {
@@ -476,6 +434,36 @@ describe('AppSidebar', () => {
     expect(view.getByLabelText('Channel Ops, unread, muted')).toBeTruthy();
   });
 
+  it('gives every channel row the same 64dp height', async () => {
+    mockChannelState.channels = [
+      makeChannel({ id: 'ch_one', name: 'One', purpose: 'Has a subtitle' }),
+      makeChannel({ id: 'ch_two', name: 'Two', position: 1, purpose: null }),
+    ];
+
+    const view = await render(<AppSidebar />);
+    await act(async () => {});
+
+    for (const row of view.getAllByLabelText(/^Channel /)) {
+      expect(flattenStyle(row.props.style)).toMatchObject({ minHeight: 64 });
+      expect(flattenStyle(row.parent?.props.style)).toMatchObject({ minHeight: 64 });
+    }
+  });
+
+  it('marks only the active channel when one is open', async () => {
+    mockPathname = '/channels/ch_design';
+    mockChannelState.channels = [makeChannel({ id: 'ch_design', name: 'Design' })];
+
+    const view = await render(<AppSidebar />);
+    await act(async () => {});
+
+    expect(view.getByLabelText('Channel Design').props.accessibilityState).toMatchObject({
+      selected: true,
+    });
+    expect(view.getByLabelText('Everything').props.accessibilityState).toMatchObject({
+      selected: false,
+    });
+  });
+
   it('marks Everything as the selected pill', async () => {
     const view = await render(<AppSidebar />);
     await act(async () => {});
@@ -504,11 +492,12 @@ describe('AppSidebar', () => {
     await act(async () => {});
 
     fireEvent.press(view.getByLabelText('New channel'));
-    fireEvent.press(await view.findByText('Channel'));
 
     await waitFor(() => {
       expect(view.getByLabelText('Channel name')).toBeTruthy();
     });
+    expect(view.queryByText('Set')).toBeNull();
+    expect(view.queryByText(/group/i)).toBeNull();
 
     await act(async () => {
       fireEvent.changeText(view.getByLabelText('Channel name'), 'Product design');
@@ -567,7 +556,6 @@ describe('AppSidebar', () => {
         pluginId: null,
         ownerAgentId: null,
         onlyBoundPluginTools: false,
-        setId: null,
       });
     });
   });

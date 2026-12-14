@@ -43,20 +43,19 @@ memoized, theme-aware styles. Import the non-color tokens directly from
 
 ## Scope surfaces
 
-Sets/Scope is app-wide: every header pill shows the same selection, and Chats
+Scope is app-wide: every header pill shows the same selection, and Chats
 follows it.
 
 | Component | Use |
 | --- | --- |
 | `ScopePill` | Current scope label with a chevron. At least 44dp tall; the accessibility label is `Scope: <label>, change`. |
-| `ScopeSheet` | Bottom sheet grouping Everything, sets and channels. It shows the provider `notice` and reports the picked scope. |
+| `ScopeSheet` | Bottom sheet listing Everything and channels. It shows the provider `notice` and reports the picked scope. |
 | `ScopeControl` | Pill plus sheet wired to `useScope()` from `@/features/navigation`; drop it into any header. |
 
-- Channel scopes read as `# name`; when the channel belongs to a set the pill
-  adds `· Set name`.
+- Channel scopes read as `# name`.
+- A stored set scope falls back to Everything silently.
 - Chats follows the scope with `router.navigate` (never `push`): Everything is
-  the Main thread, a set opens its last-used channel, a channel opens its own
-  thread.
+  the Main thread and a channel opens its own thread.
 
 ## Rules
 

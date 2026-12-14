@@ -8,7 +8,6 @@ import type { Channel } from '@/engine/channels/index';
 jest.setTimeout(30_000);
 
 let mockChannels: Pick<Channel, 'id' | 'name'>[] = [];
-let mockSets: { id: string; name: string }[] = [];
 
 jest.mock('@expo/vector-icons/Ionicons', () => {
   const ReactModule = require('react');
@@ -51,7 +50,6 @@ jest.mock('@/shared/theme/context', () => {
 jest.mock('@/features/channels/state/context', () => ({
   useChannels: () => ({
     channels: mockChannels,
-    sets: mockSets,
   }),
 }));
 
@@ -126,12 +124,13 @@ async function press(target: Parameters<typeof fireEvent.press>[0]) {
 describe('ChannelEditorSheet', () => {
   beforeEach(() => {
     mockChannels = [];
-    mockSets = [];
   });
 
   it('keeps Create disabled until the name is valid, then submits it', async () => {
     const { view, onSubmit, onClose } = await renderSheet();
 
+    expect(view.queryByText('Set')).toBeNull();
+    expect(view.queryByLabelText('No set')).toBeNull();
     expect(view.getByLabelText('Create channel').props.accessibilityState.disabled).toBe(
       true
     );
@@ -152,7 +151,6 @@ describe('ChannelEditorSheet', () => {
         pluginId: null,
         ownerAgentId: null,
         onlyBoundPluginTools: false,
-        setId: null,
       });
     });
     expect(onClose).toHaveBeenCalled();
@@ -180,54 +178,7 @@ describe('ChannelEditorSheet', () => {
         pluginId: 'mail',
         ownerAgentId: null,
         onlyBoundPluginTools: false,
-        setId: null,
       });
-    });
-  });
-
-  it('submits the chosen set from the Set picker', async () => {
-    mockSets = [
-      { id: 'cs_work', name: 'Work' },
-      { id: 'cs_personal', name: 'Personal' },
-    ];
-
-    const { view, onSubmit } = await renderSheet();
-
-    await type(view.getByLabelText('Channel name'), 'Grouped');
-    expect(view.getByLabelText('No set').props.accessibilityState.selected).toBe(true);
-
-    await press(view.getByLabelText('Set Work'));
-    await press(view.getByLabelText('Create channel'));
-
-    await waitFor(() => {
-      expect(onSubmit).toHaveBeenCalledWith({
-        name: 'Grouped',
-        icon: null,
-        purpose: null,
-        pluginId: null,
-        ownerAgentId: null,
-        onlyBoundPluginTools: false,
-        setId: 'cs_work',
-      });
-    });
-  });
-
-  it('prefills the set of an existing channel', async () => {
-    mockSets = [{ id: 'cs_work', name: 'Work' }];
-
-    const { view, onSubmit } = await renderSheet({
-      mode: 'edit',
-      channel: channel({ name: 'Grouped', setId: 'cs_work' }),
-    });
-
-    expect(view.getByLabelText('Set Work').props.accessibilityState.selected).toBe(true);
-
-    await press(view.getByLabelText('Save channel'));
-
-    await waitFor(() => {
-      expect(onSubmit).toHaveBeenCalledWith(
-        expect.objectContaining({ setId: 'cs_work' })
-      );
     });
   });
 
@@ -257,7 +208,6 @@ describe('ChannelEditorSheet', () => {
         pluginId: 'mail',
         ownerAgentId: null,
         onlyBoundPluginTools: true,
-        setId: null,
       });
     });
   });
@@ -304,7 +254,6 @@ describe('ChannelEditorSheet', () => {
         pluginId: 'mail',
         ownerAgentId: null,
         onlyBoundPluginTools: false,
-        setId: null,
       });
     });
   });
@@ -328,7 +277,6 @@ describe('ChannelEditorSheet', () => {
         pluginId: 'mail',
         ownerAgentId: null,
         onlyBoundPluginTools: true,
-        setId: null,
       });
     });
   });
@@ -353,7 +301,6 @@ describe('ChannelEditorSheet', () => {
         pluginId: null,
         ownerAgentId: 'research',
         onlyBoundPluginTools: false,
-        setId: null,
       });
     });
   });
@@ -379,7 +326,6 @@ describe('ChannelEditorSheet', () => {
         pluginId: 'mail',
         ownerAgentId: null,
         onlyBoundPluginTools: false,
-        setId: null,
       });
     });
   });
@@ -400,7 +346,6 @@ describe('ChannelEditorSheet', () => {
         pluginId: 'mcp.server.github',
         ownerAgentId: null,
         onlyBoundPluginTools: false,
-        setId: null,
       });
     });
   });
