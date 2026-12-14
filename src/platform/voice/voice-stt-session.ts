@@ -1,0 +1,214 @@
+import {
+  ExpoSpeechRecognitionModule,
+  type ExpoSpeechRecognitionErrorEvent,
+  type ExpoSpeechRecognitionResultEvent,
+} from 'expo-speech-recognition';
+
+import { friendlyVoiceError } from './voice-errors';
+
+export type VoiceSttHandlers = {
+  onInterim?: (text: string) => void;
+  onFinal?: (text: string) => void;
+  onLevel?: (level: number) => void;
+  onError?: (message: string, code?: string) => void;
+  onEnd?: () => void;
+};
+
+export type VoiceSttStartOptions = {
+  language: string;
+  preferOnDevice: boolean;
+} & VoiceSttHandlers;
+
+/** Volume events arrive faster than the UI needs; keep about 15 fps. */
+export const LEVEL_INTERVAL_MS = 66;
+
+type Subscription = { remove: () => void };
+
+function transcriptOf(event: ExpoSpeechRecognitionResultEvent): string {
+  return (event.results ?? [])
+    .map((result) => result.transcript)
+    .join(' ')
+    .trim();
+}
+
+/**
+ * Continuous voice-mode recognition. Dictation keeps using useVoiceInput; this
+ * adapter is the loop that can be started and cancelled by the session driver.
+ */
+export class VoiceSttSession {
+  private subscriptions: Subscription[] = [];
+  private handlers: VoiceSttHandlers = {};
+  private active = false;
+  private finalized = false;
+  private lastLevelAt = Number.NEGATIVE_INFINITY;
+
+  constructor(private readonly now: () => number = Date.now) {}
+
+  async start(options: VoiceSttStartOptions): Promise<boolean> {
+    this.cancel();
+    this.handlers = options;
+    this.active = true;
+    this.finalized = false;
+    this.lastLevelAt = Number.NEGATIVE_INFINITY;
+
+    try {
+      const permission = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
+
+      if (!permission.granted) {
+        this.handlers.onError?.(
+          'Microphone permission is required for voice mode.',
+          'not-allowed'
+        );
+        this.active = false;
+        return false;
+      }
+    } catch {
+      this.handlers.onError?.('Voice mode could not request the microphone.', 'not-allowed');
+      this.active = false;
+      return false;
+    }
+
+    let onDevice =
+      options.preferOnDevice && ExpoSpeechRecognitionModule.supportsOnDeviceRecognition();
+
+    if (onDevice) {
+      try {
+        const supported = await ExpoSpeechRecognitionModule.getSupportedLocales({});
+        if (
+          supported.installedLocales.length > 0 &&
+          !supported.installedLocales.includes(options.language)
+        ) {
+          onDevice = false;
+        }
+      } catch {
+        // Older Android cannot answer; keep the requested preference.
+      }
+    }
+
+    this.subscriptions = [
+      ExpoSpeechRecognitionModule.addListener('result', this.onResult),
+      ExpoSpeechRecognitionModule.addListener('error', this.onError),
+      ExpoSpeechRecognitionModule.addListener('end', this.onEnd),
+      ExpoSpeechRecognitionModule.addListener('speechend', this.onSpeechEnd),
+      ExpoSpeechRecognitionModule.addListener('volumechange', this.onVolume),
+    ];
+
+    try {
+      ExpoSpeechRecognitionModule.start({
+        lang: options.language,
+        interimResults: true,
+        continuous: true,
+        requiresOnDeviceRecognition: onDevice,
+        addsPunctuation: true,
+        volumeChangeEventOptions: { enabled: true, intervalMillis: LEVEL_INTERVAL_MS },
+        androidIntentOptions: { EXTRA_LANGUAGE_MODEL: 'web_search' },
+      });
+    } catch {
+      this.handlers.onError?.('Voice mode could not start listening.', 'audio-capture');
+      this.cleanup();
+      return false;
+    }
+
+    return true;
+  }
+
+  /** Asks for a final result; listeners stay until the end event. */
+  stop(): void {
+    if (!this.active) {
+      return;
+    }
+
+    try {
+      ExpoSpeechRecognitionModule.stop();
+    } catch {
+      this.cleanup();
+    }
+  }
+
+  /** Immediate barge-in/close: no final result, no listeners left. */
+  cancel(): void {
+    const hadSession = this.subscriptions.length > 0;
+    this.cleanup();
+
+    if (hadSession) {
+      try {
+        ExpoSpeechRecognitionModule.abort();
+      } catch {
+        // Already stopped.
+      }
+    }
+  }
+
+  private cleanup(): void {
+    for (const subscription of this.subscriptions) {
+      subscription.remove();
+    }
+
+    this.subscriptions = [];
+    this.active = false;
+  }
+
+  private onResult = (event: ExpoSpeechRecognitionResultEvent): void => {
+    if (!this.active) {
+      return;
+    }
+
+    const text = transcriptOf(event);
+
+    if (!text) {
+      return;
+    }
+
+    if (event.isFinal) {
+      if (this.finalized) {
+        return;
+      }
+
+      this.finalized = true;
+      this.handlers.onFinal?.(text);
+      return;
+    }
+
+    this.handlers.onInterim?.(text);
+  };
+
+  private onError = (event: ExpoSpeechRecognitionErrorEvent): void => {
+    if (!this.active) {
+      return;
+    }
+
+    this.handlers.onError?.(friendlyVoiceError(event.error, event.message), event.error);
+    this.cleanup();
+  };
+
+  private onEnd = (): void => {
+    if (!this.active) {
+      return;
+    }
+
+    this.handlers.onEnd?.();
+    this.cleanup();
+  };
+
+  private onSpeechEnd = (): void => {
+    if (this.active && !this.finalized) {
+      this.stop();
+    }
+  };
+
+  private onVolume = (event: { value: number }): void => {
+    if (!this.active || !this.handlers.onLevel) {
+      return;
+    }
+
+    const at = this.now();
+
+    if (at - this.lastLevelAt < LEVEL_INTERVAL_MS) {
+      return;
+    }
+
+    this.lastLevelAt = at;
+    const level = Math.max(0, Math.min(1, (event.value + 2) / 12));
+    this.handlers.onLevel(level);
+  };
+}
