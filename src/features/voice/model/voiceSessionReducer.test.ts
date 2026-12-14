@@ -104,6 +104,14 @@ describe('voiceSessionReducer conversation loop', () => {
     );
   });
 
+  it('returns to listening when agentDone arrives after the last sentence finished', () => {
+    const speaking = { ...session('speaking'), pendingSentences: 0, agentFinished: false };
+
+    expect(voiceSessionReducer(speaking, { type: 'agentDone', at: NOW }).status).toBe(
+      'listening'
+    );
+  });
+
   it('barge-in stops speaking and starts listening', () => {
     expect(voiceSessionReducer(session('speaking'), { type: 'bargeIn', at: NOW }).status).toBe(
       'listening'

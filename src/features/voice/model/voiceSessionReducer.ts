@@ -218,7 +218,10 @@ export function voiceSessionReducer(
         : session;
 
     case 'agentDone':
-      if (session.status === 'thinking' && session.pendingSentences === 0) {
+      if (
+        (session.status === 'thinking' || session.status === 'speaking') &&
+        session.pendingSentences === 0
+      ) {
         return restartListening(session, event.at);
       }
 
