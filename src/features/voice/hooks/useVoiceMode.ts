@@ -10,7 +10,7 @@ import {
 import { AppState } from 'react-native';
 
 import { useChatTurn, useConversationState } from '@/features/chat';
-import { planSpeech, takeSentences } from '@/features/voice/model/speechText';
+import { StreamingSpeechSplitter } from '@/features/voice/model/speechText';
 import {
   initialVoiceSession,
   voiceSessionReducer,
@@ -98,6 +98,7 @@ export function useVoiceMode({ conversationId }: UseVoiceModeOptions) {
 
   const stt = useMemo(() => new VoiceSttSession(), []);
   const tts = useMemo(() => new TtsBridge(), []);
+  const speech = useMemo(() => new StreamingSpeechSplitter(), []);
 
   useEffect(
     () => () => {
@@ -223,7 +224,7 @@ export function useVoiceMode({ conversationId }: UseVoiceModeOptions) {
     };
   }, [stt, tts]);
 
-  const streamed = useRef({ length: 0, buffer: '' });
+  const streamedLength = useRef(0);
   const previousTurnStatus = useRef(turn.state.status);
 
   useEffect(() => {
@@ -243,37 +244,33 @@ export function useVoiceMode({ conversationId }: UseVoiceModeOptions) {
   useEffect(() => {
     const text = turn.state.streamedText;
 
-    if (text.length < streamed.current.length) {
-      streamed.current = { length: 0, buffer: '' };
+    if (text.length < streamedLength.current) {
+      streamedLength.current = 0;
+      speech.reset();
     }
 
-    streamed.current.buffer += text.slice(streamed.current.length);
-    streamed.current.length = text.length;
-
-    const { sentences, rest } = takeSentences(streamed.current.buffer);
-    streamed.current.buffer = rest;
+    const delta = text.slice(streamedLength.current);
+    streamedLength.current = text.length;
+    const sentences = speech.push(delta);
 
     if (!spokenRepliesRef.current) {
       return;
     }
 
     for (const sentence of sentences) {
-      for (const spoken of planSpeech(sentence).sentences) {
-        driverRef.current?.dispatch({ type: 'agentSentence', text: spoken, at: Date.now() });
-      }
+      driverRef.current?.dispatch({ type: 'agentSentence', text: sentence, at: Date.now() });
     }
-  }, [turn.state.streamedText]);
+  }, [speech, turn.state.streamedText]);
 
   useEffect(() => {
     const status = turn.state.status;
 
     if (status === 'done' || status === 'stopped') {
-      const tail = streamed.current.buffer.trim();
-      streamed.current.buffer = '';
+      const sentences = speech.flush();
 
-      if (tail && spokenRepliesRef.current) {
-        for (const spoken of planSpeech(tail).sentences) {
-          driverRef.current?.dispatch({ type: 'agentSentence', text: spoken, at: Date.now() });
+      if (spokenRepliesRef.current) {
+        for (const sentence of sentences) {
+          driverRef.current?.dispatch({ type: 'agentSentence', text: sentence, at: Date.now() });
         }
       }
 
@@ -282,13 +279,14 @@ export function useVoiceMode({ conversationId }: UseVoiceModeOptions) {
     }
 
     if (status === 'failed') {
+      speech.reset();
       driverRef.current?.dispatch({
         type: 'error',
         message: turn.state.failure?.message ?? 'The turn could not be completed.',
         at: Date.now(),
       });
     }
-  }, [turn.state.failure?.message, turn.state.status]);
+  }, [speech, turn.state.failure?.message, turn.state.status]);
 
   const permissionState = useSyncExternalStore(
     (listener) => permissionManager.subscribe(listener),
