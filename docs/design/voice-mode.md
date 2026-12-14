@@ -1,6 +1,6 @@
 # Voice mode - V0 design inventory
 
-Status: **proposal for approval. No UI or runtime code yet.**
+Status: **approved. No UI or runtime code yet.**
 
 Voice mode is a full-screen spoken conversation with Orbit. It reuses the
 existing chat turn, tools, policy and approval path. It is not a second agent
@@ -18,9 +18,9 @@ runtime.
 | Secret redaction | `redactSecrets` in `engine/permissions/redact.ts`; `sensitive_check` tool | Masks keys, tokens, passwords and payment data. | Redact every outgoing spoken string before TTS. |
 | Markdown rendering | `MarkdownText` and the chat Markdown model | Renders the reply on screen. | Keep as text; the speech layer strips Markdown separately. |
 | App state | `AppState` listeners in chat and scope providers | Detects foreground/background. | Add one voice lifecycle listener; no background microphone service. |
-| Keep awake | none found | No `expo-keep-awake` dependency or existing keep-awake hook. | **Open question.** Needs approval before adding a dependency. |
-| Audio focus | `expo-speech` + speech recognition only | iOS recognition exposes `setCategoryIOS` and category options. No `expo-audio` dependency exists. | Use the recognizer's iOS category and system routing. **Open question** for call interruption and full focus handling. |
-| Model picker | no dedicated picker component | Chat header and options menu route to `/settings/models`. | **Open question:** the model pill can open that screen, or V4 can add a small picker. |
+| Keep awake | none found | No `expo-keep-awake` dependency or existing keep-awake hook. | Approved exception: add `expo-keep-awake` and use it only while a voice session is active; release on end/background. |
+| Audio focus | `expo-speech` + speech recognition only | iOS recognition exposes `setCategoryIOS` and category options. No `expo-audio` dependency exists. | No native audio-focus code. `AppState` background, TTS stop/error and recognizer errors pause the session; resume only on an explicit tap. |
+| Model picker | no dedicated picker component | Chat header and options menu route to `/settings/models`. | The model pill opens `/settings/models`; no new picker. |
 
 ## 2. Screen and data needs
 
@@ -129,30 +129,16 @@ prompts in this feature unless a mechanism already exists; none does today.
 - Respect system routing for headsets and Bluetooth.
 - Keep the screen awake only if a keep-awake mechanism is approved.
 
-## 7. Open questions
+## 7. Resolved decisions
 
-1. **Keep awake:** there is no existing `expo-keep-awake` dependency. May I add
-   it, or should voice mode leave the screen timeout alone for now?
-2. **Audio focus and calls:** there is no audio-focus module. Is using
-   `expo-speech-recognition`'s iOS category plus `AppState` enough for V1, or do
-   you want a dedicated interruption path?
-3. **Model pill:** no model picker exists. Should it open
-   `/settings/models`, or should V4 add a small model ChoiceSheet?
-4. **Preference storage:** voice choice, speed, languages, spoken replies and
-   the first-run flag need persistence. Is an existing key-value store key
-   acceptable, or should these stay session-only until a later spec?
-5. **Conversation sharing:** voice mode must share the same conversation. The
-   clean reuse is `useChatTurn` plus the existing conversation scope, but
-   `AgentChatView` owns that wiring today. Do you want a shared controller
-   extracted from AgentChatView (a refactor) or a voice screen that opens the
-   current conversation id directly?
-6. **Approval sheet:** should it wrap the existing approval card components, or
-   should it read the same pending-action data directly?
-7. **Type instead:** should it navigate to `/chat` with the current partial
-   transcript prefilled, or only open the normal composer?
-8. **First-run language:** the existing dictation recognizer is fixed to
-   `en-US`. Should the first-run language row start at the device locale or
-   `en-US`?
+1. **Keep awake:** add `expo-keep-awake` (approved Expo package). Activate it only while a voice session is active and release it on end/background. Mention it in the V1/V3 PR body.
+2. **Audio focus and calls:** no native audio-focus code. Pause on `AppState` background, TTS stop/error and recognizer errors (including `audio-capture` and `busy`). Resume only on an explicit tap.
+3. **Model pill:** opens the existing `/settings/models`. No new picker.
+4. **Preferences and first-run flag:** use the existing local settings storage. Name it in V4. No new table or migration.
+5. **Conversation sharing:** open the current conversation id directly. Do not extract a controller from `AgentChatView`; it must not grow.
+6. **Approval sheet:** wrap the existing approval components and read the same pending-action data. No new approval logic. Tap-only.
+7. **Type instead:** open the normal composer with the partial transcript prefilled so the user's words are not lost.
+8. **First-run language:** start from the device locale; fall back to `en-US` when the recognizer does not support it.
 
 ## 8. Proposed PR split
 
@@ -163,4 +149,4 @@ prompts in this feature unless a mechanism already exists; none does today.
 - **V4:** first-run, permissions, voice settings and the Settings row.
 - **V5:** approval sheet, lifecycle, a11y, performance and docs.
 
-No code for V1 starts until V0 is approved.
+No code for V1 starts until V0 is merged.
