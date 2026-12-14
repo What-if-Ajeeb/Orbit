@@ -65,6 +65,11 @@ jest.mock('@/shared/hooks/useReducedMotion', () => ({
 
 jest.mock('@/platform/haptics/haptics', () => ({ haptic: jest.fn() }));
 
+jest.mock('expo-secure-store', () => ({
+  getItemAsync: jest.fn(async () => '1'),
+  setItemAsync: jest.fn(async () => undefined),
+}));
+
 const voice: VoiceInput = {
   available: false,
   listening: false,

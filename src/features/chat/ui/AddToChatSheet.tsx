@@ -15,6 +15,7 @@ import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { MAX_ATTACHMENTS } from '@/engine/chat/chat-attachments';
 import type { ChatProjectScope } from '@/engine/chat/project-scopes';
 import { fonts, radius, spacing } from '@/shared/theme/theme';
+import { AppText } from '@/shared/ui/AppText';
 
 type AddToChatSheetProps = {
   visible: boolean;
@@ -29,6 +30,10 @@ type AddToChatSheetProps = {
   onToggleWebSearch: (enabled: boolean) => void;
   onOpenConnectors: () => void;
   attachmentCount: number;
+  /** Starts dictation from the sheet. */
+  onDictate?: () => void;
+  /** False hides the active entry and explains why. */
+  dictateAvailable?: boolean;
 };
 
 type SheetView = 'main' | 'project';
@@ -46,6 +51,8 @@ export function AddToChatSheet({
   onToggleWebSearch,
   onOpenConnectors,
   attachmentCount,
+  onDictate,
+  dictateAvailable = true,
 }: AddToChatSheetProps) {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
@@ -159,6 +166,37 @@ export function AddToChatSheet({
                   </Pressable>
                 ))}
               </View>
+
+              {dictateAvailable ? (
+                onDictate ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Dictate"
+                    onPress={onDictate}
+                    style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+                  >
+                    <View style={styles.rowIcon}>
+                      <Ionicons name="mic-outline" size={20} color={colors.textMuted} />
+                    </View>
+                    <View style={styles.rowText}>
+                      <AppText style={styles.rowTitle}>Dictate</AppText>
+                      <AppText style={styles.rowSubtitle}>Speak instead of typing</AppText>
+                    </View>
+                  </Pressable>
+                ) : null
+              ) : (
+                <View style={styles.row}>
+                  <View style={styles.rowIcon}>
+                    <Ionicons name="mic-off-outline" size={20} color={colors.textMuted} />
+                  </View>
+                  <View style={styles.rowText}>
+                    <AppText style={styles.rowTitle}>Dictation unavailable</AppText>
+                    <AppText style={styles.rowSubtitle}>
+                      Speech recognition is not available on this device.
+                    </AppText>
+                  </View>
+                </View>
+              )}
 
               <Pressable
                 accessibilityRole="button"

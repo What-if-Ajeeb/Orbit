@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import * as SecureStore from 'expo-secure-store';
 import { useEffect, useRef, useState } from 'react';
 import {
   Animated,
@@ -30,8 +31,10 @@ import {
 } from '@/engine/plugins/mentions';
 import type { VoiceInput } from '@/platform/voice/voice-input';
 import { layout, radius, spacing } from '@/shared/theme/theme';
+import { AppText } from '@/shared/ui/AppText';
 
 const NEAR_LIMIT_CHARS = 18_000;
+const VOICE_HINT_KEY = 'orbit.voiceHintSeen.v1';
 const MIN_INPUT_HEIGHT = layout.touchTarget;
 const LINE_HEIGHT = 22;
 const INPUT_VERTICAL_PADDING = 12;
@@ -48,6 +51,8 @@ export type ComposerProps = {
   onRemoveAttachment: (id: string) => void;
   showAddMenu: boolean;
   onAdd: () => void;
+  /** Opens the full-screen voice conversation. */
+  onOpenVoiceMode?: () => void;
   voice: VoiceInput;
   /** Renders the small `/buddy` hint list and fills the tapped command. */
   onBuddyCommandHint?: (command: string) => void;
@@ -75,6 +80,7 @@ export function Composer({
   onRemoveAttachment,
   showAddMenu,
   onAdd,
+  onOpenVoiceMode,
   voice,
   onBuddyCommandHint,
   mentionOptions = [],
@@ -95,6 +101,7 @@ export function Composer({
   });
   const [inputHeight, setInputHeight] = useState<number>(MIN_INPUT_HEIGHT);
   const [focused, setFocused] = useState(false);
+  const [showVoiceHint, setShowVoiceHint] = useState(false);
   const [selection, setSelection] = useState({ start: value.length, end: value.length });
   // One-shot caret placement after a programmatic mention insertion. Passing
   // `selection` continuously would fight the native selection while typing.
@@ -103,6 +110,8 @@ export function Composer({
     end: number;
   } | null>(null);
   const softReturnRef = useRef(false);
+  const dictatingRef = useRef(false);
+  const longPressAtRef = useRef(0);
   const actionPress = usePressScale(0.9);
   const listeningPulse = usePulse(voice.listening, 0.18, 0.55, 900);
   const reducedMotion = useReducedMotion();
@@ -160,6 +169,20 @@ export function Composer({
   const showMentionPicker = Boolean(mentionQuery) && visibleMentionOptions.length > 0;
 
   useEffect(() => {
+    void SecureStore.getItemAsync(VOICE_HINT_KEY)
+      .then((seen) => {
+        if (!seen) setShowVoiceHint(true);
+      })
+      .catch(() => undefined);
+  }, []);
+
+  function markVoiceHintSeen() {
+    if (!showVoiceHint) return;
+    setShowVoiceHint(false);
+    void SecureStore.setItemAsync(VOICE_HINT_KEY, '1').catch(() => undefined);
+  }
+
+  useEffect(() => {
     if (reducedMotion) {
       buttonMorph.setValue(1);
       return;
@@ -183,9 +206,23 @@ export function Composer({
   }
 
   function pressAction() {
+    if (Date.now() - longPressAtRef.current < 500) {
+      return;
+    }
+
     if (buttonState === 'voice') {
       haptic('selection');
-      if (voiceAvailable) void voice.start(value);
+      markVoiceHintSeen();
+
+      if (!voiceAvailable) {
+        return;
+      }
+
+      if (onOpenVoiceMode) {
+        onOpenVoiceMode();
+      } else {
+        void voice.start(value);
+      }
       return;
     }
 
@@ -454,15 +491,35 @@ export function Composer({
           }}
         />
 
+        {buttonState === 'voice' && !voiceAvailable ? null : (
         <Animated.View style={actionPress.animatedStyle}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={actionLabel}
             accessibilityState={{ disabled: actionDisabled }}
+            delayLongPress={350}
             disabled={actionDisabled}
+            onLongPress={() => {
+              if (buttonState !== 'voice' || !voiceAvailable) {
+                return;
+              }
+
+              longPressAtRef.current = Date.now();
+              dictatingRef.current = true;
+              haptic('selection');
+              markVoiceHintSeen();
+              void voice.start(value);
+            }}
             onPress={pressAction}
             onPressIn={actionPress.onPressIn}
-            onPressOut={actionPress.onPressOut}
+            onPressOut={() => {
+              actionPress.onPressOut();
+
+              if (dictatingRef.current) {
+                dictatingRef.current = false;
+                voice.stop();
+              }
+            }}
             style={[
               styles.iconButton,
               buttonState === 'send'
@@ -513,7 +570,14 @@ export function Composer({
             </Animated.View>
           </Pressable>
         </Animated.View>
+        )}
       </View>
+
+      {showVoiceHint ? (
+        <AppText style={styles.voiceHint} tone="faint" variant="caption">
+          Tap for voice mode · hold to dictate
+        </AppText>
+      ) : null}
 
       {nearLimit ? (
         <Text
@@ -681,6 +745,10 @@ const makeStyles = ({ colors }: AppTheme) =>
       minWidth: 0,
       paddingHorizontal: spacing.xs,
       paddingVertical: INPUT_VERTICAL_PADDING,
+    },
+    voiceHint: {
+      paddingHorizontal: spacing.xs,
+      paddingTop: 2,
     },
     counter: {
       color: colors.textMuted,

@@ -1,0 +1,341 @@
+import { useRouter } from 'expo-router';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
+import { useEffect, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { AddToChatSheet } from '@/features/chat';
+import {
+  pickCamera,
+  pickDocuments,
+  pickImages,
+  type PickedAttachment,
+} from '@/engine/chat/chat-attachments';
+import { WORKSPACE_PROJECT_SCOPE } from '@/engine/chat/project-scopes';
+import { useVoiceMode } from '@/features/voice/hooks/useVoiceMode';
+import { VoiceControls } from '@/features/voice/ui/VoiceControls';
+import { VoiceOrb } from '@/features/voice/ui/VoiceOrb';
+import { VoiceStatusLine } from '@/features/voice/ui/VoiceStatusLine';
+import { VoiceTranscript } from '@/features/voice/ui/VoiceTranscript';
+import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import { radius, spacing } from '@/shared/theme/theme';
+import { AppText } from '@/shared/ui/AppText';
+
+const KEEP_AWAKE_TAG = 'orbit-voice-mode';
+
+type VoiceScreenProps = {
+  conversationId: number | null;
+};
+
+export function VoiceScreen({ conversationId }: VoiceScreenProps) {
+  const { colors } = useAppTheme();
+  const styles = useStyles(makeStyles);
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const [addOpen, setAddOpen] = useState(false);
+  const {
+    activeId,
+    attachments,
+    close,
+    interim,
+    level,
+    messages,
+    pendingApproval,
+    session,
+    setAttachments,
+    setSpokenReplies,
+    spokenReplies,
+    streamedText,
+    tapMic,
+    voiceError,
+    latestToolName,
+  } = useVoiceMode({ conversationId });
+
+  useEffect(() => {
+    const active =
+      session.status === 'listening' ||
+      session.status === 'thinking' ||
+      session.status === 'speaking';
+
+    if (!active) {
+      return;
+    }
+
+    void activateKeepAwakeAsync(KEEP_AWAKE_TAG).catch(() => undefined);
+
+    return () => {
+      void deactivateKeepAwake(KEEP_AWAKE_TAG).catch(() => undefined);
+    };
+  }, [session.status]);
+
+  const started =
+    messages.length > 0 ||
+    interim.length > 0 ||
+    streamedText.length > 0 ||
+    (session.status !== 'idle' && session.status !== 'onboarding');
+  const phase =
+    session.status === 'thinking'
+      ? 'thinking'
+      : session.status === 'speaking'
+        ? 'speaking'
+        : session.status === 'paused'
+          ? 'paused'
+          : 'listening';
+  function openChat(prompt?: string) {
+    router.replace({
+      pathname: '/chat',
+      params: {
+        ...(activeId !== null ? { c: String(activeId) } : {}),
+        ...(prompt ? { prompt, t: String(Date.now()) } : {}),
+      },
+    });
+  }
+
+  function endVoice() {
+    close();
+    openChat();
+  }
+
+  async function attach(picker: () => Promise<PickedAttachment[]>) {
+    try {
+      const picked = await picker();
+      if (picked.length > 0) {
+        setAttachments((current) => [...current, ...picked]);
+      }
+    } finally {
+      setAddOpen(false);
+    }
+  }
+
+  return (
+    <View
+      style={[
+        styles.root,
+        { paddingTop: insets.top + spacing.sm, paddingBottom: Math.max(insets.bottom, spacing.sm) },
+      ]}
+      testID="voice-screen"
+    >
+      <View style={styles.main}>
+        {started ? (
+          <VoiceTranscript
+            interim={interim}
+            messages={messages}
+            speaking={session.status === 'speaking'}
+            streamedText={streamedText}
+          />
+        ) : (
+          <View style={styles.start}>
+            <VoiceOrb active level={level} />
+            <AppText style={styles.startText} variant="title">
+              Start chatting anytime
+            </AppText>
+          </View>
+        )}
+
+        {started && session.status !== 'error' ? (
+          <VoiceStatusLine phase={phase} toolName={latestToolName} />
+        ) : null}
+
+        {pendingApproval ? (
+          <View style={styles.approval}>
+            <AppText style={styles.approvalText} variant="bodySmall">
+              I need your approval
+            </AppText>
+            <Pressable
+              accessibilityLabel="Open approval in chat"
+              accessibilityRole="button"
+              onPress={() => openChat()}
+              style={({ pressed }) => [styles.approvalButton, pressed && styles.pressed]}
+            >
+              <AppText style={styles.approvalButtonText} variant="caption">
+                Open approval
+              </AppText>
+            </Pressable>
+          </View>
+        ) : null}
+
+        {voiceError || session.status === 'error' ? (
+          <View accessibilityLiveRegion="polite" style={styles.error}>
+            <AppText style={styles.errorText} variant="bodySmall">
+              {voiceError ?? 'Voice mode hit a problem.'}
+            </AppText>
+            <View style={styles.errorActions}>
+              <Pressable
+                accessibilityLabel="Try again"
+                accessibilityRole="button"
+                onPress={tapMic}
+                style={({ pressed }) => [styles.errorButton, pressed && styles.pressed]}
+              >
+                <AppText variant="caption">Try again</AppText>
+              </Pressable>
+              <Pressable
+                accessibilityLabel="Type instead"
+                accessibilityRole="button"
+                onPress={() => openChat(interim)}
+                style={({ pressed }) => [styles.errorButton, pressed && styles.pressed]}
+              >
+                <AppText variant="caption">Type instead</AppText>
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
+
+        {session.status === 'speaking' ? (
+          <AppText style={styles.interruptHint} tone="faint" variant="caption">
+            Tap to interrupt
+          </AppText>
+        ) : null}
+      </View>
+
+      <VoiceControls
+        modelLabel="Master Agent"
+        onAdd={() => setAddOpen(true)}
+        onClose={endVoice}
+        onMic={tapMic}
+        onModel={() => router.push('/settings/models')}
+        onSpeaker={() => setSpokenReplies(!spokenReplies)}
+        spokenReplies={spokenReplies}
+        status={session.status}
+      />
+
+      <AddToChatSheet
+        visible={addOpen}
+        onClose={() => setAddOpen(false)}
+        onCamera={() => void attach(pickCamera)}
+        onPhotos={() => void attach(pickImages)}
+        onFiles={() => void attach(pickDocuments)}
+        projectScopes={[WORKSPACE_PROJECT_SCOPE]}
+        selectedProject={null}
+        onSelectProject={() => undefined}
+        webSearchEnabled={false}
+        onToggleWebSearch={() => undefined}
+        onOpenConnectors={() => undefined}
+        attachmentCount={attachments.length}
+      />
+
+      {attachments.length > 0 ? (
+        <AppText style={styles.attachmentHint} tone="faint" variant="caption">
+          {attachments.length} attachment{attachments.length === 1 ? '' : 's'} ready for the next
+          turn
+        </AppText>
+      ) : (
+        <View style={styles.bottomSpace} />
+      )}
+
+      <View pointerEvents="none" style={styles.glowWrap}>
+        <View
+          style={[
+            styles.glow,
+            {
+              backgroundColor: colors.accentSoft,
+              opacity: 0.18 + Math.min(level, 1) * 0.4,
+              transform: [{ scaleX: 1 + Math.min(level, 1) * 0.4 }],
+            },
+          ]}
+        />
+      </View>
+    </View>
+  );
+}
+
+const makeStyles = ({ colors }: AppTheme) =>
+  StyleSheet.create({
+    root: {
+      backgroundColor: colors.background,
+      flex: 1,
+    },
+    main: {
+      flex: 1,
+      minHeight: 0,
+      width: '100%',
+    },
+    start: {
+      alignItems: 'center',
+      flex: 1,
+      gap: spacing.md,
+      justifyContent: 'center',
+      paddingHorizontal: spacing.lg,
+    },
+    startText: {
+      color: colors.text,
+      textAlign: 'center',
+    },
+    approval: {
+      alignItems: 'center',
+      backgroundColor: colors.warningSoft,
+      borderRadius: radius.md,
+      gap: spacing.xs,
+      marginHorizontal: spacing.lg,
+      padding: spacing.sm,
+    },
+    approvalText: {
+      color: colors.text,
+      textAlign: 'center',
+    },
+    approvalButton: {
+      backgroundColor: colors.surface,
+      borderColor: colors.border,
+      borderRadius: radius.pill,
+      borderWidth: StyleSheet.hairlineWidth,
+      minHeight: 44,
+      justifyContent: 'center',
+      paddingHorizontal: spacing.md,
+    },
+    approvalButtonText: {
+      color: colors.accent,
+      fontWeight: '700',
+    },
+    error: {
+      alignItems: 'center',
+      backgroundColor: colors.dangerSoft,
+      borderRadius: radius.md,
+      gap: spacing.xs,
+      marginHorizontal: spacing.lg,
+      padding: spacing.sm,
+    },
+    errorText: {
+      color: colors.danger,
+      textAlign: 'center',
+    },
+    errorActions: {
+      flexDirection: 'row',
+      gap: spacing.xs,
+    },
+    errorButton: {
+      backgroundColor: colors.surface,
+      borderColor: colors.border,
+      borderRadius: radius.pill,
+      borderWidth: StyleSheet.hairlineWidth,
+      justifyContent: 'center',
+      minHeight: 44,
+      paddingHorizontal: spacing.md,
+    },
+    interruptHint: {
+      textAlign: 'center',
+    },
+    attachmentHint: {
+      paddingHorizontal: spacing.lg,
+      textAlign: 'center',
+    },
+    bottomSpace: {
+      height: 20,
+    },
+    glowWrap: {
+      alignItems: 'center',
+      bottom: 0,
+      height: 180,
+      justifyContent: 'flex-end',
+      left: 0,
+      overflow: 'hidden',
+      position: 'absolute',
+      right: 0,
+    },
+    glow: {
+      borderRadius: radius.pill,
+      height: 140,
+      width: '110%',
+    },
+    pressed: {
+      opacity: 0.75,
+    },
+  });
