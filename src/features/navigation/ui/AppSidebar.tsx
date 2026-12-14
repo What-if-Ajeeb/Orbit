@@ -1,9 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, usePathname, type Href } from 'expo-router';
-import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Alert,
   Animated,
   BackHandler,
   Easing,
@@ -12,7 +10,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   useWindowDimensions,
   View,
   type StyleProp,
@@ -25,9 +22,8 @@ import { ChannelsSection } from '@/features/channels';
 import { useScope } from '@/features/navigation/state/scope-context';
 import { useSession } from '@/platform/auth/context';
 import { useSidebar } from '@/shared/shell/sidebar-context';
-import { ChoiceSheet } from '@/shared/ui/ChoiceSheet';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
-import { getChatStore, type Conversation } from '@/engine/chat/chat';
+import { AccountSheet } from './AccountSheet';
 import { layout, motion, radius, spacing, typography } from '@/shared/theme/theme';
 
 type NavItem = {
@@ -42,7 +38,6 @@ type SidebarVariant = 'overlay' | 'persistent';
 type SidebarContentProps = {
   variant?: SidebarVariant;
   collapsed?: boolean;
-  active?: boolean;
   onCollapse?: () => void;
   onNavigate: (href: Href) => void;
   style?: StyleProp<ViewStyle>;
@@ -73,10 +68,7 @@ export const PRIMARY_NAV_ITEMS: NavItem[] = [
   { label: 'Settings', href: '/settings', icon: 'settings-outline', activeIcon: 'settings' },
 ];
 
-const RECENT_LIMIT = 5;
-const MORE_NAV_ITEMS = PRIMARY_NAV_ITEMS.filter(
-  (item) => item.label !== 'Chats' && item.label !== 'Settings'
-);
+
 
 export function getInitials(name: string): string {
   return name
@@ -116,7 +108,6 @@ export function isNavActive(pathname: string, href: Href): boolean {
  */
 export function SidebarContent({
   collapsed = false,
-  active = true,
   onCollapse,
   onNavigate,
   style,
@@ -125,50 +116,7 @@ export function SidebarContent({
   const styles = useStyles(makeStyles);
   const { user } = useSession();
   const { scope, setScope } = useScope();
-  const db = useSQLiteContext();
-  const [recents, setRecents] = useState<Conversation[]>([]);
-  const [moreSheetOpen, setMoreSheetOpen] = useState(false);
-  const [renaming, setRenaming] = useState<Conversation | null>(null);
-  const [renameValue, setRenameValue] = useState('');
-  const userId = user?.id;
-
-  const loadRecents = useCallback(async () => {
-    if (userId === undefined) {
-      return [];
-    }
-
-    const list = await getChatStore(db).listConversations(userId, 50, undefined, {
-      excludeChannels: true,
-    });
-    return list.filter((item) => item.messageCount > 0).slice(0, RECENT_LIMIT);
-  }, [db, userId]);
-
-  useEffect(() => {
-    if (!active) {
-      return;
-    }
-
-    let cancelled = false;
-    void loadRecents()
-      .then((list) => {
-        if (!cancelled) {
-          setRecents(list);
-        }
-      })
-      .catch((loadError) => console.warn('Could not load recent chats.', loadError));
-
-    return () => {
-      cancelled = true;
-    };
-  }, [active, loadRecents]);
-
-  const refreshRecents = useCallback(async () => {
-    try {
-      setRecents(await loadRecents());
-    } catch (loadError) {
-      console.warn('Could not load recent chats.', loadError);
-    }
-  }, [loadRecents]);
+  const [accountSheetVisible, setAccountSheetVisible] = useState(false);
 
   if (!user) {
     return null;
@@ -178,49 +126,13 @@ export function SidebarContent({
     onNavigate(href);
   }
 
-  function openRecentActions(chat: Conversation) {
-    Alert.alert(chat.title, undefined, [
-      {
-        text: 'Rename',
-        onPress: () => {
-          setRenaming(chat);
-          setRenameValue(chat.title);
-        },
-      },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: () => {
-          if (userId === undefined) return;
-          void getChatStore(db)
-            .deleteConversation(userId, chat.id)
-            .then(refreshRecents)
-            .catch(() => Alert.alert('Delete failed', 'The chat could not be deleted.'));
-        },
-      },
-      { text: 'Cancel', style: 'cancel' },
-    ]);
-  }
-
-  function saveRecentTitle(title: string) {
-    const chat = renaming;
-    setRenaming(null);
-
-    if (!chat || userId === undefined) return;
-
-    void getChatStore(db)
-      .renameConversation(userId, chat.id, title)
-      .then(refreshRecents)
-      .catch(() => Alert.alert('Rename failed', 'The chat could not be renamed.'));
-  }
-
   return (
     <View style={[styles.content, collapsed && styles.contentRail, style]}>
       <View style={[styles.headerRow, collapsed && styles.headerRowRail]}>
         <Brand size={30} />
         {!collapsed ? (
           <Text accessibilityRole="header" style={styles.wordmark}>
-            ORBIT
+            Orbit
           </Text>
         ) : null}
         {onCollapse ? (
@@ -252,44 +164,18 @@ export function SidebarContent({
           onSelectScope={setScope}
         />
 
-        {!collapsed ? (
-          <>
-            <View style={styles.divider} />
-            <View style={styles.sectionBlock}>
-              <Text style={styles.sectionLabel}>Recents</Text>
-              {recents.length === 0 ? (
-                <Text style={styles.recentEmpty}>Your conversations will show up here.</Text>
-              ) : (
-                recents.map((chat) => (
-                  <Pressable
-                    key={chat.id}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Open chat ${chat.title}`}
-                    accessibilityHint="Long press to rename or delete"
-                    onPress={() => navigate(chatLink({ c: chat.id }))}
-                    onLongPress={() => openRecentActions(chat)}
-                    style={({ pressed }) => [styles.recentRow, pressed && styles.pressed]}
-                  >
-                    <Text numberOfLines={1} style={styles.recentTitle}>
-                      {chat.title}
-                    </Text>
-                  </Pressable>
-                ))
-              )}
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Open chat history"
-                onPress={() => navigate('/conversations' as Href)}
-                style={({ pressed }) => [styles.recentRow, pressed && styles.pressed]}
-              >
-                <Text style={styles.recentTitle}>All conversations &gt;</Text>
-              </Pressable>
-            </View>
-          </>
-        ) : null}
       </ScrollView>
 
       <View style={[styles.bottomBar, collapsed && styles.bottomBarRail]}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Account"
+          onPress={() => setAccountSheetVisible(true)}
+          style={({ pressed }) => [styles.avatar, pressed && styles.pressed]}
+        >
+          <Text style={styles.avatarText}>{getInitials(user.name) || 'O'}</Text>
+        </Pressable>
+
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Settings"
@@ -298,65 +184,13 @@ export function SidebarContent({
         >
           <Ionicons name="settings-outline" size={20} color={colors.text} />
         </Pressable>
-
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="More"
-          onPress={() => setMoreSheetOpen(true)}
-          style={({ pressed }) => [styles.bottomRound, pressed && styles.pressed]}
-        >
-          <Ionicons name="ellipsis-horizontal" size={20} color={colors.text} />
-        </Pressable>
-
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="New chat"
-          onPress={() => navigate(chatLink({ n: 1 }))}
-          style={({ pressed }) => [
-            styles.bottomRound,
-            styles.newChat,
-            pressed && styles.pressed,
-          ]}
-        >
-          <Ionicons name="add" size={22} color={colors.onInverse} />
-        </Pressable>
       </View>
 
-      <ChoiceSheet
-        visible={moreSheetOpen}
-        title="More"
-        options={MORE_NAV_ITEMS.map((item) => ({
-          id: item.label,
-          label: item.label,
-          icon: item.icon,
-        }))}
-        onSelect={(id) => {
-          setMoreSheetOpen(false);
-          const item = MORE_NAV_ITEMS.find((entry) => entry.label === id);
-          if (item) navigate(item.href);
-        }}
-        onClose={() => setMoreSheetOpen(false)}
+      <AccountSheet
+        visible={accountSheetVisible}
+        onClose={() => setAccountSheetVisible(false)}
+        initials={getInitials(user.name)}
       />
-
-      {renaming ? (
-        <View style={styles.renameRow}>
-          <TextInput
-            accessibilityLabel="Chat title"
-            autoFocus
-            maxLength={80}
-            onChangeText={setRenameValue}
-            onSubmitEditing={() => saveRecentTitle(renameValue)}
-            style={styles.renameInput}
-            value={renameValue}
-          />
-          <Pressable accessibilityRole="button" accessibilityLabel="Save chat title" onPress={() => saveRecentTitle(renameValue)}>
-            <Text style={styles.renameAction}>Save</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Cancel rename" onPress={() => setRenaming(null)}>
-            <Text style={styles.renameCancel}>Cancel</Text>
-          </Pressable>
-        </View>
-      ) : null}
     </View>
   );
 }
@@ -521,11 +355,7 @@ export function AppSidebar() {
         ]}
         {...closeResponder.panHandlers}
       >
-        <SidebarContent
-          active={isOpen}
-          onCollapse={close}
-          onNavigate={navigate}
-        />
+        <SidebarContent onNavigate={navigate} />
       </Animated.View>
     </Animated.View>
   );
