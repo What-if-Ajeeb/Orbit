@@ -8,4 +8,5 @@ export type {
 } from './ui/actions/ApprovalPromptCard';
 export { AgentChatView, TaskDetailAction, TaskDetailHeaderInfo } from './ui/AgentChatView';
 export { ChatChannelsBar } from './ui/ChatChannelsBar';
+export { friendlyStepLabel } from './ui/friendly-step';
 export { ensureWelcomeMessage } from './state/welcome';
