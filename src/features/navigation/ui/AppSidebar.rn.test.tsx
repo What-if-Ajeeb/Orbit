@@ -291,16 +291,17 @@ describe('AppSidebar', () => {
     expect(getInitials('Ada')).toBe('A');
   });
 
-  it('shows the channel tree, recents and bottom actions', async () => {
+  it('shows the channel tree and only the profile and Settings in the footer', async () => {
     const view = await render(<AppSidebar />);
     await act(async () => {});
 
     expect(view.getByText('Everything')).toBeTruthy();
-    expect(view.getByText('Recents')).toBeTruthy();
-    expect(view.getByText('All conversations >')).toBeTruthy();
+    expect(view.getByLabelText('Account')).toBeTruthy();
     expect(view.getByLabelText('Settings')).toBeTruthy();
-    expect(view.getByLabelText('More')).toBeTruthy();
-    expect(view.getByLabelText('New chat')).toBeTruthy();
+    expect(view.queryByText('Recents')).toBeNull();
+    expect(view.queryByText('All conversations >')).toBeNull();
+    expect(view.queryByLabelText('More')).toBeNull();
+    expect(view.queryByLabelText('New chat')).toBeNull();
   });
 
   it('keeps secondary and advanced destinations out of the sidebar', async () => {
@@ -310,17 +311,6 @@ describe('AppSidebar', () => {
     expect(view.queryByText('More workspace')).toBeNull();
     expect(view.queryByText('Manage chat history')).toBeNull();
     expect(view.queryByText('Advanced')).toBeNull();
-  });
-
-  it('navigates to Projects from the More sheet and closes the drawer', async () => {
-    const view = await render(<AppSidebar />);
-    await act(async () => {});
-
-    fireEvent.press(view.getByLabelText('More'));
-    fireEvent.press(await view.findByText('Projects'));
-
-    expect(mockNavigate).toHaveBeenCalledWith('/projects');
-    expect(mockClose).toHaveBeenCalled();
   });
 
   it('opens Settings from the bottom bar', async () => {
@@ -333,79 +323,13 @@ describe('AppSidebar', () => {
     expect(mockClose).toHaveBeenCalled();
   });
 
-  it('does not keep a profile row in the drawer', async () => {
+  it('opens the existing account sheet from the profile button', async () => {
     const view = await render(<AppSidebar />);
     await act(async () => {});
 
-    expect(view.queryByLabelText('Account settings')).toBeNull();
-    expect(view.queryByLabelText('Switch account')).toBeNull();
-  });
+    fireEvent.press(view.getByLabelText('Account'));
 
-  it('opens a readable recent conversation and excludes channel chats', async () => {
-    const view = await render(<AppSidebar />);
-
-    await waitFor(() => {
-      expect(view.getByLabelText('Open chat Weekly email review')).toBeTruthy();
-    });
-
-    expect(mockChatStore.listConversations).toHaveBeenCalledWith(1, 50, undefined, {
-      excludeChannels: true,
-    });
-
-    fireEvent.press(view.getByLabelText('Open chat Weekly email review'));
-
-    expect(mockNavigate).toHaveBeenCalledWith(expect.stringContaining('/chat?c=7'));
-  });
-
-  it('truncates recents and opens the selected conversation', async () => {
-    mockChatStore.listConversations.mockResolvedValueOnce(
-      Array.from({ length: 9 }, (_, index) => ({
-        ...mockConversation,
-        id: index + 1,
-        title: `Recent ${index + 1}`,
-      }))
-    );
-
-    const view = await render(<AppSidebar />);
-
-    await waitFor(() => {
-      expect(view.getAllByLabelText(/^Open chat Recent /)).toHaveLength(5);
-    });
-
-    fireEvent.press(view.getByLabelText('Open chat Recent 5'));
-
-    expect(mockNavigate).toHaveBeenCalledWith(expect.stringContaining('/chat?c=5'));
-  });
-
-  it('keeps New chat available from the drawer footer', async () => {
-    const view = await render(<AppSidebar />);
-    await act(async () => {});
-
-    fireEvent.press(view.getByLabelText('New chat'));
-
-    expect(mockNavigate).toHaveBeenCalledWith(expect.stringContaining('/chat?n=1'));
-  });
-
-  it('collapses from the header button', async () => {
-    const view = await render(<AppSidebar />);
-    await act(async () => {});
-
-    fireEvent.press(view.getByLabelText('Collapse sidebar'));
-
-    expect(mockClose).toHaveBeenCalled();
-  });
-
-  it('lists the four More destinations', async () => {
-    const view = await render(<AppSidebar />);
-    await act(async () => {});
-
-    fireEvent.press(view.getByLabelText('More'));
-
-    for (const label of ['Projects', 'Plugins', 'Marketplace', 'Buddy']) {
-      expect(await view.findByText(label)).toBeTruthy();
-    }
-    expect(view.queryByText('Chats')).toBeNull();
-    expect(view.queryByText('Settings')).toBeNull();
+    await waitFor(() => expect(view.getByText('ajeeb@example.com')).toBeTruthy());
   });
 
   it('exposes an edge swipe zone while collapsed', async () => {
@@ -736,18 +660,6 @@ describe('AppSidebar', () => {
     });
   });
 
-  it('offers chat history from Recents', async () => {
-    const view = await render(<AppSidebar />);
-    await act(async () => {});
-
-    fireEvent.press(view.getByLabelText('Open chat history'));
-
-    expect(mockNavigate).toHaveBeenCalledWith('/conversations');
-  });
-
-
-
-
 
   it('reveals channel actions only after a long press', async () => {
     mockChannelState.channels = [makeChannel({})];
@@ -784,9 +696,10 @@ describe('AppSidebar', () => {
     expect(onCollapse).toHaveBeenCalled();
     expect(onNavigate).toHaveBeenCalledWith('/channels/ch_design');
     expect(view.getByLabelText('New channel')).toBeTruthy();
+    expect(view.getByLabelText('Account')).toBeTruthy();
     expect(view.getByLabelText('Settings')).toBeTruthy();
-    expect(view.getByLabelText('More')).toBeTruthy();
-    expect(view.getByLabelText('New chat')).toBeTruthy();
+    expect(view.queryByLabelText('More')).toBeNull();
+    expect(view.queryByLabelText('New chat')).toBeNull();
     expect(view.queryByLabelText('Channel options for Design')).toBeNull();
   });
 
