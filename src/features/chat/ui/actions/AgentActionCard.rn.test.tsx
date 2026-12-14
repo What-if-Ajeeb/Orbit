@@ -169,7 +169,8 @@ describe('AgentActionCard', () => {
     const view = await render(<AgentActionCard actionId="action_file" />);
 
     await waitFor(() => expect(actionService.getAgentAction).toHaveBeenCalled());
-    expect(view.getByText('Operation: trash')).toBeTruthy();
+    expect(view.getByText('Operation')).toBeTruthy();
+    expect(view.getByText('trash')).toBeTruthy();
     expect(view.getByLabelText('Request approval for this exact action')).toBeTruthy();
 
     await act(async () => {
@@ -177,6 +178,22 @@ describe('AgentActionCard', () => {
     });
     expect(view.getByText('Exact target')).toBeTruthy();
     expect(view.getByText('Exact payload')).toBeTruthy();
+  });
+
+  it('shows a calm message without Retry when the outcome is unknown', async () => {
+    actionService.getAgentAction.mockResolvedValue({
+      ...BASE_ACTION,
+      status: 'failed',
+      error: 'Network unavailable',
+    });
+    const view = await render(<AgentActionCard actionId="action_file" />);
+
+    await waitFor(() =>
+      expect(
+        view.getByText('Could not confirm. Check the action details before trying again.')
+      ).toBeTruthy()
+    );
+    expect(view.queryByLabelText('Retry')).toBeNull();
   });
 
   it('requests approval only after an explicit tap', async () => {
@@ -244,7 +261,7 @@ describe('meeting action presentation', () => {
     const view = await render(<AgentActionCard actionId="action_meeting" />);
 
     await waitFor(() => expect(actionService.getAgentAction).toHaveBeenCalled());
-    expect(view.getByText('MEETING')).toBeTruthy();
+    expect(view.getAllByText('Meeting').length).toBeGreaterThan(0);
     expect(view.getByText('Project sync')).toBeTruthy();
     expect(view.getByText('Google Meet')).toBeTruthy();
     expect(view.getByLabelText('Edit meeting details')).toBeTruthy();
@@ -307,7 +324,7 @@ describe('email action presentation', () => {
       fireEvent.press(view.getByLabelText('Preview email'));
     });
     expect(view.getByText('Email preview')).toBeTruthy();
-    expect(view.getByText(/You are invited to a meeting/)).toBeTruthy();
+    expect(view.getAllByText(/You are invited to a meeting/).length).toBeGreaterThan(0);
   });
 
   it('confirms and sends the email in one tap', async () => {

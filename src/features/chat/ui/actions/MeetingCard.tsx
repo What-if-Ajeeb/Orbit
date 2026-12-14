@@ -19,7 +19,7 @@ import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import type { AgentActionRecord } from '@/engine/agent-actions/types';
 import { radius, spacing } from '@/shared/theme/theme';
 
-import { ApprovalCardNote } from './ApprovalCardNote';
+import { ApprovalCardFrame, ApprovalError } from './ApprovalCardFrame';
 
 type Props = {
   action: AgentActionRecord;
@@ -329,49 +329,97 @@ export function MeetingCard({
     });
   }
 
-  return (
-    <View
-      accessibilityLabel={`Meeting card: ${meeting.title || 'Meeting'}`}
-      accessibilityRole="summary"
-      style={styles.card}
-    >
-      <View style={styles.header}>
-        <View style={styles.icon}>
-          <Ionicons name="calendar-outline" size={18} color={colors.accent} />
-        </View>
-        <View style={styles.headerCopy}>
-          <Text style={styles.eyebrow}>MEETING</Text>
-          <Text numberOfLines={2} style={styles.headerTitle}>
-            {meeting.title || 'Meeting'}
-          </Text>
-        </View>
+  const footer =
+    !completed && canConfirm ? (
+      <View style={styles.actions}>
         <Pressable
-          accessibilityLabel="Open full action details"
+          accessibilityLabel="Edit meeting details"
           accessibilityRole="button"
-          hitSlop={8}
-          onPress={onOpenDetails}
-          style={styles.moreButton}
+          disabled={busy !== null}
+          onPress={openEditor}
+          style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
         >
-          <Ionicons name="ellipsis-horizontal" size={18} color={colors.textFaint} />
+          {busy === 'editing' ? (
+            <ActivityIndicator color={colors.text} size="small" />
+          ) : (
+            <>
+              <Ionicons name="create-outline" size={16} color={colors.text} />
+              <Text style={styles.secondaryText}>Edit</Text>
+            </>
+          )}
+        </Pressable>
+        <Pressable
+          accessibilityLabel="Add meeting to calendar"
+          accessibilityRole="button"
+          disabled={busy !== null || executing}
+          onPress={onAddToCalendar}
+          style={({ pressed }) => [
+            styles.primaryButton,
+            pressed && styles.pressed,
+            (busy !== null || executing) && styles.disabled,
+          ]}
+        >
+          {executing ? (
+            <ActivityIndicator color={colors.onInverse} size="small" />
+          ) : (
+            <>
+              <Ionicons name="checkmark" size={17} color={colors.onInverse} />
+              <Text style={styles.primaryText}>Add to Calendar</Text>
+            </>
+          )}
         </Pressable>
       </View>
+    ) : null;
 
-      <View style={styles.details}>
-        <DetailRow label="Title" value={meeting.title || 'Meeting'} />
-        <DetailRow label="Date" value={formatDate(meeting.start)} />
-        <DetailRow
-          label="Time"
-          value={
-            meeting.end
-              ? `${formatTime(meeting.start)} – ${formatTime(meeting.end)}`
-              : formatTime(meeting.start)
-          }
-          hint={formatDuration(meeting.start, meeting.end)}
-        />
-        <DetailRow label="Location" value={meeting.location || '—'} />
-        <DetailRow label="Notes" value={meeting.notes || '—'} />
-      </View>
-
+  return (
+    <>
+    <ApprovalCardFrame
+      accessibilityLabel={`Meeting card: ${meeting.title || 'Meeting'}`}
+      typeLabel="Meeting"
+      typeIcon="calendar-outline"
+      title={meeting.title || 'Meeting'}
+      headerActions={
+        <>
+          <Pressable
+            accessibilityLabel="Copy meeting details"
+            accessibilityRole="button"
+            hitSlop={8}
+            onPress={() => void copyInvite()}
+            style={styles.moreButton}
+          >
+            <Ionicons
+              name={copied ? 'checkmark' : 'copy-outline'}
+              size={17}
+              color={colors.textFaint}
+            />
+          </Pressable>
+          <Pressable
+            accessibilityLabel="Open full action details"
+            accessibilityRole="button"
+            hitSlop={8}
+            onPress={onOpenDetails}
+            style={styles.moreButton}
+          >
+            <Ionicons name="ellipsis-horizontal" size={18} color={colors.textFaint} />
+          </Pressable>
+        </>
+      }
+      rows={[
+        { label: 'Title', value: meeting.title || 'Meeting' },
+        { label: 'Date', value: formatDate(meeting.start) },
+        {
+          label: 'Time',
+          value: meeting.end
+            ? `${formatTime(meeting.start)} – ${formatTime(meeting.end)}`
+            : formatTime(meeting.start),
+          hint: formatDuration(meeting.start, meeting.end) || undefined,
+        },
+        { label: 'Location', value: meeting.location || '—' },
+        { label: 'Notes', value: meeting.notes || '—' },
+      ]}
+      effectLine={`Adds to your calendar: ${formatDate(meeting.start)}, ${formatTime(meeting.start)}`}
+      footer={footer}
+    >
       {completed ? (
         <View style={styles.successBox}>
           <View style={styles.successTitleRow}>
@@ -434,61 +482,21 @@ export function MeetingCard({
         </View>
       ) : null}
 
-      {!completed && action.status === 'failed' ? (
-        <View style={styles.errorBox}>
-          <Ionicons name="alert-circle-outline" size={15} color={colors.danger} />
-          <Text style={styles.errorText}>
-            {action.error || 'The meeting could not be added.'}
-          </Text>
-        </View>
-      ) : null}
-
-      {!completed && error ? (
-        <View style={styles.errorBox}>
-          <Ionicons name="warning-outline" size={15} color={colors.danger} />
-          <Text style={styles.errorText}>{error}</Text>
-        </View>
-      ) : null}
-
-      {!completed && canConfirm ? (
-        <View style={styles.actions}>
-          <Pressable
-            accessibilityLabel="Edit meeting details"
-            accessibilityRole="button"
-            disabled={busy !== null}
-            onPress={openEditor}
-            style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
-          >
-            {busy === 'editing' ? (
-              <ActivityIndicator color={colors.text} size="small" />
-            ) : (
-              <>
-                <Ionicons name="create-outline" size={16} color={colors.text} />
-                <Text style={styles.secondaryText}>Edit</Text>
-              </>
-            )}
-          </Pressable>
-          <Pressable
-            accessibilityLabel="Add meeting to calendar"
-            accessibilityRole="button"
-            disabled={busy !== null || executing}
-            onPress={onAddToCalendar}
-            style={({ pressed }) => [
-              styles.primaryButton,
-              pressed && styles.pressed,
-              (busy !== null || executing) && styles.disabled,
-            ]}
-          >
-            {executing ? (
-              <ActivityIndicator color={colors.onInverse} size="small" />
-            ) : (
-              <>
-                <Ionicons name="checkmark" size={17} color={colors.onInverse} />
-                <Text style={styles.primaryText}>Add to Calendar</Text>
-              </>
-            )}
-          </Pressable>
-        </View>
+      {!completed && (error || action.error || action.status === 'failed') ? (
+        <ApprovalError
+          message={error || action.error || 'The meeting could not be added.'}
+          canRetry={
+            Boolean(error) &&
+            !action.error &&
+            canConfirm &&
+            action.status !== 'failed' &&
+            action.status !== 'executing'
+          }
+          onRetry={onAddToCalendar}
+          retryLabel="Retry adding meeting"
+          retryDisabled={busy !== null || executing}
+          checkWhere="your calendar"
+        />
       ) : null}
 
       {!completed && !canConfirm && action.status !== 'failed' ? (
@@ -501,6 +509,7 @@ export function MeetingCard({
           </Text>
         </View>
       ) : null}
+    </ApprovalCardFrame>
 
       <Modal
         animationType="slide"
@@ -597,29 +606,7 @@ export function MeetingCard({
           </View>
         </View>
       </Modal>
-      <ApprovalCardNote />
-    </View>
-  );
-}
-
-function DetailRow({
-  label,
-  value,
-  hint,
-}: {
-  label: string;
-  value: string;
-  hint?: string;
-}) {
-  const styles = useStyles(makeStyles);
-  return (
-    <View style={styles.detailRow}>
-      <Text style={styles.detailLabel}>{label}</Text>
-      <Text style={styles.detailValue}>
-        {value}
-        {hint ? <Text style={styles.detailHint}> ({hint})</Text> : null}
-      </Text>
-    </View>
+    </>
   );
 }
 

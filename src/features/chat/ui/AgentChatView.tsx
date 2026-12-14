@@ -1747,9 +1747,6 @@ mainChannelIndex:
                 </Pressable>
 
                 <View style={styles.detailTitleWrap}>
-                  <View style={styles.detailIcon}>
-                    <Ionicons name="document-text-outline" size={18} color={colors.accent} />
-                  </View>
                   <View style={styles.headerTitleWrap}>
                     <Text
                       accessibilityRole="header"
@@ -1760,6 +1757,7 @@ mainChannelIndex:
                       {detail.title}
                     </Text>
                     <Text ellipsizeMode="tail" numberOfLines={1} style={styles.headerSubtitle}>
+                      <Text style={{ color: colors.accent }}>● </Text>
                       {detail.status}
                     </Text>
                   </View>
@@ -2325,14 +2323,8 @@ const makeStyles = ({ colors }: AppTheme) =>
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.sm,
-    },
-    detailIcon: {
-      width: 34,
-      height: 34,
-      borderRadius: 17,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.accentSoft,
+      borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, borderRadius: radius.pill,
+      backgroundColor: colors.surface, paddingHorizontal: spacing.sm, paddingVertical: 5,
     },
     menuBackdrop: {
       flex: 1,
