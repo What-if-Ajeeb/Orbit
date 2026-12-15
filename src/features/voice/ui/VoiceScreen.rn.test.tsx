@@ -27,6 +27,7 @@ function fixture(overrides: Record<string, unknown> = {}) {
     activeId: 7,
     attachments: [],
     close: jest.fn(),
+    eventLog: [],
     interim: '',
     isSending: false,
     level: 0,
@@ -78,6 +79,7 @@ jest.mock('@/features/chat', () => {
 });
 
 jest.mock('./VoiceOrb', () => ({ VoiceOrb: () => null }));
+jest.mock('./VoiceDiagnosticsSheet', () => ({ VoiceDiagnosticsSheet: () => null }));
 
 jest.mock('@/shared/ui/Brand', () => {
   const ReactModule = require('react');

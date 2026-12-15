@@ -9,6 +9,9 @@ jest.mock('expo-speech', () => ({
   stop: jest.fn(async () => undefined),
   pause: jest.fn(async () => undefined),
   resume: jest.fn(async () => undefined),
+  getAvailableVoicesAsync: jest.fn(async () => [
+    { identifier: 'en-us', name: 'en-us', quality: 'Default', language: 'en-US' },
+  ]),
 }));
 
 type SpeakOptions = {
@@ -96,6 +99,22 @@ describe('VoiceTtsQueue', () => {
 
     expect(onError).toHaveBeenCalledWith(new Error('tts failed'));
     expect(queue.pending()).toBe(0);
+  });
+
+  it('prepares a language that exists in the installed voices', async () => {
+    const queue = new VoiceTtsQueue({}, { language: 'xx-XX' });
+
+    await queue.prepare();
+    queue.enqueue('Hello.');
+
+    expect(mockSpeak.mock.calls[0][1]).toMatchObject({ language: 'en-US' });
+  });
+
+  it('fails clearly when no speech voice is installed', async () => {
+    (Speech.getAvailableVoicesAsync as unknown as jest.Mock).mockResolvedValueOnce([]);
+    const queue = new VoiceTtsQueue();
+
+    await expect(queue.prepare()).rejects.toThrow('No speech voice');
   });
 
   it('reports unsupported pause/resume instead of throwing', async () => {

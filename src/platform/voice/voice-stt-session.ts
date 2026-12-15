@@ -51,13 +51,25 @@ export class VoiceSttSession {
     this.finalized = false;
     this.lastLevelAt = Number.NEGATIVE_INFINITY;
 
+    if (!ExpoSpeechRecognitionModule.isRecognitionAvailable()) {
+      this.handlers.onError?.(
+        'Speech recognition is not available. Install Speech Services by Google or enable another recognizer.',
+        'service-not-allowed'
+      );
+      this.active = false;
+      return false;
+    }
+
     try {
       const permission = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
 
       if (!permission.granted) {
+        const blocked = !permission.granted && permission.canAskAgain === false;
         this.handlers.onError?.(
-          'Microphone permission is required for voice mode.',
-          'not-allowed'
+          blocked
+            ? 'Microphone permission is blocked. Open settings to allow it.'
+            : 'Microphone permission is required. Allow it to use voice mode.',
+          blocked ? 'permission-blocked' : 'not-allowed'
         );
         this.active = false;
         return false;
@@ -74,14 +86,13 @@ export class VoiceSttSession {
     if (onDevice) {
       try {
         const supported = await ExpoSpeechRecognitionModule.getSupportedLocales({});
-        if (
-          supported.installedLocales.length > 0 &&
-          !supported.installedLocales.includes(options.language)
-        ) {
+        // An empty installed list means the pack is unknown, not installed.
+        if (!supported.installedLocales.includes(options.language)) {
           onDevice = false;
         }
       } catch {
-        // Older Android cannot answer; keep the requested preference.
+        // Older Android cannot answer; use the normal recognizer.
+        onDevice = false;
       }
     }
 

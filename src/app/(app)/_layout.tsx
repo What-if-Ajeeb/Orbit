@@ -1,4 +1,4 @@
-import { Stack, router, type Href } from 'expo-router';
+import { Stack, router, usePathname, type Href } from 'expo-router';
 import { useEffect } from 'react';
 import { AppState, Platform, StyleSheet, View } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
@@ -91,6 +91,8 @@ function AppLayoutContent() {
   const db = useSQLiteContext();
   const { layout: responsive } = useTabletLayout();
   const { reserve } = useNavigationFooter();
+  const pathname = usePathname();
+  const voiceRoute = pathname.startsWith('/voice');
 
   useEffect(() => {
     setOrbitDb(db);
@@ -138,7 +140,11 @@ function AppLayoutContent() {
           <Stack.Screen name="conversations" />
           <Stack.Screen
             name="voice"
-            options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }}
+            options={{
+              presentation: 'fullScreenModal',
+              animation: 'slide_from_bottom',
+              contentStyle: { backgroundColor: colors.background, paddingBottom: 0 },
+            }}
           />
           <Stack.Screen name="connections" />
           <Stack.Screen name="onboarding/connect-your-apps" />
@@ -178,7 +184,7 @@ function AppLayoutContent() {
         </Stack>
       </TabletShell>
 
-      <NavigationFooter />
+      {!voiceRoute ? <NavigationFooter /> : null}
       {!responsive.persistentSidebar ? <AppSidebar /> : null}
       <PermissionHost />
       <PluginApprovalHost />

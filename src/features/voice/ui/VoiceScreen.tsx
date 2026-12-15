@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AddToChatSheet } from '@/features/chat';
@@ -14,12 +14,14 @@ import {
 import { WORKSPACE_PROJECT_SCOPE } from '@/engine/chat/project-scopes';
 import { useVoiceMode } from '@/features/voice/hooks/useVoiceMode';
 import { VoiceControls } from '@/features/voice/ui/VoiceControls';
+import { VoiceDiagnosticsSheet } from '@/features/voice/ui/VoiceDiagnosticsSheet';
 import { VoiceOrb } from '@/features/voice/ui/VoiceOrb';
 import { VoiceStatusLine } from '@/features/voice/ui/VoiceStatusLine';
 import { VoiceTranscript } from '@/features/voice/ui/VoiceTranscript';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { radius, spacing } from '@/shared/theme/theme';
 import { AppText } from '@/shared/ui/AppText';
+import { Brand } from '@/shared/ui/Brand';
 
 const KEEP_AWAKE_TAG = 'orbit-voice-mode';
 
@@ -33,10 +35,12 @@ export function VoiceScreen({ conversationId }: VoiceScreenProps) {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const [addOpen, setAddOpen] = useState(false);
+  const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const {
     activeId,
     attachments,
     close,
+    eventLog,
     interim,
     level,
     messages,
@@ -117,6 +121,18 @@ export function VoiceScreen({ conversationId }: VoiceScreenProps) {
     >
       <View style={styles.main}>
         {started ? (
+          <Pressable
+            accessibilityHint="Long press for voice diagnostics"
+            accessibilityLabel="Orbit mark"
+            accessibilityRole="button"
+            delayLongPress={3_000}
+            onLongPress={() => setDiagnosticsOpen(true)}
+            style={styles.topMark}
+          >
+            <Brand size={24} />
+          </Pressable>
+        ) : null}
+        {started ? (
           <VoiceTranscript
             interim={interim}
             messages={messages}
@@ -125,7 +141,15 @@ export function VoiceScreen({ conversationId }: VoiceScreenProps) {
           />
         ) : (
           <View style={styles.start}>
-            <VoiceOrb active level={level} />
+            <Pressable
+              accessibilityHint="Long press for voice diagnostics"
+              accessibilityLabel="Orbit mark"
+              accessibilityRole="button"
+              delayLongPress={3_000}
+              onLongPress={() => setDiagnosticsOpen(true)}
+            >
+              <VoiceOrb active level={level} />
+            </Pressable>
             <AppText style={styles.startText} variant="title">
               Start chatting anytime
             </AppText>
@@ -160,14 +184,40 @@ export function VoiceScreen({ conversationId }: VoiceScreenProps) {
               {voiceError ?? 'Voice mode hit a problem.'}
             </AppText>
             <View style={styles.errorActions}>
-              <Pressable
-                accessibilityLabel="Try again"
-                accessibilityRole="button"
-                onPress={tapMic}
-                style={({ pressed }) => [styles.errorButton, pressed && styles.pressed]}
-              >
-                <AppText variant="caption">Try again</AppText>
-              </Pressable>
+              {session.errorCode === 'permission-blocked' ||
+              session.errorCode === 'service-not-allowed' ? (
+                <Pressable
+                  accessibilityLabel="Open settings"
+                  accessibilityRole="button"
+                  onPress={() => void Linking.openSettings()}
+                  style={({ pressed }) => [styles.errorButton, pressed && styles.pressed]}
+                >
+                  <AppText variant="caption">Open settings</AppText>
+                </Pressable>
+              ) : (
+                <Pressable
+                  accessibilityLabel="Try again"
+                  accessibilityRole="button"
+                  onPress={tapMic}
+                  style={({ pressed }) => [styles.errorButton, pressed && styles.pressed]}
+                >
+                  <AppText variant="caption">Try again</AppText>
+                </Pressable>
+              )}
+              {session.errorCode === 'service-not-allowed' ? (
+                <Pressable
+                  accessibilityLabel="Install Speech Services by Google"
+                  accessibilityRole="button"
+                  onPress={() =>
+                    void Linking.openURL(
+                      'https://play.google.com/store/apps/details?id=com.google.android.tts'
+                    )
+                  }
+                  style={({ pressed }) => [styles.errorButton, pressed && styles.pressed]}
+                >
+                  <AppText variant="caption">Install Speech Services</AppText>
+                </Pressable>
+              ) : null}
               <Pressable
                 accessibilityLabel="Type instead"
                 accessibilityRole="button"
@@ -213,6 +263,13 @@ export function VoiceScreen({ conversationId }: VoiceScreenProps) {
         attachmentCount={attachments.length}
       />
 
+      <VoiceDiagnosticsSheet
+        visible={diagnosticsOpen}
+        onClose={() => setDiagnosticsOpen(false)}
+        state={session.status}
+        events={eventLog}
+      />
+
       {attachments.length > 0 ? (
         <AppText style={styles.attachmentHint} tone="faint" variant="caption">
           {attachments.length} attachment{attachments.length === 1 ? '' : 's'} ready for the next
@@ -255,6 +312,11 @@ const makeStyles = ({ colors }: AppTheme) =>
       gap: spacing.md,
       justifyContent: 'center',
       paddingHorizontal: spacing.lg,
+    },
+    topMark: {
+      alignItems: 'center',
+      minHeight: 44,
+      justifyContent: 'center',
     },
     startText: {
       color: colors.text,

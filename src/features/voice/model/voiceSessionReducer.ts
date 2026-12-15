@@ -23,7 +23,7 @@ export type VoiceSessionEvent =
   | { type: 'close'; at?: number }
   | { type: 'backgrounded'; at: number }
   | { type: 'foregrounded'; at: number }
-  | { type: 'error'; message: string; at?: number }
+  | { type: 'error'; message: string; at?: number; code?: string }
   | { type: 'approvalNeeded'; at?: number }
   | { type: 'tick'; now: number };
 
@@ -36,6 +36,7 @@ export type VoiceSession = {
   lastActivityAt: number;
   backgroundedAt: number | null;
   error: string | null;
+  errorCode: string | null;
 };
 
 export function initialVoiceSession(options: {
@@ -51,6 +52,7 @@ export function initialVoiceSession(options: {
     lastActivityAt: options.now ?? 0,
     backgroundedAt: null,
     error: null,
+    errorCode: null,
   };
 }
 
@@ -70,6 +72,7 @@ function restartListening(session: VoiceSession, at?: number): VoiceSession {
     awaitingApproval: false,
     backgroundedAt: null,
     error: null,
+    errorCode: null,
   };
 }
 
@@ -124,6 +127,7 @@ export function voiceSessionReducer(
       ...touch(session, event.at),
       status: 'error',
       error: event.message,
+      errorCode: event.code ?? null,
     };
   }
 
