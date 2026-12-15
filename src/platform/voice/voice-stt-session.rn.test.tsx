@@ -125,6 +125,27 @@ describe('VoiceSttSession', () => {
     expect(onLevel.mock.calls[1][0]).toBe(0);
   });
 
+  it('flags an end that arrives without a final result', async () => {
+    const onEnd = jest.fn();
+    const session = new VoiceSttSession();
+    await session.start({ language: 'en-US', preferOnDevice: false, onFinal: jest.fn(), onEnd });
+
+    emit('end');
+
+    expect(onEnd).toHaveBeenCalledWith(true);
+  });
+
+  it('does not flag an end after a final result as unexpected', async () => {
+    const onEnd = jest.fn();
+    const session = new VoiceSttSession();
+    await session.start({ language: 'en-US', preferOnDevice: false, onFinal: jest.fn(), onEnd });
+
+    emit('result', { isFinal: true, results: [{ transcript: 'done' }] });
+    emit('end');
+
+    expect(onEnd).toHaveBeenCalledWith(false);
+  });
+
   it('maps recognizer errors through the shared friendly copy', async () => {
     const onError = jest.fn();
     const session = new VoiceSttSession();

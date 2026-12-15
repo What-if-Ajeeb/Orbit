@@ -208,6 +208,7 @@ export function useVoiceMode({ conversationId }: UseVoiceModeOptions) {
             onInterim: options.onInterim,
             onLevel: options.onLevel,
             onError: options.onError,
+            onEnd: options.onEnd,
             onFinal: (text) => {
               setInterim('');
               options.onFinal(text);

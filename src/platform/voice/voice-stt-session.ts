@@ -12,7 +12,8 @@ export type VoiceSttHandlers = {
   onFinal?: (text: string) => void;
   onLevel?: (level: number) => void;
   onError?: (message: string, code?: string) => void;
-  onEnd?: () => void;
+  /** `unexpected` is true when the recognizer ended without a final result. */
+  onEnd?: (unexpected: boolean) => void;
 };
 
 export type VoiceSttStartOptions = {
@@ -238,7 +239,7 @@ export class VoiceSttSession {
       return;
     }
 
-    this.handlers.onEnd?.();
+    this.handlers.onEnd?.(!this.finalized);
     this.cleanup();
   };
 
