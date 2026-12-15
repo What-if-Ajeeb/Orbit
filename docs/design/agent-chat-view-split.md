@@ -208,13 +208,15 @@ Every step must keep `AgentChatView.rn.test.tsx` passing **unchanged**. If one t
 
 A temporary Profiler harness wrapped `AgentChatView` in `React.Profiler` and printed the commit count after each test. The harness was run on the current file and then removed; it is not part of the branch.
 
-BEFORE counts:
+Counts (BEFORE at `531e23f`, AFTER at S1 `8103789`):
 
-| Scenario | Test | Render count |
-| --- | --- | --- |
-| Typing in the composer | `sends a prepared message from the hardware keyboard` | **9** |
-| Streaming chunk | `shows one compact thinking indicator until text starts streaming` | **129** |
-| New message | `streams text and persists the assistant reply with the agent id` | **8** |
+| Scenario | Test | BEFORE | AFTER S1 |
+| --- | --- | --- | --- |
+| Typing in the composer | `sends a prepared message from the hardware keyboard` | **9** | **8** |
+| Streaming chunk | `keeps the composer editable while a turn streams` | **19** | **13** |
+| New message | `streams text and persists the assistant reply with the agent id` | **8** | **8** |
+
+The thinking-indicator test was not used for the streaming row: its count is timing-dependent (73-330 across runs). The stable streaming test above replaces it.
 
 After each step the same three scenarios must be re-measured. Each count must be equal to or lower than its BEFORE number.
 
