@@ -1,13 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect, type Href } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/shared/ui/Button';
@@ -196,7 +191,7 @@ export default function ConnectYourAppsScreen() {
                 onPress={() => router.back()}
                 style={({ pressed }) => [styles.skipButton, pressed && styles.pressed]}
               >
-                <Text style={styles.skipText}>Skip</Text>
+                <AppText style={styles.skipText}>Skip</AppText>
               </Pressable>
             }
           />
@@ -206,14 +201,14 @@ export default function ConnectYourAppsScreen() {
               <Ionicons name="sparkles-outline" size={22} color={colors.accent} />
             </View>
             <View style={styles.introCopy}>
-              <Text style={styles.introTitle}>Start with what you use every day</Text>
-              <Text style={styles.introText}>
+              <AppText style={styles.introTitle}>Start with what you use every day</AppText>
+              <AppText style={styles.introText}>
                 Sign in now or later from Settings. Tokens stay in this device&apos;s secure storage, and
                 nothing shows as connected until the provider confirms it.
-              </Text>
+              </AppText>
             </View>
             <View style={styles.countPill}>
-              <Text style={styles.countText}>{connectedCount}/4</Text>
+              <AppText style={styles.countText}>{connectedCount}/4</AppText>
             </View>
           </GlassView>
 
@@ -225,7 +220,7 @@ export default function ConnectYourAppsScreen() {
                 onPress={() => void load()}
                 style={({ pressed }) => [styles.retryButton, pressed && styles.pressed]}
               >
-                <Text style={styles.retryText}>Retry</Text>
+                <AppText style={styles.retryText}>Retry</AppText>
               </Pressable>
             }
           />
@@ -262,29 +257,29 @@ export default function ConnectYourAppsScreen() {
                         <Ionicons name={app.icon} size={22} color={colors.accent} />
                       </View>
                       <View style={styles.cardCopy}>
-                        <Text style={styles.step}>0{index + 1}</Text>
-                        <Text style={styles.cardTitle}>{app.title}</Text>
-                        <Text style={styles.cardDescription}>{app.description}</Text>
-                        {identity ? <Text style={styles.identity}>{identity}</Text> : null}
+                        <AppText style={styles.step}>0{index + 1}</AppText>
+                        <AppText style={styles.cardTitle}>{app.title}</AppText>
+                        <AppText style={styles.cardDescription}>{app.description}</AppText>
+                        {identity ? <AppText style={styles.identity}>{identity}</AppText> : null}
                         {state?.detail && !connected ? (
-                          <Text style={styles.cardDetail}>
+                          <AppText style={styles.cardDetail}>
                             {sanitizeConnectionMessage(state.detail)}
-                          </Text>
+                          </AppText>
                         ) : null}
                       </View>
                     </View>
 
                     <View style={styles.permissionSummary}>
-                      <Text style={styles.permissionHeading}>Available to agents</Text>
-                      <Text style={styles.permissionText}>
+                      <AppText style={styles.permissionHeading}>Available to agents</AppText>
+                      <AppText style={styles.permissionText}>
                         {connected || state?.status === 'refreshing'
                           ? listConnectionActions(app.id).join(' · ')
                           : 'Connect to enable these actions.'}
-                      </Text>
+                      </AppText>
                     </View>
 
                     <View style={styles.cardFooter}>
-                      <Text
+                      <AppText
                         style={[
                           styles.statusLabel,
                           {
@@ -303,7 +298,7 @@ export default function ConnectYourAppsScreen() {
                             : configured
                               ? 'Not connected'
                               : 'Setup needed'}
-                      </Text>
+                      </AppText>
                       <Button
                         label={actionLabel(state)}
                         variant={connected ? 'secondary' : 'primary'}
@@ -328,10 +323,10 @@ export default function ConnectYourAppsScreen() {
               <Ionicons name="storefront-outline" size={22} color={colors.accent} />
             </View>
             <View style={styles.moreCopy}>
-              <Text style={styles.moreTitle}>And more apps</Text>
-              <Text style={styles.moreText}>
+              <AppText style={styles.moreTitle}>And more apps</AppText>
+              <AppText style={styles.moreText}>
                 Browse the Plugin Marketplace for trusted plugins and MCP tool servers.
-              </Text>
+              </AppText>
             </View>
             <Ionicons name="arrow-forward" size={19} color={colors.accent} />
           </Pressable>

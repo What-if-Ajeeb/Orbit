@@ -1,13 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import {
-  ActivityIndicator,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSQLiteContext } from 'expo-sqlite';
 
@@ -123,11 +118,11 @@ export default function TelemetryScreen() {
         </View>
 
         <View style={styles.section}>
-          <Text style={styles.sectionLabel}>By tool</Text>
+          <AppText style={styles.sectionLabel}>By tool</AppText>
           {Object.entries(s.byTool).length === 0 ? (
             <View style={styles.empty}>
               <Ionicons name="construct-outline" size={32} color={colors.textFaint} />
-              <Text style={styles.emptyText}>No tool calls yet.</Text>
+              <AppText style={styles.emptyText}>No tool calls yet.</AppText>
             </View>
           ) : (
             <View style={styles.list}>
@@ -135,12 +130,12 @@ export default function TelemetryScreen() {
                 const avg = agg.calls > 0 ? Math.round(agg.totalDurationMs / agg.calls) : 0;
                 return (
                   <View key={name} style={styles.toolRow}>
-                    <Text style={styles.toolName}>{name}</Text>
+                    <AppText style={styles.toolName}>{name}</AppText>
                     <View style={styles.toolMeta}>
-                      <Text style={styles.toolValue}>{agg.calls}x</Text>
-                      <Text style={styles.toolValue}>{avg}ms avg</Text>
+                      <AppText style={styles.toolValue}>{agg.calls}x</AppText>
+                      <AppText style={styles.toolValue}>{avg}ms avg</AppText>
                       {agg.errors > 0 && (
-                        <Text style={styles.toolError}>{agg.errors} error{agg.errors > 1 ? 's' : ''}</Text>
+                        <AppText style={styles.toolError}>{agg.errors} error{agg.errors > 1 ? 's' : ''}</AppText>
                       )}
                     </View>
                   </View>
@@ -151,10 +146,10 @@ export default function TelemetryScreen() {
         </View>
 
         <View style={styles.section}>
-          <Text style={styles.sectionLabel}>Recent calls</Text>
+          <AppText style={styles.sectionLabel}>Recent calls</AppText>
           {s.recent.length === 0 ? (
             <View style={styles.empty}>
-              <Text style={styles.emptyText}>Abhi koi recent call nahi.</Text>
+              <AppText style={styles.emptyText}>Abhi koi recent call nahi.</AppText>
             </View>
           ) : (
             <View style={styles.list}>
@@ -168,14 +163,14 @@ export default function TelemetryScreen() {
                     />
                   </View>
                   <View style={styles.recentText}>
-                    <Text style={styles.recentName}>{call.toolName}</Text>
-                    <Text style={styles.recentMeta}>
+                    <AppText style={styles.recentName}>{call.toolName}</AppText>
+                    <AppText style={styles.recentMeta}>
                       {call.durationMs}ms ·
                       {call.tokensIn ? `~${call.tokensIn} in` : ''}
                       {call.tokensOut ? `· ~${call.tokensOut} out` : ''}
-                    </Text>
+                    </AppText>
                     {!call.success && (
-                      <Text style={styles.recentError}>{call.error ?? 'failed'}</Text>
+                      <AppText style={styles.recentError}>{call.error ?? 'failed'}</AppText>
                     )}
                   </View>
                 </View>
@@ -184,9 +179,9 @@ export default function TelemetryScreen() {
           )}
         </View>
 
-        <Text style={styles.footer}>
+        <AppText style={styles.footer}>
           Telemetry is derived from the append-only event log — no data is sent to any server.
-        </Text>
+        </AppText>
       </ScrollView>
     </View>
   );
@@ -206,10 +201,10 @@ function StatCard({
   return (
     <View style={styles.statCard}>
       <View style={styles.statTop}>
-        <Text style={styles.statLabel}>{label}</Text>
+        <AppText style={styles.statLabel}>{label}</AppText>
         <Ionicons name={icon} size={15} color={colors.accent} />
       </View>
-      <Text style={styles.statValue}>{value}</Text>
+      <AppText style={styles.statValue}>{value}</AppText>
     </View>
   );
 }
@@ -230,11 +225,11 @@ function MetricCard({
   return (
     <View style={styles.metricCard}>
       <View style={styles.metricTop}>
-        <Text style={styles.metricLabel}>{label}</Text>
+        <AppText style={styles.metricLabel}>{label}</AppText>
         <Ionicons name={icon} size={15} color={colors.accent} />
       </View>
-      <Text style={styles.metricValue}>{value}</Text>
-      <Text style={styles.metricSub}>{subText}</Text>
+      <AppText style={styles.metricValue}>{value}</AppText>
+      <AppText style={styles.metricSub}>{subText}</AppText>
     </View>
   );
 }

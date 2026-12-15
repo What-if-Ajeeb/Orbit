@@ -1,5 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { layout, radius, spacing } from '@/shared/theme/theme';
@@ -32,9 +33,9 @@ export function FollowUpSuggestions({ suggestions, onSuggestion }: FollowUpSugge
             onPress={() => onSuggestion(prompt)}
             style={({ pressed }) => [styles.chip, pressed && styles.pressed]}
           >
-            <Text allowFontScaling maxFontSizeMultiplier={1.5} style={styles.text}>
+            <AppText allowFontScaling maxFontSizeMultiplier={1.5} style={styles.text}>
               {prompt}
-            </Text>
+            </AppText>
             <Ionicons name="arrow-up" size={12} color={colors.accent} />
           </Pressable>
         ))}

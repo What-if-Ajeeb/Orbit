@@ -1,16 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as SecureStore from 'expo-secure-store';
 import { useEffect, useRef, useState } from 'react';
-import {
-  Animated,
-  Image,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { Animated, Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
+import { AppTextInput } from '@/shared/ui/AppTextInput';
 
 import { useTabletLayout } from '@/platform/layout/tablet-layout-context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
@@ -31,7 +24,6 @@ import {
 } from '@/engine/plugins/mentions';
 import type { VoiceInput } from '@/platform/voice/voice-input';
 import { layout, radius, spacing } from '@/shared/theme/theme';
-import { AppText } from '@/shared/ui/AppText';
 
 const NEAR_LIMIT_CHARS = 18_000;
 const VOICE_HINT_KEY = 'orbit.voiceHintSeen.v1';
@@ -293,14 +285,14 @@ export function Composer({
               ) : (
                 <Ionicons name="document-text-outline" size={15} color={styles.icon.color} />
               )}
-              <Text
+              <AppText
                 allowFontScaling
                 maxFontSizeMultiplier={1.5}
                 numberOfLines={1}
                 style={styles.attachmentChipText}
               >
                 {attachment.name}
-              </Text>
+              </AppText>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`Remove ${attachment.name}`}
@@ -328,14 +320,14 @@ export function Composer({
                 size={14}
                 color={styles.iconAccent.color}
               />
-              <Text
+              <AppText
                 allowFontScaling
                 maxFontSizeMultiplier={1.5}
                 numberOfLines={1}
                 style={styles.mentionChipText}
               >
                 {mention.name}
-              </Text>
+              </AppText>
               {onRemoveMention ? (
                 <Pressable
                   accessibilityRole="button"
@@ -375,34 +367,34 @@ export function Composer({
                 size={16}
                 color={styles.iconAccent.color}
               />
-              <Text
+              <AppText
                 allowFontScaling
                 maxFontSizeMultiplier={1.5}
                 numberOfLines={1}
                 style={styles.mentionOptionText}
               >
                 {option.name}
-              </Text>
+              </AppText>
             </Pressable>
           ))}
         </ScrollView>
       ) : null}
 
       {mentionNotice ? (
-        <Text
+        <AppText
           accessibilityLiveRegion="polite"
           allowFontScaling
           maxFontSizeMultiplier={1.5}
           style={styles.mentionNotice}
         >
           {mentionNotice}
-        </Text>
+        </AppText>
       ) : null}
 
       {voice.error ? (
-        <Text allowFontScaling maxFontSizeMultiplier={1.5} style={styles.voiceError}>
+        <AppText allowFontScaling maxFontSizeMultiplier={1.5} style={styles.voiceError}>
           {voice.error}
-        </Text>
+        </AppText>
       ) : null}
 
       {showCommandHints ? (
@@ -419,16 +411,16 @@ export function Composer({
               onPress={() => onBuddyCommandHint?.(hint.command)}
               style={({ pressed }) => [styles.commandHint, pressed && styles.pressed]}
             >
-              <Text allowFontScaling maxFontSizeMultiplier={1.5} style={styles.commandText}>
+              <AppText allowFontScaling maxFontSizeMultiplier={1.5} style={styles.commandText}>
                 {hint.command}
-              </Text>
-              <Text
+              </AppText>
+              <AppText
                 allowFontScaling
                 maxFontSizeMultiplier={1.5}
                 style={styles.commandDescription}
               >
                 {hint.description}
-              </Text>
+              </AppText>
             </Pressable>
           ))}
         </ScrollView>
@@ -446,7 +438,7 @@ export function Composer({
           </Pressable>
         ) : null}
 
-        <TextInput
+        <AppTextInput
           testID="composer-input"
           value={value}
           onChangeText={handleChangeText}
@@ -580,14 +572,14 @@ export function Composer({
       ) : null}
 
       {nearLimit ? (
-        <Text
+        <AppText
           allowFontScaling
           maxFontSizeMultiplier={1.5}
           accessibilityLabel={`${value.length.toLocaleString()} of ${CHAT_DRAFT_MAX_CHARS.toLocaleString()} characters`}
           style={[styles.counter, value.length >= CHAT_DRAFT_MAX_CHARS - 1 && styles.counterFull]}
         >
           {value.length.toLocaleString()} / {CHAT_DRAFT_MAX_CHARS.toLocaleString()}
-        </Text>
+        </AppText>
       ) : null}
     </View>
   );

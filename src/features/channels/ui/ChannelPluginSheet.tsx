@@ -1,14 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
-import {
-  ActivityIndicator,
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
@@ -58,12 +51,12 @@ function OptionRow({
         color={selected ? colors.accent : colors.textMuted}
       />
       <View style={styles.optionText}>
-        <Text numberOfLines={1} style={styles.optionName}>
+        <AppText numberOfLines={1} style={styles.optionName}>
           {option ? option.name : 'No plugin'}
-        </Text>
-        <Text numberOfLines={1} style={styles.optionHint}>
+        </AppText>
+        <AppText numberOfLines={1} style={styles.optionHint}>
           {option ? option.id : 'A plain channel'}
-        </Text>
+        </AppText>
       </View>
       {busy && selected ? (
         <ActivityIndicator size="small" color={colors.accent} />
@@ -140,10 +133,10 @@ export function ChannelPluginSheet({
           <View style={styles.grabber} />
           <View style={styles.header}>
             <View style={styles.headerText}>
-              <Text style={styles.eyebrow}>CHANGE PLUGIN</Text>
-              <Text accessibilityRole="header" numberOfLines={1} style={styles.title}>
+              <AppText style={styles.eyebrow}>CHANGE PLUGIN</AppText>
+              <AppText accessibilityRole="header" numberOfLines={1} style={styles.title}>
                 {channelName}
-              </Text>
+              </AppText>
             </View>
             <Pressable
               accessibilityRole="button"
@@ -157,9 +150,9 @@ export function ChannelPluginSheet({
           </View>
 
           {error ? (
-            <Text accessibilityRole="alert" style={styles.error}>
+            <AppText accessibilityRole="alert" style={styles.error}>
               {error}
-            </Text>
+            </AppText>
           ) : null}
 
           <ScrollView
@@ -183,7 +176,7 @@ export function ChannelPluginSheet({
               />
             ))}
             {plugins.length === 0 ? (
-              <Text style={styles.empty}>No installed plugins available.</Text>
+              <AppText style={styles.empty}>No installed plugins available.</AppText>
             ) : null}
           </ScrollView>
         </View>

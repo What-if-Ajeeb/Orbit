@@ -3,15 +3,9 @@ import { router, type Href } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
+import { AppTextInput } from '@/shared/ui/AppTextInput';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EmptyState } from '@/shared/ui/EmptyState';
@@ -156,7 +150,7 @@ export default function AgentsScreen() {
 
         <FormError message={error} onDismiss={() => setError(null)} />
 
-        <TextInput
+        <AppTextInput
           value={query}
           onChangeText={setQuery}
           placeholder="Search agents"
@@ -168,7 +162,7 @@ export default function AgentsScreen() {
         {loading ? (
           <View style={styles.loading}>
             <ActivityIndicator color={colors.accent} />
-            <Text style={styles.loadingText}>Loading agents…</Text>
+            <AppText style={styles.loadingText}>Loading agents…</AppText>
           </View>
         ) : rows.length === 0 ? (
           <EmptyState
@@ -194,19 +188,19 @@ export default function AgentsScreen() {
                     <Ionicons name={agentIcon(agent.icon)} size={23} color={colors.accent} />
                   </View>
                   <View style={styles.cardCopy}>
-                    <Text style={styles.name}>{agent.name}</Text>
-                    <Text style={styles.description} numberOfLines={2}>
+                    <AppText style={styles.name}>{agent.name}</AppText>
+                    <AppText style={styles.description} numberOfLines={2}>
                       {agent.description}
-                    </Text>
+                    </AppText>
                   </View>
                   <Ionicons name="chevron-forward" size={19} color={colors.textFaint} />
                 </View>
                 <View style={styles.cardFooter}>
-                  <Text style={styles.role}>{agent.role}</Text>
-                  <Text style={styles.meta}>
+                  <AppText style={styles.role}>{agent.role}</AppText>
+                  <AppText style={styles.meta}>
                     {conversations} chat{conversations === 1 ? '' : 's'}
-                  </Text>
-                  {sharp ? <Text style={styles.sharp}>Customized</Text> : null}
+                  </AppText>
+                  {sharp ? <AppText style={styles.sharp}>Customized</AppText> : null}
                 </View>
                 <Pressable
                   accessibilityRole="button"
@@ -217,16 +211,16 @@ export default function AgentsScreen() {
                   style={styles.toolLink}
                 >
                   <Ionicons name="options-outline" size={15} color={colors.accent} />
-                  <Text style={styles.toolLinkText}>Tools & memory</Text>
+                  <AppText style={styles.toolLinkText}>Tools & memory</AppText>
                 </Pressable>
               </GlassView>
             ))}
           </View>
         )}
 
-        <Text style={styles.note}>
+        <AppText style={styles.note}>
           New agents start with no grants. Every sensitive tool call still asks for approval.
-        </Text>
+        </AppText>
       </ScrollView>
     </View>
   );

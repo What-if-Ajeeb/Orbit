@@ -2,16 +2,9 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { setStringAsync as copyToClipboard } from 'expo-clipboard';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
+import { AppTextInput } from '@/shared/ui/AppTextInput';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/shared/ui/Button';
@@ -277,7 +270,7 @@ export default function PluginBuilderScreen() {
         <GlassBackdrop />
         <View style={styles.loadingWrap}>
           <ActivityIndicator size="large" color={colors.accent} />
-          <Text style={styles.loadingText}>Loading builder…</Text>
+          <AppText style={styles.loadingText}>Loading builder…</AppText>
         </View>
       </View>
     );
@@ -308,13 +301,13 @@ export default function PluginBuilderScreen() {
         {error ? (
           <View style={[styles.banner, styles.bannerError]}>
             <Ionicons name="alert-circle-outline" size={16} color={colors.danger} />
-            <Text style={styles.bannerErrorText}>{error}</Text>
+            <AppText style={styles.bannerErrorText}>{error}</AppText>
           </View>
         ) : null}
         {notice ? (
           <View style={[styles.banner, styles.bannerNotice]}>
             <Ionicons name="checkmark-circle-outline" size={16} color={colors.success} />
-            <Text style={styles.bannerNoticeText}>{notice}</Text>
+            <AppText style={styles.bannerNoticeText}>{notice}</AppText>
           </View>
         ) : null}
 
@@ -389,14 +382,14 @@ export default function PluginBuilderScreen() {
           style={({ pressed }) => [styles.backLink, pressed && styles.pressed]}
         >
           <Ionicons name="arrow-back-outline" size={15} color={colors.accent} />
-          <Text style={styles.backLinkText}>Back to My Plugins</Text>
+          <AppText style={styles.backLinkText}>Back to My Plugins</AppText>
         </Pressable>
 
-        <Text style={styles.footnote}>
+        <AppText style={styles.footnote}>
           Local plugins are declarative only. Actions are metadata; the sandbox never executes
           guest code. Platform: {snapshot.ready ? platform.platform : 'loading'} ·{' '}
           {formatRelative(draft.updatedAt)}
-        </Text>
+        </AppText>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -485,7 +478,7 @@ function BasicInfoStep({
         onToggle={(value) => update('icon', value)}
       />
       <View style={styles.field}>
-        <Text style={styles.label}>Tags (optional)</Text>
+        <AppText style={styles.label}>Tags (optional)</AppText>
         <View style={styles.chips}>
           {['productivity', 'utility', 'ai', 'media'].map((tag) => {
             const selected = draft.tags.includes(tag);
@@ -501,20 +494,20 @@ function BasicInfoStep({
                   pressed && styles.pressed,
                 ]}
               >
-                <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{tag}</Text>
+                <AppText style={[styles.chipText, selected && styles.chipTextSelected]}>{tag}</AppText>
               </Pressable>
             );
           })}
         </View>
-        <Text style={styles.hint}>
+        <AppText style={styles.hint}>
           Tags are editor metadata only and are not part of the installed manifest.
-        </Text>
+        </AppText>
       </View>
       <BuilderInfo>
         Build plugins are always local, unsigned and declarative. Publishing requires a
         separate reviewed submission; this builder never publishes automatically.
       </BuilderInfo>
-      <Text style={styles.mutedText}>Accent: {colors.accent}</Text>
+      <AppText style={styles.mutedText}>Accent: {colors.accent}</AppText>
     </SettingsSection>
   );
 }
@@ -646,10 +639,10 @@ function ConfigurationStep({
           autoCapitalize="none"
         />
         <View style={styles.field}>
-          <Text style={styles.label}>Environment references</Text>
+          <AppText style={styles.label}>Environment references</AppText>
           {draft.environment.map((entry, index) => (
             <View key={`${entry.key}-${index}`} style={styles.envRow}>
-              <TextInput
+              <AppTextInput
                 accessibilityLabel="Environment key"
                 value={entry.key}
                 onChangeText={(value) => setEnvironment(index, { key: value })}
@@ -664,7 +657,7 @@ function ConfigurationStep({
                 onToggle={() => setEnvironment(index, { secret: !entry.secret })}
               />
               {!entry.secret ? (
-                <TextInput
+                <AppTextInput
                   accessibilityLabel="Default value"
                   value={entry.value ?? ''}
                   onChangeText={(value) => setEnvironment(index, { value })}
@@ -766,16 +759,16 @@ function ActionsStep({
       title="Actions & Tools"
       description="Each action declares MCP tool metadata. No code is generated or executed by the sandbox."
       action={
-        <Text style={styles.count}>
+        <AppText style={styles.count}>
           {draft.actions.length} action{draft.actions.length === 1 ? '' : 's'}
-        </Text>
+        </AppText>
       }
     >
       {draft.actions.length === 0 ? (
         <View style={styles.emptyInline}>
-          <Text style={styles.emptyInlineText}>
+          <AppText style={styles.emptyInlineText}>
             No actions yet. Add one to declare MCP tool metadata for the manifest.
-          </Text>
+          </AppText>
           <Button label="Add action" onPress={addAction} />
         </View>
       ) : (
@@ -783,7 +776,7 @@ function ActionsStep({
           {draft.actions.map((action, index) => (
             <GlassView key={`${action.id}-${index}`} style={styles.actionCard}>
               <View style={styles.actionHeader}>
-                <Text style={styles.actionTitle}>Action {index + 1}</Text>
+                <AppText style={styles.actionTitle}>Action {index + 1}</AppText>
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={`Remove action ${index + 1}`}
@@ -940,7 +933,7 @@ function SaveStep({
           style={({ pressed }) => [styles.linkButton, pressed && styles.pressed]}
         >
           <Ionicons name="time-outline" size={15} color={colors.accent} />
-          <Text style={styles.linkText}>View execution history & logs</Text>
+          <AppText style={styles.linkText}>View execution history & logs</AppText>
         </Pressable>
       </SettingsSection>
       <SettingsSection
@@ -948,7 +941,7 @@ function SaveStep({
         description="Exactly what ORBIT validates and installs. Draft-only fields are excluded."
       >
         <ScrollView style={styles.previewScroll} nestedScrollEnabled>
-          <Text style={styles.previewCode}>{previewText}</Text>
+          <AppText style={styles.previewCode}>{previewText}</AppText>
         </ScrollView>
       </SettingsSection>
     </>

@@ -3,15 +3,8 @@ import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  StyleSheet,
-  Switch,
-  Text,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Switch, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 
 import { Button } from '@/shared/ui/Button';
 import { EmptyState } from '@/shared/ui/EmptyState';
@@ -457,19 +450,19 @@ export function McpServersCard({ onNotice, onError }: McpServersCardProps) {
                     </View>
 
                     <View style={styles.serverText}>
-                      <Text numberOfLines={1} style={styles.serverName}>
+                      <AppText numberOfLines={1} style={styles.serverName}>
                         {server.name}
-                      </Text>
-                      <Text numberOfLines={1} style={styles.serverUrl}>
+                      </AppText>
+                      <AppText numberOfLines={1} style={styles.serverUrl}>
                         {server.url}
-                      </Text>
+                      </AppText>
                       {view.detail ? (
-                        <Text
+                        <AppText
                           numberOfLines={2}
                           style={[styles.serverDetail, { color: detailColor }]}
                         >
                           {view.detail}
-                        </Text>
+                        </AppText>
                       ) : null}
                     </View>
 
@@ -507,9 +500,9 @@ export function McpServersCard({ onNotice, onError }: McpServersCardProps) {
         {draft ? (
           <View style={styles.editor}>
             <View style={styles.editorHeader}>
-              <Text style={styles.editorTitle}>
+              <AppText style={styles.editorTitle}>
                 {draft.id ? 'Edit server' : 'Add server'}
-              </Text>
+              </AppText>
               {editingStatus ? (
                 <StatusPill label={editingStatus.label} tone={editingStatus.tone} />
               ) : null}
@@ -551,10 +544,10 @@ export function McpServersCard({ onNotice, onError }: McpServersCardProps) {
 
             <View style={styles.toggleRow}>
               <View style={styles.toggleText}>
-                <Text style={styles.toggleLabel}>Enabled</Text>
-                <Text style={styles.toggleHint}>
+                <AppText style={styles.toggleLabel}>Enabled</AppText>
+                <AppText style={styles.toggleHint}>
                   Disabled servers remove their tools from the agent.
-                </Text>
+                </AppText>
               </View>
               <Switch
                 accessibilityLabel="Server enabled"
@@ -627,15 +620,15 @@ export function McpServersCard({ onNotice, onError }: McpServersCardProps) {
               ) : (
                 <Ionicons name="refresh-outline" size={17} color={colors.accent} />
               )}
-              <Text style={styles.syncText}>Sync tools</Text>
+              <AppText style={styles.syncText}>Sync tools</AppText>
             </Pressable>
           </View>
         ) : null}
 
-        <Text style={styles.note}>
+        <AppText style={styles.note}>
           MCP tools are available in cloud AI mode. Server results are treated as
           untrusted data.
-        </Text>
+        </AppText>
       </SettingsSection>
     </GlassView>
   );

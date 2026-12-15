@@ -2,17 +2,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
-import {
-  Alert,
-  Animated,
-  FlatList,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Alert, Animated, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EmptyState } from '@/shared/ui/EmptyState';
@@ -106,12 +97,12 @@ function ArtifactRow({
               <Ionicons name={TYPE_ICONS[item.type]} size={20} color={colors.accent} />
             </View>
             <View style={styles.rowText}>
-              <Text numberOfLines={1} style={styles.rowTitle}>
+              <AppText numberOfLines={1} style={styles.rowTitle}>
                 {item.title}
-              </Text>
-              <Text style={styles.rowMeta}>
+              </AppText>
+              <AppText style={styles.rowMeta}>
                 {label} · v{item.currentVersion} · {formatDateTime(item.updatedAt)}
-              </Text>
+              </AppText>
             </View>
           </Pressable>
           <Pressable
@@ -158,7 +149,7 @@ function FilterChip({
         onPressOut={press.onPressOut}
         style={[styles.filterChip, active && styles.filterChipActive]}
       >
-        <Text style={[styles.filterText, active && styles.filterTextActive]}>{label}</Text>
+        <AppText style={[styles.filterText, active && styles.filterTextActive]}>{label}</AppText>
       </Pressable>
     </Animated.View>
   );

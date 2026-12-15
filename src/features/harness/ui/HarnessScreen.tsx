@@ -3,14 +3,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { getAppContext, type AppContextResult } from '@/engine/harness/spine/context';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { FormError } from '@/shared/ui/FormError';
@@ -106,17 +100,17 @@ function NativePluginRowItem({ row }: { row: NativePluginRow }) {
 
       <View style={styles.pluginText}>
         <View style={styles.pluginNameRow}>
-          <Text numberOfLines={1} style={styles.pluginName}>
+          <AppText numberOfLines={1} style={styles.pluginName}>
             {row.name}
-          </Text>
-          <Text style={[styles.pluginState, { color: row.color }]}>
+          </AppText>
+          <AppText style={[styles.pluginState, { color: row.color }]}>
             {row.icon.startsWith('terminal') ? 'READY' : 'ACTIVE'}
-          </Text>
+          </AppText>
         </View>
 
-        <Text numberOfLines={1} style={styles.pluginSummary}>
+        <AppText numberOfLines={1} style={styles.pluginSummary}>
           {row.summary}
-        </Text>
+        </AppText>
       </View>
 
       <Ionicons name="chevron-forward" size={15} color={colors.textFaint} />
@@ -186,25 +180,25 @@ function PluginRow({
 
       <View style={styles.pluginText}>
         <View style={styles.pluginNameRow}>
-          <Text numberOfLines={1} style={styles.pluginName}>
+          <AppText numberOfLines={1} style={styles.pluginName}>
             {plugin.name}
-          </Text>
-          <Text style={[styles.pluginState, { color: meta.color }]}>
+          </AppText>
+          <AppText style={[styles.pluginState, { color: meta.color }]}>
             {meta.label}
-          </Text>
+          </AppText>
         </View>
 
-        <Text numberOfLines={2} style={styles.pluginSummary}>
+        <AppText numberOfLines={2} style={styles.pluginSummary}>
           {plugin.summary}
-        </Text>
+        </AppText>
 
         {plugin.detail ? (
-          <Text
+          <AppText
             numberOfLines={2}
             style={[styles.pluginDetail, { color: meta.color }]}
           >
             {plugin.detail}
-          </Text>
+          </AppText>
         ) : null}
       </View>
 
@@ -234,8 +228,8 @@ function Stat({ value, label }: { value: number; label: string }) {
   const styles = useStyles(makeStyles);
   return (
     <View style={styles.stat}>
-      <Text style={styles.statValue}>{value}</Text>
-      <Text style={styles.statLabel}>{label}</Text>
+      <AppText style={styles.statValue}>{value}</AppText>
+      <AppText style={styles.statLabel}>{label}</AppText>
     </View>
   );
 }
@@ -244,8 +238,8 @@ function SectionTitle({ label, count }: { label: string; count: string }) {
   const styles = useStyles(makeStyles);
   return (
     <View style={styles.sectionRow}>
-      <Text style={styles.sectionLabel}>{label}</Text>
-      <Text style={styles.sectionCount}>{count}</Text>
+      <AppText style={styles.sectionLabel}>{label}</AppText>
+      <AppText style={styles.sectionCount}>{count}</AppText>
     </View>
   );
 }
@@ -354,7 +348,7 @@ export default function HarnessScreen() {
         {notice ? (
           <View style={styles.notice}>
             <Ionicons name="checkmark-circle" size={15} color={colors.success} />
-            <Text style={styles.noticeText}>{notice}</Text>
+            <AppText style={styles.noticeText}>{notice}</AppText>
           </View>
         ) : null}
 
@@ -365,11 +359,11 @@ export default function HarnessScreen() {
             </View>
 
             <View style={styles.heroText}>
-              <Text style={styles.heroTitle}>Everything is a plugin.</Text>
-              <Text style={styles.heroSubtitle}>
+              <AppText style={styles.heroTitle}>Everything is a plugin.</AppText>
+              <AppText style={styles.heroSubtitle}>
                 MCP is just another source. Every capability follows the same
                 lifecycle.
-              </Text>
+              </AppText>
             </View>
           </View>
 
@@ -380,23 +374,23 @@ export default function HarnessScreen() {
                 snapshot?.aiReady ? styles.modeOn : styles.modeOff,
               ]}
             >
-              <Text
+              <AppText
                 style={[
                   styles.modeText,
                   { color: snapshot?.aiReady ? colors.success : colors.textMuted },
                 ]}
               >
                 {snapshot?.aiReady ? 'AI CONFIGURED' : 'LOCAL MODE'}
-              </Text>
+              </AppText>
             </View>
 
-            <Text numberOfLines={1} style={styles.heroMeta}>
+            <AppText numberOfLines={1} style={styles.heroMeta}>
               {snapshot
                 ? snapshot.aiReady
                   ? `${snapshot.activeProvider} · ${snapshot.activeAdapter}`
                   : 'No cloud provider configured'
                 : 'Loading…'}
-            </Text>
+            </AppText>
           </View>
 
           <View style={styles.statsRow}>
@@ -425,9 +419,9 @@ export default function HarnessScreen() {
               ) : (
                 <Ionicons name="sync" size={15} color={colors.accent} />
               )}
-              <Text style={styles.actionText}>
+              <AppText style={styles.actionText}>
                 {isSyncing ? 'Syncing…' : 'Sync MCP'}
-              </Text>
+              </AppText>
             </Pressable>
 
             <Pressable
@@ -440,7 +434,7 @@ export default function HarnessScreen() {
               ]}
             >
               <Ionicons name="settings-outline" size={15} color={colors.textMuted} />
-              <Text style={styles.secondaryText}>Settings</Text>
+              <AppText style={styles.secondaryText}>Settings</AppText>
             </Pressable>
           </View>
         </GlassView>
@@ -497,10 +491,10 @@ export default function HarnessScreen() {
                     size={22}
                     color={colors.textFaint}
                   />
-                  <Text style={styles.emptyTitle}>No MCP servers</Text>
-                  <Text style={styles.emptyText}>
+                  <AppText style={styles.emptyTitle}>No MCP servers</AppText>
+                  <AppText style={styles.emptyText}>
                     Add an endpoint in Settings → MCP TOOLS. Tools become available to the agent automatically.
-                  </Text>
+                  </AppText>
                   <Pressable
                     accessibilityRole="button"
                     onPress={() => router.navigate('/settings')}
@@ -509,7 +503,7 @@ export default function HarnessScreen() {
                       pressed && styles.pressed,
                     ]}
                   >
-                    <Text style={styles.emptyButtonText}>Add server</Text>
+                    <AppText style={styles.emptyButtonText}>Add server</AppText>
                     <Ionicons name="arrow-forward" size={14} color={colors.accent} />
                   </Pressable>
                 </View>
@@ -532,37 +526,37 @@ export default function HarnessScreen() {
 
             <GlassView style={styles.card}>
               <View style={styles.pluginRow}>
-                <Text style={styles.heroSubtitle}>
+                <AppText style={styles.heroSubtitle}>
                   Route: {snapshot.hermes.provider.kind} · {snapshot.hermes.provider.provider} ·{' '}
                   {snapshot.hermes.provider.routeCount} step(s)
-                </Text>
+                </AppText>
               </View>
               <View style={styles.pluginRow}>
-                <Text style={styles.heroSubtitle}>
+                <AppText style={styles.heroSubtitle}>
                   Toolsets: {snapshot.hermes.toolsets.ids.join(', ') || 'none'} ·{' '}
                   {snapshot.hermes.toolsets.availableCount}/{snapshot.hermes.toolsets.registeredCount}{' '}
                   tools available
-                </Text>
+                </AppText>
               </View>
               <View style={styles.pluginRow}>
-                <Text style={styles.heroSubtitle}>
+                <AppText style={styles.heroSubtitle}>
                   Skills: {snapshot.hermes.skills.visibleIds.length} · bundles:{' '}
                   {snapshot.hermes.skills.bundleIds.join(', ') || 'none'}
-                </Text>
+                </AppText>
               </View>
               <View style={styles.pluginRow}>
-                <Text style={styles.heroSubtitle}>
+                <AppText style={styles.heroSubtitle}>
                   Memory: {snapshot.hermes.memory.agentChars}/{snapshot.hermes.memory.userChars} chars
                   · prompt ≤ {snapshot.hermes.prompt.maxChars}
-                </Text>
+                </AppText>
               </View>
               <View style={styles.pluginRow}>
-                <Text style={styles.heroSubtitle}>
+                <AppText style={styles.heroSubtitle}>
                   Session search: ≤{snapshot.hermes.sessionSearch.terms} terms /{' '}
                   {snapshot.hermes.sessionSearch.rows} rows · snapshot{' '}
                   {snapshot.hermes.prompt.tiers.length} tiers ·{' '}
                   {snapshot.hermes.fingerprint.slice(0, 12)}
-                </Text>
+                </AppText>
               </View>
             </GlassView>
 
@@ -577,23 +571,23 @@ export default function HarnessScreen() {
                   {section.rows.length === 0 ? (
                     <View style={styles.empty}>
                       <Ionicons name="terminal-outline" size={22} color={colors.textFaint} />
-                      <Text style={styles.emptyTitle}>
+                      <AppText style={styles.emptyTitle}>
                         {section.title === 'MCP (ctx.mcp)'
                           ? 'Koi MCP server connected nahi'
                           : 'Koi plugins nahi'}
-                      </Text>
-                      <Text style={styles.emptyText}>
+                      </AppText>
+                      <AppText style={styles.emptyText}>
                         Add a server in Settings → MCP TOOLS, or tap Sync MCP.
-                      </Text>
+                      </AppText>
                     </View>
                   ) : null}
                 </GlassView>
               </View>
             ))}
 
-            <Text style={styles.footer}>
+            <AppText style={styles.footer}>
               {snapshot.plugins.length} plugins · snapshot {formatTime(snapshot.checkedAt)}
-            </Text>
+            </AppText>
           </>
         )}
       </ScrollView>

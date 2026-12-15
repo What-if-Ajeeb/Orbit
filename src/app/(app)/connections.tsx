@@ -1,14 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect, type Href } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import {
-  KeyboardAvoidingView,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/shared/ui/Button';
@@ -292,14 +286,14 @@ export default function ConnectionsScreen() {
                 onPress={() => void load()}
                 style={({ pressed }) => [styles.retryButton, pressed && styles.pressed]}
               >
-                <Text style={styles.retryText}>Retry</Text>
+                <AppText style={styles.retryText}>Retry</AppText>
               </Pressable>
             }
           />
           {notice ? (
             <View accessibilityRole="status" style={styles.success}>
               <Ionicons name="checkmark-circle-outline" size={18} color={colors.success} />
-              <Text style={styles.successText}>{notice}</Text>
+              <AppText style={styles.successText}>{notice}</AppText>
             </View>
           ) : null}
 
@@ -307,11 +301,11 @@ export default function ConnectionsScreen() {
             <GlassView style={styles.setup}>
               <Ionicons name="information-circle-outline" size={20} color={colors.warning} />
               <View style={styles.setupCopy}>
-                <Text style={styles.setupTitle}>Some sign-ins need app configuration</Text>
-                <Text style={styles.setupText}>
+                <AppText style={styles.setupTitle}>Some sign-ins need app configuration</AppText>
+                <AppText style={styles.setupText}>
                   Set EXPO_PUBLIC_GOOGLE_OAUTH_CLIENT_ID and EXPO_PUBLIC_SLACK_OAUTH_CLIENT_ID in
                   EAS environment secrets, then rebuild. Unconfigured tools stay unavailable.
-                </Text>
+                </AppText>
               </View>
             </GlassView>
           ) : null}
@@ -350,23 +344,23 @@ export default function ConnectionsScreen() {
                         />
                       </View>
                       <View style={styles.cardCopy}>
-                        <Text style={styles.cardTitle}>{state.label}</Text>
-                        <Text style={styles.cardDescription}>{state.description}</Text>
-                        {identity ? <Text style={styles.email}>{identity}</Text> : null}
+                        <AppText style={styles.cardTitle}>{state.label}</AppText>
+                        <AppText style={styles.cardDescription}>{state.description}</AppText>
+                        {identity ? <AppText style={styles.email}>{identity}</AppText> : null}
                       </View>
                       <View style={[styles.statusPill, { backgroundColor: softColor(tone) }]}>
                         <Ionicons name={STATUS_ICONS[state.status]} size={13} color={tone} />
-                        <Text style={[styles.statusText, { color: tone }]}>
+                        <AppText style={[styles.statusText, { color: tone }]}>
                           {STATUS_LABEL[state.status]}
-                        </Text>
+                        </AppText>
                       </View>
                     </View>
 
                     {state.unverified && state.status === 'connected' ? (
-                      <Text style={styles.detail}>Saved sign-in; not verified in this session.</Text>
+                      <AppText style={styles.detail}>Saved sign-in; not verified in this session.</AppText>
                     ) : null}
                     {state.detail ? (
-                      <Text style={styles.detail}>{sanitizeConnectionMessage(state.detail)}</Text>
+                      <AppText style={styles.detail}>{sanitizeConnectionMessage(state.detail)}</AppText>
                     ) : null}
 
                     <View style={styles.actionsRow}>
@@ -396,16 +390,16 @@ export default function ConnectionsScreen() {
                     </View>
 
                     <View style={styles.actionList}>
-                      <Text style={styles.actionHeading}>Available to agents</Text>
-                      <Text style={styles.actionItem}>
+                      <AppText style={styles.actionHeading}>Available to agents</AppText>
+                      <AppText style={styles.actionItem}>
                         {state.status === 'connected' && !state.unverified
                           ? listConnectionActions(state.id).join(' · ')
                           : 'Connect and verify to enable these actions.'}
-                      </Text>
+                      </AppText>
                       {state.scopes.length > 0 ? (
-                        <Text style={styles.actionItem}>
+                        <AppText style={styles.actionItem}>
                           Granted: {state.scopes.join(', ')}
-                        </Text>
+                        </AppText>
                       ) : null}
                     </View>
                   </GlassView>
@@ -415,11 +409,11 @@ export default function ConnectionsScreen() {
           )}
 
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>MCP servers</Text>
-            <Text style={styles.sectionNote}>
+            <AppText style={styles.sectionTitle}>MCP servers</AppText>
+            <AppText style={styles.sectionNote}>
               Discovered through your saved configs. Tools are registered through the existing MCP
               runtime and gated by plugin permissions.
-            </Text>
+            </AppText>
           </View>
           <McpServersCard onNotice={setNotice} onError={setError} />
 
@@ -431,8 +425,8 @@ export default function ConnectionsScreen() {
             >
               <Ionicons name="storefront-outline" size={20} color={colors.accent} />
               <View style={styles.linkCopy}>
-                <Text style={styles.linkTitle}>Tool Marketplace</Text>
-                <Text style={styles.linkText}>Browse built-in, plugin, MCP and account tools.</Text>
+                <AppText style={styles.linkTitle}>Tool Marketplace</AppText>
+                <AppText style={styles.linkText}>Browse built-in, plugin, MCP and account tools.</AppText>
               </View>
               <Ionicons name="chevron-forward" size={18} color={colors.textFaint} />
             </Pressable>
@@ -443,8 +437,8 @@ export default function ConnectionsScreen() {
             >
               <Ionicons name="key-outline" size={20} color={colors.accent} />
               <View style={styles.linkCopy}>
-                <Text style={styles.linkTitle}>Tool permissions</Text>
-                <Text style={styles.linkText}>Review grants and revoke access by agent.</Text>
+                <AppText style={styles.linkTitle}>Tool permissions</AppText>
+                <AppText style={styles.linkText}>Review grants and revoke access by agent.</AppText>
               </View>
               <Ionicons name="chevron-forward" size={18} color={colors.textFaint} />
             </Pressable>

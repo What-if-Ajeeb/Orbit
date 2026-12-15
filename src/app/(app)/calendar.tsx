@@ -2,14 +2,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useState } from 'react';
-import {
-  ActivityIndicator,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ScreenHeader } from '@/shared/ui/ScreenHeader';
@@ -139,14 +133,14 @@ export default function CalendarScreen() {
         {loading ? (
           <View style={styles.loading}>
             <ActivityIndicator color={colors.accent} />
-            <Text style={styles.loadingText}>Loading your calendar…</Text>
+            <AppText style={styles.loadingText}>Loading your calendar…</AppText>
           </View>
         ) : null}
 
         {error ? (
           <View style={styles.errorBox}>
             <Ionicons name="alert-circle-outline" size={16} color={colors.danger} />
-            <Text style={styles.errorText}>{error}</Text>
+            <AppText style={styles.errorText}>{error}</AppText>
           </View>
         ) : null}
 
@@ -155,10 +149,10 @@ export default function CalendarScreen() {
             <View style={styles.emptyIcon}>
               <Ionicons name="calendar-outline" size={24} color={colors.accent} />
             </View>
-            <Text style={styles.emptyTitle}>No upcoming events</Text>
-            <Text style={styles.emptyCopy}>
+            <AppText style={styles.emptyTitle}>No upcoming events</AppText>
+            <AppText style={styles.emptyCopy}>
               Ask Orbit to add a meeting and it will appear here after you confirm it.
-            </Text>
+            </AppText>
           </View>
         ) : null}
 
@@ -169,36 +163,36 @@ export default function CalendarScreen() {
 
           return (
             <View key={`${event.id}-${event.startAt}`} style={styles.group}>
-              {showDay ? <Text style={styles.dayLabel}>{formatDay(event)}</Text> : null}
+              {showDay ? <AppText style={styles.dayLabel}>{formatDay(event)}</AppText> : null}
               <View style={[styles.eventCard, highlighted && styles.eventCardHighlighted]}>
                 <View style={styles.eventTime}>
-                  <Text style={styles.eventTimeText}>{formatEventTime(event)}</Text>
+                  <AppText style={styles.eventTimeText}>{formatEventTime(event)}</AppText>
                 </View>
                 <View style={styles.eventCopy}>
                   <View style={styles.eventTitleRow}>
-                    <Text style={styles.eventTitle}>{event.title}</Text>
+                    <AppText style={styles.eventTitle}>{event.title}</AppText>
                     {highlighted ? (
                       <View style={styles.newBadge}>
-                        <Text style={styles.newBadgeText}>JUST ADDED</Text>
+                        <AppText style={styles.newBadgeText}>JUST ADDED</AppText>
                       </View>
                     ) : null}
                   </View>
-                  <Text style={styles.eventWhen}>
+                  <AppText style={styles.eventWhen}>
                     {formatCalendarEventWhen(event)}
                     {event.rrule ? ' · repeats' : ''}
-                  </Text>
+                  </AppText>
                   {event.location ? (
                     <View style={styles.metaRow}>
                       <Ionicons name="location-outline" size={13} color={colors.textMuted} />
-                      <Text numberOfLines={1} style={styles.metaText}>
+                      <AppText numberOfLines={1} style={styles.metaText}>
                         {event.location}
-                      </Text>
+                      </AppText>
                     </View>
                   ) : null}
                   {event.notes ? (
-                    <Text numberOfLines={3} style={styles.eventNotes}>
+                    <AppText numberOfLines={3} style={styles.eventNotes}>
                       {event.notes}
-                    </Text>
+                    </AppText>
                   ) : null}
                 </View>
               </View>

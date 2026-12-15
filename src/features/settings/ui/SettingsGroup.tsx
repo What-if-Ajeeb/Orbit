@@ -1,5 +1,6 @@
 import { Children, Fragment, type ReactNode } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 
 import { useStyles, type AppTheme } from '@/shared/theme/context';
 import { radius, spacing, typography } from '@/shared/theme/theme';
@@ -21,11 +22,11 @@ export function SettingsGroup({ title, description, footer, children }: Settings
   return (
     <View style={styles.group}>
       {title ? (
-        <Text accessibilityRole="header" style={styles.title}>
+        <AppText accessibilityRole="header" style={styles.title}>
           {title}
-        </Text>
+        </AppText>
       ) : null}
-      {description ? <Text style={styles.description}>{description}</Text> : null}
+      {description ? <AppText style={styles.description}>{description}</AppText> : null}
 
       <View style={styles.card}>
         {rows.map((row, index) => (
@@ -36,7 +37,7 @@ export function SettingsGroup({ title, description, footer, children }: Settings
         ))}
       </View>
 
-      {footer ? <Text style={styles.footer}>{footer}</Text> : null}
+      {footer ? <AppText style={styles.footer}>{footer}</AppText> : null}
     </View>
   );
 }

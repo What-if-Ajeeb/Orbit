@@ -1,20 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, usePathname, type Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Animated,
-  BackHandler,
-  Easing,
-  PanResponder,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  useWindowDimensions,
-  View,
-  type StyleProp,
-  type ViewStyle,
-} from 'react-native';
+import { Animated, BackHandler, Easing, PanResponder, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Brand } from '@/shared/ui/Brand';
@@ -131,9 +119,9 @@ export function SidebarContent({
       <View style={[styles.headerRow, collapsed && styles.headerRowRail]}>
         <Brand size={30} />
         {!collapsed ? (
-          <Text accessibilityRole="header" style={styles.wordmark}>
+          <AppText accessibilityRole="header" style={styles.wordmark}>
             Orbit
-          </Text>
+          </AppText>
         ) : null}
         {onCollapse ? (
           <Pressable
@@ -173,7 +161,7 @@ export function SidebarContent({
           onPress={() => setAccountSheetVisible(true)}
           style={({ pressed }) => [styles.avatar, pressed && styles.pressed]}
         >
-          <Text style={styles.avatarText}>{getInitials(user.name) || 'O'}</Text>
+          <AppText style={styles.avatarText}>{getInitials(user.name) || 'O'}</AppText>
         </Pressable>
 
         <Pressable

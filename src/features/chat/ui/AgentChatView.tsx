@@ -11,24 +11,8 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Animated,
-  AppState,
-  FlatList,
-  Keyboard,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-  type ListRenderItemInfo,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
-} from 'react-native';
+import { ActivityIndicator, Alert, Animated, AppState, FlatList, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View, type ListRenderItemInfo, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AddToChatSheet } from '@/features/chat/ui/AddToChatSheet';
@@ -369,7 +353,7 @@ function JumpToLatest({ onPress }: { onPress: () => void }) {
           onPressOut={press.onPressOut}
           style={styles.jumpInner}
         >
-          <Text style={styles.jumpText}>Jump to latest ↓</Text>
+          <AppText style={styles.jumpText}>Jump to latest ↓</AppText>
         </Pressable>
       </Animated.View>
     </Animated.View>
@@ -1422,7 +1406,7 @@ mainChannelIndex:
       return (
         <View style={styles.loading}>
           <ActivityIndicator color={colors.accent} />
-          <Text style={styles.loadingText}>Loading conversation…</Text>
+          <AppText style={styles.loadingText}>Loading conversation…</AppText>
         </View>
       );
     }
@@ -1748,18 +1732,18 @@ mainChannelIndex:
 
                 <View style={styles.detailTitleWrap}>
                   <View style={styles.headerTitleWrap}>
-                    <Text
+                    <AppText
                       accessibilityRole="header"
                       ellipsizeMode="tail"
                       numberOfLines={1}
                       style={styles.headerTitle}
                     >
                       {detail.title}
-                    </Text>
-                    <Text ellipsizeMode="tail" numberOfLines={1} style={styles.headerSubtitle}>
-                      <Text style={{ color: colors.accent }}>● </Text>
+                    </AppText>
+                    <AppText ellipsizeMode="tail" numberOfLines={1} style={styles.headerSubtitle}>
+                      <AppText style={{ color: colors.accent }}>● </AppText>
                       {detail.status}
-                    </Text>
+                    </AppText>
                   </View>
                 </View>
 
@@ -1778,15 +1762,15 @@ mainChannelIndex:
                 <SidebarButton onPress={openSidebar} />
 
                 <View style={styles.headerTitleWrap}>
-                  <Text
+                  <AppText
                     accessibilityRole="header"
                     ellipsizeMode="tail"
                     numberOfLines={1}
                     style={styles.headerTitle}
                   >
-                    <Text style={styles.channelHash}># </Text>
+                    <AppText style={styles.channelHash}># </AppText>
                     {channel.name}
-                  </Text>
+                  </AppText>
                   {channelBinding ? (
                     <View style={styles.headerSubtitleRow}>
                       <ChannelBindingChip
@@ -1803,12 +1787,12 @@ mainChannelIndex:
                             : undefined
                         }
                       />
-                      <Text style={styles.headerSubtitle}>channel</Text>
+                      <AppText style={styles.headerSubtitle}>channel</AppText>
                     </View>
                   ) : (
-                    <Text ellipsizeMode="tail" numberOfLines={1} style={styles.headerSubtitle}>
+                    <AppText ellipsizeMode="tail" numberOfLines={1} style={styles.headerSubtitle}>
                       Channel
-                    </Text>
+                    </AppText>
                   )}
                 </View>
               </>
@@ -1817,14 +1801,14 @@ mainChannelIndex:
                 <SidebarButton onPress={openSidebar} />
 
                 <View style={styles.headerTitleWrap}>
-                  <Text
+                  <AppText
                     accessibilityRole="header"
                     ellipsizeMode="tail"
                     numberOfLines={1}
                     style={styles.headerTitle}
                   >
                     {activeTitle}
-                  </Text>
+                  </AppText>
                   <Pressable
                     accessibilityHint="Opens AI model settings"
                     accessibilityLabel="Open AI model settings"
@@ -1833,9 +1817,9 @@ mainChannelIndex:
                     onPress={() => router.navigate('/settings/models')}
                     style={({ pressed }) => [styles.headerSubtitleButton, pressed && styles.pressed]}
                   >
-                    <Text ellipsizeMode="tail" numberOfLines={1} style={styles.headerSubtitle}>
+                    <AppText ellipsizeMode="tail" numberOfLines={1} style={styles.headerSubtitle}>
                       {agent.name} · {aiLabel}
-                    </Text>
+                    </AppText>
                     <Ionicons name="chevron-down" size={11} color={colors.textFaint} />
                   </Pressable>
                 </View>
@@ -1889,9 +1873,9 @@ mainChannelIndex:
               style={({ pressed }) => [styles.modeBanner, pressed && styles.pressed]}
             >
               <Ionicons name="key-outline" size={16} color={colors.accent} />
-              <Text style={styles.modeBannerText}>
+              <AppText style={styles.modeBannerText}>
                 Not connected — basic commands only. Connect an AI provider in Settings.
-              </Text>
+              </AppText>
               <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
             </Pressable>
           ) : null}
@@ -1902,7 +1886,7 @@ mainChannelIndex:
               style={({ pressed }) => [styles.modeBanner, pressed && styles.pressed]}
             >
               <Ionicons name="construct" size={16} color={colors.accent} />
-              <Text style={styles.modeBannerText}>Creator mode — cordis tools active</Text>
+              <AppText style={styles.modeBannerText}>Creator mode — cordis tools active</AppText>
               <Ionicons name="close" size={16} color={colors.textFaint} />
             </Pressable>
           ) : null}
@@ -1954,7 +1938,7 @@ mainChannelIndex:
               style={styles.buddyNotice}
               testID="buddy-command-notice"
             >
-              <Text style={styles.buddyNoticeText}>{buddyNotice}</Text>
+              <AppText style={styles.buddyNoticeText}>{buddyNotice}</AppText>
             </View>
           ) : null}
 
@@ -1972,14 +1956,14 @@ mainChannelIndex:
             <View style={styles.taskBanner} accessibilityLiveRegion="polite">
               <Ionicons name="alert-circle-outline" size={15} color={colors.accent} />
               <View style={styles.taskCopy}>
-                <Text style={styles.taskTitle}>
+                <AppText style={styles.taskTitle}>
                   Task ·{' '}
                   {hybridStateLabel(actionableTaskNotice.hybridState) ??
                     taskStatusLabel(actionableTaskNotice.status)}
-                </Text>
-                <Text numberOfLines={2} style={styles.taskReason}>
+                </AppText>
+                <AppText numberOfLines={2} style={styles.taskReason}>
                   {actionableTaskNotice.reason}
-                </Text>
+                </AppText>
               </View>
             </View>
           ) : null}
@@ -1987,9 +1971,9 @@ mainChannelIndex:
           {agentStopped ? (
             <View style={styles.stoppedBanner}>
               <Ionicons name="stop-circle-outline" size={16} color={colors.danger} />
-              <Text style={styles.stoppedText}>
+              <AppText style={styles.stoppedText}>
                 {agent.name} is stopped. New actions are blocked until you resume this agent.
-              </Text>
+              </AppText>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`Resume ${agent.name}`}
@@ -1998,7 +1982,7 @@ mainChannelIndex:
                 }}
                 style={styles.resumeButton}
               >
-                <Text style={styles.resumeText}>Resume</Text>
+                <AppText style={styles.resumeText}>Resume</AppText>
               </Pressable>
             </View>
           ) : null}
@@ -2177,7 +2161,7 @@ mainChannelIndex:
                     ]}
                   >
                     <Ionicons name={action.icon} size={18} color={color} />
-                    <Text
+                    <AppText
                       style={[
                         styles.menuText,
                         tone === 'success' && { color: colors.success },
@@ -2185,7 +2169,7 @@ mainChannelIndex:
                       ]}
                     >
                       {action.label}
-                    </Text>
+                    </AppText>
                   </Pressable>
                 );
               })}
@@ -2203,7 +2187,7 @@ mainChannelIndex:
                   style={({ pressed }) => [styles.menuItem, pressed && styles.pressed]}
                 >
                   <Ionicons name="chatbubble-outline" size={18} color={colors.text} />
-                  <Text style={styles.menuText}>Open full conversation</Text>
+                  <AppText style={styles.menuText}>Open full conversation</AppText>
                 </Pressable>
               ) : null}
               <Pressable
@@ -2213,7 +2197,7 @@ mainChannelIndex:
                 style={({ pressed }) => [styles.menuItem, pressed && styles.pressed]}
               >
                 <Ionicons name="close-outline" size={18} color={colors.text} />
-                <Text style={styles.menuText}>Close</Text>
+                <AppText style={styles.menuText}>Close</AppText>
               </Pressable>
             </View>
           </View>

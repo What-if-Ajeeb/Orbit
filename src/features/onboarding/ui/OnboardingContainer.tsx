@@ -1,6 +1,7 @@
 import { X } from 'lucide-react-native';
 import { useEffect, useRef, type PropsWithChildren } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Brand } from '@/shared/ui/Brand';
@@ -68,13 +69,13 @@ export function OnboardingContainer({
             style={styles.brand}
           >
             <Brand size={30} />
-            <Text style={styles.wordmark}>ORBIT</Text>
+            <AppText style={styles.wordmark}>ORBIT</AppText>
           </View>
 
           <View style={styles.headerRight}>
-            <Text style={styles.stepLabel}>
+            <AppText style={styles.stepLabel}>
               {String(step).padStart(2, '0')} / {String(total).padStart(2, '0')}
-            </Text>
+            </AppText>
             {replay && onClose ? (
               <Pressable
                 accessibilityLabel="Close product tour"

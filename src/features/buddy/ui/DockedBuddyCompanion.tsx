@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 
 import { BuddyAvatar } from '@/features/buddy/ui/BuddyAvatar';
 import { useBuddyReactions } from '@/features/buddy/state/reactions-context';
@@ -53,15 +54,15 @@ export function DockedBuddyCompanion() {
       testID="docked-buddy-companion"
     >
       <View style={styles.bubble}>
-        <Text
+        <AppText
           allowFontScaling
           maxFontSizeMultiplier={1.5}
           numberOfLines={1}
           style={styles.eyebrow}
         >
           {reaction.displayName}
-        </Text>
-        <Text
+        </AppText>
+        <AppText
           allowFontScaling
           maxFontSizeMultiplier={1.5}
           numberOfLines={2}
@@ -69,8 +70,8 @@ export function DockedBuddyCompanion() {
           testID="buddy-reaction-action"
         >
           {reaction.action}
-        </Text>
-        <Text
+        </AppText>
+        <AppText
           allowFontScaling
           maxFontSizeMultiplier={1.5}
           numberOfLines={3}
@@ -78,7 +79,7 @@ export function DockedBuddyCompanion() {
           testID="buddy-reaction-comment"
         >
           {reaction.comment}
-        </Text>
+        </AppText>
       </View>
       <View style={styles.sprite}>
         <BuddyAvatar

@@ -1,6 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Clipboard from 'expo-clipboard';
-import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { announce } from '@/platform/observability/announcements';
@@ -25,45 +26,45 @@ function Spans({ spans, styles }: { spans: ChatMarkdownSpan[]; styles: ReturnTyp
 
         if (span.style === 'link' && url) {
           return (
-            <Text
+            <AppText
               key={index}
               accessibilityRole="link"
               onPress={() => openLink(url)}
               style={styles.link}
             >
               {span.text}
-            </Text>
+            </AppText>
           );
         }
 
         if (span.style === 'code') {
           return (
-            <Text key={index} style={styles.inlineCode}>
+            <AppText key={index} style={styles.inlineCode}>
               {span.text}
-            </Text>
+            </AppText>
           );
         }
 
         if (span.style === 'bold') {
           return (
-            <Text key={index} style={styles.bold}>
+            <AppText key={index} style={styles.bold}>
               {span.text}
-            </Text>
+            </AppText>
           );
         }
 
         if (span.style === 'italic') {
           return (
-            <Text key={index} style={styles.italic}>
+            <AppText key={index} style={styles.italic}>
               {span.text}
-            </Text>
+            </AppText>
           );
         }
 
         return (
-          <Text key={index}>
+          <AppText key={index}>
             {span.text}
-          </Text>
+          </AppText>
         );
       })}
     </>
@@ -93,7 +94,7 @@ function CodeBlock({
   return (
     <View style={styles.codeBlock}>
       <View style={styles.codeHeader}>
-        <Text style={styles.codeLanguage}>{language ?? 'code'}</Text>
+        <AppText style={styles.codeLanguage}>{language ?? 'code'}</AppText>
         <Pressable
           accessibilityLabel="Copy code"
           accessibilityRole="button"
@@ -102,7 +103,7 @@ function CodeBlock({
           style={({ pressed }) => [styles.copyButton, pressed && styles.copyPressed]}
         >
           <Ionicons name="copy-outline" size={13} color={colors.textMuted} />
-          <Text style={styles.copyText}>Copy</Text>
+          <AppText style={styles.copyText}>Copy</AppText>
         </Pressable>
       </View>
       <ScrollView
@@ -111,7 +112,7 @@ function CodeBlock({
         contentContainerStyle={styles.codeContent}
         showsHorizontalScrollIndicator
       >
-        <Text style={styles.code}>{text}</Text>
+        <AppText style={styles.code}>{text}</AppText>
       </ScrollView>
     </View>
   );
@@ -130,9 +131,9 @@ function TableBlock({
 }) {
   const renderCell = (spans: ChatMarkdownSpan[], index: number, isHeader: boolean) => (
     <View key={index} style={[styles.tableCell, isHeader && styles.tableHeaderCell]}>
-      <Text style={[styles.tableText, isHeader && styles.tableHeaderText, muted && styles.muted]}>
+      <AppText style={[styles.tableText, isHeader && styles.tableHeaderText, muted && styles.muted]}>
         <Spans spans={spans} styles={styles} />
-      </Text>
+      </AppText>
     </View>
   );
 
@@ -187,10 +188,10 @@ export function MarkdownText({ content, muted = false }: MarkdownTextProps) {
           return (
             <View key={blockIndex} style={styles.list}>
               {block.items.map((item, itemIndex) => (
-                <Text key={itemIndex} style={[styles.listItem, muted && styles.muted]}>
+                <AppText key={itemIndex} style={[styles.listItem, muted && styles.muted]}>
                   {block.ordered ? `${itemIndex + 1}. ` : '• '}
                   <Spans spans={item} styles={styles} />
-                </Text>
+                </AppText>
               ))}
             </View>
           );
@@ -198,15 +199,15 @@ export function MarkdownText({ content, muted = false }: MarkdownTextProps) {
 
         if (block.type === 'quote') {
           return (
-            <Text key={blockIndex} style={[styles.quote, muted && styles.muted]}>
+            <AppText key={blockIndex} style={[styles.quote, muted && styles.muted]}>
               <Spans spans={block.spans} styles={styles} />
-            </Text>
+            </AppText>
           );
         }
 
         if (block.type === 'heading') {
           return (
-            <Text
+            <AppText
               key={blockIndex}
               style={[
                 styles.heading,
@@ -216,17 +217,17 @@ export function MarkdownText({ content, muted = false }: MarkdownTextProps) {
               ]}
             >
               <Spans spans={block.spans} styles={styles} />
-            </Text>
+            </AppText>
           );
         }
 
         return (
-          <Text
+          <AppText
             key={blockIndex}
             style={[styles.paragraph, muted && styles.muted]}
           >
             <Spans spans={block.spans} styles={styles} />
-          </Text>
+          </AppText>
         );
       })}
     </View>

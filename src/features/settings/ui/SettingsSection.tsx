@@ -1,5 +1,6 @@
 import type { PropsWithChildren, ReactNode } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 
 import { useStyles, type AppTheme } from '@/shared/theme/context';
 import { spacing, typography } from '@/shared/theme/theme';
@@ -22,12 +23,12 @@ export function SettingsSection({
   return (
     <View style={styles.section}>
       <View style={styles.header}>
-        <Text accessibilityRole="header" style={styles.title}>
+        <AppText accessibilityRole="header" style={styles.title}>
           {title}
-        </Text>
+        </AppText>
         {action}
       </View>
-      {description ? <Text style={styles.description}>{description}</Text> : null}
+      {description ? <AppText style={styles.description}>{description}</AppText> : null}
       <View style={styles.body}>{children}</View>
     </View>
   );

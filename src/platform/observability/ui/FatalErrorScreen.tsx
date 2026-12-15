@@ -1,6 +1,7 @@
 import * as Clipboard from 'expo-clipboard';
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 
 import { getDiagnosticReport, subscribeDiagnosticReport, type DiagnosticReport } from '@/platform/observability/diagnostics';
 import { darkColors, radius, spacing } from '@/shared/theme/theme';
@@ -42,10 +43,10 @@ export function FatalErrorScreen() {
   return (
     <View style={[StyleSheet.absoluteFill, styles.root]} accessibilityRole="alert">
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.heading}>Orbit could not finish starting</Text>
-        <Text style={styles.phase}>{report.phase}</Text>
-        <Text style={styles.message}>{report.message}</Text>
-        {report.stack ? <Text style={styles.stack}>{report.stack}</Text> : null}
+        <AppText style={styles.heading}>Orbit could not finish starting</AppText>
+        <AppText style={styles.phase}>{report.phase}</AppText>
+        <AppText style={styles.message}>{report.message}</AppText>
+        {report.stack ? <AppText style={styles.stack}>{report.stack}</AppText> : null}
 
         <Pressable
           accessibilityRole="button"
@@ -53,7 +54,7 @@ export function FatalErrorScreen() {
           onPress={copyDetails}
           style={({ pressed }) => [styles.button, pressed && styles.buttonPressed]}
         >
-          <Text style={styles.buttonLabel}>Copy crash details</Text>
+          <AppText style={styles.buttonLabel}>Copy crash details</AppText>
         </Pressable>
       </ScrollView>
     </View>

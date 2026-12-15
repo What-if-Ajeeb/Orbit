@@ -17,7 +17,8 @@ import {
   Target,
   type LucideIcon,
 } from 'lucide-react-native';
-import { StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { StyleSheet, View, type ViewStyle } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 import Svg, { Circle, Line } from 'react-native-svg';
 
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
@@ -63,7 +64,7 @@ export function InsightCards() {
                 strokeWidth={2}
               />
             </View>
-            <Text style={styles.insightLabel}>{item.label}</Text>
+            <AppText style={styles.insightLabel}>{item.label}</AppText>
             <View style={styles.insightDot} />
           </View>
         );
@@ -156,16 +157,16 @@ export function ProactivePreview() {
           <Bell size={16} color={colors.accent} strokeWidth={2} />
         </View>
         <View style={styles.notificationCopy}>
-          <Text style={styles.notificationEyebrow}>ORBIT · JUST NOW</Text>
-          <Text style={styles.notificationTitle}>Prepped your 2 PM</Text>
-          <Text style={styles.notificationBody}>Your meeting brief is ready to review.</Text>
+          <AppText style={styles.notificationEyebrow}>ORBIT · JUST NOW</AppText>
+          <AppText style={styles.notificationTitle}>Prepped your 2 PM</AppText>
+          <AppText style={styles.notificationBody}>Your meeting brief is ready to review.</AppText>
         </View>
         <View style={styles.notificationDot} />
       </View>
 
       <View style={styles.captionRow}>
         <Lock size={12} color={colors.textFaint} strokeWidth={2} />
-        <Text style={styles.caption}>Uses only the apps and permissions you connect.</Text>
+        <AppText style={styles.caption}>Uses only the apps and permissions you connect.</AppText>
       </View>
     </View>
   );
@@ -228,9 +229,9 @@ export function ActionPlanPreview() {
 
       <View style={styles.captionRow}>
         <Lock size={12} color={colors.textFaint} strokeWidth={2} />
-        <Text style={styles.caption}>
+        <AppText style={styles.caption}>
           ORBIT operates in a local-based environment, allowing delegated tasks to continue in the background.
-        </Text>
+        </AppText>
       </View>
     </View>
   );
@@ -274,15 +275,15 @@ export function ControlPreview() {
             <Send size={16} color={colors.accent} strokeWidth={2} />
           </View>
           <View style={styles.approvalBadge}>
-            <Text style={styles.approvalBadgeText}>PREVIEW</Text>
+            <AppText style={styles.approvalBadgeText}>PREVIEW</AppText>
           </View>
         </View>
 
-        <Text style={styles.approvalTitle}>Send meeting update?</Text>
-        <Text style={styles.approvalMeta}>To: Product team · Today, 4:30 PM</Text>
-        <Text style={styles.approvalBody}>
+        <AppText style={styles.approvalTitle}>Send meeting update?</AppText>
+        <AppText style={styles.approvalMeta}>To: Product team · Today, 4:30 PM</AppText>
+        <AppText style={styles.approvalBody}>
           ORBIT wants to send the drafted update to your connected calendar.
-        </Text>
+        </AppText>
 
         <View
           accessibilityElementsHidden
@@ -291,14 +292,14 @@ export function ControlPreview() {
           style={styles.approvalActions}
         >
           <View style={styles.secondaryButton}>
-            <Text style={styles.secondaryButtonText}>Review</Text>
+            <AppText style={styles.secondaryButtonText}>Review</AppText>
           </View>
           <View style={styles.primaryButton}>
-            <Text style={styles.primaryButtonText}>Approve</Text>
+            <AppText style={styles.primaryButtonText}>Approve</AppText>
           </View>
         </View>
 
-        <Text style={styles.approvalNote}>Preview only — nothing will be sent.</Text>
+        <AppText style={styles.approvalNote}>Preview only — nothing will be sent.</AppText>
       </View>
 
       <View style={styles.principles}>

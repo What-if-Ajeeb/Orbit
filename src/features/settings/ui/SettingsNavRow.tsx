@@ -1,5 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 
 import { GlassView } from '@/shared/ui/GlassView';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
@@ -36,18 +37,18 @@ export function SettingsNavRow({
         <Ionicons name={icon} size={18} color={colors.accent} />
       </View>
       <View style={styles.text}>
-        <Text style={styles.title} numberOfLines={1}>
+        <AppText style={styles.title} numberOfLines={1}>
           {title}
-        </Text>
-        <Text style={styles.description} numberOfLines={2}>
+        </AppText>
+        <AppText style={styles.description} numberOfLines={2}>
           {description}
-        </Text>
+        </AppText>
       </View>
       {badge ? (
         <View style={styles.badge}>
-          <Text style={styles.badgeText} numberOfLines={1}>
+          <AppText style={styles.badgeText} numberOfLines={1}>
             {badge}
-          </Text>
+          </AppText>
         </View>
       ) : null}
       <Ionicons name="chevron-forward" size={17} style={styles.chevron} />

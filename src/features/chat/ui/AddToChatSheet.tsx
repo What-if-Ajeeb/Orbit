@@ -1,21 +1,14 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { BottomSheet, RNHostView } from '@expo/ui';
 import { useState } from 'react';
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  Text,
-  View,
-} from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { MAX_ATTACHMENTS } from '@/engine/chat/chat-attachments';
 import type { ChatProjectScope } from '@/engine/chat/project-scopes';
 import { fonts, radius, spacing } from '@/shared/theme/theme';
-import { AppText } from '@/shared/ui/AppText';
 
 type AddToChatSheetProps = {
   visible: boolean;
@@ -117,9 +110,9 @@ export function AddToChatSheet({
                   <Ionicons name="arrow-back" size={20} color={colors.textMuted} />
                 </Pressable>
               ) : null}
-              <Text accessibilityRole="header" style={styles.title}>
+              <AppText accessibilityRole="header" style={styles.title}>
                 {view === 'project' ? 'Add to project' : 'Add to chat'}
-              </Text>
+              </AppText>
             </View>
             <Pressable
               accessibilityRole="button"
@@ -162,7 +155,7 @@ export function AddToChatSheet({
                     <View style={styles.cardIcon}>
                       <Ionicons name={card.icon} size={22} color={colors.accent} />
                     </View>
-                    <Text style={styles.cardLabel}>{card.label}</Text>
+                    <AppText style={styles.cardLabel}>{card.label}</AppText>
                   </Pressable>
                 ))}
               </View>
@@ -208,10 +201,10 @@ export function AddToChatSheet({
                   <Ionicons name="folder-outline" size={20} color={colors.textMuted} />
                 </View>
                 <View style={styles.rowText}>
-                  <Text style={styles.rowTitle}>Add to project</Text>
-                  <Text numberOfLines={1} style={styles.rowSubtitle}>
+                  <AppText style={styles.rowTitle}>Add to project</AppText>
+                  <AppText numberOfLines={1} style={styles.rowSubtitle}>
                     {selectedProject?.label ?? 'None'}
-                  </Text>
+                  </AppText>
                 </View>
                 <Ionicons name="chevron-forward" size={18} color={colors.textFaint} />
               </Pressable>
@@ -221,10 +214,10 @@ export function AddToChatSheet({
                   <Ionicons name="globe-outline" size={20} color={colors.textMuted} />
                 </View>
                 <View style={styles.rowText}>
-                  <Text style={styles.rowTitle}>Web Search</Text>
-                  <Text style={styles.rowSubtitle}>
+                  <AppText style={styles.rowTitle}>Web Search</AppText>
+                  <AppText style={styles.rowSubtitle}>
                     {webSearchEnabled ? 'Allowed for this chat' : 'Off — no automatic web search'}
-                  </Text>
+                  </AppText>
                 </View>
                 <Switch
                   accessibilityLabel="Web Search"
@@ -246,15 +239,15 @@ export function AddToChatSheet({
                   <Ionicons name="link-outline" size={20} color={colors.textMuted} />
                 </View>
                 <View style={styles.rowText}>
-                  <Text style={styles.rowTitle}>Connectors</Text>
-                  <Text style={styles.rowSubtitle}>Accounts, plugins and MCP servers</Text>
+                  <AppText style={styles.rowTitle}>Connectors</AppText>
+                  <AppText style={styles.rowSubtitle}>Accounts, plugins and MCP servers</AppText>
                 </View>
                 <Ionicons name="chevron-forward" size={18} color={colors.textFaint} />
               </Pressable>
 
-              <Text style={styles.footerHint}>
+              <AppText style={styles.footerHint}>
                 Up to {MAX_ATTACHMENTS} files per message. Everything stays on this device.
-              </Text>
+              </AppText>
             </>
           ) : (
             <>
@@ -292,10 +285,10 @@ export function AddToChatSheet({
                       />
                     </View>
                     <View style={styles.rowText}>
-                      <Text style={[styles.rowTitle, selected && styles.rowTitleSelected]}>
+                      <AppText style={[styles.rowTitle, selected && styles.rowTitleSelected]}>
                         {option.title}
-                      </Text>
-                      <Text style={styles.rowSubtitle}>{option.subtitle}</Text>
+                      </AppText>
+                      <AppText style={styles.rowSubtitle}>{option.subtitle}</AppText>
                     </View>
                     {selected ? (
                       <Ionicons name="checkmark" size={18} color={colors.accent} />

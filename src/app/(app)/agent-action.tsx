@@ -2,7 +2,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AgentActionCard } from '@/features/chat';
@@ -68,31 +69,31 @@ export default function AgentActionScreen() {
         style={styles.back}
       >
         <Ionicons name="arrow-back" size={18} color={colors.text} />
-        <Text style={styles.backText}>Back</Text>
+        <AppText style={styles.backText}>Back</AppText>
       </Pressable>
 
-      <Text accessibilityRole="header" style={styles.heading}>
+      <AppText accessibilityRole="header" style={styles.heading}>
         Agent action
-      </Text>
-      <Text style={styles.intro}>
+      </AppText>
+      <AppText style={styles.intro}>
         Review the exact target and payload. Nothing runs until you approve it, and editing invalidates
         approval.
-      </Text>
+      </AppText>
 
       {id ? (
         <AgentActionCard key={id} actionId={id} />
       ) : (
         <View style={styles.empty}>
-          <Text style={styles.emptyText}>This action is no longer available.</Text>
+          <AppText style={styles.emptyText}>This action is no longer available.</AppText>
         </View>
       )}
 
       {action?.trace ? (
         <View style={styles.traceBox}>
-          <Text style={styles.sectionLabel}>Execution trace</Text>
-          <Text selectable style={styles.traceText}>
+          <AppText style={styles.sectionLabel}>Execution trace</AppText>
+          <AppText selectable style={styles.traceText}>
             {action.trace}
-          </Text>
+          </AppText>
         </View>
       ) : null}
     </ScrollView>

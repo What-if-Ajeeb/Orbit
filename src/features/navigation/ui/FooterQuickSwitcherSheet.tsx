@@ -1,5 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { Scope } from '@/engine/channels';
@@ -104,12 +105,12 @@ export function FooterQuickSwitcherSheet({
           color={selected ? colors.accent : colors.textMuted}
         />
         <View style={styles.rowText}>
-          <Text numberOfLines={1} style={styles.rowLabel}>
+          <AppText numberOfLines={1} style={styles.rowLabel}>
             {option.kind === 'channel' ? `# ${option.label}` : option.label}
-          </Text>
-          <Text numberOfLines={1} style={styles.rowDetail}>
+          </AppText>
+          <AppText numberOfLines={1} style={styles.rowDetail}>
             {optionDetail(option)}
-          </Text>
+          </AppText>
         </View>
         {selected ? (
           <Ionicons name="checkmark" size={18} color={colors.accent} />
@@ -123,9 +124,9 @@ export function FooterQuickSwitcherSheet({
   const section = (title: string, entries: readonly FooterQuickSwitchOption[]) =>
     entries.length > 0 ? (
       <View style={styles.section}>
-        <Text accessibilityRole="header" style={styles.sectionLabel}>
+        <AppText accessibilityRole="header" style={styles.sectionLabel}>
           {title}
-        </Text>
+        </AppText>
         {entries.map(renderRow)}
       </View>
     ) : null;
@@ -154,12 +155,12 @@ export function FooterQuickSwitcherSheet({
 
           <View style={styles.header}>
             <View style={styles.headerText}>
-              <Text accessibilityRole="header" style={styles.title}>
+              <AppText accessibilityRole="header" style={styles.title}>
                 Quick switch
-              </Text>
-              <Text style={styles.message}>
+              </AppText>
+              <AppText style={styles.message}>
                 Choose what Tasks, Make and Chats show.
-              </Text>
+              </AppText>
             </View>
             <Pressable
               accessibilityRole="button"
@@ -177,9 +178,9 @@ export function FooterQuickSwitcherSheet({
             {section('Recent channels', channels)}
             {section('Sets', sets)}
             {options.length === 0 ? (
-              <Text style={styles.empty}>
+              <AppText style={styles.empty}>
                 No sets or channels yet. They appear here once you create them.
-              </Text>
+              </AppText>
             ) : null}
           </ScrollView>
         </Pressable>

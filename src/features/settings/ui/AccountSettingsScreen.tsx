@@ -1,6 +1,7 @@
 import { CalendarDays, LockKeyhole, LogOut, Mail } from 'lucide-react-native';
 import { useState } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { Alert, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 
 import { Button } from '@/shared/ui/Button';
 import { GlassView } from '@/shared/ui/GlassView';
@@ -46,8 +47,8 @@ export default function AccountSettingsScreen() {
       >
         <GlassView style={styles.profile}>
           <View style={styles.profileCopy}>
-            <Text style={styles.name}>No active account</Text>
-            <Text style={styles.email}>Sign in again to view your profile.</Text>
+            <AppText style={styles.name}>No active account</AppText>
+            <AppText style={styles.email}>Sign in again to view your profile.</AppText>
           </View>
         </GlassView>
       </SettingsScreen>
@@ -86,18 +87,18 @@ export default function AccountSettingsScreen() {
 
       <GlassView style={styles.profile}>
         <View style={styles.avatar}>
-          <Text style={styles.avatarText}>{initialsFor(user.name)}</Text>
+          <AppText style={styles.avatarText}>{initialsFor(user.name)}</AppText>
         </View>
         <View style={styles.profileCopy}>
-          <Text numberOfLines={1} style={styles.name}>
+          <AppText numberOfLines={1} style={styles.name}>
             {user.name}
-          </Text>
-          <Text numberOfLines={1} style={styles.email}>
+          </AppText>
+          <AppText numberOfLines={1} style={styles.email}>
             {user.email}
-          </Text>
+          </AppText>
         </View>
         <View style={styles.badge}>
-          <Text style={styles.badgeText}>Local</Text>
+          <AppText style={styles.badgeText}>Local</AppText>
         </View>
       </GlassView>
 
@@ -124,10 +125,10 @@ export default function AccountSettingsScreen() {
 
       <GlassView style={styles.sessionCard}>
         <View style={styles.sessionCopy}>
-          <Text style={styles.sessionTitle}>Session</Text>
-          <Text style={styles.sessionDescription}>
+          <AppText style={styles.sessionTitle}>Session</AppText>
+          <AppText style={styles.sessionDescription}>
             Signing out ends this session. You can sign back in with the same local account.
-          </Text>
+          </AppText>
         </View>
         <Button
           label="Sign out"
@@ -139,9 +140,9 @@ export default function AccountSettingsScreen() {
 
       <View style={styles.noteRow}>
         <LogOut size={15} color={colors.textFaint} strokeWidth={2} />
-        <Text style={styles.note}>
+        <AppText style={styles.note}>
           The AI provider configuration is stored separately and is not removed by signing out.
-        </Text>
+        </AppText>
       </View>
     </SettingsScreen>
   );

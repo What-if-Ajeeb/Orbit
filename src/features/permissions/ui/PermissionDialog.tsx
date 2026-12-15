@@ -1,17 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState } from 'react';
-import {
-  Animated,
-  Easing,
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { Animated, Easing, Modal, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Brand } from '@/shared/ui/Brand';
@@ -160,13 +150,13 @@ export function PermissionDialog({
           <View style={styles.brandRow}>
             <Brand size={36} />
             <View style={styles.brandText}>
-              <Text style={styles.wordmark}>ORBIT</Text>
-              <Text style={styles.eyebrow}>PERMISSION REQUEST</Text>
+              <AppText style={styles.wordmark}>ORBIT</AppText>
+              <AppText style={styles.eyebrow}>PERMISSION REQUEST</AppText>
             </View>
 
             {queued > 1 ? (
               <View style={styles.queuePill}>
-                <Text style={styles.queueText}>1 of {queued}</Text>
+                <AppText style={styles.queueText}>1 of {queued}</AppText>
               </View>
             ) : null}
 
@@ -200,10 +190,10 @@ export function PermissionDialog({
                 />
               </View>
               <View style={styles.agentText}>
-                <Text style={styles.agentName}>{request.agentName}</Text>
-                <Text style={styles.agentMeta}>
+                <AppText style={styles.agentName}>{request.agentName}</AppText>
+                <AppText style={styles.agentMeta}>
                   {ROLE_LABELS[request.agentRole]} · wants to act
-                </Text>
+                </AppText>
               </View>
               <View
                 style={[
@@ -217,19 +207,19 @@ export function PermissionDialog({
                     { backgroundColor: riskColor(request.risk, colors) },
                   ]}
                 />
-                <Text
+                <AppText
                   style={[
                     styles.riskText,
                     { color: riskColor(request.risk, colors) },
                   ]}
                 >
                   {RISK_META[request.risk].shortLabel}
-                </Text>
+                </AppText>
               </View>
             </View>
 
-            <Text style={styles.title}>{request.title}</Text>
-            <Text style={styles.summary}>{request.summary}</Text>
+            <AppText style={styles.title}>{request.title}</AppText>
+            <AppText style={styles.summary}>{request.summary}</AppText>
 
             <View style={styles.metaRow}>
               <View style={styles.categoryChip}>
@@ -238,17 +228,17 @@ export function PermissionDialog({
                   size={13}
                   color={colors.accent}
                 />
-                <Text style={styles.categoryText}>{categoryLabel(request.category)}</Text>
+                <AppText style={styles.categoryText}>{categoryLabel(request.category)}</AppText>
               </View>
-              <Text style={styles.expiryText}>Expires {formatRelative(request.expiresAt)}</Text>
+              <AppText style={styles.expiryText}>Expires {formatRelative(request.expiresAt)}</AppText>
             </View>
 
             <View style={styles.previewCard}>
-              <Text style={styles.sectionLabel}>WHAT WILL HAPPEN</Text>
+              <AppText style={styles.sectionLabel}>WHAT WILL HAPPEN</AppText>
               {request.actions.map((action, index) => (
                 <View key={`${request.id}-action-${index}`} style={styles.actionRow}>
                   <View style={styles.bullet} />
-                  <Text style={styles.actionText}>{action}</Text>
+                  <AppText style={styles.actionText}>{action}</AppText>
                 </View>
               ))}
 
@@ -256,22 +246,22 @@ export function PermissionDialog({
                 <View style={styles.commandBox}>
                   <View style={styles.commandHeader}>
                     <Ionicons name="terminal-outline" size={13} color={colors.warning} />
-                    <Text style={styles.commandLabel}>COMMAND PREVIEW</Text>
+                    <AppText style={styles.commandLabel}>COMMAND PREVIEW</AppText>
                   </View>
-                  <Text selectable style={styles.commandText}>
+                  <AppText selectable style={styles.commandText}>
                     {request.commandPreview}
-                  </Text>
+                  </AppText>
                 </View>
               ) : null}
             </View>
 
             {consequences.length ? (
               <View style={styles.previewCard}>
-                <Text style={styles.sectionLabel}>CONSEQUENCES</Text>
+                <AppText style={styles.sectionLabel}>CONSEQUENCES</AppText>
                 {consequences.map((consequence, index) => (
                   <View key={`${request.id}-consequence-${index}`} style={styles.actionRow}>
                     <View style={styles.bullet} />
-                    <Text style={styles.actionText}>{consequence}</Text>
+                    <AppText style={styles.actionText}>{consequence}</AppText>
                   </View>
                 ))}
               </View>
@@ -279,54 +269,54 @@ export function PermissionDialog({
 
             <View style={styles.detailGrid}>
               <View style={styles.detailRow}>
-                <Text style={styles.detailLabel}>Target</Text>
-                <Text style={styles.detailValue}>
+                <AppText style={styles.detailLabel}>Target</AppText>
+                <AppText style={styles.detailValue}>
                   {request.target.label}
                   {request.target.detail ? ` · ${request.target.detail}` : ''}
-                </Text>
+                </AppText>
               </View>
               <View style={styles.detailRow}>
-                <Text style={styles.detailLabel}>Project</Text>
-                <Text style={styles.detailValue}>{request.projectLabel}</Text>
+                <AppText style={styles.detailLabel}>Project</AppText>
+                <AppText style={styles.detailValue}>{request.projectLabel}</AppText>
               </View>
               <View style={styles.detailRow}>
-                <Text style={styles.detailLabel}>Scope</Text>
-                <Text style={styles.detailValue}>
+                <AppText style={styles.detailLabel}>Scope</AppText>
+                <AppText style={styles.detailValue}>
                   This agent only · {request.toolName} · {categoryLabel(request.category)}
                   {`\nExact resource: ${request.resourceKey}`}
-                </Text>
+                </AppText>
               </View>
               <View style={styles.detailRow}>
-                <Text style={styles.detailLabel}>Undo</Text>
-                <Text style={styles.detailValue}>
+                <AppText style={styles.detailLabel}>Undo</AppText>
+                <AppText style={styles.detailValue}>
                   {request.reversible
                     ? 'ORBIT keeps a recoverable copy in Agent activity. Use Restore there or ask the agent.'
                     : request.external
                       ? 'External service: ORBIT cannot guarantee this can be undone.'
                       : 'ORBIT cannot undo this action.'}
-                </Text>
+                </AppText>
               </View>
               <View style={styles.detailRow}>
-                <Text style={styles.detailLabel}>Why</Text>
-                <Text style={styles.detailValue}>{request.reason}</Text>
+                <AppText style={styles.detailLabel}>Why</AppText>
+                <AppText style={styles.detailValue}>{request.reason}</AppText>
               </View>
             </View>
 
             {requiresFresh ? (
               <View style={styles.warningRow}>
                 <Ionicons name="shield-half-outline" size={15} color={colors.danger} />
-                <Text style={styles.warningText}>
+                <AppText style={styles.warningText}>
                   {request.risk === 'critical'
                     ? 'Critical action: payments, external sending, permanent deletion, and security changes always need fresh confirmation.'
                     : 'High-risk actions ask every time. “Always allow” can never be saved for this request.'}
-                </Text>
+                </AppText>
               </View>
             ) : null}
 
             {error ? (
               <View style={styles.errorRow}>
                 <Ionicons name="alert-circle-outline" size={15} color={colors.danger} />
-                <Text style={styles.errorText}>{error}</Text>
+                <AppText style={styles.errorText}>{error}</AppText>
               </View>
             ) : null}
           </ScrollView>
@@ -385,11 +375,11 @@ export function PermissionDialog({
                 disabled={disabled}
               />
             </View>
-            <Text style={styles.footnote}>
+            <AppText style={styles.footnote}>
               {canSave
                 ? 'Saved choices are limited to this exact agent, tool, action, resource, and project. Revoke them any time in Tool Permissions.'
                 : 'Only this one run is authorized. ORBIT never executes before your decision.'}
-            </Text>
+            </AppText>
           </View>
         </Animated.View>
       </View>

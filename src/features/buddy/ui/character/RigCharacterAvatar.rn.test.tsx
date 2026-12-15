@@ -14,6 +14,16 @@ import { getCharacterLoader, getAllCharacterRigs } from '@/engine/buddy/characte
 
 import { BuddyAvatar } from '@/features/buddy/ui/BuddyAvatar';
 
+jest.mock('@/shared/theme/context', () => {
+  const { darkColors } = require('@/shared/theme/theme');
+  const theme = { colors: darkColors, isLight: false };
+  return {
+    useAppTheme: () => theme,
+    useOptionalAppTheme: () => theme,
+    useStyles: (factory: (value: typeof theme) => unknown) => factory(theme),
+  };
+});
+
 jest.mock('react-native-svg', () => {
   const React = require('react');
   const { View } = require('react-native');

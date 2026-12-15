@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 
 import { useStyles, type AppTheme } from '@/shared/theme/context';
 import type { ChatTurnFailure } from '@/engine/chat/chat-turn';
@@ -22,14 +23,14 @@ export function TurnFailure({ failure, onRetry, onDismiss }: TurnFailureProps) {
       style={styles.container}
     >
       <View style={styles.copy}>
-        <Text style={styles.message}>{failure.message}</Text>
+        <AppText style={styles.message}>{failure.message}</AppText>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Retry failed message"
           onPress={onRetry}
           style={({ pressed }) => [styles.retry, pressed && styles.pressed]}
         >
-          <Text style={styles.retryText}>Retry</Text>
+          <AppText style={styles.retryText}>Retry</AppText>
         </Pressable>
       </View>
 
@@ -42,9 +43,9 @@ export function TurnFailure({ failure, onRetry, onDismiss }: TurnFailureProps) {
             onPress={() => setDetailsOpen((open) => !open)}
             style={({ pressed }) => [styles.detailsToggle, pressed && styles.pressed]}
           >
-            <Text style={styles.detailsToggleText}>{detailsOpen ? 'Hide details' : 'Details'}</Text>
+            <AppText style={styles.detailsToggleText}>{detailsOpen ? 'Hide details' : 'Details'}</AppText>
           </Pressable>
-          {detailsOpen ? <Text style={styles.details}>{failure.details}</Text> : null}
+          {detailsOpen ? <AppText style={styles.details}>{failure.details}</AppText> : null}
         </View>
       ) : null}
 
@@ -56,7 +57,7 @@ export function TurnFailure({ failure, onRetry, onDismiss }: TurnFailureProps) {
           onPress={onDismiss}
           style={styles.dismiss}
         >
-          <Text style={styles.dismissText}>×</Text>
+          <AppText style={styles.dismissText}>×</AppText>
         </Pressable>
       ) : null}
     </View>

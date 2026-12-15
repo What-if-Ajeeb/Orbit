@@ -1,12 +1,15 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { runInTransaction } from '@/platform/database/db-transaction';
+// The migration must use the canonical channel name rules, not a copy.
+/* eslint-disable import/no-restricted-paths */
 import {
   MAX_CHANNELS,
   channelNameKey,
   fitChannelName,
   normalizeChannelName,
 } from '@/engine/channels/types';
+/* eslint-enable import/no-restricted-paths */
 
 export type LegacyChannelSeed = {
   pluginId: string;

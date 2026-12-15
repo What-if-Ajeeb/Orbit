@@ -1,13 +1,8 @@
 import { Search, X } from 'lucide-react-native';
 import type { RefObject } from 'react';
 import { useState } from 'react';
-import {
-  Pressable,
-  StyleSheet,
-  TextInput,
-  View,
-  type TextInputInstance,
-} from 'react-native';
+import { Pressable, StyleSheet, View, type TextInputInstance } from 'react-native';
+import { AppTextInput } from '@/shared/ui/AppTextInput';
 
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { radius, spacing, typography } from '@/shared/theme/theme';
@@ -49,7 +44,7 @@ export function SettingsSearch({
       <View style={[styles.field, focused && styles.fieldFocused]}>
         <Search size={18} color={colors.textMuted} strokeWidth={2} />
 
-        <TextInput
+        <AppTextInput
           ref={inputRef}
           value={value}
           onChangeText={onChangeText}

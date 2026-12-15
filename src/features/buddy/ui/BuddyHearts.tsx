@@ -1,5 +1,6 @@
 import { memo, useEffect, useRef } from 'react';
-import { Animated, Easing, StyleSheet, Text, useColorScheme, View } from 'react-native';
+import { Animated, Easing, StyleSheet, useColorScheme, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 
 import { useOptionalAppTheme } from '@/shared/theme/context';
 import { useReducedMotion } from '@/shared/hooks/useReducedMotion';
@@ -111,13 +112,13 @@ export const BuddyHearts = memo(function BuddyHearts({ trigger, size = 220 }: Pr
               },
             ]}
           >
-            <Text
+            <AppText
               allowFontScaling
               maxFontSizeMultiplier={1.3}
               style={[styles.glyph, { color: colors.accent, fontSize: Math.max(14, size * 0.12) }]}
             >
               ♥
-            </Text>
+            </AppText>
           </Animated.View>
         );
       })}

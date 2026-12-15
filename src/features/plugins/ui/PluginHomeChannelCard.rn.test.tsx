@@ -83,6 +83,8 @@ jest.mock('@/features/plugins/state/context', () => ({
   }),
 }));
 
+// This test intentionally exercises the real route wrapper.
+// eslint-disable-next-line import/no-restricted-paths
 const PluginHomeScreen = require('@/app/(app)/plugin/[pluginId]').default as typeof import('@/app/(app)/plugin/[pluginId]').default;
 
 describe('PluginHomeScreen channel card', () => {

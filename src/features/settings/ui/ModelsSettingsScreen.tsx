@@ -1,7 +1,8 @@
 import { router, useFocusEffect, type Href } from 'expo-router';
 import { Check, Cloud, Cpu, RefreshCw, Server } from 'lucide-react-native';
 import { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 
 import { Button } from '@/shared/ui/Button';
 import { FormError } from '@/shared/ui/FormError';
@@ -188,7 +189,7 @@ export default function ModelPreferencesSettingsScreen() {
             {discoveryStatus === 'loading' ? (
               <View style={styles.loadingRow}>
                 <ActivityIndicator color={colors.accent} />
-                <Text style={styles.loadingText}>Reading installed models…</Text>
+                <AppText style={styles.loadingText}>Reading installed models…</AppText>
               </View>
             ) : models.length > 0 ? (
               models.map((model) => {
@@ -219,11 +220,11 @@ export default function ModelPreferencesSettingsScreen() {
               })
             ) : (
               <View style={styles.loadingRow}>
-                <Text style={styles.loadingText}>
+                <AppText style={styles.loadingText}>
                   {discoveryStatus === 'error'
                     ? 'The server could not be reached.'
                     : 'No models are installed on this Ollama server yet.'}
-                </Text>
+                </AppText>
               </View>
             )}
             <SettingsRow
@@ -271,11 +272,11 @@ export default function ModelPreferencesSettingsScreen() {
           loading={saving}
         />
 
-        <Text style={styles.note}>
+        <AppText style={styles.note}>
           {isOllamaLocal
             ? 'Changing the model keeps your local server URL. No API key is used for Ollama.'
             : 'Changing the model does not change the provider, base URL, or API key.'}
-        </Text>
+        </AppText>
       </GlassView>
 
       {!isOllamaLocal && preset.model && preset.model !== draft ? (

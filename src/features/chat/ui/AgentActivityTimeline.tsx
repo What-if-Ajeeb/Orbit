@@ -1,5 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { formatRelative } from '@/shared/utils/dates';
@@ -52,7 +53,7 @@ export function AgentActivityTimeline({ records, onOpenPermissions }: AgentActiv
   return (
     <View style={styles.card}>
       <View style={styles.header}>
-        <Text style={styles.heading}>AGENT ACTIVITY</Text>
+        <AppText style={styles.heading}>AGENT ACTIVITY</AppText>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Open agent permissions"
@@ -60,13 +61,13 @@ export function AgentActivityTimeline({ records, onOpenPermissions }: AgentActiv
           onPress={onOpenPermissions}
           style={({ pressed }) => [styles.manageButton, pressed && styles.pressed]}
         >
-          <Text style={styles.manageText}>Manage</Text>
+          <AppText style={styles.manageText}>Manage</AppText>
           <Ionicons name="chevron-forward" size={13} color={colors.accent} />
         </Pressable>
       </View>
 
       {visible.length === 0 ? (
-        <Text style={styles.empty}>No actions recorded for this chat yet.</Text>
+        <AppText style={styles.empty}>No actions recorded for this chat yet.</AppText>
       ) : (
         visible.map((record) => {
           const meta = STATUS_META[record.status];
@@ -79,26 +80,26 @@ export function AgentActivityTimeline({ records, onOpenPermissions }: AgentActiv
                 <Ionicons name={iconOrFallback(meta.icon)} size={14} color={color} />
               </View>
               <View style={styles.body}>
-                <Text style={styles.action} numberOfLines={2}>
+                <AppText style={styles.action} numberOfLines={2}>
                   {record.action}
-                </Text>
-                <Text style={styles.meta} numberOfLines={1}>
+                </AppText>
+                <AppText style={styles.meta} numberOfLines={1}>
                   {formatRelative(record.createdAt)} · {record.agentName} · {meta.label}
-                </Text>
+                </AppText>
                 {record.resourceLabel ? (
-                  <Text style={styles.meta} numberOfLines={1}>
+                  <AppText style={styles.meta} numberOfLines={1}>
                     Target: {record.resourceLabel}
-                  </Text>
+                  </AppText>
                 ) : null}
                 {record.permissionUsed ? (
-                  <Text style={styles.meta} numberOfLines={1}>
+                  <AppText style={styles.meta} numberOfLines={1}>
                     Permission: {record.permissionUsed}
-                  </Text>
+                  </AppText>
                 ) : null}
                 {outcome ? (
-                  <Text style={[styles.outcome, record.error ? styles.errorOutcome : null]} numberOfLines={2}>
+                  <AppText style={[styles.outcome, record.error ? styles.errorOutcome : null]} numberOfLines={2}>
                     {outcome}
-                  </Text>
+                  </AppText>
                 ) : null}
               </View>
             </View>

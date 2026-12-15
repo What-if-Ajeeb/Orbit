@@ -1,5 +1,6 @@
 import { CheckCircle2 } from 'lucide-react-native';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 
 import { FormError } from '@/shared/ui/FormError';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
@@ -27,7 +28,7 @@ export function SettingsFeedback({ error, notice, onDismissError }: SettingsFeed
           style={styles.notice}
         >
           <CheckCircle2 size={17} color={colors.success} strokeWidth={2} />
-          <Text style={styles.noticeText}>{notice}</Text>
+          <AppText style={styles.noticeText}>{notice}</AppText>
         </View>
       ) : null}
     </>

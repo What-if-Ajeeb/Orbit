@@ -1,13 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState } from 'react';
-import {
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/shared/ui/Button';
@@ -134,7 +128,7 @@ function PluginApprovalDialog({
               />
             </View>
             <View style={styles.headerText}>
-              <Text style={styles.eyebrow}>
+              <AppText style={styles.eyebrow}>
                 {install
                   ? 'PLUGIN INSTALL APPROVAL'
                   : channel
@@ -142,11 +136,11 @@ function PluginApprovalDialog({
                     : request.kind === 'tool'
                       ? 'PLUGIN TOOL APPROVAL'
                       : 'PLUGIN PERMISSION REQUEST'}
-              </Text>
-              <Text style={styles.title}>{request.pluginName}</Text>
-              <Text style={styles.subtitle}>
+              </AppText>
+              <AppText style={styles.title}>{request.pluginName}</AppText>
+              <AppText style={styles.subtitle}>
                 {TRUST_LABEL[request.trustLevel]} · {request.pluginId}
-              </Text>
+              </AppText>
             </View>
           </View>
 
@@ -154,82 +148,82 @@ function PluginApprovalDialog({
             showsVerticalScrollIndicator={false}
             contentContainerStyle={styles.content}
           >
-            <Text style={styles.reason}>{request.reason}</Text>
+            <AppText style={styles.reason}>{request.reason}</AppText>
 
             {install ? (
               <View style={styles.installBlock}>
-                <Text style={styles.sectionLabel}>WHY THIS IS NEEDED</Text>
-                <Text style={styles.detailText}>{install.capabilityLabel}</Text>
-                <Text style={styles.detailText}>Version {install.pluginVersion}</Text>
-                <Text style={styles.sectionLabel}>INSPECTED PACKAGE</Text>
-                <Text style={styles.detailText}>
+                <AppText style={styles.sectionLabel}>WHY THIS IS NEEDED</AppText>
+                <AppText style={styles.detailText}>{install.capabilityLabel}</AppText>
+                <AppText style={styles.detailText}>Version {install.pluginVersion}</AppText>
+                <AppText style={styles.sectionLabel}>INSPECTED PACKAGE</AppText>
+                <AppText style={styles.detailText}>
                   {install.inspection?.pluginId ?? install.pluginId} · {install.inspection?.registry ?? 'bundled-catalog'} · request #{request.id}
-                </Text>
-                <Text style={styles.detailText}>
+                </AppText>
+                <AppText style={styles.detailText}>
                   Publisher: {install.inspection?.publisherName ?? 'Unknown'} (
                   {install.inspection?.publisherVerified ? 'verified' : 'not verified'})
-                </Text>
-                <Text style={styles.detailText}>
+                </AppText>
+                <AppText style={styles.detailText}>
                   Compatibility: {install.inspection?.compatible === false ? 'FAILED' : 'checked'}
                   {install.inspection?.minimumOrbitVersion
                     ? ` · ORBIT ${install.inspection.minimumOrbitVersion}+`
                     : ''}
-                </Text>
+                </AppText>
                 {install.inspection?.warnings.map((warning, index) => (
-                  <Text key={`${warning}-${index}`} style={styles.detailText}>
+                  <AppText key={`${warning}-${index}`} style={styles.detailText}>
                     · {warning}
-                  </Text>
+                  </AppText>
                 ))}
-                <Text style={styles.sectionLabel}>WHAT WILL HAPPEN</Text>
+                <AppText style={styles.sectionLabel}>WHAT WILL HAPPEN</AppText>
                 {install.steps.map((step, index) => (
-                  <Text key={`${step}-${index}`} style={styles.detailText}>
+                  <AppText key={`${step}-${index}`} style={styles.detailText}>
                     · {step}
-                  </Text>
+                  </AppText>
                 ))}
                 {install.dependencies.length > 0 ? (
                   <>
-                    <Text style={styles.sectionLabel}>REQUIRED DEPENDENCIES</Text>
+                    <AppText style={styles.sectionLabel}>REQUIRED DEPENDENCIES</AppText>
                     {install.dependencies.map((dependency) => (
-                      <Text key={dependency.pluginId} style={styles.detailText}>
+                      <AppText key={dependency.pluginId} style={styles.detailText}>
                         · {dependency.name} {dependency.version} (
                         {dependency.installed ? 'installed' : 'will install'},{' '}
                         {dependency.running ? 'active' : 'will activate'})
-                      </Text>
+                      </AppText>
                     ))}
                   </>
                 ) : null}
                 {install.sensitivePermissions.length > 0 ? (
-                  <Text style={styles.warningText}>
+                  <AppText style={styles.warningText}>
                     Sensitive access is listed below and is granted only if you approve.
-                  </Text>
+                  </AppText>
                 ) : null}
                 {install.requiresSandbox ? (
-                  <Text style={styles.warningText}>
+                  <AppText style={styles.warningText}>
                     This plugin requests mediated sandbox access. Rust checks every operation and
                     the Android boundary enforces it; sensitive operations still need fresh
                     approval.
-                  </Text>
+                  </AppText>
                 ) : null}
               </View>
             ) : null}
 
             {channel ? (
               <View style={styles.installBlock}>
-                <Text style={styles.sectionLabel}>NEW CHANNEL</Text>
-                <Text style={styles.detailText}>
+                <AppText style={styles.sectionLabel}>NEW CHANNEL</AppText>
+                <AppText style={styles.detailText}>
                   “{channel.channelName}” will be created for this plugin’s posts.
-                </Text>
-                <Text style={styles.detailText}>
+                </AppText>
+                <AppText style={styles.detailText}>
                   Posts appear as assistant messages in that channel. You can mute
                   or archive it like any other channel, and creating it grants no
                   tools or permissions.
-                </Text>
+                </AppText>
               </View>
             ) : null}
 
             {request.permissions.length > 0 ? (
               <View style={styles.permissionList}>
-                <Text style={styles.sectionLabel}>REQUESTED ACCESS</Text>
+                <AppText style={styles.sectionLabel}>REQUESTED ACCESS</AppText>
                 {request.permissions.map((permission) => {
                   const meta = PLUGIN_PERMISSION_META[permission];
 
@@ -249,8 +243,8 @@ function PluginApprovalDialog({
                         }
                       />
                       <View style={styles.permissionText}>
-                        <Text style={styles.permissionLabel}>{meta.label}</Text>
-                        <Text style={styles.permissionDetail}>{meta.description}</Text>
+                        <AppText style={styles.permissionLabel}>{meta.label}</AppText>
+                        <AppText style={styles.permissionDetail}>{meta.description}</AppText>
                       </View>
                     </View>
                   );
@@ -260,7 +254,7 @@ function PluginApprovalDialog({
 
             <View style={styles.note}>
               <Ionicons name="shield-outline" size={15} color={colors.textMuted} />
-              <Text style={styles.noteText}>
+              <AppText style={styles.noteText}>
                 {install
                   ? install.requiresUpdate
                     ? 'Approving updates only this reviewed plugin and grants only the listed permissions to it. Nothing is downloaded or installed for other plugins.'
@@ -268,7 +262,7 @@ function PluginApprovalDialog({
                   : channel
                     ? 'Approving creates one local channel for this plugin. It does not grant agent tool permissions or access to other plugins’ data.'
                     : "Approving grants only the listed permissions to this plugin. It never grants agent tool permissions or access to other plugins' data."}
-              </Text>
+              </AppText>
             </View>
           </ScrollView>
 

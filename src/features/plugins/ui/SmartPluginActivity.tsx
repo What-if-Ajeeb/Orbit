@@ -1,6 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 
 import { GlassView } from '@/shared/ui/GlassView';
 import { usePluginPlatform, usePluginSnapshot } from '@/features/plugins/state/context';
@@ -56,10 +57,10 @@ export function SmartPluginActivity() {
           <Ionicons name="sparkles-outline" size={18} color={colors.accent} />
         </View>
         <View style={styles.headerCopy}>
-          <Text style={styles.title}>On-demand plugins</Text>
-          <Text style={styles.subtitle}>
+          <AppText style={styles.title}>On-demand plugins</AppText>
+          <AppText style={styles.subtitle}>
             {autoCount} installed by request · {state.usage.length} recorded action(s)
-          </Text>
+          </AppText>
         </View>
       </View>
 
@@ -68,19 +69,19 @@ export function SmartPluginActivity() {
           .slice(-4)
           .reverse()
           .map((record, index) => (
-            <Text key={`${record.createdAt}-${record.pluginId}-${index}`} style={styles.row}>
+            <AppText key={`${record.createdAt}-${record.pluginId}-${index}`} style={styles.row}>
               · {shortTime(record.createdAt)} {record.status} · {record.pluginId}
               {record.inspection ? ` v${record.inspection.version}` : ''}
               {typeof record.requestId === 'number' ? ` · req#${record.requestId}` : ''} ·{' '}
               {DEMAND_CAPABILITY_LABEL[record.capability]}
-            </Text>
+            </AppText>
           ))}
       </View>
 
-      <Text style={styles.note}>
+      <AppText style={styles.note}>
         Auto-installed plugins may be disabled when unused, but ORBIT never uninstalls a plugin
         for you.
-      </Text>
+      </AppText>
 
       <Pressable
         accessibilityRole="button"
@@ -103,7 +104,7 @@ export function SmartPluginActivity() {
           pressed && styles.pressed,
         ]}
       >
-        <Text style={styles.buttonText}>{busy ? 'Checking…' : 'Disable unused auto plugins'}</Text>
+        <AppText style={styles.buttonText}>{busy ? 'Checking…' : 'Disable unused auto plugins'}</AppText>
       </Pressable>
     </GlassView>
   );

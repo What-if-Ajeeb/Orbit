@@ -1,7 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, type Href } from 'expo-router';
 import { useCallback, useState, useSyncExternalStore } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/shared/ui/Button';
@@ -72,8 +73,8 @@ function Detail({
 
   return (
     <View style={styles.detailRow}>
-      <Text style={styles.detailLabel}>{label}</Text>
-      <Text
+      <AppText style={styles.detailLabel}>{label}</AppText>
+      <AppText
         style={[
           styles.detailValue,
           mono && styles.monoValue,
@@ -81,7 +82,7 @@ function Detail({
         ]}
       >
         {value}
-      </Text>
+      </AppText>
     </View>
   );
 }
@@ -216,10 +217,10 @@ export default function ApprovalsScreen() {
                       <Ionicons name="shield-outline" size={21} color={colors.warning} />
                     </View>
                     <View style={styles.cardCopy}>
-                      <Text style={styles.cardTitle}>{request.title}</Text>
-                      <Text style={styles.meta}>
+                      <AppText style={styles.cardTitle}>{request.title}</AppText>
+                      <AppText style={styles.meta}>
                         {request.agentName} · {request.toolName}
-                      </Text>
+                      </AppText>
                     </View>
                     <StatusPill
                       label={expiry}
@@ -244,19 +245,19 @@ export default function ApprovalsScreen() {
                     ) : null}
                   </View>
 
-                  <Text style={styles.summary}>{request.summary}</Text>
+                  <AppText style={styles.summary}>{request.summary}</AppText>
 
                   <View style={styles.details}>
                     <Detail label="Agent" value={`${request.agentName} · ${request.agentRole}`} />
                     <Detail label="Capability" value={CATEGORY_META[request.category].label} />
                     <Detail label="Reason" value={request.reason} />
                     <View style={styles.detailRow}>
-                      <Text style={styles.detailLabel}>Action</Text>
+                      <AppText style={styles.detailLabel}>Action</AppText>
                       <View style={styles.detailValue}>
                         {request.actions.map((action, index) => (
-                          <Text key={`${action}-${index}`} style={styles.actionItem}>
+                          <AppText key={`${action}-${index}`} style={styles.actionItem}>
                             · {action}
-                          </Text>
+                          </AppText>
                         ))}
                       </View>
                     </View>
@@ -287,23 +288,23 @@ export default function ApprovalsScreen() {
                       size={15}
                       color={request.reversible ? colors.success : colors.textMuted}
                     />
-                    <Text style={styles.noteText}>
+                    <AppText style={styles.noteText}>
                       {request.reversible
                         ? 'Reversible from Agent activity.'
                         : request.external
                           ? 'External service: ORBIT cannot guarantee this can be undone.'
                           : 'ORBIT cannot undo this action.'}
-                    </Text>
+                    </AppText>
                   </View>
 
                   {request.freshConfirmation || request.risk === 'high' || request.risk === 'critical' ? (
                     <View style={styles.noteBlock}>
                       <Ionicons name="alert-circle-outline" size={15} color={colors.danger} />
-                      <Text style={styles.dangerText}>
+                      <AppText style={styles.dangerText}>
                         {request.risk === 'critical'
                           ? 'Critical action: payments, external sending, permanent deletion, and security changes always need fresh confirmation.'
                           : 'High-risk actions ask every time. A saved grant can never skip this prompt.'}
-                      </Text>
+                      </AppText>
                     </View>
                   ) : null}
 
@@ -355,7 +356,7 @@ export default function ApprovalsScreen() {
                     onPress={() => void cancel(request)}
                     style={styles.cancelLink}
                   >
-                    <Text style={styles.cancelText}>Cancel request</Text>
+                    <AppText style={styles.cancelText}>Cancel request</AppText>
                   </Pressable>
                 </GlassView>
               );
@@ -368,14 +369,14 @@ export default function ApprovalsScreen() {
                     <Ionicons name="extension-puzzle-outline" size={21} color={colors.warning} />
                   </View>
                   <View style={styles.cardCopy}>
-                    <Text style={styles.cardTitle}>{pluginRequest.pluginName}</Text>
-                    <Text style={styles.meta}>
+                    <AppText style={styles.cardTitle}>{pluginRequest.pluginName}</AppText>
+                    <AppText style={styles.meta}>
                       {pluginInstall
                         ? `${pluginInstall.requiresUpdate ? 'Update' : 'Install'} approval · v${pluginInstall.pluginVersion}`
                         : pluginRequest.kind === 'tool'
                           ? pluginRequest.toolName
                           : 'Permission request'}
-                    </Text>
+                    </AppText>
                   </View>
                   <StatusPill
                     label={timeLeft(pluginRequest.expiresAt)}
@@ -398,18 +399,18 @@ export default function ApprovalsScreen() {
                   ) : null}
                 </View>
 
-                <Text style={styles.summary}>{pluginRequest.reason}</Text>
+                <AppText style={styles.summary}>{pluginRequest.reason}</AppText>
 
                 {pluginInstall ? (
                   <View style={styles.details}>
                     <Detail label="Needed for" value={pluginInstall.capabilityLabel} />
                     <View style={styles.detailRow}>
-                      <Text style={styles.detailLabel}>Steps</Text>
+                      <AppText style={styles.detailLabel}>Steps</AppText>
                       <View style={styles.detailValue}>
                         {pluginInstall.steps.map((step, index) => (
-                          <Text key={`${step}-${index}`} style={styles.actionItem}>
+                          <AppText key={`${step}-${index}`} style={styles.actionItem}>
                             · {step}
-                          </Text>
+                          </AppText>
                         ))}
                       </View>
                     </View>
@@ -426,12 +427,12 @@ export default function ApprovalsScreen() {
 
                 <View style={styles.details}>
                   <View style={styles.detailRow}>
-                    <Text style={styles.detailLabel}>Permissions</Text>
+                    <AppText style={styles.detailLabel}>Permissions</AppText>
                     <View style={styles.detailValue}>
                       {pluginRequest.permissions.map((permission) => (
-                        <Text key={permission} style={styles.actionItem}>
+                        <AppText key={permission} style={styles.actionItem}>
                           · {PLUGIN_PERMISSION_META[permission]?.label ?? permission}
-                        </Text>
+                        </AppText>
                       ))}
                     </View>
                   </View>
@@ -440,9 +441,9 @@ export default function ApprovalsScreen() {
                 {pluginInstall?.sensitivePermissions.length ? (
                   <View style={styles.noteBlock}>
                     <Ionicons name="alert-circle-outline" size={15} color={colors.warning} />
-                    <Text style={styles.warningText}>
+                    <AppText style={styles.warningText}>
                       Sensitive access is granted only if you approve.
-                    </Text>
+                    </AppText>
                   </View>
                 ) : null}
 
@@ -475,7 +476,7 @@ export default function ApprovalsScreen() {
           onPress={() => router.push('/tool-permissions' as Href)}
           style={styles.link}
         >
-          <Text style={styles.linkText}>Review saved permissions</Text>
+          <AppText style={styles.linkText}>Review saved permissions</AppText>
           <Ionicons name="chevron-forward" size={16} color={colors.accent} />
         </Pressable>
       </ScrollView>

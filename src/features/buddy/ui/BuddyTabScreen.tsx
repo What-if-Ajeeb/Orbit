@@ -2,7 +2,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Animated, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Speech from 'expo-speech';
 
@@ -30,11 +31,11 @@ function StatBar({ label, value, max = 100, color }: { label: string; value: num
   const pct = Math.max(0, Math.min(1, value / max));
   return (
     <View style={styles.statRow}>
-      <Text style={styles.statLabel}>{label}</Text>
+      <AppText style={styles.statLabel}>{label}</AppText>
       <View style={[styles.statTrack, { backgroundColor: colors.surfaceAlt }]}>
         <View style={[styles.statFill, { width: `${pct * 100}%`, backgroundColor: color }]} />
       </View>
-      <Text style={styles.statValue}>{value}</Text>
+      <AppText style={styles.statValue}>{value}</AppText>
     </View>
   );
 }
@@ -171,9 +172,9 @@ export default function BuddyScreen() {
         <GlassBackdrop />
         <View style={styles.center}>
           <ActivityIndicator color={colors.accent} />
-          <Text accessibilityLiveRegion="polite" style={styles.loadingText}>
+          <AppText accessibilityLiveRegion="polite" style={styles.loadingText}>
             Waking up your buddy…
-          </Text>
+          </AppText>
         </View>
       </View>
     );
@@ -206,7 +207,7 @@ export default function BuddyScreen() {
       <ScrollView contentContainerStyle={{ paddingTop: insets.top + spacing.md, paddingBottom: bottomInset, paddingHorizontal: spacing.lg }} showsVerticalScrollIndicator={false}>
         <View style={styles.headerRow}>
           <SidebarButton onPress={open} />
-          <Text accessibilityRole="header" style={styles.title}>Orbit Buddy</Text>
+          <AppText accessibilityRole="header" style={styles.title}>Orbit Buddy</AppText>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Open buddy collection"
@@ -222,11 +223,11 @@ export default function BuddyScreen() {
         <GlassView style={styles.heroCard}>
           <View style={styles.heroTop}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.buddyName}>{displayName}</Text>
-              <Text style={styles.buddyMeta}>{species.mbti} · {species.group} · {form.element}</Text>
-              <Text style={styles.buddyDesc}>{form.description}</Text>
+              <AppText style={styles.buddyName}>{displayName}</AppText>
+              <AppText style={styles.buddyMeta}>{species.mbti} · {species.group} · {form.element}</AppText>
+              <AppText style={styles.buddyDesc}>{form.description}</AppText>
             </View>
-            <View style={styles.levelBadge}><Text style={styles.levelText}>Lv {buddy.level}</Text></View>
+            <View style={styles.levelBadge}><AppText style={styles.levelText}>Lv {buddy.level}</AppText></View>
           </View>
 
           <View style={styles.avatarWrap}>
@@ -234,13 +235,13 @@ export default function BuddyScreen() {
           </View>
 
           <View style={styles.moodRow}>
-            <View style={styles.moodChip}><Text style={styles.moodChipText}>Mood: {buddy.mood}</Text></View>
-            <View style={styles.moodChip}><Text style={styles.moodChipText}>Bond: {buddy.bond}%</Text></View>
-            <View style={styles.moodChip}><Text style={styles.moodChipText}>{form.rarity}</Text></View>
+            <View style={styles.moodChip}><AppText style={styles.moodChipText}>Mood: {buddy.mood}</AppText></View>
+            <View style={styles.moodChip}><AppText style={styles.moodChipText}>Bond: {buddy.bond}%</AppText></View>
+            <View style={styles.moodChip}><AppText style={styles.moodChipText}>{form.rarity}</AppText></View>
           </View>
 
           <View style={styles.xpBlock}>
-            <View style={styles.xpRow}><Text style={styles.xpLabel}>XP Progress</Text><Text style={styles.xpValue}>{buddy.xp - prevLevelXp} / {nextLevelXp - prevLevelXp}</Text></View>
+            <View style={styles.xpRow}><AppText style={styles.xpLabel}>XP Progress</AppText><AppText style={styles.xpValue}>{buddy.xp - prevLevelXp} / {nextLevelXp - prevLevelXp}</AppText></View>
             <View style={styles.xpTrack}><View style={[styles.xpFill, { width: `${xpPct * 100}%` }]} /></View>
           </View>
 
@@ -255,7 +256,7 @@ export default function BuddyScreen() {
 
         <Animated.View style={cardEntrance}>
         <GlassView style={styles.card}>
-          <Text style={styles.sectionTitle}>Interact</Text>
+          <AppText style={styles.sectionTitle}>Interact</AppText>
           <View style={styles.actionsGrid}>
             {[
               { icon: 'mic-outline', label: 'Voice', onPress: onVoice },
@@ -288,29 +289,29 @@ export default function BuddyScreen() {
                 ) : (
                   <Ionicons name={a.icon as never} size={20} color={colors.accent} />
                 )}
-                <Text style={styles.actionLabel}>{a.label}</Text>
+                <AppText style={styles.actionLabel}>{a.label}</AppText>
               </Pressable>
             ))}
           </View>
 
           {feedback ? (
-            <Text accessibilityLiveRegion="polite" style={styles.feedback}>
+            <AppText accessibilityLiveRegion="polite" style={styles.feedback}>
               {feedback}
-            </Text>
+            </AppText>
           ) : null}
         </GlassView>
         </Animated.View>
 
         <Animated.View style={cardEntrance}>
         <GlassView style={styles.card}>
-          <Text style={styles.sectionTitle}>Personality</Text>
-          <Text style={styles.personalityLine}>{personality?.conversationStyle}</Text>
-          <Text style={styles.personalityHint}>{`"${personality?.greeting ?? ""}"`}</Text>
+          <AppText style={styles.sectionTitle}>Personality</AppText>
+          <AppText style={styles.personalityLine}>{personality?.conversationStyle}</AppText>
+          <AppText style={styles.personalityHint}>{`"${personality?.greeting ?? ""}"`}</AppText>
           <View style={styles.traitRow}>
             {[
               ['INT', personality?.intelligence], ['FRI', personality?.friendliness], ['CUR', personality?.curiosity], ['PLY', personality?.playfulness],
             ].map(([k, v]) => (
-              <View key={String(k)} style={styles.traitChip}><Text style={styles.traitText}>{k} {v}</Text></View>
+              <View key={String(k)} style={styles.traitChip}><AppText style={styles.traitText}>{k} {v}</AppText></View>
             ))}
           </View>
         </GlassView>

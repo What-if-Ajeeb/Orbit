@@ -2,16 +2,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import { useCallback, useState } from 'react';
-import {
-  Linking,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { Linking, Pressable, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 
 import { Button } from '@/shared/ui/Button';
 import { FormError } from '@/shared/ui/FormError';
@@ -370,7 +362,7 @@ export function TaskPulse({ db, userId, bottomInset }: Props) {
     return (
       <View style={styles.loadingState}>
         <Ionicons name="alert-circle-outline" size={26} color={colors.danger} />
-        <Text style={styles.loadingText}>{error}</Text>
+        <AppText style={styles.loadingText}>{error}</AppText>
         <Button label="Try again" onPress={() => void refresh()} variant="secondary" />
       </View>
     );
@@ -414,36 +406,36 @@ export function TaskPulse({ db, userId, bottomInset }: Props) {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.masthead}>
-          <Text style={styles.dateLine}>{fullDateLabel(localDayKey(now), now)}</Text>
-          <Text accessibilityRole="header" style={styles.briefTitle}>
+          <AppText style={styles.dateLine}>{fullDateLabel(localDayKey(now), now)}</AppText>
+          <AppText accessibilityRole="header" style={styles.briefTitle}>
             Morning brief
-          </Text>
-          <Text style={styles.deck}>
+          </AppText>
+          <AppText style={styles.deck}>
             Pulse is off. Nothing is scanned, scheduled or sent.
-          </Text>
+          </AppText>
         </View>
 
         <GlassView style={styles.offPanel}>
           <View style={styles.offIcon}>
             <Ionicons name="sunny-outline" size={24} color={colors.accent} />
           </View>
-          <Text style={styles.offTitle}>One clear read to start the day.</Text>
-          <Text style={styles.offBody}>
+          <AppText style={styles.offTitle}>One clear read to start the day.</AppText>
+          <AppText style={styles.offBody}>
             Turn on monitoring to check only the sources you choose. Orbit Calendar and
             Gmail stay off until you enable them.
-          </Text>
+          </AppText>
           <View style={styles.offList}>
             <View style={styles.offPoint}>
               <Ionicons name="shield-checkmark-outline" size={16} color={colors.success} />
-              <Text style={styles.offPointText}>
+              <AppText style={styles.offPointText}>
                 Read-only checks. Nothing is changed at your providers.
-              </Text>
+              </AppText>
             </View>
             <View style={styles.offPoint}>
               <Ionicons name="phone-portrait-outline" size={16} color={colors.textMuted} />
-              <Text style={styles.offPointText}>
+              <AppText style={styles.offPointText}>
                 Briefs and history stay on this device.
-              </Text>
+              </AppText>
             </View>
           </View>
           <Button label="Open monitoring settings" onPress={openSettings} />
@@ -480,38 +472,38 @@ export function TaskPulse({ db, userId, bottomInset }: Props) {
         <View style={styles.main}>
           <View style={styles.masthead}>
             <View style={styles.mastheadTop}>
-              <Text style={styles.dateLine}>
+              <AppText style={styles.dateLine}>
                 {fullDateLabel(selectedBrief?.localDate ?? todayKey, now)}
-              </Text>
+              </AppText>
               <View style={styles.statusBadge}>
                 <View style={[styles.statusDot, { backgroundColor: statusColor }]} />
-                <Text style={[styles.statusText, { color: statusColor }]}>
+                <AppText style={[styles.statusText, { color: statusColor }]}>
                   {statusLabel}
-                </Text>
+                </AppText>
               </View>
             </View>
 
-            <Text accessibilityRole="header" style={styles.briefTitle}>
+            <AppText accessibilityRole="header" style={styles.briefTitle}>
               Morning brief
-            </Text>
-            <Text style={styles.deck}>
+            </AppText>
+            <AppText style={styles.deck}>
               {selectedBrief
                 ? briefDeck(selectedBrief)
                 : briefs.length > 0
                   ? 'No brief yet today. Your latest brief is in history below.'
                   : 'A read-only check of the sources you choose.'}
-            </Text>
+            </AppText>
 
             <View style={styles.mastheadMeta}>
-              <Text style={styles.metaText}>
+              <AppText style={styles.metaText}>
                 {lastRun
                   ? `Checked ${formatRelativeTime(lastRun.startedAt, now)}`
                   : 'No scan yet'}
-              </Text>
-              <Text style={styles.metaText}>Brief at {settings.briefTime}</Text>
-              <Text style={styles.metaText}>
+              </AppText>
+              <AppText style={styles.metaText}>Brief at {settings.briefTime}</AppText>
+              <AppText style={styles.metaText}>
                 {enabledSources.length} source{enabledSources.length === 1 ? '' : 's'} on
-              </Text>
+              </AppText>
             </View>
 
             <View style={styles.actions}>
@@ -537,49 +529,49 @@ export function TaskPulse({ db, userId, bottomInset }: Props) {
                 style={({ pressed }) => [styles.settingsButton, pressed && styles.pressed]}
               >
                 <Ionicons name="settings-outline" size={17} color={colors.textMuted} />
-                <Text style={styles.settingsText}>Settings</Text>
+                <AppText style={styles.settingsText}>Settings</AppText>
               </Pressable>
             </View>
 
             {viewingPast ? (
               <View style={styles.pastRow}>
-                <Text style={styles.pastText}>Viewing a past brief.</Text>
+                <AppText style={styles.pastText}>Viewing a past brief.</AppText>
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Back to today's brief"
                   onPress={() => selectBrief(null)}
                   style={({ pressed }) => [pressed && styles.pressed]}
                 >
-                  <Text style={styles.railLink}>Back to today</Text>
+                  <AppText style={styles.railLink}>Back to today</AppText>
                 </Pressable>
               </View>
             ) : null}
             {!viewingPast && staleSources.length > 0 ? (
-              <Text style={styles.staleNote}>
+              <AppText style={styles.staleNote}>
                 This brief was generated before you turned off{' '}
                 {staleSources.map((source) => SOURCE_META[source].label).join(', ')}. Refresh
                 to rebuild it from your current sources.
-              </Text>
+              </AppText>
             ) : null}
             {paused ? (
-              <Text style={styles.pausedNote}>
+              <AppText style={styles.pausedNote}>
                 Scans and delivery are paused. Resume in settings to refresh.
-              </Text>
+              </AppText>
             ) : quiet ? (
-              <Text style={styles.quietNote}>
+              <AppText style={styles.quietNote}>
                 Quiet hours are on. Scans still run; alerts and delivery wait until{' '}
                 {settings.quietHours.end}.
-              </Text>
+              </AppText>
             ) : null}
             {notice ? (
-              <Text
+              <AppText
                 style={[
                   styles.notice,
                   noticeTone === 'warning' && styles.noticeWarning,
                 ]}
               >
                 {notice}
-              </Text>
+              </AppText>
             ) : null}
             {error ? <FormError message={error} onDismiss={() => setError(null)} /> : null}
           </View>
@@ -598,26 +590,26 @@ export function TaskPulse({ db, userId, bottomInset }: Props) {
                     style={({ pressed }) => [styles.focusPress, pressed && styles.pressed]}
                   >
                     <View style={styles.focusBody}>
-                      <Text style={styles.focusKicker}>
+                      <AppText style={styles.focusKicker}>
                         {viewingPast ? 'Top of this brief' : 'First up'} ·{' '}
                         {GROUP_LABEL[focus.group]}
-                      </Text>
-                      <Text style={styles.focusTitle}>{cleanTitle(focus)}</Text>
+                      </AppText>
+                      <AppText style={styles.focusTitle}>{cleanTitle(focus)}</AppText>
                       <View style={styles.focusMeta}>
                         <Ionicons
                           name={SOURCE_META[focus.source].icon}
                           size={13}
                           color={colors.accent}
                         />
-                        <Text style={styles.focusMetaText}>
+                        <AppText style={styles.focusMetaText}>
                           {SOURCE_META[focus.source].label}
-                        </Text>
-                        <Text style={styles.focusMetaTime}>
+                        </AppText>
+                        <AppText style={styles.focusMetaTime}>
                           {formatRelativeTime(focus.occurredAt, now)}
-                        </Text>
+                        </AppText>
                       </View>
                       {focus.detail ? (
-                        <Text style={styles.focusDetail}>{focus.detail}</Text>
+                        <AppText style={styles.focusDetail}>{focus.detail}</AppText>
                       ) : null}
                     </View>
                     {focus.deepLink ? (
@@ -640,10 +632,10 @@ export function TaskPulse({ db, userId, bottomInset }: Props) {
                       color={colors.success}
                     />
                   </View>
-                  <Text style={styles.emptyBriefTitle}>A clear morning</Text>
-                  <Text style={styles.emptyBriefBody}>
+                  <AppText style={styles.emptyBriefTitle}>A clear morning</AppText>
+                  <AppText style={styles.emptyBriefBody}>
                     Nothing needs your attention in the sources you chose.
-                  </Text>
+                  </AppText>
                 </GlassView>
               ) : restItems.length > 0 ? (
                 <View style={styles.groups}>
@@ -654,10 +646,10 @@ export function TaskPulse({ db, userId, bottomInset }: Props) {
                     return (
                       <View key={group} style={styles.group}>
                         <View style={styles.groupHeader}>
-                          <Text accessibilityRole="header" style={styles.groupTitle}>
+                          <AppText accessibilityRole="header" style={styles.groupTitle}>
                             {GROUP_LABEL[group]}
-                          </Text>
-                          <Text style={styles.groupCount}>{items.length}</Text>
+                          </AppText>
+                          <AppText style={styles.groupCount}>{items.length}</AppText>
                         </View>
                         {items.map((item) => (
                           <BriefRow
@@ -672,15 +664,15 @@ export function TaskPulse({ db, userId, bottomInset }: Props) {
                   })}
                 </View>
               ) : (
-                <Text style={styles.allClear}>That’s the whole list for now.</Text>
+                <AppText style={styles.allClear}>That’s the whole list for now.</AppText>
               )}
 
               {selectedBrief.aiSummary ? (
                 <View style={styles.aiNote}>
                   <View style={styles.aiRule} />
                   <View style={styles.aiBody}>
-                    <Text style={styles.aiLabel}>AI note, not verified</Text>
-                    <Text style={styles.aiText}>{selectedBrief.aiSummary}</Text>
+                    <AppText style={styles.aiLabel}>AI note, not verified</AppText>
+                    <AppText style={styles.aiText}>{selectedBrief.aiSummary}</AppText>
                   </View>
                 </View>
               ) : null}
@@ -690,18 +682,18 @@ export function TaskPulse({ db, userId, bottomInset }: Props) {
               <View style={styles.emptyBriefIcon}>
                 <Ionicons name="newspaper-outline" size={24} color={colors.accent} />
               </View>
-              <Text style={styles.emptyBriefTitle}>No brief yet</Text>
-              <Text style={styles.emptyBriefBody}>
+              <AppText style={styles.emptyBriefTitle}>No brief yet</AppText>
+              <AppText style={styles.emptyBriefBody}>
                 {paused
                   ? 'Resume monitoring in settings, then refresh to create today’s brief.'
                   : 'Refresh to check your sources and write today’s brief.'}
-              </Text>
+              </AppText>
             </GlassView>
           )}
 
           {briefs.length > 1 || (briefs.length > 0 && !todayBrief) ? (
             <View style={styles.history}>
-              <Text style={styles.historyTitle}>Brief history</Text>
+              <AppText style={styles.historyTitle}>Brief history</AppText>
               <ScrollView
                 horizontal
                 contentContainerStyle={styles.historyRow}
@@ -726,15 +718,15 @@ export function TaskPulse({ db, userId, bottomInset }: Props) {
                         pressed && styles.pressed,
                       ]}
                     >
-                      <Text
+                      <AppText
                         style={[
                           styles.historyDate,
                           selected && styles.historyDateSelected,
                         ]}
                       >
                         {dateLabel(brief.localDate, now)}
-                      </Text>
-                      <Text style={styles.historyCount}>{brief.items.length}</Text>
+                      </AppText>
+                      <AppText style={styles.historyCount}>{brief.items.length}</AppText>
                     </Pressable>
                   );
                 })}
@@ -746,22 +738,22 @@ export function TaskPulse({ db, userId, bottomInset }: Props) {
         <View style={[styles.rail, wide && styles.railWide]}>
           <GlassView style={styles.railCard}>
             <View style={styles.railHeader}>
-              <Text style={styles.railTitle}>Sources</Text>
-              <Text style={styles.railHint}>{enabledSources.length} on</Text>
+              <AppText style={styles.railTitle}>Sources</AppText>
+              <AppText style={styles.railHint}>{enabledSources.length} on</AppText>
             </View>
 
             {enabledSources.length === 0 ? (
               <View style={styles.railEmpty}>
-                <Text style={styles.railBody}>
+                <AppText style={styles.railBody}>
                   Every source is off. Choose one to give Pulse something to check.
-                </Text>
+                </AppText>
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Choose monitoring sources"
                   onPress={openSettings}
                   style={({ pressed }) => [pressed && styles.pressed]}
                 >
-                  <Text style={styles.railLink}>Choose sources</Text>
+                  <AppText style={styles.railLink}>Choose sources</AppText>
                 </Pressable>
               </View>
             ) : (
@@ -778,19 +770,19 @@ export function TaskPulse({ db, userId, bottomInset }: Props) {
                       ]}
                     />
                     <View style={styles.sourceBody}>
-                      <Text style={styles.sourceLabel}>{meta.label}</Text>
-                      <Text numberOfLines={2} style={styles.sourceDetail}>
+                      <AppText style={styles.sourceLabel}>{meta.label}</AppText>
+                      <AppText numberOfLines={2} style={styles.sourceDetail}>
                         {status.detail}
-                      </Text>
+                      </AppText>
                     </View>
-                    <Text
+                    <AppText
                       style={[
                         styles.sourceState,
                         { color: statusToneColor[status.tone] },
                       ]}
                     >
                       {status.label}
-                    </Text>
+                    </AppText>
                   </View>
                 );
               })
@@ -802,26 +794,26 @@ export function TaskPulse({ db, userId, bottomInset }: Props) {
               onPress={openSettings}
               style={({ pressed }) => [styles.railFooterLink, pressed && styles.pressed]}
             >
-              <Text style={styles.railFooterText}>Manage sources</Text>
+              <AppText style={styles.railFooterText}>Manage sources</AppText>
               <Ionicons name="chevron-forward" size={14} color={colors.textFaint} />
             </Pressable>
           </GlassView>
 
           <GlassView style={styles.railCard}>
-            <Text style={styles.railTitle}>Activity</Text>
+            <AppText style={styles.railTitle}>Activity</AppText>
             <View style={styles.activityRow}>
-              <Text style={styles.activityLabel}>Last scan</Text>
-              <Text style={styles.activityValue}>
+              <AppText style={styles.activityLabel}>Last scan</AppText>
+              <AppText style={styles.activityValue}>
                 {lastRun ? formatRelativeTime(lastRun.startedAt, now) : 'Never'}
-              </Text>
+              </AppText>
             </View>
             <View style={styles.activityRow}>
-              <Text style={styles.activityLabel}>Open items</Text>
-              <Text style={styles.activityValue}>{openItems.length}</Text>
+              <AppText style={styles.activityLabel}>Open items</AppText>
+              <AppText style={styles.activityValue}>{openItems.length}</AppText>
             </View>
             <View style={styles.activityRow}>
-              <Text style={styles.activityLabel}>Scan interval</Text>
-              <Text style={styles.activityValue}>Every {settings.intervalHours} h</Text>
+              <AppText style={styles.activityLabel}>Scan interval</AppText>
+              <AppText style={styles.activityValue}>Every {settings.intervalHours} h</AppText>
             </View>
             <Pressable
               accessibilityRole="button"
@@ -829,14 +821,14 @@ export function TaskPulse({ db, userId, bottomInset }: Props) {
               onPress={openLog}
               style={({ pressed }) => [styles.railFooterLink, pressed && styles.pressed]}
             >
-              <Text style={styles.railFooterText}>Scan history</Text>
+              <AppText style={styles.railFooterText}>Scan history</AppText>
               <Ionicons name="chevron-forward" size={14} color={colors.textFaint} />
             </Pressable>
           </GlassView>
 
-          <Text style={styles.privacyNote}>
+          <AppText style={styles.privacyNote}>
             Monitoring is read-only. Nothing is changed at your providers.
-          </Text>
+          </AppText>
         </View>
       </View>
     </ScrollView>
@@ -868,14 +860,14 @@ function BriefRow({
         <Ionicons name={meta.icon} size={15} color={colors.accent} />
       </View>
       <View style={styles.itemBody}>
-        <Text style={styles.itemTitle}>{cleanTitle(item)}</Text>
-        <Text style={styles.itemMeta}>
+        <AppText style={styles.itemTitle}>{cleanTitle(item)}</AppText>
+        <AppText style={styles.itemMeta}>
           {meta.label}  {formatRelativeTime(item.occurredAt, now)}
-        </Text>
+        </AppText>
         {item.detail ? (
-          <Text numberOfLines={2} style={styles.itemDetail}>
+          <AppText numberOfLines={2} style={styles.itemDetail}>
             {item.detail}
-          </Text>
+          </AppText>
         ) : null}
       </View>
       {item.deepLink ? (

@@ -1,7 +1,8 @@
 import { useFocusEffect } from 'expo-router';
 import { AlertCircle, Clock3, Inbox } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 import { useSQLiteContext } from 'expo-sqlite';
 
 import { useSession } from '@/platform/auth/context';
@@ -113,10 +114,10 @@ export default function MonitoringLogScreen() {
       {!hasContent ? (
         <View style={styles.empty}>
           <Inbox size={24} color={styles.emptyIcon.color} strokeWidth={2} />
-          <Text style={styles.emptyTitle}>No monitoring activity yet</Text>
-          <Text style={styles.emptyText}>
+          <AppText style={styles.emptyTitle}>No monitoring activity yet</AppText>
+          <AppText style={styles.emptyText}>
             Turn on Orbit monitoring and run a scan to see verified results here.
-          </Text>
+          </AppText>
         </View>
       ) : null}
 

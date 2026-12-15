@@ -2,7 +2,8 @@ import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { Sparkles, TriangleAlert } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { Alert, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 
 import { Button } from '@/shared/ui/Button';
 
@@ -74,10 +75,10 @@ function ProposalCard({
     <View style={styles.card} testID={`skill-proposal-${proposal.skillId}`}>
       <View style={styles.cardHeader}>
         <View style={styles.cardTitleWrap}>
-          <Text style={styles.cardTitle}>{proposal.name}</Text>
-          <Text style={styles.cardMeta}>
+          <AppText style={styles.cardTitle}>{proposal.name}</AppText>
+          <AppText style={styles.cardMeta}>
             {proposal.skillId} · v{proposal.version}
-          </Text>
+          </AppText>
         </View>
         <View
           style={[
@@ -89,7 +90,7 @@ function ProposalCard({
                 : styles.badgeDisabled,
           ]}
         >
-          <Text
+          <AppText
             style={[
               styles.badgeText,
               pending
@@ -100,22 +101,22 @@ function ProposalCard({
             ]}
           >
             {pending ? 'Pending' : active ? 'Active' : 'Paused'}
-          </Text>
+          </AppText>
         </View>
       </View>
 
-      <Text style={styles.cardDescription}>{proposal.description}</Text>
+      <AppText style={styles.cardDescription}>{proposal.description}</AppText>
 
       {proposal.warnings.length > 0 ? (
         <View style={styles.warnings}>
           <View style={styles.warningTitleRow}>
             <TriangleAlert size={14} color={colors.warning} strokeWidth={2} />
-            <Text style={styles.warningTitle}>Review notes</Text>
+            <AppText style={styles.warningTitle}>Review notes</AppText>
           </View>
           {proposal.warnings.map((warning, index) => (
-            <Text key={`${warning.code}-${index}`} style={styles.warningText}>
+            <AppText key={`${warning.code}-${index}`} style={styles.warningText}>
               {warning.message}
-            </Text>
+            </AppText>
           ))}
         </View>
       ) : null}
@@ -333,11 +334,11 @@ export default function SkillsSettingsScreen() {
         <SettingsGroup title="Agent skills">
           <View style={styles.empty}>
             <Sparkles size={20} color={colors.accent} strokeWidth={2} />
-            <Text style={styles.emptyTitle}>No proposals yet</Text>
-            <Text style={styles.emptyText}>
+            <AppText style={styles.emptyTitle}>No proposals yet</AppText>
+            <AppText style={styles.emptyText}>
               When the agent notices a repeatable workflow, it can stage a data-only skill here.
               Proposals never contain code and never run before approval.
-            </Text>
+            </AppText>
           </View>
         </SettingsGroup>
       ) : null}
@@ -400,8 +401,8 @@ export default function SkillsSettingsScreen() {
         >
           {history.map((event) => (
             <View key={event.id} style={styles.historyRow}>
-              <Text style={styles.historyTitle}>{historyLabel(event)}</Text>
-              <Text style={styles.historyMeta}>{formatWhen(event.createdAt)}</Text>
+              <AppText style={styles.historyTitle}>{historyLabel(event)}</AppText>
+              <AppText style={styles.historyMeta}>{formatWhen(event.createdAt)}</AppText>
             </View>
           ))}
         </SettingsGroup>

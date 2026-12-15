@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 
 import { useStyles, type AppTheme } from '@/shared/theme/context';
 import { fonts, spacing, typography } from '@/shared/theme/theme';
@@ -38,8 +39,8 @@ export function OnboardingPage({
 
   const copy = (
     <View style={[styles.copy, isWide && styles.copyWide, centered && styles.copyCentered]}>
-      {eyebrow ? <Text style={styles.eyebrow}>{eyebrow}</Text> : null}
-      <Text
+      {eyebrow ? <AppText style={styles.eyebrow}>{eyebrow}</AppText> : null}
+      <AppText
         accessibilityRole="header"
         style={[
           styles.title,
@@ -48,8 +49,8 @@ export function OnboardingPage({
         ]}
       >
         {title}
-      </Text>
-      <Text style={[styles.description, centered && styles.centeredText]}>{description}</Text>
+      </AppText>
+      <AppText style={[styles.description, centered && styles.centeredText]}>{description}</AppText>
       {children ? <View style={styles.extra}>{children}</View> : null}
     </View>
   );

@@ -1,13 +1,7 @@
 import { useState } from 'react';
-import {
-  KeyboardAvoidingView,
-  Modal,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { KeyboardAvoidingView, Modal, Pressable, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
+import { AppTextInput } from '@/shared/ui/AppTextInput';
 
 import { useStyles, type AppTheme } from '@/shared/theme/context';
 import { layout, radius, spacing, typography } from '@/shared/theme/theme';
@@ -48,12 +42,12 @@ export function ChatRenameDialog({ visible, title, onCancel, onSave }: ChatRenam
         />
 
         <View style={styles.card} accessibilityViewIsModal>
-          <Text accessibilityRole="header" style={styles.title}>
+          <AppText accessibilityRole="header" style={styles.title}>
             Rename chat
-          </Text>
-          <Text style={styles.description}>Give this conversation a short, clear name.</Text>
+          </AppText>
+          <AppText style={styles.description}>Give this conversation a short, clear name.</AppText>
 
-          <TextInput
+          <AppTextInput
             accessibilityLabel="Chat title"
             autoFocus
             maxLength={80}
@@ -71,7 +65,7 @@ export function ChatRenameDialog({ visible, title, onCancel, onSave }: ChatRenam
               onPress={onCancel}
               style={({ pressed }) => [styles.button, styles.secondary, pressed && styles.pressed]}
             >
-              <Text style={styles.secondaryText}>Cancel</Text>
+              <AppText style={styles.secondaryText}>Cancel</AppText>
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -79,7 +73,7 @@ export function ChatRenameDialog({ visible, title, onCancel, onSave }: ChatRenam
               onPress={save}
               style={({ pressed }) => [styles.button, styles.primary, pressed && styles.pressed]}
             >
-              <Text style={styles.primaryText}>Save</Text>
+              <AppText style={styles.primaryText}>Save</AppText>
             </Pressable>
           </View>
         </View>

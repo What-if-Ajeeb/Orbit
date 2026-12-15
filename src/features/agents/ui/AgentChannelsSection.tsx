@@ -1,7 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter, type Href } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 
 import { useChannelDigests , useChannels } from '@/features/channels';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
@@ -38,7 +39,7 @@ export function AgentChannelsSection({ agentId }: { agentId: string }) {
         style={({ pressed }) => [styles.headerRow, pressed && styles.pressed]}
       >
         <Ionicons name="albums-outline" size={17} color={colors.accent} />
-        <Text style={styles.headerLabel}>{label}</Text>
+        <AppText style={styles.headerLabel}>{label}</AppText>
         <Ionicons
           name={expanded ? 'chevron-up' : 'chevron-down'}
           size={15}
@@ -48,7 +49,7 @@ export function AgentChannelsSection({ agentId }: { agentId: string }) {
 
       {expanded ? (
         owned.length === 0 ? (
-          <Text style={styles.empty}>No channels are owned by this agent yet.</Text>
+          <AppText style={styles.empty}>No channels are owned by this agent yet.</AppText>
         ) : (
           <View style={styles.list}>
             {owned.map((channel) => (
@@ -63,13 +64,13 @@ export function AgentChannelsSection({ agentId }: { agentId: string }) {
                 style={({ pressed }) => [styles.row, pressed && styles.pressed]}
               >
                 <View style={styles.rowText}>
-                  <Text numberOfLines={1} style={styles.rowName}>
+                  <AppText numberOfLines={1} style={styles.rowName}>
                     {`#${channel.name}`}
-                  </Text>
+                  </AppText>
                   {digests[channel.id] ? (
-                    <Text numberOfLines={1} style={styles.rowDigest}>
+                    <AppText numberOfLines={1} style={styles.rowDigest}>
                       {digests[channel.id]}
-                    </Text>
+                    </AppText>
                   ) : null}
                 </View>
                 <Ionicons name="chevron-forward" size={15} color={colors.textFaint} />

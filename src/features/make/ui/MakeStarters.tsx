@@ -2,14 +2,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 
 import { FormError } from '@/shared/ui/FormError';
 import { ScopeControl } from '@/features/scope/ui/ScopeControl';
@@ -65,14 +59,14 @@ export function MakeStarters() {
       <ScopeControl />
       <View style={styles.headingRow}>
         <View style={styles.headingText}>
-          <Text accessibilityRole="header" style={styles.heading}>
+          <AppText accessibilityRole="header" style={styles.heading}>
             Start from a template
-          </Text>
-          <Text style={styles.subheading}>
+          </AppText>
+          <AppText style={styles.subheading}>
             Every template becomes a normal editable deliverable with version history.
-          </Text>
+          </AppText>
         </View>
-        <Text style={styles.count}>{MAKE_TEMPLATES.length}</Text>
+        <AppText style={styles.count}>{MAKE_TEMPLATES.length}</AppText>
       </View>
 
       <ScrollView
@@ -112,14 +106,14 @@ export function MakeStarters() {
                     />
                   )}
                 </View>
-                <Text style={styles.type}>{artifactTypeLabel(template.type)}</Text>
+                <AppText style={styles.type}>{artifactTypeLabel(template.type)}</AppText>
               </View>
-              <Text numberOfLines={1} style={styles.cardTitle}>
+              <AppText numberOfLines={1} style={styles.cardTitle}>
                 {template.title}
-              </Text>
-              <Text numberOfLines={3} style={styles.cardDescription}>
+              </AppText>
+              <AppText numberOfLines={3} style={styles.cardDescription}>
                 {template.description}
-              </Text>
+              </AppText>
             </Pressable>
           );
         })}
@@ -138,10 +132,10 @@ export function MakeStarters() {
           <Ionicons name="repeat-outline" size={19} color={colors.accent} />
         </View>
         <View style={styles.automationText}>
-          <Text style={styles.automationTitle}>Automations</Text>
-          <Text style={styles.automationBody}>
+          <AppText style={styles.automationTitle}>Automations</AppText>
+          <AppText style={styles.automationBody}>
             Run multi-step workflows on demand or on a schedule.
-          </Text>
+          </AppText>
         </View>
         <Ionicons name="chevron-forward" size={18} color={colors.textFaint} />
       </Pressable>

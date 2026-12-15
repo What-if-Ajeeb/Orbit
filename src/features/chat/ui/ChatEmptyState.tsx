@@ -1,5 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 
 import { Brand } from '@/shared/ui/Brand';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
@@ -52,8 +53,8 @@ function SuggestionRow({
             pressed && styles.suggestionPressed,
           ]}
         >
-          <Text style={styles.suggestionIndex}>{String(index + 1).padStart(2, '0')}</Text>
-          <Text style={styles.suggestionText}>{prompt}</Text>
+          <AppText style={styles.suggestionIndex}>{String(index + 1).padStart(2, '0')}</AppText>
+          <AppText style={styles.suggestionText}>{prompt}</AppText>
           <Ionicons name="arrow-forward" size={15} color={colors.textFaint} />
         </Pressable>
       </Animated.View>
@@ -92,17 +93,17 @@ export function ChatEmptyState({
           </View>
         )}
 
-        <Text style={styles.eyebrow}>NEW CONVERSATION</Text>
+        <AppText style={styles.eyebrow}>NEW CONVERSATION</AppText>
 
-        <Text accessibilityRole="header" style={styles.title}>
+        <AppText accessibilityRole="header" style={styles.title}>
           {title}
-        </Text>
-        <Text style={styles.description}>{description}</Text>
+        </AppText>
+        <AppText style={styles.description}>{description}</AppText>
       </Animated.View>
 
       {showSuggestions ? (
         <View style={styles.suggestions}>
-          <Text style={styles.suggestionsLabel}>START WITH A PROMPT</Text>
+          <AppText style={styles.suggestionsLabel}>START WITH A PROMPT</AppText>
           <View style={styles.deck}>
             {STARTER_SUGGESTIONS.map((prompt, index) => (
               <SuggestionRow
@@ -114,7 +115,7 @@ export function ChatEmptyState({
               />
             ))}
           </View>
-          <Text style={styles.suggestionsFoot}>Or write your own message below.</Text>
+          <AppText style={styles.suggestionsFoot}>Or write your own message below.</AppText>
         </View>
       ) : null}
     </View>

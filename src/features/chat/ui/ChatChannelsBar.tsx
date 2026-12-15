@@ -1,16 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter, type Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Alert,
-  Animated,
-  type LayoutChangeEvent,
-  Pressable,
-  type ScrollViewInstance,
-  ScrollView,
-  StyleSheet,
-  Text,
-} from 'react-native';
+import { Alert, Animated, type LayoutChangeEvent, Pressable, type ScrollViewInstance, ScrollView, StyleSheet } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 
 import { ChannelActionsSheet , ChannelEditorSheet , ChannelGlyph , ChannelPluginSheet , useChannelPlugins , useChannels } from '@/features/channels';
 import { useScope } from '@/features/navigation';
@@ -78,12 +70,12 @@ function ChannelChip({
         style={[styles.chip, active && styles.chipActive]}
       >
         <ChannelGlyph icon={channel.icon ?? pluginIcon} size={15} color={tint} />
-        <Text
+        <AppText
           numberOfLines={1}
           style={[styles.chipLabel, active && styles.chipLabelActive]}
         >
           {channel.name}
-        </Text>
+        </AppText>
         {unread ? (
           <Animated.View
             accessibilityElementsHidden
@@ -291,14 +283,14 @@ export function ChatChannelsBar({ activeChannelId = null }: ChatChannelsBarProps
               size={15}
               color={activeChannelId === null ? colors.accent : colors.textMuted}
             />
-            <Text
+            <AppText
               style={[
                 styles.chipLabel,
                 activeChannelId === null && styles.chipLabelActive,
               ]}
             >
               Main
-            </Text>
+            </AppText>
           </Pressable>
         </Animated.View>
 

@@ -1,15 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EmptyState } from '@/shared/ui/EmptyState';
@@ -292,20 +285,20 @@ export default function PluginDetailScreen() {
           style={styles.backLink}
         >
           <Ionicons name="chevron-back" size={16} color={colors.accent} />
-          <Text style={styles.backLinkText}>All plugins</Text>
+          <AppText style={styles.backLinkText}>All plugins</AppText>
         </Pressable>
 
         {actions.error ? (
           <View style={[styles.banner, styles.bannerError]}>
             <Ionicons name="alert-circle-outline" size={16} color={colors.danger} />
-            <Text style={styles.bannerErrorText}>{actions.error}</Text>
+            <AppText style={styles.bannerErrorText}>{actions.error}</AppText>
           </View>
         ) : null}
 
         {actions.notice ? (
           <View style={[styles.banner, styles.bannerNotice]}>
             <Ionicons name="checkmark-circle-outline" size={16} color={colors.success} />
-            <Text style={styles.bannerNoticeText}>{actions.notice}</Text>
+            <AppText style={styles.bannerNoticeText}>{actions.notice}</AppText>
           </View>
         ) : null}
 
@@ -323,13 +316,13 @@ export default function PluginDetailScreen() {
               />
             </View>
             <View style={styles.heroText}>
-              <Text style={styles.heroVersion}>
+              <AppText style={styles.heroVersion}>
                 v{manifest.version} · {manifest.pluginId}
-              </Text>
-              <Text style={styles.heroTrust}>
+              </AppText>
+              <AppText style={styles.heroTrust}>
                 {summary.trustLevel} · {summary.source}
                 {core ? ' · Core service' : ''}
-              </Text>
+              </AppText>
             </View>
             <StatusPill
               label={statusLabel(summary)}
@@ -339,21 +332,21 @@ export default function PluginDetailScreen() {
             />
           </View>
 
-          <Text style={styles.trustCopy}>{TRUST_COPY[summary.trustLevel]}</Text>
+          <AppText style={styles.trustCopy}>{TRUST_COPY[summary.trustLevel]}</AppText>
 
           {summary.error ? (
             <View style={styles.messageRow}>
               <Ionicons name="alert-circle-outline" size={15} color={colors.danger} />
-              <Text style={styles.errorText}>{summary.error}</Text>
+              <AppText style={styles.errorText}>{summary.error}</AppText>
             </View>
           ) : null}
 
           {summary.health.lastError ? (
             <View style={styles.messageRow}>
               <Ionicons name="medical-outline" size={15} color={colors.warning} />
-              <Text style={styles.healthText}>
+              <AppText style={styles.healthText}>
                 Health: {summary.health.status} · {summary.health.lastError}
-              </Text>
+              </AppText>
             </View>
           ) : null}
 
@@ -430,17 +423,17 @@ export default function PluginDetailScreen() {
           </View>
 
           {core ? (
-            <Text style={styles.note}>
+            <AppText style={styles.note}>
               This is a core ORBIT service. It is mounted by the Cordis harness and
               cannot be disabled or uninstalled from the Plugin Manager.
-            </Text>
+            </AppText>
           ) : null}
 
           {summary.legacy ? (
-            <Text style={styles.note}>
+            <AppText style={styles.note}>
               This record was imported from the legacy plugin store as untrusted and
               disabled. Its executable source was not migrated and will never run.
-            </Text>
+            </AppText>
           ) : null}
         </GlassView>
 
@@ -450,7 +443,7 @@ export default function PluginDetailScreen() {
             description="Default deny. A plugin receives nothing until you approve each permission."
           >
             {manifest.permissions.length === 0 ? (
-              <Text style={styles.muted}>This plugin requests no permissions.</Text>
+              <AppText style={styles.muted}>This plugin requests no permissions.</AppText>
             ) : (
               <View style={styles.rows}>
                 {manifest.permissions.map((permission: PluginPermission) => {
@@ -469,16 +462,16 @@ export default function PluginDetailScreen() {
                       />
                       <View style={styles.permissionText}>
                         <View style={styles.permissionTitleRow}>
-                          <Text style={styles.permissionLabel}>{meta.label}</Text>
+                          <AppText style={styles.permissionLabel}>{meta.label}</AppText>
                           <StatusPill
                             label={granted ? 'Granted' : 'Not granted'}
                             tone={granted ? 'success' : 'neutral'}
                           />
                         </View>
-                        <Text style={styles.permissionDetail}>{meta.description}</Text>
-                        <Text style={styles.permissionMeta}>
+                        <AppText style={styles.permissionDetail}>{meta.description}</AppText>
+                        <AppText style={styles.permissionMeta}>
                           {meta.risk} risk{sensitive ? ' · Sensitive' : ''}
-                        </Text>
+                        </AppText>
                       </View>
 
                       {!core ? (
@@ -499,14 +492,14 @@ export default function PluginDetailScreen() {
                             busy && styles.disabled,
                           ]}
                         >
-                          <Text
+                          <AppText
                             style={[
                               styles.permissionActionText,
                               granted && styles.permissionActionTextDanger,
                             ]}
                           >
                             {granted ? 'Revoke' : 'Grant'}
-                          </Text>
+                          </AppText>
                         </Pressable>
                       ) : null}
                     </View>
@@ -581,7 +574,7 @@ export default function PluginDetailScreen() {
             {loadingActivity && audit.length === 0 ? (
               <ActivityIndicator size="small" color={colors.accent} />
             ) : audit.length === 0 ? (
-              <Text style={styles.muted}>No permission decisions recorded yet.</Text>
+              <AppText style={styles.muted}>No permission decisions recorded yet.</AppText>
             ) : (
               <View style={styles.rows}>
                 {audit.map((record) => (
@@ -591,15 +584,15 @@ export default function PluginDetailScreen() {
                       tone={auditTone(record.event)}
                       style={styles.auditPill}
                     />
-                    <Text style={styles.activityDetail}>{record.detail}</Text>
-                    <Text style={styles.activityMeta}>
+                    <AppText style={styles.activityDetail}>{record.detail}</AppText>
+                    <AppText style={styles.activityMeta}>
                       {record.permissions
                         .map(
                           (permission) => PLUGIN_PERMISSION_META[permission].label
                         )
                         .join(', ') || 'No permissions'} · {record.source} ·{' '}
                       {formatRelative(record.createdAt)}
-                    </Text>
+                    </AppText>
                   </View>
                 ))}
               </View>
@@ -615,7 +608,7 @@ export default function PluginDetailScreen() {
             {loadingActivity && history.length === 0 ? (
               <ActivityIndicator size="small" color={colors.accent} />
             ) : history.length === 0 ? (
-              <Text style={styles.muted}>No install activity recorded yet.</Text>
+              <AppText style={styles.muted}>No install activity recorded yet.</AppText>
             ) : (
               <View style={styles.rows}>
                 {history.map((record) => (
@@ -625,11 +618,11 @@ export default function PluginDetailScreen() {
                       tone={historyTone(record.status)}
                       style={styles.historyPill}
                     />
-                    <Text style={styles.historyDetail}>{record.detail}</Text>
-                    <Text style={styles.activityMeta}>
+                    <AppText style={styles.historyDetail}>{record.detail}</AppText>
+                    <AppText style={styles.activityMeta}>
                       {record.fromVersion ? `${record.fromVersion} → ` : ''}
                       {record.toVersion ?? '—'} · {formatRelative(record.createdAt)}
-                    </Text>
+                    </AppText>
                   </View>
                 ))}
               </View>
@@ -689,7 +682,7 @@ function ActionButton({
       ) : (
         <Ionicons name={icon} size={15} color={fg} />
       )}
-      <Text style={[styles.actionButtonText, { color: fg }]}>{label}</Text>
+      <AppText style={[styles.actionButtonText, { color: fg }]}>{label}</AppText>
     </Pressable>
   );
 }
@@ -698,8 +691,8 @@ function DetailRow({ label, value }: { label: string; value: string }) {
   const styles = useStyles(makeStyles);
   return (
     <View style={styles.detailRow}>
-      <Text style={styles.detailLabel}>{label}</Text>
-      <Text style={styles.detailValue}>{value}</Text>
+      <AppText style={styles.detailLabel}>{label}</AppText>
+      <AppText style={styles.detailValue}>{value}</AppText>
     </View>
   );
 }

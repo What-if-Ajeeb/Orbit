@@ -2,17 +2,9 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
+import { AppTextInput } from '@/shared/ui/AppTextInput';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/shared/ui/Button';
@@ -256,7 +248,7 @@ export default function AgentToolsScreen() {
         {notice ? (
           <View style={styles.notice}>
             <Ionicons name="checkmark-circle-outline" size={17} color={colors.success} />
-            <Text style={styles.noticeText}>{notice}</Text>
+            <AppText style={styles.noticeText}>{notice}</AppText>
           </View>
         ) : null}
 
@@ -267,11 +259,11 @@ export default function AgentToolsScreen() {
         ) : (
           <>
             <GlassView style={styles.section}>
-              <Text style={styles.sectionTitle}>Instructions</Text>
-              <Text style={styles.hint}>
+              <AppText style={styles.sectionTitle}>Instructions</AppText>
+              <AppText style={styles.hint}>
                 Added to every request for this agent. Do not paste secrets here.
-              </Text>
-              <TextInput
+              </AppText>
+              <AppTextInput
                 value={config.instructions}
                 onChangeText={(text) =>
                   setConfig({ ...config, instructions: text.slice(0, INSTRUCTIONS_MAX) })
@@ -282,11 +274,11 @@ export default function AgentToolsScreen() {
                 style={styles.textArea}
                 accessibilityLabel="Agent instructions"
               />
-              <Text style={styles.counter}>{config.instructions.length}/{INSTRUCTIONS_MAX}</Text>
+              <AppText style={styles.counter}>{config.instructions.length}/{INSTRUCTIONS_MAX}</AppText>
 
-              <Text style={styles.sectionTitle}>Memory</Text>
-              <Text style={styles.hint}>Notes the agent can recall in this workspace.</Text>
-              <TextInput
+              <AppText style={styles.sectionTitle}>Memory</AppText>
+              <AppText style={styles.hint}>Notes the agent can recall in this workspace.</AppText>
+              <AppTextInput
                 value={config.memory}
                 onChangeText={(text) => setConfig({ ...config, memory: text.slice(0, MEMORY_MAX) })}
                 placeholder="Durable notes, preferences and context"
@@ -295,15 +287,15 @@ export default function AgentToolsScreen() {
                 style={styles.textArea}
                 accessibilityLabel="Agent memory"
               />
-              <Text style={styles.counter}>{config.memory.length}/{MEMORY_MAX}</Text>
+              <AppText style={styles.counter}>{config.memory.length}/{MEMORY_MAX}</AppText>
             </GlassView>
 
             <GlassView style={styles.section}>
-              <Text style={styles.sectionTitle}>Tool access</Text>
-              <Text style={styles.hint}>
+              <AppText style={styles.sectionTitle}>Tool access</AppText>
+              <AppText style={styles.hint}>
                 Selected only allows the tools below. All permits every registered tool, but
                 sensitive actions still require approval.
-              </Text>
+              </AppText>
               <View style={styles.modeRow}>
                 {(['selected', 'all'] as AgentToolAccessMode[]).map((mode) => (
                   <Pressable
@@ -316,14 +308,14 @@ export default function AgentToolsScreen() {
                       config.toolAccessMode === mode && styles.modeButtonActive,
                     ]}
                   >
-                    <Text
+                    <AppText
                       style={[
                         styles.modeText,
                         config.toolAccessMode === mode && styles.modeTextActive,
                       ]}
                     >
                       {mode === 'selected' ? 'Selected tools' : 'All tools'}
-                    </Text>
+                    </AppText>
                   </Pressable>
                 ))}
               </View>
@@ -342,21 +334,21 @@ export default function AgentToolsScreen() {
                   <GlassView key={name} style={styles.toolCard}>
                     <View style={styles.toolTop}>
                       <View style={styles.toolCopy}>
-                        <Text style={styles.toolName}>{name}</Text>
-                        <Text style={styles.toolDescription} numberOfLines={2}>
+                        <AppText style={styles.toolName}>{name}</AppText>
+                        <AppText style={styles.toolDescription} numberOfLines={2}>
                           {tool.definition.description || 'No description provided.'}
-                        </Text>
-                        <Text style={styles.toolSource}>
+                        </AppText>
+                        <AppText style={styles.toolSource}>
                           {sourceLabel(tool.meta?.source)}
                           {tool.meta?.permissions?.length
                             ? ` · ${tool.meta.permissions.join(', ')}`
                             : ''}
-                        </Text>
+                        </AppText>
                         {needsConnection && allowed ? (
-                          <Text style={styles.connectionWarning}>
+                          <AppText style={styles.connectionWarning}>
                             {connectionId ? labelForConnection(connectionId) : 'Account'} is not
                             connected. Connect it in Connections before use.
-                          </Text>
+                          </AppText>
                         ) : null}
                       </View>
                       <Switch
@@ -384,10 +376,10 @@ export default function AgentToolsScreen() {
           </>
         )}
 
-        <Text style={styles.note}>
+        <AppText style={styles.note}>
           Tool access is not a permission grant. Google writes, MCP calls and plugin tools still
           pass through the approval flow at execution time.
-        </Text>
+        </AppText>
       </ScrollView>
     </KeyboardAvoidingView>
   );

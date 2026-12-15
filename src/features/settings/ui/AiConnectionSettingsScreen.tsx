@@ -9,15 +9,8 @@ import {
   ShieldCheck,
 } from 'lucide-react-native';
 import { useCallback, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Linking,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Alert, Linking, Pressable, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 import { SegmentedButtons } from 'react-native-paper';
 
 import { Button } from '@/shared/ui/Button';
@@ -484,17 +477,17 @@ export default function AiConnectionSettingsScreen() {
             tone={CONNECTION_TONES[connectionHealth]}
             showDot
           />
-          <Text style={styles.statusDetail}>
+          <AppText style={styles.statusDetail}>
             {connectionDetail ??
               (aiReady
                 ? 'Run a connection test to verify live access.'
                 : 'Add provider details before testing the connection.')}
-          </Text>
+          </AppText>
         </View>
 
         <View style={styles.divider} />
 
-        <Text style={styles.fieldLabel}>Connection type</Text>
+        <AppText style={styles.fieldLabel}>Connection type</AppText>
         <SegmentedButtons
           value={currentSettings.mode}
           onValueChange={(value) => selectMode(value as AiConnectionMode)}
@@ -505,7 +498,7 @@ export default function AiConnectionSettingsScreen() {
           ]}
         />
 
-        <Text style={styles.fieldLabel}>Provider</Text>
+        <AppText style={styles.fieldLabel}>Provider</AppText>
         <View style={styles.providerRow}>
           {providerOrder.map((provider) => {
             const active = currentSettings.provider === provider;
@@ -519,16 +512,16 @@ export default function AiConnectionSettingsScreen() {
                 onPress={() => selectProvider(provider)}
                 style={[styles.providerChip, active && styles.providerChipActive]}
               >
-                <Text style={[styles.providerText, active && styles.providerTextActive]}>
+                <AppText style={[styles.providerText, active && styles.providerTextActive]}>
                   {PROVIDER_PRESETS[provider].shortLabel}
-                </Text>
+                </AppText>
               </Pressable>
             );
           })}
         </View>
 
         <View style={styles.infoBox}>
-          <Text style={styles.infoBoxText}>{preset.note}</Text>
+          <AppText style={styles.infoBoxText}>{preset.note}</AppText>
         </View>
 
         {preset.docsUrl ? (
@@ -540,9 +533,9 @@ export default function AiConnectionSettingsScreen() {
             }}
             style={styles.docsLink}
           >
-            <Text style={styles.docsLinkText}>
+            <AppText style={styles.docsLinkText}>
               {isLocalAi ? 'Ollama setup guide' : 'Get an API key'}
-            </Text>
+            </AppText>
             <ExternalLink size={14} color={colors.accent} strokeWidth={2} />
           </Pressable>
         ) : null}
@@ -595,21 +588,21 @@ export default function AiConnectionSettingsScreen() {
             <Cpu size={18} color={colors.accent} strokeWidth={2} />
           </View>
           <View style={styles.modelCopy}>
-            <Text style={styles.modelTitle}>Chat model</Text>
-            <Text numberOfLines={1} style={styles.modelValue}>
+            <AppText style={styles.modelTitle}>Chat model</AppText>
+            <AppText numberOfLines={1} style={styles.modelValue}>
               {currentSettings.model || 'Not selected'}
-            </Text>
+            </AppText>
           </View>
           <ChevronRight size={17} color={colors.textFaint} strokeWidth={2} />
         </Pressable>
 
         {isOllamaLocal ? (
           <View style={[styles.infoBox, styles.infoBoxAccent]}>
-            <Text style={styles.infoBoxText}>
-              Native API base URL: <Text style={styles.infoCode}>http://127.0.0.1:11434</Text> — no{' '}
-              <Text style={styles.infoCode}>/v1</Text>. Plain HTTP is allowed only for this loopback
+            <AppText style={styles.infoBoxText}>
+              Native API base URL: <AppText style={styles.infoCode}>http://127.0.0.1:11434</AppText> — no{' '}
+              <AppText style={styles.infoCode}>/v1</AppText>. Plain HTTP is allowed only for this loopback
               address. Do not expose Ollama on your LAN or the public internet.
-            </Text>
+            </AppText>
           </View>
         ) : null}
 
@@ -633,9 +626,9 @@ export default function AiConnectionSettingsScreen() {
               />
             )}
             <View style={styles.discoveryText}>
-              <Text style={styles.discoveryTitle}>{discoveryTitle}</Text>
+              <AppText style={styles.discoveryTitle}>{discoveryTitle}</AppText>
               {discoveryDetail ? (
-                <Text style={styles.discoveryDetail}>{discoveryDetail}</Text>
+                <AppText style={styles.discoveryDetail}>{discoveryDetail}</AppText>
               ) : null}
             </View>
             <Pressable
@@ -654,7 +647,7 @@ export default function AiConnectionSettingsScreen() {
 
         {isOllamaLocal && ollamaModels.length > 0 ? (
           <View>
-            <Text style={styles.fieldLabel}>Installed models</Text>
+            <AppText style={styles.fieldLabel}>Installed models</AppText>
             <View style={styles.providerRow}>
               {ollamaModels.map((model) => {
                 const active = sameOllamaModel(currentSettings.model, model.name);
@@ -668,9 +661,9 @@ export default function AiConnectionSettingsScreen() {
                     onPress={() => update({ model: model.name })}
                     style={[styles.modelChip, active && styles.providerChipActive]}
                   >
-                    <Text style={[styles.providerText, active && styles.providerTextActive]}>
+                    <AppText style={[styles.providerText, active && styles.providerTextActive]}>
                       {model.name}
-                    </Text>
+                    </AppText>
                   </Pressable>
                 );
               })}
@@ -719,17 +712,17 @@ export default function AiConnectionSettingsScreen() {
             onPress={confirmRemoveKey}
             style={styles.removeKey}
           >
-            <Text style={styles.removeKeyText}>Remove API key</Text>
+            <AppText style={styles.removeKeyText}>Remove API key</AppText>
           </Pressable>
         ) : null}
 
         <View style={styles.securityRow}>
           <ShieldCheck size={14} color={colors.textFaint} strokeWidth={2} />
-          <Text style={styles.securityNote}>
+          <AppText style={styles.securityNote}>
             {isLocalAi
               ? 'Chat messages go to your local server. Tasks, account data, and keys stay on this device.'
               : 'Chat messages go to your selected provider. Tasks, account data, and keys stay on this device.'}
-          </Text>
+          </AppText>
         </View>
       </GlassView>
 
@@ -756,10 +749,10 @@ export default function AiConnectionSettingsScreen() {
         ) : (
           <Cloud size={16} color={colors.textMuted} strokeWidth={2} />
         )}
-        <Text style={styles.providerSummaryText}>
+        <AppText style={styles.providerSummaryText}>
           {isLocalAi ? 'Local server' : 'Cloud provider'} · {preset.label}
           {currentSettings.model ? ` · ${currentSettings.model}` : ''}
-        </Text>
+        </AppText>
       </View>
     </SettingsScreen>
   );

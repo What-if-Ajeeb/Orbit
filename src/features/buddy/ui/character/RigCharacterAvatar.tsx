@@ -1,16 +1,7 @@
 /* eslint-disable react-hooks/refs */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  AccessibilityInfo,
-  Animated,
-  AppState,
-  Easing,
-  PanResponder,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { AccessibilityInfo, Animated, AppState, Easing, PanResponder, Pressable, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 import { SvgXml } from 'react-native-svg';
 
 import { applyExpression, parseCharacterSvg } from '@/engine/buddy/characters/core/parts';
@@ -415,8 +406,8 @@ export function RigCharacterAvatar({
   if (!rig) {
     return (
       <View style={[styles.fallback, { width: size, height: size }]}>
-        <Text style={styles.fallbackTitle}>Unknown buddy</Text>
-        <Text style={styles.fallbackCaption}>{speciesId}</Text>
+        <AppText style={styles.fallbackTitle}>Unknown buddy</AppText>
+        <AppText style={styles.fallbackCaption}>{speciesId}</AppText>
       </View>
     );
   }
@@ -424,9 +415,9 @@ export function RigCharacterAvatar({
   if (loadError || !parts || !bodyXml || !headXml) {
     return (
       <View testID="buddy-rig-fallback" style={[styles.fallback, { width: size, height: size }]}>
-        <Text style={styles.fallbackTitle}>{rig.displayName}</Text>
-        <Text style={styles.fallbackCaption}>{loadError ?? 'Loading character…'}</Text>
-        {__DEV__ ? <Text style={styles.fallbackDebug}>{formId ?? rig.baseFormId}</Text> : null}
+        <AppText style={styles.fallbackTitle}>{rig.displayName}</AppText>
+        <AppText style={styles.fallbackCaption}>{loadError ?? 'Loading character…'}</AppText>
+        {__DEV__ ? <AppText style={styles.fallbackDebug}>{formId ?? rig.baseFormId}</AppText> : null}
       </View>
     );
   }

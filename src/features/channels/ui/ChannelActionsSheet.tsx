@@ -1,5 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
@@ -50,11 +51,11 @@ function ActionRow({ icon, label, detail, danger = false, onPress }: ActionRowPr
         <Ionicons name={icon} size={19} color={danger ? colors.danger : colors.textMuted} />
       </View>
       <View style={styles.actionText}>
-        <Text style={[styles.actionLabel, { color: tint }]}>{label}</Text>
+        <AppText style={[styles.actionLabel, { color: tint }]}>{label}</AppText>
         {detail ? (
-          <Text numberOfLines={1} style={styles.actionDetail}>
+          <AppText numberOfLines={1} style={styles.actionDetail}>
             {detail}
-          </Text>
+          </AppText>
         ) : null}
       </View>
     </Pressable>
@@ -112,13 +113,13 @@ export function ChannelActionsSheet({
               />
             </View>
             <View style={styles.headerText}>
-              <Text accessibilityRole="header" numberOfLines={1} style={styles.title}>
+              <AppText accessibilityRole="header" numberOfLines={1} style={styles.title}>
                 {channel.name}
-              </Text>
-              <Text numberOfLines={1} style={styles.subtitle}>
+              </AppText>
+              <AppText numberOfLines={1} style={styles.subtitle}>
                 {channel.purpose?.trim() ||
                   (pluginName ? `${pluginName} channel` : 'Plain channel')}
-              </Text>
+              </AppText>
             </View>
             <Pressable
               accessibilityRole="button"

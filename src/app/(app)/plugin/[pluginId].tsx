@@ -1,16 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  KeyboardAvoidingView,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
@@ -53,7 +45,7 @@ export default function PluginHomeScreen() {
             style={styles.backLink}
           >
             <Ionicons name="chevron-back" size={16} color={colors.accent} />
-            <Text style={styles.backLinkText}>Back to plugins</Text>
+            <AppText style={styles.backLinkText}>Back to plugins</AppText>
           </Pressable>
         </View>
       </View>
@@ -111,7 +103,7 @@ export default function PluginHomeScreen() {
           style={styles.backLink}
         >
           <Ionicons name="chevron-back" size={16} color={colors.accent} />
-          <Text style={styles.backLinkText}>All plugins</Text>
+          <AppText style={styles.backLinkText}>All plugins</AppText>
         </Pressable>
 
         {summary.status !== 'running' ? (
@@ -119,11 +111,11 @@ export default function PluginHomeScreen() {
             <View style={styles.disabledRow}>
               <Ionicons name="pause-circle-outline" size={22} color={colors.warning} />
               <View style={styles.disabledText}>
-                <Text style={styles.cardTitle}>This plugin is not running</Text>
-                <Text style={styles.muted}>
+                <AppText style={styles.cardTitle}>This plugin is not running</AppText>
+                <AppText style={styles.muted}>
                   Enable it in the Plugin Manager to use its contributions. Nothing
                   from a disabled plugin is rendered.
-                </Text>
+                </AppText>
               </View>
             </View>
             <Pressable
@@ -135,7 +127,7 @@ export default function PluginHomeScreen() {
               }
               style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
             >
-              <Text style={styles.primaryButtonText}>Manage plugin</Text>
+              <AppText style={styles.primaryButtonText}>Manage plugin</AppText>
             </Pressable>
           </GlassView>
         ) : null}
@@ -155,19 +147,19 @@ export default function PluginHomeScreen() {
                 />
               </View>
               <View style={styles.cardHeadingText}>
-                <Text style={styles.cardTitle}>
+                <AppText style={styles.cardTitle}>
                   {route?.title ?? manifest.name}
-                </Text>
-                <Text style={styles.muted}>
+                </AppText>
+                <AppText style={styles.muted}>
                   Screen “{route?.id ?? 'home'}” is rendered by ORBIT from this
                   plugin&apos;s manifest.
-                </Text>
+                </AppText>
               </View>
             </View>
 
-            <Text style={styles.body}>
+            <AppText style={styles.body}>
               {manifest.description}
-            </Text>
+            </AppText>
 
             {interactiveActions.length > 0 ? (
               <View style={styles.actionRow}>
@@ -190,7 +182,7 @@ export default function PluginHomeScreen() {
                       size={15}
                       color={colors.accent}
                     />
-                    <Text style={styles.secondaryButtonText}>{action.label}</Text>
+                    <AppText style={styles.secondaryButtonText}>{action.label}</AppText>
                   </Pressable>
                 ))}
               </View>
@@ -206,18 +198,18 @@ export default function PluginHomeScreen() {
           <View style={styles.widgetGrid}>
             {manifest.dashboardWidgets.map((widget) => (
               <GlassView key={widget.id} style={styles.widget}>
-                <Text style={styles.widgetTitle}>{widget.title}</Text>
-                <Text style={styles.widgetBody}>{widget.description}</Text>
-                <Text style={styles.widgetMeta}>
+                <AppText style={styles.widgetTitle}>{widget.title}</AppText>
+                <AppText style={styles.widgetBody}>{widget.description}</AppText>
+                <AppText style={styles.widgetMeta}>
                   {manifest.name} · {widget.size ?? 'small'}
-                </Text>
+                </AppText>
               </GlassView>
             ))}
           </View>
         ) : null}
 
         <GlassView style={styles.card}>
-          <Text style={styles.cardTitle}>Plugin settings</Text>
+          <AppText style={styles.cardTitle}>Plugin settings</AppText>
           <PluginSettingsForm
             platform={platform}
             pluginId={pluginId}
@@ -226,9 +218,9 @@ export default function PluginHomeScreen() {
         </GlassView>
 
         <GlassView style={styles.card}>
-          <Text style={styles.cardTitle}>Declared permissions</Text>
+          <AppText style={styles.cardTitle}>Declared permissions</AppText>
           {manifest.permissions.length === 0 ? (
-            <Text style={styles.muted}>No permissions requested.</Text>
+            <AppText style={styles.muted}>No permissions requested.</AppText>
           ) : (
             <View style={styles.permissionList}>
               {manifest.permissions.map((permission) => {
@@ -241,9 +233,9 @@ export default function PluginHomeScreen() {
                       size={14}
                       color={granted ? colors.success : colors.textFaint}
                     />
-                    <Text style={styles.permissionText}>
+                    <AppText style={styles.permissionText}>
                       {PLUGIN_PERMISSION_META[permission].label}
-                    </Text>
+                    </AppText>
                   </View>
                 );
               })}
@@ -252,9 +244,9 @@ export default function PluginHomeScreen() {
         </GlassView>
 
         <View style={styles.footerRow}>
-          <Text style={styles.footerText}>
+          <AppText style={styles.footerText}>
             v{manifest.version} · {summary.trustLevel}
-          </Text>
+          </AppText>
           <Pressable
             accessibilityRole="button"
             onPress={() =>
@@ -265,7 +257,7 @@ export default function PluginHomeScreen() {
             style={({ pressed }) => [styles.footerLink, pressed && styles.pressed]}
           >
             <Ionicons name="settings-outline" size={14} color={colors.accent} />
-            <Text style={styles.footerLinkText}>Plugin details</Text>
+            <AppText style={styles.footerLinkText}>Plugin details</AppText>
           </Pressable>
         </View>
       </ScrollView>
@@ -318,12 +310,12 @@ function PluginChannelCard({
           <Ionicons name="albums-outline" size={20} color={colors.accent} />
         </View>
         <View style={styles.cardHeadingText}>
-          <Text style={styles.cardTitle}>Channel</Text>
-          <Text style={styles.muted}>
+          <AppText style={styles.cardTitle}>Channel</AppText>
+          <AppText style={styles.muted}>
             {existing
               ? `“#${existing.name}” is this plugin’s channel. Its posts and scoped turns live there.`
               : 'Give this plugin a channel for its updates and scoped chats.'}
-          </Text>
+          </AppText>
         </View>
       </View>
       <Pressable
@@ -339,9 +331,9 @@ function PluginChannelCard({
         {busy ? (
           <ActivityIndicator size="small" color={colors.onInverse} />
         ) : (
-          <Text style={styles.primaryButtonText}>
+          <AppText style={styles.primaryButtonText}>
             {existing ? 'Open channel' : 'Add as channel'}
-          </Text>
+          </AppText>
         )}
       </Pressable>
     </GlassView>
@@ -365,10 +357,10 @@ function DiagnosticsPanel() {
           <Ionicons name="pulse-outline" size={20} color={colors.accent} />
         </View>
         <View style={styles.cardHeadingText}>
-          <Text style={styles.cardTitle}>Plugin platform health</Text>
-          <Text style={styles.muted}>
+          <AppText style={styles.cardTitle}>Plugin platform health</AppText>
+          <AppText style={styles.muted}>
             Live state from the unified registry. No plugin code runs in this panel.
-          </Text>
+          </AppText>
         </View>
       </View>
 
@@ -400,21 +392,21 @@ function DiagnosticsPanel() {
                   },
                 ]}
               />
-              <Text numberOfLines={1} style={styles.diagName}>
+              <AppText numberOfLines={1} style={styles.diagName}>
                 {summary.manifest.name}
-              </Text>
-              <Text style={styles.diagState}>{summary.status}</Text>
+              </AppText>
+              <AppText style={styles.diagState}>{summary.status}</AppText>
             </View>
           ))}
       </View>
 
-      <Text style={styles.muted}>
+      <AppText style={styles.muted}>
         Bootstrap:{' '}
         {snapshot.stats.bootstrapMs !== null
           ? `${snapshot.stats.bootstrapMs} ms`
           : 'not finished'}{' '}
         · Audit log lives in each plugin&apos;s detail screen.
-      </Text>
+      </AppText>
     </GlassView>
   );
 }
@@ -423,8 +415,8 @@ function DiagnosticStat({ label, value }: { label: string; value: number }) {
   const styles = useStyles(makeStyles);
   return (
     <View style={styles.stat}>
-      <Text style={styles.statValue}>{value}</Text>
-      <Text style={styles.statLabel}>{label}</Text>
+      <AppText style={styles.statValue}>{value}</AppText>
+      <AppText style={styles.statLabel}>{label}</AppText>
     </View>
   );
 }

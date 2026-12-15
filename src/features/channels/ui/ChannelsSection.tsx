@@ -1,16 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { usePathname, type Href } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Animated,
-  PanResponder,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Alert, Animated, PanResponder, Pressable, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 
 import { useChannels } from '@/features/channels/state/context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
@@ -93,12 +85,12 @@ function EverythingRow({
       />
       {!collapsed ? (
         <View style={styles.rowText}>
-          <Text style={[styles.rowLabel, active && styles.rowLabelActive]}>
+          <AppText style={[styles.rowLabel, active && styles.rowLabelActive]}>
             Everything
-          </Text>
-          <Text style={[styles.rowPurpose, active && styles.rowPurposeActive]}>
+          </AppText>
+          <AppText style={[styles.rowPurpose, active && styles.rowPurposeActive]}>
             All chat context across every channel
-          </Text>
+          </AppText>
         </View>
       ) : null}
     </Pressable>
@@ -241,26 +233,26 @@ function ChannelRow({
             color={active ? colors.accent : colors.textMuted}
           />
           <View style={styles.rowText}>
-            <Text
+            <AppText
               numberOfLines={1}
               style={[styles.rowLabel, active && styles.rowLabelActive]}
             >
               {channel.name}
-            </Text>
+            </AppText>
             {digestSummary && digestSummary !== 'Nothing pending' ? (
-              <Text
+              <AppText
                 numberOfLines={1}
                 style={[styles.rowPurpose, active && styles.rowPurposeActive]}
               >
                 {digestSummary}
-              </Text>
+              </AppText>
             ) : channel.purpose ? (
-              <Text
+              <AppText
                 numberOfLines={1}
                 style={[styles.rowPurpose, active && styles.rowPurposeActive]}
               >
                 {channel.purpose}
-              </Text>
+              </AppText>
             ) : null}
           </View>
           {channel.muted ? (
@@ -475,14 +467,14 @@ export function ChannelsSection({
 
       {!collapsed && editingChannelId ? (
         <View style={styles.editingRow}>
-          <Text style={styles.sectionLabel}>Reorder channels</Text>
+          <AppText style={styles.sectionLabel}>Reorder channels</AppText>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Finish editing channels"
             hitSlop={8}
             onPress={() => setEditingChannelId(null)}
           >
-            <Text style={styles.editingDone}>Done</Text>
+            <AppText style={styles.editingDone}>Done</AppText>
           </Pressable>
         </View>
       ) : null}
@@ -490,20 +482,20 @@ export function ChannelsSection({
       {!ready && channels.length === 0 ? (
         <View style={styles.loadingRow}>
           <ActivityIndicator size="small" color={colors.textFaint} />
-          {!collapsed ? <Text style={styles.loadingText}>Loading channels…</Text> : null}
+          {!collapsed ? <AppText style={styles.loadingText}>Loading channels…</AppText> : null}
         </View>
       ) : null}
 
       {error && !collapsed ? (
-        <Text accessibilityRole="alert" style={styles.errorText}>
+        <AppText accessibilityRole="alert" style={styles.errorText}>
           {error}
-        </Text>
+        </AppText>
       ) : null}
 
       {orderedChannels.map(renderChannel)}
 
       {ready && visibleChannels.length === 0 && !collapsed ? (
-        <Text style={styles.emptyText}>No channels yet. Start one below.</Text>
+        <AppText style={styles.emptyText}>No channels yet. Start one below.</AppText>
       ) : null}
 
       <Pressable
@@ -517,7 +509,7 @@ export function ChannelsSection({
         ]}
       >
         <Ionicons name="add-circle-outline" size={17} color={colors.accent} />
-        {!collapsed ? <Text style={styles.newActionLabel}>New channel</Text> : null}
+        {!collapsed ? <AppText style={styles.newActionLabel}>New channel</AppText> : null}
       </Pressable>
 
       {editor ? (

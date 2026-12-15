@@ -11,17 +11,9 @@ import {
   useRef,
   useState,
 } from 'react';
-import {
-  Alert,
-  FlatList,
-  KeyboardAvoidingView,
-  Modal,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { Alert, FlatList, KeyboardAvoidingView, Modal, Pressable, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
+import { AppTextInput } from '@/shared/ui/AppTextInput';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { FormError } from '@/shared/ui/FormError';
@@ -612,16 +604,16 @@ export default function ArtifactScreen() {
         </View>
         {runtimeError ? (
           <View style={styles.fullscreenError}>
-            <Text numberOfLines={2} style={styles.fullscreenErrorText}>
+            <AppText numberOfLines={2} style={styles.fullscreenErrorText}>
               {runtimeError}
-            </Text>
+            </AppText>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Fix this preview error with Orbit"
               hitSlop={6}
               onPress={fixRuntimeError}
             >
-              <Text style={styles.fixLink}>Fix with Orbit</Text>
+              <AppText style={styles.fixLink}>Fix with Orbit</AppText>
             </Pressable>
           </View>
         ) : null}
@@ -646,9 +638,9 @@ export default function ArtifactScreen() {
           {loading ? (
             <Skeleton width={160} height={22} />
           ) : (
-            <Text numberOfLines={1} style={styles.title}>
+            <AppText numberOfLines={1} style={styles.title}>
               {detail?.title ?? 'Artifact'}
-            </Text>
+            </AppText>
           )}
         </View>
 
@@ -659,7 +651,7 @@ export default function ArtifactScreen() {
             onPress={() => setVersionsOpen(true)}
             style={styles.versionChip}
           >
-            <Text style={styles.versionChipText}>v{version ?? detail.currentVersion}</Text>
+            <AppText style={styles.versionChipText}>v{version ?? detail.currentVersion}</AppText>
           </Pressable>
         ) : null}
 
@@ -691,7 +683,7 @@ export default function ArtifactScreen() {
         <>
           {isOldVersion ? (
             <View style={styles.oldVersionBar}>
-              <Text style={styles.oldVersionText}>Viewing v{version} · </Text>
+              <AppText style={styles.oldVersionText}>Viewing v{version} · </AppText>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`Restore version ${version}`}
@@ -699,7 +691,7 @@ export default function ArtifactScreen() {
                 hitSlop={8}
                 onPress={() => void restoreVersion()}
               >
-                <Text style={styles.restoreLink}>Restore</Text>
+                <AppText style={styles.restoreLink}>Restore</AppText>
               </Pressable>
             </View>
           ) : null}
@@ -713,17 +705,17 @@ export default function ArtifactScreen() {
                 style={styles.runtimeErrorIcon}
               />
               <View style={styles.runtimeErrorBody}>
-                <Text style={styles.runtimeErrorTitle}>Preview error</Text>
-                <Text numberOfLines={3} style={styles.runtimeErrorDetail}>
+                <AppText style={styles.runtimeErrorTitle}>Preview error</AppText>
+                <AppText numberOfLines={3} style={styles.runtimeErrorDetail}>
                   {runtimeError}
-                </Text>
+                </AppText>
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Fix this preview error with Orbit"
                   hitSlop={6}
                   onPress={fixRuntimeError}
                 >
-                  <Text style={styles.fixLink}>Fix with Orbit</Text>
+                  <AppText style={styles.fixLink}>Fix with Orbit</AppText>
                 </Pressable>
               </View>
               <Pressable
@@ -750,9 +742,9 @@ export default function ArtifactScreen() {
                   onPress={() => setTab(option)}
                   style={[styles.segment, active && styles.segmentActive]}
                 >
-                  <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
+                  <AppText style={[styles.segmentText, active && styles.segmentTextActive]}>
                     {option === 'preview' ? 'Preview' : 'Code'}
-                  </Text>
+                  </AppText>
                 </Pressable>
               );
             })}
@@ -761,7 +753,7 @@ export default function ArtifactScreen() {
           {tab === 'preview' ? (
             <>
               <View style={styles.previewToolbar}>
-                <Text style={styles.previewToolbarTitle}>Preview</Text>
+                <AppText style={styles.previewToolbarTitle}>Preview</AppText>
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Edit artifact content"
@@ -797,21 +789,21 @@ export default function ArtifactScreen() {
               data={codeChunks}
               keyExtractor={(_item, index) => String(index)}
               renderItem={({ item }) => (
-                <Text selectable style={styles.codeText}>
+                <AppText selectable style={styles.codeText}>
                   {item.split('\n').map((line, lineIndex) => (
-                    <Text key={lineIndex}>
+                    <AppText key={lineIndex}>
                       {highlightCodeLine(line, detail.language).map((token, tokenIndex) => (
-                        <Text
+                        <AppText
                           key={tokenIndex}
                           style={{ color: codeTokenColor(colors, token.kind) }}
                         >
                           {token.text}
-                        </Text>
+                        </AppText>
                       ))}
                       {'\n'}
-                    </Text>
+                    </AppText>
                   ))}
-                </Text>
+                </AppText>
               )}
               style={styles.codeList}
               contentContainerStyle={styles.codeContent}
@@ -827,7 +819,7 @@ export default function ArtifactScreen() {
               style={styles.askButton}
             >
               <Ionicons name="sparkles-outline" size={18} color={colors.accent} />
-              <Text style={styles.askText}>Ask Orbit to change this</Text>
+              <AppText style={styles.askText}>Ask Orbit to change this</AppText>
             </Pressable>
           </View>
         </>
@@ -854,7 +846,7 @@ export default function ArtifactScreen() {
               style={styles.menuItem}
             >
               <Ionicons name="create-outline" size={18} color={colors.textMuted} />
-              <Text style={styles.menuItemText}>Edit</Text>
+              <AppText style={styles.menuItemText}>Edit</AppText>
             </Pressable>
             <Pressable
               accessibilityRole="menuitem"
@@ -863,7 +855,7 @@ export default function ArtifactScreen() {
               style={styles.menuItem}
             >
               <Ionicons name="copy-outline" size={18} color={colors.textMuted} />
-              <Text style={styles.menuItemText}>Copy</Text>
+              <AppText style={styles.menuItemText}>Copy</AppText>
             </Pressable>
             <Pressable
               accessibilityRole="menuitem"
@@ -873,7 +865,7 @@ export default function ArtifactScreen() {
               style={styles.menuItem}
             >
               <Ionicons name="download-outline" size={18} color={colors.textMuted} />
-              <Text style={styles.menuItemText}>Export file</Text>
+              <AppText style={styles.menuItemText}>Export file</AppText>
             </Pressable>
             <Pressable
               accessibilityRole="menuitem"
@@ -885,7 +877,7 @@ export default function ArtifactScreen() {
               style={styles.menuItem}
             >
               <Ionicons name="time-outline" size={18} color={colors.textMuted} />
-              <Text style={styles.menuItemText}>Versions</Text>
+              <AppText style={styles.menuItemText}>Versions</AppText>
             </Pressable>
             <View style={styles.menuDivider} />
             <Pressable
@@ -895,7 +887,7 @@ export default function ArtifactScreen() {
               style={styles.menuItem}
             >
               <Ionicons name="trash-outline" size={18} color={colors.danger} />
-              <Text style={[styles.menuItemText, styles.menuItemDanger]}>Delete</Text>
+              <AppText style={[styles.menuItemText, styles.menuItemDanger]}>Delete</AppText>
             </Pressable>
           </View>
         </View>
@@ -916,9 +908,9 @@ export default function ArtifactScreen() {
           />
           <View style={[styles.sheet, { paddingBottom: insets.bottom + spacing.md }]}>
             <View style={styles.sheetHeader}>
-              <Text accessibilityRole="header" style={styles.sheetTitle}>
+              <AppText accessibilityRole="header" style={styles.sheetTitle}>
                 Version history
-              </Text>
+              </AppText>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Close version history"
@@ -931,7 +923,7 @@ export default function ArtifactScreen() {
 
             {isOldVersion ? (
               <View style={styles.restoreBanner}>
-                <Text style={styles.restoreBannerText}>Viewing v{version} · </Text>
+                <AppText style={styles.restoreBannerText}>Viewing v{version} · </AppText>
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={`Restore version ${version}`}
@@ -939,7 +931,7 @@ export default function ArtifactScreen() {
                   hitSlop={8}
                   onPress={() => void restoreVersion()}
                 >
-                  <Text style={styles.restoreLink}>Restore</Text>
+                  <AppText style={styles.restoreLink}>Restore</AppText>
                 </Pressable>
               </View>
             ) : null}
@@ -960,14 +952,14 @@ export default function ArtifactScreen() {
                     style={[styles.versionRow, active && styles.versionRowActive]}
                   >
                     <View style={styles.versionRowText}>
-                      <Text style={styles.versionLabel}>
+                      <AppText style={styles.versionLabel}>
                         v{item.version}
                         {detail && item.version === detail.currentVersion ? ' · Current' : ''}
-                      </Text>
-                      <Text style={styles.versionMeta}>{formatDateTime(item.createdAt)}</Text>
-                      <Text numberOfLines={2} style={styles.versionSummary}>
+                      </AppText>
+                      <AppText style={styles.versionMeta}>{formatDateTime(item.createdAt)}</AppText>
+                      <AppText numberOfLines={2} style={styles.versionSummary}>
                         {item.summary ?? (item.version === 1 ? 'Initial version' : 'Updated')}
-                      </Text>
+                      </AppText>
                     </View>
                     {active ? (
                       <Ionicons name="checkmark" size={18} color={colors.accent} />
@@ -1000,9 +992,9 @@ export default function ArtifactScreen() {
           />
           <View style={[styles.editorSheet, { paddingBottom: insets.bottom + spacing.md }]}>
             <View style={styles.sheetHeader}>
-              <Text accessibilityRole="header" style={styles.sheetTitle}>
+              <AppText accessibilityRole="header" style={styles.sheetTitle}>
                 Edit artifact
-              </Text>
+              </AppText>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Close editor"
@@ -1013,10 +1005,10 @@ export default function ArtifactScreen() {
                 <Ionicons name="close" size={20} color={colors.textMuted} />
               </Pressable>
             </View>
-            <Text style={styles.editorHint}>
+            <AppText style={styles.editorHint}>
               Saving creates a new version. Ask Orbit when you want help with larger changes.
-            </Text>
-            <TextInput
+            </AppText>
+            <AppTextInput
               accessibilityLabel="Artifact content"
               autoCapitalize="none"
               autoCorrect={false}
@@ -1029,9 +1021,9 @@ export default function ArtifactScreen() {
             />
             {editError ? <FormError message={editError} /> : null}
             <View style={styles.editorFooter}>
-              <Text style={styles.editorCount}>
+              <AppText style={styles.editorCount}>
                 {editDraft.length.toLocaleString()} / {ARTIFACT_CONTENT_MAX.toLocaleString()}
-              </Text>
+              </AppText>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Cancel editing"
@@ -1039,7 +1031,7 @@ export default function ArtifactScreen() {
                 onPress={() => setEditOpen(false)}
                 style={styles.editorCancel}
               >
-                <Text style={styles.editorCancelText}>Cancel</Text>
+                <AppText style={styles.editorCancelText}>Cancel</AppText>
               </Pressable>
               <Pressable
                 accessibilityRole="button"
@@ -1048,7 +1040,7 @@ export default function ArtifactScreen() {
                 onPress={() => void saveEdit()}
                 style={styles.editorSave}
               >
-                <Text style={styles.editorSaveText}>{busy ? 'Saving…' : 'Save version'}</Text>
+                <AppText style={styles.editorSaveText}>{busy ? 'Saving…' : 'Save version'}</AppText>
               </Pressable>
             </View>
           </View>

@@ -1,13 +1,7 @@
 import type { Href } from 'expo-router';
 import type { PropsWithChildren, ReactNode } from 'react';
-import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, ScrollView, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { useBottomContentInset } from '@/features/navigation';
 import { layout, spacing, typography } from '@/shared/theme/theme';
@@ -57,7 +51,7 @@ export function SettingsScreen({
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           >
-            {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+            {subtitle ? <AppText style={styles.subtitle}>{subtitle}</AppText> : null}
             {children}
           </ScrollView>
         </KeyboardAvoidingView>

@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('expo-crypto', () => ({ randomUUID: () => 'uuid-perf' }));
-
 import { MobileSandboxManager } from './manager';
 import type { SandboxAuditRecord, SandboxTransport } from './types';
+
+vi.mock('expo-crypto', () => ({ randomUUID: () => 'uuid-perf' }));
 
 /**
  * Times the TypeScript orchestration layer (session bookkeeping, JSON parsing,

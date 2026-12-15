@@ -1,14 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, usePathname } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Animated,
-  Pressable,
-  StyleSheet,
-  Text,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { Animated, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { withAlpha } from '@/shared/utils/color';
@@ -147,7 +141,7 @@ function NavSlot({
           />
           {badge > 0 ? (
             <View style={styles.badge}>
-              <Text style={styles.badgeText}>{badge > 99 ? '99+' : badge}</Text>
+              <AppText style={styles.badgeText}>{badge > 99 ? '99+' : badge}</AppText>
             </View>
           ) : dot ? (
             <View
@@ -159,7 +153,7 @@ function NavSlot({
           ) : null}
         </View>
         {compact ? null : (
-          <Text
+          <AppText
             ellipsizeMode="tail"
             numberOfLines={1}
             style={[
@@ -169,7 +163,7 @@ function NavSlot({
             ]}
           >
             {slot.label}
-          </Text>
+          </AppText>
         )}
       </Animated.View>
     </Pressable>

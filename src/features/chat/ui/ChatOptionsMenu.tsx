@@ -1,5 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { layout, radius, spacing } from '@/shared/theme/theme';
@@ -49,7 +50,7 @@ function MenuItem({ label, icon, disabled = false, onPress }: MenuItemProps) {
       ]}
     >
       <Ionicons name={icon} size={18} color={disabled ? colors.textMuted : colors.text} />
-      <Text style={[styles.itemText, disabled && styles.itemTextDisabled]}>{label}</Text>
+      <AppText style={[styles.itemText, disabled && styles.itemTextDisabled]}>{label}</AppText>
     </Pressable>
   );
 }

@@ -1,14 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, type Href } from 'expo-router';
 import { useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/shared/ui/Button';
@@ -273,10 +267,10 @@ export default function PluginsScreen() {
             <Ionicons name="hammer-outline" size={22} color={colors.accent} />
           </View>
           <View style={styles.builderText}>
-            <Text style={styles.builderTitle}>Build your own plugin</Text>
-            <Text style={styles.builderDescription}>
+            <AppText style={styles.builderTitle}>Build your own plugin</AppText>
+            <AppText style={styles.builderDescription}>
               Create a safe, declarative plugin with guided steps and test it in the sandbox.
-            </Text>
+            </AppText>
           </View>
           <View style={styles.builderActions}>
             <Button
@@ -296,30 +290,30 @@ export default function PluginsScreen() {
         {!snapshot.ready && !bootError ? (
           <View style={styles.banner}>
             <ActivityIndicator size="small" color={colors.accent} />
-            <Text style={styles.bannerText}>Starting the plugin platform…</Text>
+            <AppText style={styles.bannerText}>Starting the plugin platform…</AppText>
           </View>
         ) : null}
 
         {bootError || snapshot.error ? (
           <View style={[styles.banner, styles.bannerError]}>
             <Ionicons name="alert-circle-outline" size={16} color={colors.danger} />
-            <Text style={styles.bannerErrorText}>
+            <AppText style={styles.bannerErrorText}>
               {bootError ?? snapshot.error}
-            </Text>
+            </AppText>
           </View>
         ) : null}
 
         {actions.error ? (
           <View style={[styles.banner, styles.bannerError]}>
             <Ionicons name="alert-circle-outline" size={16} color={colors.danger} />
-            <Text style={styles.bannerErrorText}>{actions.error}</Text>
+            <AppText style={styles.bannerErrorText}>{actions.error}</AppText>
           </View>
         ) : null}
 
         {actions.notice ? (
           <View style={[styles.banner, styles.bannerNotice]}>
             <Ionicons name="checkmark-circle-outline" size={16} color={colors.success} />
-            <Text style={styles.bannerNoticeText}>{actions.notice}</Text>
+            <AppText style={styles.bannerNoticeText}>{actions.notice}</AppText>
           </View>
         ) : null}
 
@@ -329,9 +323,9 @@ export default function PluginsScreen() {
           title="Plugin library"
           description="Bundled extensions are reviewed before they are installed."
           action={
-            <Text style={styles.count}>
+            <AppText style={styles.count}>
               {snapshot.summaries.length} total
-            </Text>
+            </AppText>
           }
         >
           <View style={styles.filters}>
@@ -350,11 +344,11 @@ export default function PluginsScreen() {
                     pressed && styles.pressed,
                   ]}
                 >
-                  <Text
+                  <AppText
                     style={[styles.filterText, selected && styles.filterTextSelected]}
                   >
                     {item.label}
-                  </Text>
+                  </AppText>
                 </Pressable>
               );
             })}
@@ -399,9 +393,9 @@ export default function PluginsScreen() {
 
                       <View style={styles.cardText}>
                         <View style={styles.titleRow}>
-                          <Text numberOfLines={1} style={styles.name}>
+                          <AppText numberOfLines={1} style={styles.name}>
                             {summary.manifest.name}
-                          </Text>
+                          </AppText>
                           <StatusPill
                             label={statusLabel(summary)}
                             tone={tone}
@@ -410,15 +404,15 @@ export default function PluginsScreen() {
                           />
                         </View>
 
-                        <Text numberOfLines={2} style={styles.description}>
+                        <AppText numberOfLines={2} style={styles.description}>
                           {summary.manifest.description}
-                        </Text>
+                        </AppText>
 
-                        <Text numberOfLines={1} style={styles.meta}>
+                        <AppText numberOfLines={1} style={styles.meta}>
                           v{summary.manifest.version} · {TRUST_LABEL[summary.trustLevel]} ·{' '}
                           {summary.source}
                           {core ? ' · Core' : ''}
-                        </Text>
+                        </AppText>
 
                         {summary.missingPermissions.length > 0 &&
                         INSTALLED_STATUSES.has(summary.status) ? (
@@ -428,21 +422,21 @@ export default function PluginsScreen() {
                               size={13}
                               color={colors.warning}
                             />
-                            <Text style={styles.permissionHintText}>
+                            <AppText style={styles.permissionHintText}>
                               Needs {summary.missingPermissions
                                 .map(
                                   (permission) =>
                                     PLUGIN_PERMISSION_META[permission].label
                                 )
                                 .join(', ')}
-                            </Text>
+                            </AppText>
                           </View>
                         ) : null}
 
                         {summary.error ? (
-                          <Text numberOfLines={2} style={styles.errorText}>
+                          <AppText numberOfLines={2} style={styles.errorText}>
                             {summary.error}
-                          </Text>
+                          </AppText>
                         ) : null}
                       </View>
                     </Pressable>
@@ -472,7 +466,7 @@ export default function PluginsScreen() {
             style={({ pressed }) => [styles.linkButton, pressed && styles.pressed]}
           >
             <Ionicons name="refresh-outline" size={15} color={colors.accent} />
-            <Text style={styles.linkText}>Sync MCP integrations</Text>
+            <AppText style={styles.linkText}>Sync MCP integrations</AppText>
           </Pressable>
 
           <Pressable
@@ -481,16 +475,16 @@ export default function PluginsScreen() {
             style={({ pressed }) => [styles.linkButton, pressed && styles.pressed]}
           >
             <Ionicons name="settings-outline" size={15} color={colors.accent} />
-            <Text style={styles.linkText}>MCP server settings</Text>
+            <AppText style={styles.linkText}>MCP server settings</AppText>
           </Pressable>
         </View>
 
         {platform.isCorePlugin('orbit.core.session') ? (
-          <Text style={styles.footnote}>
+          <AppText style={styles.footnote}>
             Core ORBIT services are mounted by the Cordis harness and appear here for
             visibility. Third-party plugins are declarative and never execute downloaded
             JavaScript.
-          </Text>
+          </AppText>
         ) : null}
       </ScrollView>
     </View>
@@ -501,8 +495,8 @@ function Stat({ label, value }: { label: string; value: number }) {
   const styles = useStyles(makeStyles);
   return (
     <View style={styles.stat}>
-      <Text style={styles.statValue}>{value}</Text>
-      <Text style={styles.statLabel}>{label}</Text>
+      <AppText style={styles.statValue}>{value}</AppText>
+      <AppText style={styles.statLabel}>{label}</AppText>
     </View>
   );
 }

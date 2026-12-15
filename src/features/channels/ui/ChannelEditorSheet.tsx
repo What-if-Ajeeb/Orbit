@@ -1,18 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
-import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
+import { AppTextInput } from '@/shared/ui/AppTextInput';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useChannels } from '@/features/channels/state/context';
@@ -86,7 +76,7 @@ function ChannelGlyph({
 }) {
   if (!icon) {
     return (
-      <Text
+      <AppText
         allowFontScaling={false}
         style={{
           color,
@@ -97,7 +87,7 @@ function ChannelGlyph({
         }}
       >
         #
-      </Text>
+      </AppText>
     );
   }
 
@@ -176,12 +166,12 @@ function BindingChoice({
         color={selected ? colors.accent : colors.textMuted}
       />
       <View style={styles.pluginText}>
-        <Text numberOfLines={1} style={styles.pluginName}>
+        <AppText numberOfLines={1} style={styles.pluginName}>
           {name}
-        </Text>
-        <Text numberOfLines={1} style={styles.pluginHint}>
+        </AppText>
+        <AppText numberOfLines={1} style={styles.pluginHint}>
           {hint}
-        </Text>
+        </AppText>
       </View>
       <Ionicons
         name={selected ? 'radio-button-on' : 'radio-button-off'}
@@ -358,16 +348,16 @@ export function ChannelEditorSheet({
               onPress={onClose}
               style={({ pressed }) => [styles.headerSide, pressed && styles.pressed]}
             >
-              <Text style={styles.cancelLabel}>Cancel</Text>
+              <AppText style={styles.cancelLabel}>Cancel</AppText>
             </Pressable>
 
-            <Text
+            <AppText
               accessibilityRole="header"
               numberOfLines={1}
               style={styles.title}
             >
               {title}
-            </Text>
+            </AppText>
 
             <Pressable
               accessibilityRole="button"
@@ -385,14 +375,14 @@ export function ChannelEditorSheet({
               {saving ? (
                 <ActivityIndicator size="small" color={colors.accent} />
               ) : (
-                <Text
+                <AppText
                   style={[
                     styles.actionLabel,
                     !canSubmit && styles.actionLabelDisabled,
                   ]}
                 >
                   {actionLabel}
-                </Text>
+                </AppText>
               )}
             </Pressable>
           </View>
@@ -421,20 +411,20 @@ export function ChannelEditorSheet({
                     pressed && styles.pressed,
                   ]}
                 >
-                  <Text style={styles.changeIconLabel}>
+                  <AppText style={styles.changeIconLabel}>
                     {iconsOpen ? 'Hide icons' : 'Change icon'}
-                  </Text>
+                  </AppText>
                   <Ionicons
                     name={iconsOpen ? 'chevron-up' : 'chevron-down'}
                     size={15}
                     color={colors.accent}
                   />
                 </Pressable>
-                <Text style={styles.identityHint}>
+                <AppText style={styles.identityHint}>
                   {icon
                     ? 'Your icon is used across this channel.'
                     : 'No icon falls back to the plugin icon, then #.'}
-                </Text>
+                </AppText>
               </View>
             </View>
 
@@ -459,12 +449,12 @@ export function ChannelEditorSheet({
             <View style={styles.fields}>
               <View>
                 <View style={styles.labelRow}>
-                  <Text style={styles.fieldLabel}>Name</Text>
-                  <Text style={styles.counter}>
+                  <AppText style={styles.fieldLabel}>Name</AppText>
+                  <AppText style={styles.counter}>
                     {nameLength}/{CHANNEL_NAME_MAX_LENGTH}
-                  </Text>
+                  </AppText>
                 </View>
-                <TextInput
+                <AppTextInput
                   accessibilityLabel="Channel name"
                   autoCapitalize="sentences"
                   autoCorrect
@@ -490,25 +480,25 @@ export function ChannelEditorSheet({
                   value={name}
                 />
                 {duplicate || nameError ? (
-                  <Text accessibilityRole="alert" style={styles.fieldError}>
+                  <AppText accessibilityRole="alert" style={styles.fieldError}>
                     {nameError ??
                       `A channel named “${normalizedName}” already exists.`}
-                  </Text>
+                  </AppText>
                 ) : (
-                  <Text style={styles.fieldHint}>
+                  <AppText style={styles.fieldHint}>
                     Names are unique and can be changed later.
-                  </Text>
+                  </AppText>
                 )}
               </View>
 
               <View>
                 <View style={styles.labelRow}>
-                  <Text style={styles.fieldLabel}>Purpose</Text>
-                  <Text style={styles.counter}>
+                  <AppText style={styles.fieldLabel}>Purpose</AppText>
+                  <AppText style={styles.counter}>
                     {purpose.length}/{CHANNEL_PURPOSE_MAX_LENGTH}
-                  </Text>
+                  </AppText>
                 </View>
-                <TextInput
+                <AppTextInput
                   accessibilityLabel="Channel purpose"
                   maxLength={CHANNEL_PURPOSE_MAX_LENGTH}
                   multiline
@@ -526,10 +516,10 @@ export function ChannelEditorSheet({
                   textAlignVertical="top"
                   value={purpose}
                 />
-                <Text style={styles.fieldHint}>
+                <AppText style={styles.fieldHint}>
                   The agent reads this as background for this channel, not as an
                   instruction.
-                </Text>
+                </AppText>
               </View>
             </View>
 
@@ -549,10 +539,10 @@ export function ChannelEditorSheet({
                   pressed && styles.pressed,
                 ]}
               >
-                <Text style={styles.moreLabel}>More</Text>
-                <Text numberOfLines={1} style={styles.moreValue}>
+                <AppText style={styles.moreLabel}>More</AppText>
+                <AppText numberOfLines={1} style={styles.moreValue}>
                   {selectedBindingName ?? 'None'}
-                </Text>
+                </AppText>
                 <Ionicons
                   name={moreOpen ? 'chevron-up' : 'chevron-down'}
                   size={16}
@@ -562,11 +552,11 @@ export function ChannelEditorSheet({
 
               {moreOpen ? (
                 <View style={styles.moreContent}>
-                  <Text style={styles.fieldLabel}>Connect to</Text>
-                  <Text style={styles.fieldHint}>
+                  <AppText style={styles.fieldLabel}>Connect to</AppText>
+                  <AppText style={styles.fieldHint}>
                     Pick one thing this channel works with. Choosing another
                     replaces it.
-                  </Text>
+                  </AppText>
                   <View accessibilityRole="radiogroup" style={styles.pluginList}>
                     <BindingChoice
                       icon="remove-circle-outline"
@@ -577,9 +567,9 @@ export function ChannelEditorSheet({
                       onPress={() => setBinding({ kind: 'none' })}
                     />
 
-                    <Text style={[styles.fieldLabel, styles.sectionSpacing]}>
+                    <AppText style={[styles.fieldLabel, styles.sectionSpacing]}>
                       Agents
-                    </Text>
+                    </AppText>
                     {BUILT_IN_AGENTS.filter((agent) => agent.role !== 'master').map(
                       (agent) => (
                         <BindingChoice
@@ -594,9 +584,9 @@ export function ChannelEditorSheet({
                       )
                     )}
 
-                    <Text style={[styles.fieldLabel, styles.sectionSpacing]}>
+                    <AppText style={[styles.fieldLabel, styles.sectionSpacing]}>
                       Plugins
-                    </Text>
+                    </AppText>
                     {pluginOptions.map((option) => (
                       <BindingChoice
                         key={option.id}
@@ -609,16 +599,16 @@ export function ChannelEditorSheet({
                       />
                     ))}
                     {pluginOptions.length === 0 ? (
-                      <Text style={styles.emptyPlugins}>
+                      <AppText style={styles.emptyPlugins}>
                         No installed plugins yet. You can add one later.
-                      </Text>
+                      </AppText>
                     ) : null}
 
                     {mcpOptions.length > 0 ? (
                       <>
-                        <Text style={[styles.fieldLabel, styles.sectionSpacing]}>
+                        <AppText style={[styles.fieldLabel, styles.sectionSpacing]}>
                           MCP servers
-                        </Text>
+                        </AppText>
                         {mcpOptions.map((option) => (
                           <BindingChoice
                             key={option.id}
@@ -643,13 +633,13 @@ export function ChannelEditorSheet({
                         />
                       </View>
                       <View style={styles.scopeText}>
-                        <Text style={styles.scopeLabel}>
+                        <AppText style={styles.scopeLabel}>
                           Only this plugin&apos;s tools
-                        </Text>
-                        <Text style={styles.scopeHint}>
+                        </AppText>
+                        <AppText style={styles.scopeHint}>
                           Keeps the agent to {selectedBindingName ?? 'this plugin'} plus
                           core actions. Permissions still apply.
-                        </Text>
+                        </AppText>
                       </View>
                       <Switch
                         accessibilityLabel="Only this plugin's tools"
@@ -670,9 +660,9 @@ export function ChannelEditorSheet({
             </View>
 
             {error ? (
-              <Text accessibilityRole="alert" style={styles.error}>
+              <AppText accessibilityRole="alert" style={styles.error}>
                 {error}
-              </Text>
+              </AppText>
             ) : null}
           </ScrollView>
         </View>

@@ -2,14 +2,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  FlatList,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
@@ -116,16 +110,16 @@ export default function BuddyCollectionScreen() {
         <Pressable onPress={() => router.back()} hitSlop={12} style={styles.backBtn}>
           <Ionicons name="arrow-back" size={22} color={colors.text} />
         </Pressable>
-        <Text style={styles.title}>Buddy Collection</Text>
+        <AppText style={styles.title}>Buddy Collection</AppText>
         <View style={{ width: 40 }} />
       </View>
 
       <View style={styles.filters}>
         {(['all', 'owned', 'unlocked', 'shiny', 'mythical'] as Filter[]).map((f) => (
           <Pressable key={f} onPress={() => setFilter(f)} style={[styles.filterChip, filter === f && styles.filterChipActive]}>
-            <Text style={[styles.filterText, filter === f && styles.filterTextActive]}>
+            <AppText style={[styles.filterText, filter === f && styles.filterTextActive]}>
               {f === 'all' ? `All (${ALL_SPECIES_IDS.length})` : f.charAt(0).toUpperCase() + f.slice(1)}
-            </Text>
+            </AppText>
           </Pressable>
         ))}
       </View>
@@ -161,25 +155,25 @@ export default function BuddyCollectionScreen() {
                     <BuddyAvatar speciesId={speciesId} formId={form?.id} size={96} interactive={false} />
                     {!ub ? <View style={styles.lockOverlay}><Ionicons name="lock-closed" size={18} color="#fff" /></View> : null}
                   </View>
-                  <Text style={[styles.cardName, !ub && styles.lockedText]} numberOfLines={1}>{form?.name ?? species.name}</Text>
-                  <Text style={styles.cardMeta} numberOfLines={1}>{species.mbti} · {species.group}</Text>
+                  <AppText style={[styles.cardName, !ub && styles.lockedText]} numberOfLines={1}>{form?.name ?? species.name}</AppText>
+                  <AppText style={styles.cardMeta} numberOfLines={1}>{species.mbti} · {species.group}</AppText>
                 </Pressable>
 
                 {ub ? (
                   <>
-                    <Text style={styles.cardLevel}>Lv.{ub.level} · Bond {ub.bond}%</Text>
+                    <AppText style={styles.cardLevel}>Lv.{ub.level} · Bond {ub.bond}%</AppText>
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={`Open ${species.name} profile`}
                       onPress={() => router.navigate(`/(app)/buddy/profile?id=${ub.id}` as never)}
                       style={styles.miniButton}
                     >
-                      <Text style={styles.miniButtonText}>Profile</Text>
+                      <AppText style={styles.miniButtonText}>Profile</AppText>
                     </Pressable>
                   </>
                 ) : unlocked ? (
                   <>
-                    <Text style={styles.unlockedLabel}>Unlocked</Text>
+                    <AppText style={styles.unlockedLabel}>Unlocked</AppText>
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={`Claim ${species.name}`}
@@ -187,11 +181,11 @@ export default function BuddyCollectionScreen() {
                       onPress={() => void claim(speciesId)}
                       style={styles.miniButton}
                     >
-                      <Text style={styles.miniButtonText}>{claiming === speciesId ? 'Claiming…' : 'Claim'}</Text>
+                      <AppText style={styles.miniButtonText}>{claiming === speciesId ? 'Claiming…' : 'Claim'}</AppText>
                     </Pressable>
                   </>
                 ) : (
-                  <Text style={styles.lockedLabel}>{unlock?.reason ?? 'Progression unlock'}</Text>
+                  <AppText style={styles.lockedLabel}>{unlock?.reason ?? 'Progression unlock'}</AppText>
                 )}
               </View>
             );
