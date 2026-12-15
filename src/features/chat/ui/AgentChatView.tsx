@@ -9,13 +9,33 @@ import {
   useMemo,
   useRef,
   useState,
-  type ReactNode,
 } from 'react';
 import { ActivityIndicator, Alert, Animated, AppState, FlatList, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View, type ListRenderItemInfo, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { AppText } from '@/shared/ui/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AddToChatSheet } from '@/features/chat/ui/AddToChatSheet';
+import { makeStyles } from '@/features/chat/ui/AgentChatView.styles';
+import type {
+  AgentChatViewProps,
+  BuddySoulState,
+  ChatListRowProps,
+  ChatRow,
+} from '@/features/chat/ui/AgentChatView.types';
+import {
+  ALREADY_NEW_CHAT_MESSAGE,
+  CHANNEL_SINGLE_THREAD_MESSAGE,
+  buddyAddressNames,
+  buddyDisplayName,
+  describeAiMode,
+  hybridStateLabel,
+  isNearBottom,
+  lastIndexWhere,
+  taskStatusLabel,
+  toPickedAttachment,
+} from '@/features/chat/ui/chatViewHelpers';
+import { makeChatRowStyles } from '@/features/chat/ui/thread/chatRowStyles';
+import { makeJumpToLatestStyles } from '@/features/chat/ui/thread/jumpToLatestStyles';
 import {
   ChannelBindingChip,
   ChannelEditorSheet,
@@ -46,7 +66,7 @@ import { TurnFailure } from '@/features/chat/ui/TurnFailure';
 import { useSession } from '@/platform/auth/context';
 import { useSidebar } from '@/shared/shell/sidebar-context';
 import { useTabletLayout } from '@/platform/layout/tablet-layout-context';
-import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import { useAppTheme, useStyles } from '@/shared/theme/context';
 import { announce } from '@/platform/observability/announcements';
 import { useChatDraft } from '@/features/chat/hooks/useChatDraft';
 import { useChatTurn } from '@/features/chat/hooks/useChatTurn';
@@ -54,15 +74,13 @@ import { useConversationState } from '@/features/chat/hooks/useConversationState
 import { useEntrance, usePressScale } from '@/shared/hooks/useMotion';
 import { useReducedMotion } from '@/shared/hooks/useReducedMotion';
 import { fitChannelName } from '@/engine/channels/index';
-import type { AgentTask, AgentTaskStatus } from '@/engine/agent-runtime/types';
-import type { HybridTaskState } from '@/engine/hybrid-agent/types';
+
 import { requestBuddyCompletion } from '@/engine/ai/buddy-chat';
-import { isAiConfigured, loadAiSettings, type AiProvider, type AiSettings } from '@/engine/ai/settings';
+import { isAiConfigured, loadAiSettings } from '@/engine/ai/settings';
 import { detectBuddyAsk, type BuddyAsk } from '@/engine/buddy/ask-detector';
 import { BUDDY_COMMAND_LIST, parseBuddyCommand, type BuddyCommand } from '@/engine/buddy/commands';
 import { loadBuddyChatContextEnabled } from '@/engine/buddy/chat-settings';
-import { requestBuddySoul, type BuddySoul } from '@/engine/buddy/soul';
-import { getForm, getSpecies } from '@/engine/buddy/species';
+import { requestBuddySoul } from '@/engine/buddy/soul';
 import { getActiveBuddy } from '@/engine/buddy/store';
 import {
   mergeAttachments,
@@ -71,20 +89,11 @@ import {
   pickImages,
   type PickedAttachment,
 } from '@/engine/chat/chat-attachments';
-import {
-  getChatStore,
-  type ChatAttachment,
-  type ChatMessage,
-  type Conversation,
-} from '@/engine/chat/chat';
+import { getChatStore, type ChatMessage, type Conversation } from '@/engine/chat/chat';
 import { setWebSearchPreference } from '@/engine/chat/chat-preferences';
 import { suggestFollowUps } from '@/engine/chat/chat-followups';
-import {
-  isTaskNoticeActionable,
-  type ChatTurnFailure,
-  type ChatTurnPayload,
-} from '@/engine/chat/chat-turn';
-import { permissionManager, type AgentIdentity } from '@/engine/permissions/index';
+import { isTaskNoticeActionable, type ChatTurnPayload } from '@/engine/chat/chat-turn';
+import { permissionManager } from '@/engine/permissions/index';
 import {
   formatPluginMentionNotice,
   removePluginMentionTokens,
@@ -99,168 +108,13 @@ import {
 } from '@/engine/chat/project-scopes';
 import { useVoiceInput } from '@/platform/voice/voice-input';
 import { WELCOME_POLICY, ensureWelcomeMessage } from '../state/welcome';
-import { fonts, layout, radius, spacing } from '@/shared/theme/theme';
+import { spacing } from '@/shared/theme/theme';
 
-export type TaskDetailAction = {
-  id: string;
-  label: string;
-  icon: keyof typeof Ionicons.glyphMap;
-  tone?: 'default' | 'success' | 'danger';
-  disabled?: boolean;
-  onPress: () => void;
-};
-
-export type TaskDetailHeaderInfo = {
-  title: string;
-  status: string;
-  conversationId: number | null;
-  task?: AgentTask | null;
-  onBack?: () => void;
-  onMenu?: () => void;
-  /** User-owned finalization actions, rendered in the task menu. */
-  actions?: readonly TaskDetailAction[];
-};
-
-type BuddySoulState = BuddySoul & { buddyId: string };
-
-export type ChannelChatHeader = {
-  id: string;
-  name: string;
-  purpose?: string | null;
-  pluginId?: string | null;
-  pluginIcon?: string | null;
-  onlyBoundPluginTools?: boolean;
-  ownerAgentId?: string | null;
-  conversationId: number;
-  pluginName: string | null;
-};
-
-type AgentChatViewProps = {
-  agent: AgentIdentity;
-  /** Conversation scope. Defaults to the agent id; master chat uses `master`. */
-  agentId?: string | null;
-  allowCreatorMode?: boolean;
-  /** Master chat exposes the composer add menu; specialist chats stay unchanged. */
-  showAddMenu?: boolean;
-  /** Task detail reuses the same conversation engine with a task-specific header. */
-  detail?: TaskDetailHeaderInfo | null;
-  /** Channels lock one persistent conversation and use a Slack-style header. */
-  channel?: ChannelChatHeader | null;
-  /** Main chat only: include the compact named-channel index in prompt context. */
-  includeMainChannelIndex?: boolean;
-  /** Chats and channels render the topic switcher under the header row. */
-  headerAccessory?: ReactNode;
-};
-
-const CHANNEL_SINGLE_THREAD_MESSAGE =
-  'This channel keeps one conversation. Start a new chat from the Chat tab.';
-const ALREADY_NEW_CHAT_MESSAGE = 'You are already in a new chat. Send a message to start.';
-
-const PROVIDER_LABELS: Record<AiProvider, string> = {
-  deepseek: 'DeepSeek',
-  openai: 'OpenAI',
-  gemini: 'Gemini',
-  anthropic: 'Anthropic',
-  mistral: 'Mistral',
-  huggingface: 'Hugging Face',
-  ollama: 'Ollama',
-  openrouter: 'OpenRouter',
-  custom: 'Custom',
-};
-
-function buddyAddressNames(buddy: Awaited<ReturnType<typeof getActiveBuddy>>): string[] {
-  if (!buddy) return [];
-  return [
-    buddy.nickname?.trim(),
-    getForm(buddy.currentFormId)?.name,
-    getSpecies(buddy.speciesId)?.name,
-  ].filter((name): name is string => Boolean(name));
-}
-
-function buddyDisplayName(
-  buddy: NonNullable<Awaited<ReturnType<typeof getActiveBuddy>>>
-): string {
-  return (
-    buddy.nickname?.trim() ||
-    getForm(buddy.currentFormId)?.name ||
-    getSpecies(buddy.speciesId)?.name ||
-    'Buddy'
-  );
-}
-
-function describeAiMode(settings: AiSettings): string {
-  if (!isAiConfigured(settings)) {
-    return 'Local mode';
-  }
-
-  const model = settings.model.trim();
-  const provider = PROVIDER_LABELS[settings.provider] ?? settings.provider;
-  return model ? `${provider} · ${model}` : provider;
-}
-
-function taskStatusLabel(status: AgentTaskStatus): string {
-  if (status === 'completed') return 'completed';
-  if (status === 'needs_review') return 'needs review';
-  if (status === 'cancelled') return 'cancelled';
-  if (status === 'failed') return 'failed';
-  return status.replace(/_/g, ' ');
-}
-
-function hybridStateLabel(state: HybridTaskState | undefined): string | null {
-  if (!state) return null;
-  return state
-    .toLowerCase()
-    .split('_')
-    .join(' ');
-}
-
-type ChatRow = {
-  message: ChatMessage;
-  failure: ChatTurnFailure | null;
-  showActions: boolean;
-  streaming: boolean;
-  suggestions: string[];
-} & ThreadMeta;
-
-function lastIndexWhere<T>(items: T[], predicate: (item: T) => boolean): number {
-  for (let index = items.length - 1; index >= 0; index -= 1) {
-    if (predicate(items[index])) {
-      return index;
-    }
-  }
-
-  return -1;
-}
-
-function toPickedAttachment(attachment: ChatAttachment): PickedAttachment {
-  return {
-    id: attachment.id,
-    name: attachment.name,
-    kind: attachment.kind,
-    mimeType: attachment.mimeType,
-    uri: attachment.uri,
-    size: attachment.size,
-    data: attachment.textPreview ?? '',
-  };
-}
-
-function isNearBottom(event: NativeSyntheticEvent<NativeScrollEvent>): boolean {
-  const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
-  return contentSize.height - layoutMeasurement.height - contentOffset.y <= 80;
-}
-
-type ChatListRowProps = {
-  item: ChatRow;
-  structured: boolean;
-  task: AgentTask | null;
-  /** Captured on mount so later row updates never cut an arrival animation. */
-  animateIn?: boolean;
-  onRetry: () => void;
-  onEdit: (message: ChatMessage) => void;
-  onRegenerate: () => void;
-  onFeedback: (message: ChatMessage, feedback: 'like' | 'dislike') => void;
-  onSuggestion: (prompt: string) => void;
-};
+export type {
+  ChannelChatHeader,
+  TaskDetailAction,
+  TaskDetailHeaderInfo,
+} from '@/features/chat/ui/AgentChatView.types';
 
 const ChatListRow = memo(function ChatListRow({
   item,
@@ -273,7 +127,7 @@ const ChatListRow = memo(function ChatListRow({
   onFeedback,
   onSuggestion,
 }: ChatListRowProps) {
-  const styles = useStyles(makeRowStyles);
+  const styles = useStyles(makeChatRowStyles);
   const [animateOnMount] = useState(animateIn);
   const entrance = useEntrance({ enabled: animateOnMount, offsetY: 6, duration: 180 });
   const showFollowUps =
@@ -338,7 +192,7 @@ const ChatListRow = memo(function ChatListRow({
 });
 
 function JumpToLatest({ onPress }: { onPress: () => void }) {
-  const styles = useStyles(makeStyles);
+  const styles = useStyles(makeJumpToLatestStyles);
   const entrance = useEntrance({ offsetY: 4, duration: 140 });
   const press = usePressScale(0.96);
 
@@ -2216,348 +2070,3 @@ mainChannelIndex:
     </KeyboardAvoidingView>
   );
 }
-
-const makeRowStyles = () =>
-  StyleSheet.create({
-    row: {
-      width: '100%',
-      maxWidth: '100%',
-      minWidth: 0,
-      gap: spacing.sm,
-    },
-    // The list gap is 16; a same-sender run pulls the next row to a 4dp gap.
-    rowTight: {
-      marginTop: 4 - spacing.md,
-    },
-  });
-
-const makeStyles = ({ colors }: AppTheme) =>
-  StyleSheet.create({
-    root: {
-      flex: 1,
-      backgroundColor: colors.background,
-    },
-    flex: {
-      flex: 1,
-    },
-    contentWide: {
-      width: '100%',
-      maxWidth: layout.contentMaxWidth,
-      alignSelf: 'center',
-    },
-    header: {
-      paddingHorizontal: spacing.md,
-      paddingBottom: spacing.xs,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: colors.border,
-    },
-    landscapeHeader: {
-      paddingBottom: 2,
-    },
-    headerRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.xs,
-    },
-    headerAccessory: {
-      marginTop: 2,
-    },
-    headerTitleWrap: {
-      flex: 1,
-      minWidth: 0,
-      alignItems: 'flex-start',
-      gap: 1,
-      paddingLeft: spacing.xs,
-    },
-    headerTitle: {
-      color: colors.text,
-      flexShrink: 1,
-      fontFamily: fonts.serif,
-      fontSize: 18,
-      fontWeight: '600',
-      letterSpacing: -0.2,
-      textAlign: 'left',
-    },
-    channelHash: {
-      color: colors.accent,
-      fontWeight: '600',
-    },
-    headerSubtitle: {
-      color: colors.textFaint,
-      fontSize: 11,
-      textAlign: 'left',
-    },
-    headerSubtitleRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
-      minWidth: 0,
-    },
-    headerSubtitleButton: {
-      alignItems: 'center',
-      flexDirection: 'row',
-      gap: 3,
-      alignSelf: 'flex-start',
-      maxWidth: '100%',
-      minWidth: 0,
-    },
-    detailTitleWrap: {
-      flex: 1,
-      minWidth: 0,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
-      borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, borderRadius: radius.pill,
-      backgroundColor: colors.surface, paddingHorizontal: spacing.sm, paddingVertical: 5,
-    },
-    menuBackdrop: {
-      flex: 1,
-      backgroundColor: 'rgba(20, 20, 19, 0.28)',
-      alignItems: 'flex-end',
-      justifyContent: 'flex-start',
-      paddingTop: 72,
-      paddingRight: spacing.md,
-    },
-    menuCard: {
-      minWidth: 220,
-      borderRadius: radius.md,
-      borderWidth: 1,
-      borderColor: colors.border,
-      backgroundColor: colors.surface,
-      padding: 6,
-      gap: 2,
-    },
-    menuItem: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
-      paddingHorizontal: spacing.sm,
-      paddingVertical: 10,
-      borderRadius: radius.sm,
-    },
-    menuText: {
-      color: colors.text,
-      fontSize: 14,
-    },
-    menuItemDisabled: {
-      opacity: 0.5,
-    },
-    headerActions: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-      flexShrink: 0,
-    },
-    iconButton: {
-      width: 36,
-      height: 36,
-      borderRadius: 18,
-      backgroundColor: colors.surface,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    runningDot: {
-      position: 'absolute',
-      top: 9,
-      right: 9,
-      width: 7,
-      height: 7,
-      borderRadius: 4,
-      backgroundColor: colors.accent,
-    },
-    historyBadge: {
-      position: 'absolute',
-      top: 0,
-      right: 0,
-      minWidth: 16,
-      height: 16,
-      borderRadius: 8,
-      paddingHorizontal: 3,
-      backgroundColor: colors.accent,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    historyBadgeText: {
-      color: colors.onInverse,
-      fontSize: 9,
-      fontWeight: '700',
-    },
-    modeBanner: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
-      backgroundColor: colors.surface,
-      borderRadius: radius.md,
-      paddingVertical: spacing.sm + 2,
-      paddingHorizontal: spacing.md,
-      marginTop: spacing.sm,
-    },
-    modeBannerText: {
-      flex: 1,
-      color: colors.textMuted,
-      fontSize: 13,
-      lineHeight: 18,
-    },
-    listWrap: {
-      flex: 1,
-      minHeight: 0,
-      minWidth: 0,
-    },
-    messageContent: {
-      width: '100%',
-      flexGrow: 1,
-      paddingHorizontal: spacing.lg,
-      paddingTop: spacing.md,
-      paddingBottom: spacing.lg,
-      gap: spacing.md,
-    },
-    landscapeMessageContent: {
-      paddingHorizontal: spacing.md,
-      paddingTop: spacing.sm,
-      paddingBottom: spacing.md,
-      gap: spacing.sm,
-    },
-    jumpButton: {
-      alignSelf: 'center',
-      backgroundColor: colors.surface,
-      borderColor: colors.border,
-      borderRadius: radius.pill,
-      borderWidth: 1,
-      bottom: spacing.md,
-      position: 'absolute',
-    },
-    jumpInner: {
-      minHeight: layout.touchTarget,
-      justifyContent: 'center',
-      paddingHorizontal: spacing.md,
-    },
-    jumpText: {
-      color: colors.accent,
-      fontSize: 13,
-      fontWeight: '600',
-    },
-    loading: {
-      flex: 1,
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: spacing.sm,
-    },
-    loadingText: {
-      color: colors.textMuted,
-      fontSize: 14,
-    },
-    empty: {
-      flex: 1,
-      alignItems: 'center',
-      justifyContent: 'center',
-      paddingVertical: spacing.xl,
-      gap: spacing.sm,
-    },
-    emptyIcon: {
-      width: 56,
-      height: 56,
-      borderRadius: 28,
-      backgroundColor: colors.accentSoft,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    emptyTitle: {
-      color: colors.text,
-      fontFamily: fonts.serif,
-      fontSize: 28,
-      fontWeight: '600',
-      letterSpacing: -0.3,
-      textAlign: 'center',
-      marginTop: spacing.md,
-    },
-    emptyText: {
-      color: colors.textMuted,
-      fontSize: 15,
-      lineHeight: 22,
-      textAlign: 'center',
-      maxWidth: 330,
-    },
-    composerWrap: {
-      width: '100%',
-      maxWidth: '100%',
-      minWidth: 0,
-      flexShrink: 0,
-      paddingHorizontal: spacing.md,
-      paddingTop: 4,
-      gap: 4,
-    },
-    landscapeComposer: {
-      paddingHorizontal: spacing.sm,
-      paddingTop: 2,
-      gap: 2,
-    },
-    taskBanner: {
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      gap: spacing.sm,
-      borderRadius: radius.md,
-      borderWidth: 1,
-      borderColor: colors.border,
-      backgroundColor: colors.surface,
-      paddingHorizontal: spacing.sm,
-      paddingVertical: spacing.xs,
-    },
-    buddyNotice: {
-      backgroundColor: colors.accentSoft,
-      borderColor: colors.accent,
-      borderRadius: radius.md,
-      borderWidth: 1,
-      paddingHorizontal: spacing.sm,
-      paddingVertical: spacing.xs,
-    },
-    buddyNoticeText: {
-      color: colors.accent,
-      fontSize: 12,
-      lineHeight: 16,
-    },
-    taskCopy: {
-      flex: 1,
-      gap: 2,
-    },
-    taskTitle: {
-      color: colors.text,
-      fontSize: 12,
-      fontWeight: '700',
-    },
-    taskReason: {
-      color: colors.textMuted,
-      fontSize: 11,
-      lineHeight: 15,
-    },
-    stoppedBanner: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
-      borderRadius: radius.md,
-      borderWidth: 1,
-      borderColor: colors.danger,
-      backgroundColor: colors.dangerSoft,
-      paddingHorizontal: spacing.sm,
-      paddingVertical: spacing.xs,
-    },
-    stoppedText: {
-      flex: 1,
-      color: colors.danger,
-      fontSize: 11,
-      lineHeight: 15,
-    },
-    resumeButton: {
-      paddingHorizontal: spacing.sm,
-      paddingVertical: 4,
-      borderRadius: radius.sm,
-      backgroundColor: colors.surfaceAlt,
-    },
-    resumeText: {
-      color: colors.accent,
-      fontSize: 11,
-      fontWeight: '700',
-    },
-    pressed: {
-      opacity: 0.8,
-    },
-  });
