@@ -17,6 +17,32 @@ const MIN_DONE_TIMEOUT_MS = 3_000;
 const MS_PER_CHAR = 90;
 const MAX_DONE_TIMEOUT_MS = 60_000;
 
+/** Device locale, with a safe English fallback. */
+export function defaultSpeechLanguage(): string {
+  return Intl.DateTimeFormat().resolvedOptions().locale || 'en-US';
+}
+
+/** Prefer an installed voice for the requested language, else en-US. */
+export function pickSpeechLanguage(
+  preferred: string | null | undefined,
+  voices: readonly { language: string }[]
+): string {
+  const wanted = (preferred || defaultSpeechLanguage()).toLowerCase();
+  const exact = voices.find((voice) => voice.language.toLowerCase() === wanted);
+
+  if (exact) return exact.language;
+
+  const base = wanted.split('-')[0];
+  const sameLanguage = voices.find((voice) => voice.language.toLowerCase().startsWith(base));
+
+  return sameLanguage?.language ?? 'en-US';
+}
+
+/** One short spoken check for diagnostics. */
+export function speakTest(): void {
+  Speech.speak('Orbit voice test.', { language: defaultSpeechLanguage() });
+}
+
 /** Fallback when a platform never calls onDone. */
 export function doneTimeoutFor(sentence: string): number {
   return Math.min(
@@ -47,6 +73,20 @@ export class VoiceTtsQueue {
 
   setSettings(settings: VoiceTtsSettings): void {
     this.settings = { ...this.settings, ...settings };
+  }
+
+  /** Loads voice data and resolves a language that actually exists. */
+  async prepare(): Promise<void> {
+    const voices = await Speech.getAvailableVoicesAsync();
+
+    if (voices.length === 0) {
+      throw new Error('No speech voice is installed on this device.');
+    }
+
+    this.settings = {
+      ...this.settings,
+      language: pickSpeechLanguage(this.settings.language, voices),
+    };
   }
 
   pending(): number {
@@ -109,7 +149,7 @@ export class VoiceTtsQueue {
 
     Speech.speak(sample, {
       voice: voiceId,
-      language: this.settings.language ?? undefined,
+      language: this.settings.language ?? defaultSpeechLanguage(),
       rate: this.settings.speed,
       onDone: () => this.finish(generation),
       onStopped: () => this.finish(generation),
@@ -139,7 +179,7 @@ export class VoiceTtsQueue {
 
     Speech.speak(sentence, {
       voice: this.settings.voiceId ?? undefined,
-      language: this.settings.language ?? undefined,
+      language: this.settings.language ?? defaultSpeechLanguage(),
       rate: this.settings.speed,
       onDone: () => this.finish(generation),
       onStopped: () => this.finish(generation),

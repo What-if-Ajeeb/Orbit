@@ -11,7 +11,7 @@ export type VoiceListenHandlers = {
   onInterim?: (text: string) => void;
   onFinal: (text: string) => void;
   onLevel?: (level: number) => void;
-  onError?: (message: string) => void;
+  onError?: (message: string, code?: string) => void;
 };
 
 export type VoiceSpeakHandlers = {
@@ -40,13 +40,15 @@ export type VoiceDriverOptions<
   makeEvent: {
     speechFinal: (text: string, at: number) => Event;
     ttsDone: (at: number) => Event;
-    error: (message: string, at: number) => Event;
+    error: (message: string, at: number, code?: string) => Event;
   };
   language: string;
   preferOnDevice?: boolean;
   now?: () => number;
   echoGuardMs?: number;
   onSession?: (session: State) => void;
+  /** Diagnostics only; never receives transcripts in the voice screen log. */
+  onEvent?: (event: Event) => void;
   onInterim?: (text: string) => void;
   onLevel?: (level: number) => void;
   onError?: (message: string) => void;
@@ -80,6 +82,7 @@ export class VoiceSessionDriver<
     this.applyBeforeTransition(previous, event);
     const next = this.options.reducer(previous, event);
     this.session = next;
+    this.options.onEvent?.(event);
     this.applyAfterTransition(previous, next, event);
     this.options.onSession?.(next);
     return next;
@@ -150,7 +153,8 @@ export class VoiceSessionDriver<
       onFinal: (text) =>
         this.dispatch(this.options.makeEvent.speechFinal(text, this.now())),
       onLevel: this.options.onLevel,
-      onError: (message) => this.dispatch(this.options.makeEvent.error(message, this.now())),
+      onError: (message, code) =>
+        this.dispatch(this.options.makeEvent.error(message, this.now(), code)),
     });
   }
 

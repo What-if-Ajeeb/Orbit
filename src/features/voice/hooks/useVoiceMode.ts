@@ -33,6 +33,14 @@ import {
 import { VoiceSttSession } from '@/platform/voice/voice-stt-session';
 import { VoiceTtsQueue } from '@/platform/voice/voice-tts';
 
+export const NO_REPLY_TIMEOUT_MS = 30_000;
+
+export type VoiceEventLogEntry = {
+  type: string;
+  at: number;
+  code?: string;
+};
+
 type UseVoiceModeOptions = {
   conversationId: number | null;
 };
@@ -57,6 +65,10 @@ class TtsBridge {
   stop(): void {
     this.queue.stop();
     this.handlers = [];
+  }
+
+  prepare(): Promise<void> {
+    return this.queue.prepare();
   }
 }
 
@@ -90,6 +102,7 @@ export function useVoiceMode({ conversationId }: UseVoiceModeOptions) {
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [spokenReplies, setSpokenRepliesState] = useState(true);
   const [attachments, setAttachments] = useState<PickedAttachment[]>([]);
+  const [eventLog, setEventLog] = useState<VoiceEventLogEntry[]>([]);
 
   const spokenRepliesRef = useRef(true);
   const attachmentsRef = useRef<PickedAttachment[]>([]);
@@ -111,6 +124,12 @@ export function useVoiceMode({ conversationId }: UseVoiceModeOptions) {
   useEffect(() => {
     spokenRepliesRef.current = spokenReplies;
   }, [spokenReplies]);
+
+  useEffect(() => {
+    void tts.prepare().catch((error: unknown) => {
+      setVoiceError(error instanceof Error ? error.message : 'Speech output is unavailable.');
+    });
+  }, [tts]);
 
   useEffect(() => {
     attachmentsRef.current = attachments;
@@ -205,11 +224,20 @@ export function useVoiceMode({ conversationId }: UseVoiceModeOptions) {
       makeEvent: {
         speechFinal: (text, at) => ({ type: 'speechFinal', text, at }),
         ttsDone: (at) => ({ type: 'ttsDone', at }),
-        error: (message, at) => ({ type: 'error', message, at }),
+        error: (message, at, code) => ({ type: 'error', message, at, code }),
       },
       language: 'en-US',
       preferOnDevice: true,
       onSession: setSession,
+      onEvent: (event) =>
+        setEventLog((current) => [
+          ...current.slice(-39),
+          {
+            type: event.type,
+            at: Date.now(),
+            code: 'code' in event && typeof event.code === 'string' ? event.code : undefined,
+          },
+        ]),
       onInterim: setInterim,
       onLevel: setLevel,
       onError: setVoiceError,
@@ -305,6 +333,25 @@ export function useVoiceMode({ conversationId }: UseVoiceModeOptions) {
   }, [pendingApprovalId]);
 
   useEffect(() => {
+    if (session.status !== 'thinking' || turn.state.streamedText.length > 0) {
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      if (driverRef.current?.getSession().status === 'thinking') {
+        driverRef.current.dispatch({
+          type: 'error',
+          message: 'Orbit did not reply. Check the model connection.',
+          code: 'no-reply',
+          at: Date.now(),
+        });
+      }
+    }, NO_REPLY_TIMEOUT_MS);
+
+    return () => clearTimeout(timer);
+  }, [session.status, turn.state.streamedText]);
+
+  useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {
       driverRef.current?.dispatch(
         state === 'active'
@@ -343,6 +390,7 @@ export function useVoiceMode({ conversationId }: UseVoiceModeOptions) {
     activeId,
     attachments,
     close,
+    eventLog,
     interim,
     isSending: turn.isActive,
     level,

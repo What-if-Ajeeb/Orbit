@@ -78,6 +78,7 @@
         }
       ],
       "./config-plugins/withLocalhostCleartext.js",
+      "./config-plugins/withSpeechRecognitionQueries.js",
       "expo-asset",
       [
         "expo-build-properties",

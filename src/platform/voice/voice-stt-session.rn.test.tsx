@@ -8,6 +8,7 @@ const mockStop = jest.fn();
 const mockAbort = jest.fn();
 const mockRequestPermissions = jest.fn(async () => ({ granted: true }));
 const mockSupportsOnDevice = jest.fn(() => true);
+const mockIsAvailable = jest.fn(() => true);
 const mockGetLocales = jest.fn(async () => ({
   locales: ['en-US'],
   installedLocales: ['en-US'],
@@ -26,6 +27,7 @@ jest.mock('expo-speech-recognition', () => ({
     abort: (...args: unknown[]) => mockAbort(...args),
     requestPermissionsAsync: (...args: unknown[]) => mockRequestPermissions(...args),
     supportsOnDeviceRecognition: (...args: unknown[]) => mockSupportsOnDevice(...args),
+    isRecognitionAvailable: (...args: unknown[]) => mockIsAvailable(...args),
     getSupportedLocales: (...args: unknown[]) => mockGetLocales(...args),
   },
 }));
@@ -46,6 +48,7 @@ describe('VoiceSttSession', () => {
     mockListeners.clear();
     mockRequestPermissions.mockResolvedValue({ granted: true });
     mockSupportsOnDevice.mockReturnValue(true);
+    mockIsAvailable.mockReturnValue(true);
     mockGetLocales.mockResolvedValue({ locales: ['en-US'], installedLocales: ['en-US'] });
   });
 
@@ -67,8 +70,8 @@ describe('VoiceSttSession', () => {
     );
   });
 
-  it('falls back to network recognition when the locale is not installed', async () => {
-    mockGetLocales.mockResolvedValue({ locales: ['en-US'], installedLocales: ['fr-FR'] });
+  it('falls back to network recognition when the language pack is not installed', async () => {
+    mockGetLocales.mockResolvedValue({ locales: ['en-US'], installedLocales: [] });
     const session = new VoiceSttSession();
 
     await session.start({ language: 'en-US', preferOnDevice: true, onFinal: jest.fn() });
@@ -76,6 +79,18 @@ describe('VoiceSttSession', () => {
     expect(mockStart).toHaveBeenCalledWith(
       expect.objectContaining({ requiresOnDeviceRecognition: false })
     );
+  });
+
+  it('reports a missing recognizer before starting', async () => {
+    mockIsAvailable.mockReturnValue(false);
+    const onError = jest.fn();
+    const session = new VoiceSttSession();
+
+    await expect(
+      session.start({ language: 'en-US', preferOnDevice: false, onFinal: jest.fn(), onError })
+    ).resolves.toBe(false);
+    expect(onError).toHaveBeenCalledWith(expect.stringContaining('not available'), 'service-not-allowed');
+    expect(mockStart).not.toHaveBeenCalled();
   });
 
   it('emits interim and final transcripts, and stops on speech end', async () => {
@@ -144,5 +159,19 @@ describe('VoiceSttSession', () => {
     ).resolves.toBe(false);
     expect(onError).toHaveBeenCalledWith(expect.stringContaining('permission'), 'not-allowed');
     expect(mockStart).not.toHaveBeenCalled();
+  });
+
+  it('reports blocked permission with a settings action code', async () => {
+    mockRequestPermissions.mockResolvedValue({
+      granted: false,
+      denied: true,
+      canAskAgain: false,
+    });
+    const onError = jest.fn();
+    const session = new VoiceSttSession();
+
+    await session.start({ language: 'en-US', preferOnDevice: false, onFinal: jest.fn(), onError });
+
+    expect(onError).toHaveBeenCalledWith(expect.stringContaining('Open settings'), 'permission-blocked');
   });
 });
