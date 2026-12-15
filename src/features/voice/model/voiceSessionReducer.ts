@@ -27,6 +27,16 @@ export type VoiceSessionEvent =
   | { type: 'approvalNeeded'; at?: number }
   | { type: 'tick'; now: number };
 
+/** AppState `inactive` (call UI, shade) must not pause a voice session. */
+export function voiceAppStateEvent(
+  state: string,
+  at: number
+): VoiceSessionEvent | null {
+  if (state === 'background') return { type: 'backgrounded', at };
+  if (state === 'active') return { type: 'foregrounded', at };
+  return null;
+}
+
 export type VoiceSession = {
   status: VoiceSessionStatus;
   noSpeechCount: number;

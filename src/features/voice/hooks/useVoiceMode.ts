@@ -13,6 +13,7 @@ import { useChatTurn, useConversationState } from '@/features/chat';
 import { StreamingSpeechSplitter } from '@/features/voice/model/speechText';
 import {
   initialVoiceSession,
+  voiceAppStateEvent,
   voiceSessionReducer,
   type VoiceSession,
   type VoiceSessionEvent,
@@ -207,6 +208,7 @@ export function useVoiceMode({ conversationId }: UseVoiceModeOptions) {
             onInterim: options.onInterim,
             onLevel: options.onLevel,
             onError: options.onError,
+            onEnd: options.onEnd,
             onFinal: (text) => {
               setInterim('');
               options.onFinal(text);
@@ -353,15 +355,34 @@ export function useVoiceMode({ conversationId }: UseVoiceModeOptions) {
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {
-      driverRef.current?.dispatch(
-        state === 'active'
-          ? { type: 'foregrounded', at: Date.now() }
-          : { type: 'backgrounded', at: Date.now() }
-      );
+      const event = voiceAppStateEvent(state, Date.now());
+      if (event) driverRef.current?.dispatch(event);
     });
 
     return () => subscription.remove();
   }, []);
+
+  useEffect(() => {
+    if (session.status !== 'paused' && session.status !== 'error') {
+      return;
+    }
+
+    let active = true;
+    void stt.reconcilePaused().then((nativeState) => {
+      if (!active || !nativeState) {
+        return;
+      }
+
+      setEventLog((current) => [
+        ...current.slice(-39),
+        { type: 'native-active-while-paused', at: Date.now(), code: nativeState },
+      ]);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [session.status, stt]);
 
   function tapMic() {
     setVoiceError(null);

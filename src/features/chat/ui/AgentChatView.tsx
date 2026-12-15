@@ -2020,7 +2020,7 @@ mainChannelIndex:
               setAttachments((current) => current.filter((item) => item.id !== id))
             }
             showAddMenu={showAddMenu} onAdd={openAddSheet}
-            onOpenVoiceMode={() => router.push({ pathname: '/voice', params: activeId !== null ? { c: String(activeId) } : {} })} voice={voice}
+            onOpenVoiceMode={() => { voice.cancel(true); router.push({ pathname: '/voice', params: activeId !== null ? { c: String(activeId) } : {} }); }} voice={voice}
             compact={isLandscape}
             onBuddyCommandHint={(command) => setInput(command)}
             mentionOptions={mentionCandidates}

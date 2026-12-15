@@ -12,6 +12,7 @@ export type VoiceListenHandlers = {
   onFinal: (text: string) => void;
   onLevel?: (level: number) => void;
   onError?: (message: string, code?: string) => void;
+  onEnd?: (unexpected: boolean) => void;
 };
 
 export type VoiceSpeakHandlers = {
@@ -155,6 +156,17 @@ export class VoiceSessionDriver<
       onLevel: this.options.onLevel,
       onError: (message, code) =>
         this.dispatch(this.options.makeEvent.error(message, this.now(), code)),
+      onEnd: (unexpected) => {
+        if (unexpected) {
+          this.dispatch(
+            this.options.makeEvent.error(
+              'Listening ended. Tap to try again.',
+              this.now(),
+              'no-speech'
+            )
+          );
+        }
+      },
     });
   }
 

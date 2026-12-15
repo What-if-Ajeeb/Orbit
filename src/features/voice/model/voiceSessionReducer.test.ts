@@ -4,6 +4,7 @@ import {
   VOICE_BACKGROUND_TIMEOUT_MS,
   VOICE_IDLE_TIMEOUT_MS,
   initialVoiceSession,
+  voiceAppStateEvent,
   voiceSessionReducer,
   type VoiceSession,
   type VoiceSessionEvent,
@@ -119,6 +120,14 @@ describe('voiceSessionReducer conversation loop', () => {
     expect(voiceSessionReducer(session('speaking'), { type: 'tapMic', at: NOW }).status).toBe(
       'listening'
     );
+  });
+});
+
+describe('voiceAppStateEvent', () => {
+  it('ignores inactive and maps background/active', () => {
+    expect(voiceAppStateEvent('inactive', NOW)).toBeNull();
+    expect(voiceAppStateEvent('background', NOW)).toEqual({ type: 'backgrounded', at: NOW });
+    expect(voiceAppStateEvent('active', NOW)).toEqual({ type: 'foregrounded', at: NOW });
   });
 });
 

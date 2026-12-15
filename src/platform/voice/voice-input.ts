@@ -5,6 +5,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { friendlyVoiceError } from './voice-errors';
+import { acquire, owns, release } from './speechOwner';
 
 const MAX_TRANSCRIPT_CHARS = 1500;
 
@@ -15,7 +16,8 @@ export type VoiceInput = {
   error: string | null;
   start: (currentText: string) => Promise<void>;
   stop: () => void;
-  cancel: () => void;
+  /** `restore` puts back the draft text from before dictation started. */
+  cancel: (restore?: boolean) => void;
 };
 
 /**
@@ -37,6 +39,7 @@ export function useVoiceInput(onTranscript: (text: string) => void): VoiceInput 
   const [error, setError] = useState<string | null>(null);
 
   const baseRef = useRef('');
+  const ownerRef = useRef<number | null>(null);
   const emitRef = useRef(onTranscript);
 
   useEffect(() => {
@@ -50,14 +53,27 @@ export function useVoiceInput(onTranscript: (text: string) => void): VoiceInput 
       } catch {
         // Recognition may already be stopped; abort is best-effort on unmount.
       }
+
+      if (ownerRef.current !== null) {
+        release('dictation', ownerRef.current);
+        ownerRef.current = null;
+      }
     };
   }, []);
 
   useSpeechRecognitionEvent('start', () => {
+    if (ownerRef.current === null || !owns('dictation', ownerRef.current)) {
+      return;
+    }
+
     setListening(true);
   });
 
   useSpeechRecognitionEvent('result', (event) => {
+    if (ownerRef.current === null || !owns('dictation', ownerRef.current)) {
+      return;
+    }
+
     const spoken = (event.results ?? [])
       .map((result) => result.transcript)
       .join(' ')
@@ -78,6 +94,10 @@ export function useVoiceInput(onTranscript: (text: string) => void): VoiceInput 
   });
 
   useSpeechRecognitionEvent('error', (event) => {
+    if (ownerRef.current === null || !owns('dictation', ownerRef.current)) {
+      return;
+    }
+
     setListening(false);
 
     // An abort is our own cancellation (send pressed, unmount, cancel button),
@@ -87,10 +107,18 @@ export function useVoiceInput(onTranscript: (text: string) => void): VoiceInput 
     }
 
     setError(friendlyVoiceError(event.error, event.message));
+    release('dictation', ownerRef.current);
+    ownerRef.current = null;
   });
 
   useSpeechRecognitionEvent('end', () => {
+    if (ownerRef.current === null || !owns('dictation', ownerRef.current)) {
+      return;
+    }
+
     setListening(false);
+    release('dictation', ownerRef.current);
+    ownerRef.current = null;
   });
 
   const start = useCallback(async (currentText: string) => {
@@ -105,6 +133,7 @@ export function useVoiceInput(onTranscript: (text: string) => void): VoiceInput 
       }
 
       baseRef.current = currentText.trim().slice(0, MAX_TRANSCRIPT_CHARS);
+      ownerRef.current = acquire('dictation');
       ExpoSpeechRecognitionModule.start({
         lang: 'en-US',
         interimResults: true,
@@ -125,13 +154,23 @@ export function useVoiceInput(onTranscript: (text: string) => void): VoiceInput 
     }
   }, []);
 
-  const cancel = useCallback(() => {
+  const cancel = useCallback((restore = false) => {
     try {
       ExpoSpeechRecognitionModule.abort();
     } catch {
       // Already stopped.
     }
+
     setListening(false);
+
+    if (ownerRef.current !== null) {
+      if (restore) {
+        emitRef.current(baseRef.current);
+      }
+
+      release('dictation', ownerRef.current);
+      ownerRef.current = null;
+    }
   }, []);
 
   return { available, listening, error, start, stop, cancel };
