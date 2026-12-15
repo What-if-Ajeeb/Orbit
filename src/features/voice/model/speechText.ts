@@ -148,6 +148,148 @@ export function splitSentences(text: string, flush = true): string[] {
 }
 
 /**
+ * Stateful splitter for streamed Markdown. It never releases half a fence,
+ * table row or inline-code run, and redacts every finished sentence.
+ */
+export class StreamingSpeechSplitter {
+  private raw = '';
+  private sentence = '';
+  private inline = '';
+  private inlineTicks = 0;
+  private fence: string | null = null;
+  private skipped = false;
+  private noteSpoken = false;
+
+  push(chunk: string): string[] {
+    this.raw += chunk;
+    const out: string[] = [];
+    let newline = this.raw.indexOf('\n');
+
+    while (newline >= 0) {
+      const line = this.raw.slice(0, newline + 1);
+      this.raw = this.raw.slice(newline + 1);
+      this.consumeLine(line);
+      out.push(...this.drain());
+      newline = this.raw.indexOf('\n');
+    }
+
+    return out;
+  }
+
+  flush(): string[] {
+    const out: string[] = [];
+
+    if (this.raw) {
+      const line = this.raw;
+      this.raw = '';
+      this.consumeLine(line);
+    }
+
+    if (this.inlineTicks > 0) {
+      this.inline = '';
+      this.inlineTicks = 0;
+      this.skipped = true;
+    }
+
+    out.push(...this.drain(true));
+
+    if (this.skipped && !this.noteSpoken) {
+      this.noteSpoken = true;
+      out.push('I put the details on screen.');
+    }
+
+    this.reset();
+    return out;
+  }
+
+  reset(): void {
+    this.raw = '';
+    this.sentence = '';
+    this.inline = '';
+    this.inlineTicks = 0;
+    this.fence = null;
+    this.skipped = false;
+    this.noteSpoken = false;
+  }
+
+  private consumeLine(line: string): void {
+    const trimmed = line.trimStart();
+
+    if (this.fence) {
+      if (trimmed.startsWith(this.fence)) {
+        this.fence = null;
+      }
+      this.skipped = true;
+      return;
+    }
+
+    const fence = /^(```|~~~)/.exec(trimmed);
+
+    if (fence) {
+      this.fence = fence[1];
+      this.skipped = true;
+      return;
+    }
+
+    if (trimmed.startsWith('|')) {
+      this.skipped = true;
+      return;
+    }
+
+    this.consumeText(line.replace(/\n$/, ' '));
+  }
+
+  private consumeText(text: string): void {
+    for (let index = 0; index < text.length; index += 1) {
+      const char = text[index];
+
+      if (char !== '`') {
+        if (this.inlineTicks > 0) {
+          this.inline += char;
+        } else {
+          this.sentence += char;
+        }
+        continue;
+      }
+
+      let run = 1;
+      while (text[index + run] === '`') {
+        run += 1;
+      }
+      index += run - 1;
+
+      if (this.inlineTicks === 0) {
+        this.inlineTicks = run;
+        this.inline = '';
+      } else if (run === this.inlineTicks) {
+        this.sentence += this.inline;
+        this.inline = '';
+        this.inlineTicks = 0;
+      } else {
+        this.inline += '`'.repeat(run);
+      }
+    }
+  }
+
+  private drain(flush = false): string[] {
+    const { sentences, rest } = takeSentences(this.sentence);
+    this.sentence = rest;
+    const out = sentences.map((sentence) => this.clean(sentence)).filter(Boolean);
+
+    if (flush && this.sentence.trim()) {
+      out.push(this.clean(this.sentence));
+      this.sentence = '';
+    }
+
+    return out;
+  }
+
+  private clean(sentence: string): string {
+    return redactSecrets(speakableText(stripMarkdown(sentence))).trim();
+  }
+}
+
+/**
  * Turns one assistant reply into the spoken plan. Code, tables, URLs and long
  * lists stay on screen; one short note says so.
  */

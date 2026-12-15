@@ -65,6 +65,11 @@ jest.mock('@/shared/hooks/useReducedMotion', () => ({
 
 jest.mock('@/platform/haptics/haptics', () => ({ haptic: jest.fn() }));
 
+jest.mock('expo-secure-store', () => ({
+  getItemAsync: jest.fn(async () => '1'),
+  setItemAsync: jest.fn(async () => undefined),
+}));
+
 function makeVoice(overrides: Partial<VoiceInput> = {}): VoiceInput {
   return {
     available: true,
@@ -116,6 +121,34 @@ describe('Composer action button', () => {
     fireEvent.press(view.getByLabelText('Voice input'));
 
     expect(voice.start).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens voice mode on tap and dictates on long press', async () => {
+    const onOpenVoiceMode = jest.fn();
+    const voice = makeVoice();
+    const view = await renderComposer({ voice, onOpenVoiceMode });
+
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Voice input'));
+    });
+    expect(onOpenVoiceMode).toHaveBeenCalledTimes(1);
+    expect(voice.start).not.toHaveBeenCalled();
+
+    await act(async () => {
+      fireEvent(view.getByLabelText('Voice input'), 'longPress');
+    });
+    expect(voice.start).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      fireEvent(view.getByLabelText('Voice input'), 'pressOut');
+    });
+    expect(voice.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides the voice entry when speech recognition is unavailable', async () => {
+    const view = await renderComposer({ voice: makeVoice({ available: false }) });
+
+    expect(view.queryByLabelText('Voice input')).toBeNull();
   });
 
   it('shows send when there is text and sends', async () => {

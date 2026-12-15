@@ -4,6 +4,7 @@ import {
   planSpeech,
   speakableText,
   splitSentences,
+  StreamingSpeechSplitter,
   stripMarkdown,
   takeSentences,
 } from './speechText';
@@ -93,6 +94,94 @@ describe('takeSentences', () => {
         expect(found).toBeGreaterThanOrEqual(cursor);
         cursor = found + sentence.length;
       }
+    }
+  });
+});
+
+describe('StreamingSpeechSplitter', () => {
+  function stream(chunks: string[]): string[] {
+    const splitter = new StreamingSpeechSplitter();
+    const out = chunks.flatMap((chunk) => splitter.push(chunk));
+    return [...out, ...splitter.flush()];
+  }
+
+  it('never speaks half a code fence', () => {
+    const out = stream([
+      'Before.\n``',
+      '`\nconst secret = 1;\n``',
+      '`\nAfter.',
+    ]).join(' ');
+
+    expect(out).toContain('Before.');
+    expect(out).toContain('After.');
+    expect(out).not.toContain('secret');
+    expect(out).toContain('I put the details on screen.');
+  });
+
+  it('drops a table row split across chunks', () => {
+    const out = stream(['Intro.\n| A |', ' B |\nOutro.']).join(' ');
+
+    expect(out).toContain('Intro.');
+    expect(out).toContain('Outro.');
+    expect(out).not.toContain('A');
+    expect(out).toContain('I put the details on screen.');
+  });
+
+  it('redacts a secret split across chunks', () => {
+    const out = stream(['Key sk-abc', 'defghijklmnop done.']).join(' ');
+
+    expect(out).not.toContain('sk-abcdefghijklmnop');
+    expect(out).toContain('[key redacted]');
+  });
+
+  it('drops an unclosed fence and says the details are on screen', () => {
+    const out = stream(['Before.\n```\nsecret code']).join(' ');
+
+    expect(out).toContain('Before.');
+    expect(out).not.toContain('secret code');
+    expect(out).toContain('I put the details on screen.');
+  });
+
+  it('drops an unclosed inline-code run', () => {
+    const out = stream(['Before `half an inline code']).join(' ');
+
+    expect(out).toContain('Before');
+    expect(out).not.toContain('half an inline code');
+    expect(out).toContain('I put the details on screen.');
+  });
+
+  it('keeps every plain sentence once across random chunk sizes', () => {
+    const fragments = [
+      'Hello world. ',
+      'Dr. Smith stayed. ',
+      'Cost 3.5 dollars. ',
+      'Meet at 5:48. ',
+      'Really? ',
+      'Yes! ',
+      'A partial thought without an end',
+    ];
+    let seed = 7;
+
+    function next(): number {
+      seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
+      return seed / 2_147_483_648;
+    }
+
+    for (let run = 0; run < 80; run += 1) {
+      const text = Array.from(
+        { length: 4 },
+        () => fragments[Math.floor(next() * fragments.length)]
+      ).join('');
+      const expected = splitSentences(speakableText(stripMarkdown(text)));
+      const chunks: string[] = [];
+
+      for (let index = 0; index < text.length; ) {
+        const size = 1 + Math.floor(next() * 7);
+        chunks.push(text.slice(index, index + size));
+        index += size;
+      }
+
+      expect(stream(chunks)).toEqual(expected);
     }
   });
 });

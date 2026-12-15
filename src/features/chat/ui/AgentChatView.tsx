@@ -2019,9 +2019,8 @@ mainChannelIndex:
             onRemoveAttachment={(id) =>
               setAttachments((current) => current.filter((item) => item.id !== id))
             }
-            showAddMenu={showAddMenu}
-            onAdd={openAddSheet}
-            voice={voice}
+            showAddMenu={showAddMenu} onAdd={openAddSheet}
+            onOpenVoiceMode={() => router.push({ pathname: '/voice', params: activeId !== null ? { c: String(activeId) } : {} })} voice={voice}
             compact={isLandscape}
             onBuddyCommandHint={(command) => setInput(command)}
             mentionOptions={mentionCandidates}
@@ -2055,6 +2054,7 @@ mainChannelIndex:
           }}
           onOpenConnectors={openConnectors}
           attachmentCount={attachments.length}
+          onDictate={() => { closeAddSheet(); void voice.start(input); }} dictateAvailable={voice.available !== false}
         />
       ) : null}
 
