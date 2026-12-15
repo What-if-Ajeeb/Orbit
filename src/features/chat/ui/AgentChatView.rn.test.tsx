@@ -531,7 +531,7 @@ describe('AgentChatView', () => {
 
     await waitFor(() => expect(view.getByText('Chat with Research Agent')).toBeTruthy());
     expect(view.queryByLabelText('Send message')).toBeNull();
-    expect(view.getByLabelText('Voice input')).toBeTruthy();
+    expect(view.getByLabelText('Voice mode')).toBeTruthy();
   });
 
   it('streams text and persists the assistant reply with the agent id', async () => {
@@ -843,7 +843,7 @@ describe('AgentChatView', () => {
 
     await waitFor(() => expect(mockAgent.runAgent).toHaveBeenCalledTimes(1));
     expect(view.getByLabelText('Add')).toBeTruthy();
-    expect(view.getByLabelText(/^(Voice input|Stop Orbit)$/)).toBeTruthy();
+    expect(view.getByLabelText(/^(Voice mode|Stop Orbit)$/)).toBeTruthy();
   });
 
   it('caps the chat column on tablets while keeping the composer accessible', async () => {

@@ -15,6 +15,7 @@ import type { PickedAttachment } from '@/engine/chat/chat-attachments';
 import { CHAT_DRAFT_MAX_CHARS } from '@/features/chat/hooks/useChatDraft';
 import { haptic } from '@/platform/haptics/haptics';
 import { composerButtonState } from '@/features/chat/ui/composerButtonState';
+import { WaveformIcon } from '@/features/chat/ui/WaveformIcon';
 import { capComposerInputHeight } from '@/features/chat/ui/composerSpacing';
 import {
   activePluginMentionQuery,
@@ -102,49 +103,41 @@ export function Composer({
     end: number;
   } | null>(null);
   const softReturnRef = useRef(false);
-  const dictatingRef = useRef(false);
-  const longPressAtRef = useRef(0);
   const actionPress = usePressScale(0.9);
+  const micPress = usePressScale(0.9);
   const listeningPulse = usePulse(voice.listening, 0.18, 0.55, 900);
   const reducedMotion = useReducedMotion();
   const [buttonMorph] = useState(() => new Animated.Value(1));
   const hasContent = value.trim().length > 0 || attachments.length > 0;
-  const buttonState = composerButtonState({
+  const voiceAvailable = voice.available !== false;
+  const { primary, showMic } = composerButtonState({
     hasText: hasContent,
     listening: voice.listening,
     responding: isSending,
+    voiceAvailable,
   });
-  const voiceAvailable = voice.available !== false;
   const actionDisabled =
-    (buttonState === 'send' && !canSend) || (buttonState === 'voice' && !voiceAvailable);
+    primary === 'hidden' ||
+    (primary === 'send' && !canSend) ||
+    (primary === 'voice' && voice.listening);
   const actionLabel =
-    buttonState === 'voice'
-      ? 'Voice input'
-      : buttonState === 'listening'
-        ? 'Stop voice input'
-        : buttonState === 'send'
-          ? 'Send message'
-          : 'Stop Orbit';
+    primary === 'voice'
+      ? 'Voice mode'
+      : primary === 'send'
+        ? 'Send message'
+        : primary === 'stop'
+          ? 'Stop Orbit'
+          : '';
   const actionIcon: keyof typeof Ionicons.glyphMap =
-    buttonState === 'voice'
-      ? voiceAvailable
-        ? 'pulse-outline'
-        : 'mic-off-outline'
-      : buttonState === 'listening'
-        ? 'stop-circle'
-        : buttonState === 'send'
-          ? 'arrow-up'
-          : 'square';
+    primary === 'send' ? 'arrow-up' : 'square';
   const actionColor =
-    buttonState === 'send'
+    primary === 'send'
       ? canSend
         ? styles.iconOnInverse.color
         : styles.iconFaint.color
-      : buttonState === 'listening'
-        ? colors.accent
-        : buttonState === 'stop'
-          ? colors.text
-          : colors.textMuted;
+      : primary === 'stop'
+        ? colors.text
+        : styles.iconOnInverse.color;
   const nearLimit = value.length >= NEAR_LIMIT_CHARS;
   const showCommandHints = value.trimStart().startsWith('/') && Boolean(onBuddyCommandHint);
   const mentionQuery = activePluginMentionQuery(value, selection.start);
@@ -187,7 +180,7 @@ export function Composer({
       bounciness: 8,
       useNativeDriver: true,
     }).start();
-  }, [buttonMorph, buttonState, reducedMotion]);
+  }, [buttonMorph, primary, reducedMotion]);
 
   function submit() {
     if (canSend) {
@@ -198,39 +191,36 @@ export function Composer({
   }
 
   function pressAction() {
-    if (Date.now() - longPressAtRef.current < 500) {
-      return;
-    }
-
-    if (buttonState === 'voice') {
-      haptic('selection');
-      markVoiceHintSeen();
-
-      if (!voiceAvailable) {
+    if (primary === 'voice') {
+      if (voice.listening) {
         return;
       }
 
-      if (onOpenVoiceMode) {
-        onOpenVoiceMode();
-      } else {
-        void voice.start(value);
-      }
-      return;
-    }
-
-    if (buttonState === 'listening') {
       haptic('selection');
-      voice.stop();
+      markVoiceHintSeen();
+      onOpenVoiceMode?.();
       return;
     }
 
-    if (buttonState === 'send') {
+    if (primary === 'send') {
       submit();
       return;
     }
 
-    haptic('light');
-    onStop();
+    if (primary === 'stop') {
+      haptic('light');
+      onStop();
+    }
+  }
+
+  function pressMic() {
+    haptic('selection');
+
+    if (voice.listening) {
+      voice.stop();
+    } else {
+      void voice.start(value);
+    }
   }
 
   function handleChangeText(next: string) {
@@ -426,6 +416,22 @@ export function Composer({
         </ScrollView>
       ) : null}
 
+      {showVoiceHint ? (
+        <View style={styles.voiceHintRow}>
+          <AppText style={styles.voiceHint} tone="faint" variant="caption">
+            Tap the waveform for Voice mode
+          </AppText>
+          <Pressable
+            accessibilityLabel="Dismiss voice hint"
+            accessibilityRole="button"
+            hitSlop={8}
+            onPress={markVoiceHintSeen}
+          >
+            <Ionicons name="close" size={14} color={colors.textFaint} />
+          </Pressable>
+        </View>
+      ) : null}
+
       <View style={styles.inputRow}>
         {showAddMenu ? (
           <Pressable
@@ -483,93 +489,92 @@ export function Composer({
           }}
         />
 
-        {buttonState === 'voice' && !voiceAvailable ? null : (
-        <Animated.View style={actionPress.animatedStyle}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={actionLabel}
-            accessibilityState={{ disabled: actionDisabled }}
-            delayLongPress={350}
-            disabled={actionDisabled}
-            onLongPress={() => {
-              if (buttonState !== 'voice' || !voiceAvailable) {
-                return;
-              }
-
-              longPressAtRef.current = Date.now();
-              dictatingRef.current = true;
-              haptic('selection');
-              markVoiceHintSeen();
-              void voice.start(value);
-            }}
-            onPress={pressAction}
-            onPressIn={actionPress.onPressIn}
-            onPressOut={() => {
-              actionPress.onPressOut();
-
-              if (dictatingRef.current) {
-                dictatingRef.current = false;
-                voice.stop();
-              }
-            }}
-            style={[
-              styles.iconButton,
-              buttonState === 'send'
-                ? canSend
-                  ? styles.sendEnabled
-                  : styles.sendDisabled
-                : buttonState === 'listening'
-                  ? styles.listeningButton
-                  : buttonState === 'stop'
-                    ? styles.stopButton
-                    : styles.voiceButton,
-              actionDisabled && styles.disabled,
-            ]}
-          >
-            {buttonState === 'listening' ? (
-              <Animated.View
-                pointerEvents="none"
-                style={[
-                  styles.listeningHalo,
-                  {
-                    opacity: listeningPulse,
-                    transform: [
-                      {
-                        scale: listeningPulse.interpolate({
-                          inputRange: [0.18, 0.55],
-                          outputRange: [1, 1.35],
-                        }),
-                      },
-                    ],
-                  },
-                ]}
-              />
-            ) : null}
-            <Animated.View
-              style={{
-                opacity: buttonMorph.interpolate({
-                  inputRange: [0.82, 1],
-                  outputRange: [0.7, 1],
-                }),
-                transform: [{ scale: buttonMorph }],
-              }}
+        {showMic ? (
+          <Animated.View style={micPress.animatedStyle}>
+            <Pressable
+              accessibilityLabel="Dictate"
+              accessibilityRole="button"
+              accessibilityState={{ selected: voice.listening }}
+              onPress={pressMic}
+              onPressIn={micPress.onPressIn}
+              onPressOut={micPress.onPressOut}
+              style={[styles.iconButton, voice.listening && styles.listeningButton]}
+              testID="composer-mic"
             >
+              {voice.listening ? (
+                <Animated.View
+                  pointerEvents="none"
+                  style={[
+                    styles.listeningHalo,
+                    {
+                      opacity: listeningPulse,
+                      transform: [
+                        {
+                          scale: listeningPulse.interpolate({
+                            inputRange: [0.18, 0.55],
+                            outputRange: [1, 1.35],
+                          }),
+                        },
+                      ],
+                    },
+                  ]}
+                />
+              ) : null}
               <Ionicons
-                name={actionIcon}
-                size={buttonState === 'stop' ? 14 : 20}
-                color={actionColor}
+                name={voice.listening ? 'stop' : 'mic-outline'}
+                size={20}
+                color={voice.listening ? colors.accent : colors.textMuted}
               />
-            </Animated.View>
-          </Pressable>
-        </Animated.View>
-        )}
-      </View>
+            </Pressable>
+          </Animated.View>
+        ) : null}
 
-      {showVoiceHint ? (
-        <AppText style={styles.voiceHint} tone="faint" variant="caption">
-          Tap for voice mode · hold to dictate
-        </AppText>
-      ) : null}
+        {primary !== 'hidden' ? (
+          <Animated.View style={actionPress.animatedStyle}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={actionLabel}
+              accessibilityState={{ disabled: actionDisabled }}
+              disabled={actionDisabled}
+              onPress={pressAction}
+              onPressIn={actionPress.onPressIn}
+              onPressOut={actionPress.onPressOut}
+              style={[
+                styles.iconButton,
+                primary === 'send'
+                  ? canSend
+                    ? styles.sendEnabled
+                    : styles.sendDisabled
+                  : primary === 'stop'
+                    ? styles.stopButton
+                    : styles.voiceModeButton,
+                actionDisabled && styles.disabled,
+              ]}
+              testID="composer-primary"
+            >
+              <Animated.View
+                style={{
+                  opacity: buttonMorph.interpolate({
+                    inputRange: [0.82, 1],
+                    outputRange: [0.7, 1],
+                  }),
+                  transform: [{ scale: buttonMorph }],
+                }}
+              >
+                {primary === 'voice' ? (
+                  <WaveformIcon color={actionColor} />
+                ) : (
+                  <Ionicons
+                    name={actionIcon}
+                    size={primary === 'stop' ? 14 : 20}
+                    color={actionColor}
+                  />
+                )}
+              </Animated.View>
+            </Pressable>
+          </Animated.View>
+        ) : null}
+      </View>
 
       {nearLimit ? (
         <AppText
@@ -738,9 +743,16 @@ const makeStyles = ({ colors }: AppTheme) =>
       paddingHorizontal: spacing.xs,
       paddingVertical: INPUT_VERTICAL_PADDING,
     },
-    voiceHint: {
+    voiceHintRow: {
+      alignItems: 'center',
+      flexDirection: 'row',
+      gap: spacing.xs,
+      justifyContent: 'space-between',
       paddingHorizontal: spacing.xs,
-      paddingTop: 2,
+      paddingBottom: 2,
+    },
+    voiceHint: {
+      flexShrink: 1,
     },
     counter: {
       color: colors.textMuted,
@@ -775,8 +787,8 @@ const makeStyles = ({ colors }: AppTheme) =>
     stopButton: {
       backgroundColor: colors.surfaceAlt,
     },
-    voiceButton: {
-      backgroundColor: colors.surfaceAlt,
+    voiceModeButton: {
+      backgroundColor: colors.inverse,
     },
     sendEnabled: {
       backgroundColor: colors.accent,

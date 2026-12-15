@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 import React from 'react';
 import { act, fireEvent, render } from '@testing-library/react-native';
+import * as SecureStore from 'expo-secure-store';
 import { StyleSheet } from 'react-native';
 
 import { Composer } from '@/features/chat/ui/Composer';
@@ -114,41 +115,51 @@ describe('Composer action button', () => {
     expect(onAdd).toHaveBeenCalledTimes(1);
   });
 
-  it('shows voice when empty and starts listening', async () => {
+  it('shows the mic and voice mode when empty', async () => {
     const voice = makeVoice();
     const view = await renderComposer({ voice });
 
-    fireEvent.press(view.getByLabelText('Voice input'));
+    expect(view.getByLabelText('Dictate')).toBeTruthy();
+    expect(view.getByLabelText('Voice mode')).toBeTruthy();
+    expect(view.getByTestId('waveform-icon')).toBeTruthy();
+    expect(view.getAllByTestId('waveform-bar')).toHaveLength(5);
 
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Dictate'));
+    });
     expect(voice.start).toHaveBeenCalledTimes(1);
   });
 
-  it('opens voice mode on tap and dictates on long press', async () => {
+  it('opens voice mode from the waveform button', async () => {
     const onOpenVoiceMode = jest.fn();
-    const voice = makeVoice();
-    const view = await renderComposer({ voice, onOpenVoiceMode });
+    const view = await renderComposer({ onOpenVoiceMode });
 
     await act(async () => {
-      fireEvent.press(view.getByLabelText('Voice input'));
+      fireEvent.press(view.getByLabelText('Voice mode'));
     });
+
     expect(onOpenVoiceMode).toHaveBeenCalledTimes(1);
-    expect(voice.start).not.toHaveBeenCalled();
-
-    await act(async () => {
-      fireEvent(view.getByLabelText('Voice input'), 'longPress');
-    });
-    expect(voice.start).toHaveBeenCalledTimes(1);
-
-    await act(async () => {
-      fireEvent(view.getByLabelText('Voice input'), 'pressOut');
-    });
-    expect(voice.stop).toHaveBeenCalledTimes(1);
   });
 
-  it('hides the voice entry when speech recognition is unavailable', async () => {
+  it('hides both voice controls when speech recognition is unavailable', async () => {
     const view = await renderComposer({ voice: makeVoice({ available: false }) });
 
-    expect(view.queryByLabelText('Voice input')).toBeNull();
+    expect(view.queryByLabelText('Dictate')).toBeNull();
+    expect(view.queryByLabelText('Voice mode')).toBeNull();
+  });
+
+  it('shows the voice hint once and dismisses it', async () => {
+    (SecureStore.getItemAsync as jest.Mock).mockResolvedValueOnce(null);
+    const view = await renderComposer();
+
+    expect(await view.findByText('Tap the waveform for Voice mode')).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Dismiss voice hint'));
+    });
+
+    expect(view.queryByText('Tap the waveform for Voice mode')).toBeNull();
+    expect(SecureStore.setItemAsync).toHaveBeenCalledWith('orbit.voiceHintSeen.v1', '1');
   });
 
   it('shows send when there is text and sends', async () => {
@@ -160,11 +171,16 @@ describe('Composer action button', () => {
     expect(onSend).toHaveBeenCalledTimes(1);
   });
 
-  it('shows stop-listening while listening and stops voice', async () => {
+  it('shows the mic stop state while dictating and keeps voice mode disabled', async () => {
     const voice = makeVoice({ listening: true });
     const view = await renderComposer({ voice });
 
-    fireEvent.press(view.getByLabelText('Stop voice input'));
+    expect(view.getByLabelText('Dictate').props.accessibilityState).toMatchObject({
+      selected: true,
+    });
+    expect(view.getByLabelText('Voice mode')).toBeDisabled();
+
+    fireEvent.press(view.getByLabelText('Dictate'));
 
     expect(voice.stop).toHaveBeenCalledTimes(1);
   });

@@ -2,35 +2,40 @@ import { describe, expect, it } from 'vitest';
 
 import { composerButtonState, type ComposerButtonState } from './composerButtonState';
 
-type Case = [boolean, boolean, boolean, ComposerButtonState];
+type Case = [boolean, boolean, boolean, boolean, ComposerButtonState];
 
-// hasText, listening, responding -> expected state
+// hasText, listening, responding, voiceAvailable -> expected state
 const CASES: Case[] = [
-  [false, false, false, 'voice'],
-  [true, false, false, 'send'],
-  [false, true, false, 'listening'],
-  [false, false, true, 'stop'],
-  [true, true, false, 'listening'],
-  [true, false, true, 'stop'],
-  [false, true, true, 'stop'],
-  [true, true, true, 'stop'],
+  [false, false, false, true, { primary: 'voice', showMic: true }],
+  [true, false, false, true, { primary: 'send', showMic: false }],
+  [false, true, false, true, { primary: 'voice', showMic: true }],
+  [false, false, true, true, { primary: 'stop', showMic: false }],
+  [true, true, false, true, { primary: 'voice', showMic: true }],
+  [true, false, true, true, { primary: 'stop', showMic: false }],
+  [false, true, true, true, { primary: 'stop', showMic: false }],
+  [true, true, true, true, { primary: 'stop', showMic: false }],
+  [false, false, false, false, { primary: 'hidden', showMic: false }],
+  [true, false, false, false, { primary: 'send', showMic: false }],
 ];
 
 describe('composerButtonState', () => {
   it.each(CASES)(
-    'hasText=%s listening=%s responding=%s -> %s',
-    (hasText, listening, responding, expected) => {
-      expect(composerButtonState({ hasText, listening, responding })).toBe(expected);
+    'hasText=%s listening=%s responding=%s voiceAvailable=%s',
+    (hasText, listening, responding, voiceAvailable, expected) => {
+      expect(
+        composerButtonState({ hasText, listening, responding, voiceAvailable })
+      ).toEqual(expected);
     }
   );
 
-  it('lets responding win over send', () => {
-    expect(composerButtonState({ hasText: true, listening: false, responding: true })).toBe('stop');
-  });
-
-  it('shows stop-listening while listening', () => {
-    expect(composerButtonState({ hasText: false, listening: true, responding: false })).toBe(
-      'listening'
-    );
+  it('lets responding win over every other state', () => {
+    expect(
+      composerButtonState({
+        hasText: true,
+        listening: true,
+        responding: true,
+        voiceAvailable: false,
+      })
+    ).toEqual({ primary: 'stop', showMic: false });
   });
 });
