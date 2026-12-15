@@ -1,6 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
@@ -17,7 +18,7 @@ export function BuddyDetailHeader({ title }: { title: string }) {
       <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()} hitSlop={12} style={styles.backBtn}>
         <Ionicons name="arrow-back" size={22} color={colors.text} />
       </Pressable>
-      <Text accessibilityRole="header" style={styles.title}>{title}</Text>
+      <AppText accessibilityRole="header" style={styles.title}>{title}</AppText>
       <View style={{ width: 40 }} />
     </View>
   );

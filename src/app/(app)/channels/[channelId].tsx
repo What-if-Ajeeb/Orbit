@@ -1,7 +1,8 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, AppState, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AgentChatView , ChatChannelsBar , ensureWelcomeMessage } from '@/features/chat';
@@ -185,7 +186,7 @@ export default function ChannelScreen() {
       {state.status === 'loading' ? (
         <View style={styles.centered}>
           <ActivityIndicator color={colors.accent} />
-          <Text style={styles.loadingText}>Opening channel…</Text>
+          <AppText style={styles.loadingText}>Opening channel…</AppText>
         </View>
       ) : state.status === 'missing' ? (
         <EmptyState

@@ -1,7 +1,9 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Bell, Clock3, Link2, Moon, PauseCircle, PlayCircle, ScanEye, ShieldCheck } from 'lucide-react-native';
 import { useCallback, useMemo, useState } from 'react';
-import { Platform, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Platform, StyleSheet, Switch, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
+import { AppTextInput } from '@/shared/ui/AppTextInput';
 
 import { useSession } from '@/platform/auth/context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
@@ -275,8 +277,8 @@ export default function MonitoringSettingsScreen() {
           }}
         />
         <View style={styles.fieldRow}>
-          <Text style={styles.fieldLabel}>Morning brief time (HH:mm)</Text>
-          <TextInput
+          <AppText style={styles.fieldLabel}>Morning brief time (HH:mm)</AppText>
+          <AppTextInput
             value={briefTime}
             onChangeText={setBriefTime}
             onBlur={saveTimes}
@@ -320,12 +322,12 @@ export default function MonitoringSettingsScreen() {
         />
         <View style={styles.timeRow}>
           <View style={styles.timeField}>
-            <Text style={styles.fieldLabel}>Start</Text>
-            <TextInput value={quietStart} onChangeText={setQuietStart} onBlur={saveTimes} style={styles.input} placeholder="22:00" placeholderTextColor={colors.textFaint} accessibilityLabel="Quiet hours start" />
+            <AppText style={styles.fieldLabel}>Start</AppText>
+            <AppTextInput value={quietStart} onChangeText={setQuietStart} onBlur={saveTimes} style={styles.input} placeholder="22:00" placeholderTextColor={colors.textFaint} accessibilityLabel="Quiet hours start" />
           </View>
           <View style={styles.timeField}>
-            <Text style={styles.fieldLabel}>End</Text>
-            <TextInput value={quietEnd} onChangeText={setQuietEnd} onBlur={saveTimes} style={styles.input} placeholder="07:00" placeholderTextColor={colors.textFaint} accessibilityLabel="Quiet hours end" />
+            <AppText style={styles.fieldLabel}>End</AppText>
+            <AppTextInput value={quietEnd} onChangeText={setQuietEnd} onBlur={saveTimes} style={styles.input} placeholder="07:00" placeholderTextColor={colors.textFaint} accessibilityLabel="Quiet hours end" />
           </View>
         </View>
       </SettingsGroup>
@@ -365,16 +367,16 @@ export default function MonitoringSettingsScreen() {
 
       <SettingsGroup title="Limits and thresholds" footer="The verified brief is always deterministic. AI adds a separate note and never replaces verified text.">
         <View style={styles.fieldRow}>
-          <Text style={styles.fieldLabel}>Daily alert cap</Text>
-          <TextInput value={dailyCap} onChangeText={setDailyCap} onBlur={saveTimes} keyboardType="number-pad" style={styles.input} accessibilityLabel="Daily alert cap" />
+          <AppText style={styles.fieldLabel}>Daily alert cap</AppText>
+          <AppTextInput value={dailyCap} onChangeText={setDailyCap} onBlur={saveTimes} keyboardType="number-pad" style={styles.input} accessibilityLabel="Daily alert cap" />
         </View>
         <View style={styles.fieldRow}>
-          <Text style={styles.fieldLabel}>Approval waiting threshold (hours)</Text>
-          <TextInput value={approvalHours} onChangeText={setApprovalHours} onBlur={saveTimes} keyboardType="number-pad" style={styles.input} accessibilityLabel="Approval waiting threshold hours" />
+          <AppText style={styles.fieldLabel}>Approval waiting threshold (hours)</AppText>
+          <AppTextInput value={approvalHours} onChangeText={setApprovalHours} onBlur={saveTimes} keyboardType="number-pad" style={styles.input} accessibilityLabel="Approval waiting threshold hours" />
         </View>
         <View style={styles.fieldRow}>
-          <Text style={styles.fieldLabel}>Unanswered question threshold (hours)</Text>
-          <TextInput value={questionHours} onChangeText={setQuestionHours} onBlur={saveTimes} keyboardType="number-pad" style={styles.input} accessibilityLabel="Unanswered question threshold hours" />
+          <AppText style={styles.fieldLabel}>Unanswered question threshold (hours)</AppText>
+          <AppTextInput value={questionHours} onChangeText={setQuestionHours} onBlur={saveTimes} keyboardType="number-pad" style={styles.input} accessibilityLabel="Unanswered question threshold hours" />
         </View>
         <SettingsRow
           icon={ShieldCheck}

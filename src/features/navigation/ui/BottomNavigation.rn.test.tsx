@@ -63,7 +63,7 @@ const channelSlot = {
 
 let mockNavValue: Record<string, unknown>;
 let mockScopeValue: Record<string, unknown>;
-let mockChannels: Array<{ id: string; unread: boolean; muted: boolean }>;
+let mockChannels: { id: string; unread: boolean; muted: boolean }[];
 
 jest.mock('@/features/channels', () => ({
   useChannels: () => ({ channels: mockChannels }),

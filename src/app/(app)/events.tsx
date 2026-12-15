@@ -1,15 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import {
-  Alert,
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Alert, ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSQLiteContext } from 'expo-sqlite';
 
@@ -203,7 +196,7 @@ export default function EventsScreen() {
         {forkNotice ? (
           <View style={styles.notice}>
             <Ionicons name="git-compare" size={15} color={colors.success} />
-            <Text style={styles.noticeText}>{forkNotice}</Text>
+            <AppText style={styles.noticeText}>{forkNotice}</AppText>
           </View>
         ) : null}
 
@@ -216,21 +209,21 @@ export default function EventsScreen() {
           ]}
         >
           <Ionicons name="git-compare" size={16} color={colors.white} />
-          <Text style={styles.forkText}>Fork conversation</Text>
+          <AppText style={styles.forkText}>Fork conversation</AppText>
         </Pressable>
 
         <View style={styles.section}>
-          <Text style={styles.sectionLabel}>
+          <AppText style={styles.sectionLabel}>
             {events.length} event{events.length !== 1 ? 's' : ''}
-          </Text>
+          </AppText>
 
           {events.length === 0 ? (
             <View style={styles.empty}>
               <Ionicons name="receipt-outline" size={32} color={colors.textFaint} />
-              <Text style={styles.emptyTitle}>No events yet</Text>
-              <Text style={styles.emptyText}>
+              <AppText style={styles.emptyTitle}>No events yet</AppText>
+              <AppText style={styles.emptyText}>
                 Chat with the agent once and events will start appearing here.
-              </Text>
+              </AppText>
             </View>
           ) : (
             <View style={styles.list}>
@@ -250,7 +243,7 @@ export default function EventsScreen() {
 
                     <View style={styles.eventText}>
                       <View style={styles.eventNameRow}>
-                        <Text
+                        <AppText
                           numberOfLines={1}
                           style={[
                             styles.eventName,
@@ -258,14 +251,14 @@ export default function EventsScreen() {
                           ]}
                         >
                           {event.type}
-                        </Text>
-                        <Text style={styles.eventTime}>
+                        </AppText>
+                        <AppText style={styles.eventTime}>
                           {formatTime(event.createdAt)}
-                        </Text>
+                        </AppText>
                       </View>
-                      <Text numberOfLines={2} style={styles.eventSummary}>
+                      <AppText numberOfLines={2} style={styles.eventSummary}>
                         {summaryText(event)}
-                      </Text>
+                      </AppText>
                     </View>
                   </View>
                 );
@@ -274,9 +267,9 @@ export default function EventsScreen() {
           )}
         </View>
 
-        <Text style={styles.footer}>
+        <AppText style={styles.footer}>
           Events are append-only — none are ever edited or deleted.
-        </Text>
+        </AppText>
       </ScrollView>
     </View>
   );

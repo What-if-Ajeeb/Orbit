@@ -1,6 +1,7 @@
 /* eslint-disable react-hooks/refs */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, AppState, Easing, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Animated, AppState, Easing, PanResponder, Pressable, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 import { SvgXml } from 'react-native-svg';
 
 import { getCachedParsed, loadKikoFormSvg, preloadKikoAssets, setCachedParsed } from '@/engine/buddy/characters/kiko/svgLoader';
@@ -257,9 +258,9 @@ export function KikoAvatar({ formId = 'fox_base', size = 280, state = 'idle', sp
   if (loadError || !parts || !bodyXml) {
     return (
       <View style={[styles.fallback, { width: size, height: size }]}>
-        <Text style={styles.fallbackText}>Kiko</Text>
-        <Text style={styles.fallbackSub}>{loadError ? 'Asset loading failed' : 'Loading character...'}</Text>
-        {__DEV__ && formId ? <Text style={styles.fallbackDebug}>{formId}</Text> : null}
+        <AppText style={styles.fallbackText}>Kiko</AppText>
+        <AppText style={styles.fallbackSub}>{loadError ? 'Asset loading failed' : 'Loading character...'}</AppText>
+        {__DEV__ && formId ? <AppText style={styles.fallbackDebug}>{formId}</AppText> : null}
       </View>
     );
   }

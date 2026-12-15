@@ -2,15 +2,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
@@ -119,29 +112,29 @@ export default function EvolveScreen() {
         <Pressable onPress={() => router.back()} hitSlop={12} style={styles.backBtn}>
           <Ionicons name="arrow-back" size={22} color={colors.text} />
         </Pressable>
-        <Text style={styles.title}>Evolution</Text>
+        <AppText style={styles.title}>Evolution</AppText>
         <View style={{ width: 40 }} />
       </View>
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <GlassView style={styles.currentCard}>
-          <Text style={styles.sectionLabel}>CURRENT FORM</Text>
+          <AppText style={styles.sectionLabel}>CURRENT FORM</AppText>
           <View style={styles.formRow}>
             <BuddyAvatar speciesId={buddy.speciesId} formId={buddy.currentFormId} size={88} interactive={false} />
             <View>
-              <Text style={styles.formName}>{currentForm?.name ?? 'Unknown'}</Text>
-              <Text style={styles.meta}>
+              <AppText style={styles.formName}>{currentForm?.name ?? 'Unknown'}</AppText>
+              <AppText style={styles.meta}>
                 Lv.{buddy.level} · Bond {buddy.bond}%
-              </Text>
+              </AppText>
             </View>
           </View>
         </GlassView>
 
-        <Text style={styles.sectionTitle}>Available Paths</Text>
+        <AppText style={styles.sectionTitle}>Available Paths</AppText>
 
         {nextIds.length === 0 ? (
           <GlassView style={styles.empty}>
-            <Text style={styles.emptyText}>This form has no further evolutions.</Text>
+            <AppText style={styles.emptyText}>This form has no further evolutions.</AppText>
           </GlassView>
         ) : (
           nextIds.map((fid) => {
@@ -159,32 +152,32 @@ export default function EvolveScreen() {
                 <View style={styles.pathHeader}>
                   <BuddyAvatar speciesId={buddy.speciesId} formId={target.id} size={72} interactive={false} state={ready ? 'happy' : 'idle'} />
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.formName}>{target.name}</Text>
-                    <Text style={styles.meta}>
+                    <AppText style={styles.formName}>{target.name}</AppText>
+                    <AppText style={styles.meta}>
                       Stage {target.stage} · {target.rarity}
-                    </Text>
+                    </AppText>
                   </View>
                 </View>
 
                 {req ? (
                   <View style={styles.reqs}>
                     {req.level ? (
-                      <Text style={[styles.req, !levelOk && styles.reqFail]}>
+                      <AppText style={[styles.req, !levelOk && styles.reqFail]}>
                         Level {req.level} {levelOk ? '✓' : `(now ${buddy.level})`}
-                      </Text>
+                      </AppText>
                     ) : null}
                     {req.bond ? (
-                      <Text style={[styles.req, !bondOk && styles.reqFail]}>
+                      <AppText style={[styles.req, !bondOk && styles.reqFail]}>
                         Bond {req.bond}% {bondOk ? '✓' : `(now ${buddy.bond}%)`}
-                      </Text>
+                      </AppText>
                     ) : null}
                     {req.items?.map((item) => {
                       const have = inventory.find((entry) => entry.itemId === item.itemId)?.quantity ?? 0;
                       const itemOk = have >= item.quantity;
                       return (
-                        <Text key={item.itemId} style={[styles.req, !itemOk && styles.reqFail]}>
+                        <AppText key={item.itemId} style={[styles.req, !itemOk && styles.reqFail]}>
                           {item.itemId} ×{item.quantity} {itemOk ? '✓' : `(have ${have})`}
-                        </Text>
+                        </AppText>
                       );
                     })}
                   </View>
@@ -199,9 +192,9 @@ export default function EvolveScreen() {
                   disabled={!ready || evolving}
                   onPress={() => handleEvolve(fid)}
                 >
-                  <Text style={styles.evolveBtnText}>
+                  <AppText style={styles.evolveBtnText}>
                     {evolving ? 'Evolving...' : ready ? 'Evolve Now' : 'Requirements not met'}
-                  </Text>
+                  </AppText>
                 </Pressable>
               </GlassView>
             );

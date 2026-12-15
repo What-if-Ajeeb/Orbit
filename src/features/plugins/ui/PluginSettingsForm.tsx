@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
+import { AppTextInput } from '@/shared/ui/AppTextInput';
 import { Switch } from 'react-native-paper';
 
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
@@ -88,14 +90,14 @@ export function PluginSettingsForm({
 
   if (fields.length === 0) {
     return (
-      <Text style={styles.empty}>
+      <AppText style={styles.empty}>
         This plugin does not expose any settings.
-      </Text>
+      </AppText>
     );
   }
 
   if (loading) {
-    return <Text style={styles.empty}>Loading settings…</Text>;
+    return <AppText style={styles.empty}>Loading settings…</AppText>;
   }
 
   return (
@@ -109,7 +111,7 @@ export function PluginSettingsForm({
         return (
           <View key={field.key} style={styles.field}>
             <View style={styles.fieldHeading}>
-              <Text style={styles.fieldLabel}>{field.label}</Text>
+              <AppText style={styles.fieldLabel}>{field.label}</AppText>
               {field.type === 'boolean' ? (
                 <Switch
                   value={value === true}
@@ -123,11 +125,11 @@ export function PluginSettingsForm({
             </View>
 
             {field.description ? (
-              <Text style={styles.fieldDescription}>{field.description}</Text>
+              <AppText style={styles.fieldDescription}>{field.description}</AppText>
             ) : null}
 
             {field.type === 'string' ? (
-              <TextInput
+              <AppTextInput
                 defaultValue={typeof value === 'string' ? value : ''}
                 editable={!disabled}
                 placeholder={field.default ?? ''}
@@ -141,7 +143,7 @@ export function PluginSettingsForm({
             ) : null}
 
             {field.type === 'number' ? (
-              <TextInput
+              <AppTextInput
                 defaultValue={typeof value === 'number' ? String(value) : ''}
                 editable={!disabled}
                 keyboardType="numeric"
@@ -177,14 +179,14 @@ export function PluginSettingsForm({
                         pressed && styles.pressed,
                       ]}
                     >
-                      <Text
+                      <AppText
                         style={[
                           styles.optionText,
                           selected && styles.optionTextSelected,
                         ]}
                       >
                         {option.label}
-                      </Text>
+                      </AppText>
                     </Pressable>
                   );
                 })}
@@ -194,8 +196,8 @@ export function PluginSettingsForm({
         );
       })}
 
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-      {notice ? <Text style={styles.notice}>{notice}</Text> : null}
+      {error ? <AppText style={styles.error}>{error}</AppText> : null}
+      {notice ? <AppText style={styles.notice}>{notice}</AppText> : null}
     </View>
   );
 }

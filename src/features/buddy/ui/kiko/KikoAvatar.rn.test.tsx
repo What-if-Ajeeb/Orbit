@@ -4,6 +4,16 @@ import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 
 import { KikoAvatar } from '@/features/buddy/ui/kiko/KikoAvatar';
 
+jest.mock('@/shared/theme/context', () => {
+  const { darkColors } = require('@/shared/theme/theme');
+  const theme = { colors: darkColors, isLight: false };
+  return {
+    useAppTheme: () => theme,
+    useOptionalAppTheme: () => theme,
+    useStyles: (factory: (value: typeof theme) => unknown) => factory(theme),
+  };
+});
+
 const mockLoad = jest.fn(async (formId?: string) => ({
   key: formId ?? 'fox_base',
   xml: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320">

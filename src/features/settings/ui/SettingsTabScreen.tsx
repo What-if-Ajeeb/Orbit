@@ -28,18 +28,8 @@ import {
   type LucideIcon,
 } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Alert,
-  BackHandler,
-  Keyboard,
-  KeyboardAvoidingView,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-  type TextInputInstance,
-} from 'react-native';
+import { Alert, BackHandler, Keyboard, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View, type TextInputInstance } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useSession } from '@/platform/auth/context';
@@ -552,19 +542,19 @@ export default function SettingsTabScreen() {
                 ]}
               >
                 <View style={styles.avatar}>
-                  <Text style={styles.avatarText}>{initialsFor(user.name)}</Text>
+                  <AppText style={styles.avatarText}>{initialsFor(user.name)}</AppText>
                 </View>
                 <View style={styles.profileCopy}>
-                  <Text style={styles.profileEyebrow}>LOCAL ACCOUNT</Text>
-                  <Text numberOfLines={1} style={styles.profileName}>
+                  <AppText style={styles.profileEyebrow}>LOCAL ACCOUNT</AppText>
+                  <AppText numberOfLines={1} style={styles.profileName}>
                     {user.name}
-                  </Text>
-                  <Text numberOfLines={1} style={styles.profileEmail}>
+                  </AppText>
+                  <AppText numberOfLines={1} style={styles.profileEmail}>
                     {user.email}
-                  </Text>
+                  </AppText>
                 </View>
                 <View style={styles.localBadge}>
-                  <Text style={styles.localBadgeText}>Local</Text>
+                  <AppText style={styles.localBadgeText}>Local</AppText>
                 </View>
                 <ChevronRight size={18} color={colors.textFaint} strokeWidth={2} />
               </Pressable>
@@ -586,9 +576,9 @@ export default function SettingsTabScreen() {
                 </SettingsGroup>
               ))}
 
-              <Text style={styles.footer}>
+              <AppText style={styles.footer}>
                 ORBIT v{APP_VERSION} · local-first
-              </Text>
+              </AppText>
             </>
           ) : results.length > 0 ? (
             <SettingsGroup title={`Results · ${results.length}`}>
@@ -610,19 +600,19 @@ export default function SettingsTabScreen() {
               <View style={styles.emptyIcon}>
                 <SearchX size={24} color={colors.textMuted} strokeWidth={2} />
               </View>
-              <Text accessibilityRole="header" style={styles.emptyTitle}>
+              <AppText accessibilityRole="header" style={styles.emptyTitle}>
                 No settings found
-              </Text>
-              <Text style={styles.emptyText}>
+              </AppText>
+              <AppText style={styles.emptyText}>
                 Try “theme”, “model”, “permissions”, or “notifications”.
-              </Text>
+              </AppText>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Clear settings search"
                 onPress={closeSearch}
                 style={({ pressed }) => [styles.clearButton, pressed && styles.pressed]}
               >
-                <Text style={styles.clearButtonText}>Clear search</Text>
+                <AppText style={styles.clearButtonText}>Clear search</AppText>
               </Pressable>
             </View>
           )}

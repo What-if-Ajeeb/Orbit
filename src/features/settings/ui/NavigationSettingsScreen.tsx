@@ -1,13 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
-import {
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 
 import {
   BOTTOM_NAV_SLOT_COUNT,
@@ -117,14 +111,14 @@ export default function NavigationSettingsScreen() {
               onPress={() => setPickerSlot(slot.index)}
               style={styles.slotCopy}
             >
-              <Text style={styles.slotTitle}>
+              <AppText style={styles.slotTitle}>
                 {slot.index + 1}. {slot.destination.label}
-              </Text>
-              <Text numberOfLines={2} style={styles.slotDescription}>
+              </AppText>
+              <AppText numberOfLines={2} style={styles.slotDescription}>
                 {slot.available
                   ? slot.destination.description
                   : `Saved destination unavailable — using ${slot.destination.label}.`}
-              </Text>
+              </AppText>
             </Pressable>
 
             <View style={styles.reorder}>
@@ -166,10 +160,10 @@ export default function NavigationSettingsScreen() {
       >
         {pinnedChannelIds.length === 0 ? (
           <View style={styles.emptyPinned}>
-            <Text style={styles.slotDescription}>
+            <AppText style={styles.slotDescription}>
               No pinned channels. Open the quick switcher from the Chat slot and
               long-press a channel to pin it.
-            </Text>
+            </AppText>
           </View>
         ) : (
           pinnedChannelIds.map((channelId, position) => {
@@ -191,10 +185,10 @@ export default function NavigationSettingsScreen() {
               >
                 <Ionicons name="pin-outline" size={19} color={colors.accent} />
                 <View style={styles.slotCopy}>
-                  <Text style={styles.slotTitle}>{label}</Text>
-                  <Text style={styles.slotDescription}>
+                  <AppText style={styles.slotTitle}>{label}</AppText>
+                  <AppText style={styles.slotDescription}>
                     Pinned to slot {slotIndex + 1}
-                  </Text>
+                  </AppText>
                 </View>
                 <Pressable
                   accessibilityRole="button"
@@ -264,9 +258,9 @@ export default function NavigationSettingsScreen() {
         >
           <Pressable style={styles.picker} onPress={() => undefined}>
             <View style={styles.pickerHeader}>
-              <Text accessibilityRole="header" style={styles.pickerTitle}>
+              <AppText accessibilityRole="header" style={styles.pickerTitle}>
                 Choose destination
-              </Text>
+              </AppText>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Close destination picker"
@@ -293,12 +287,12 @@ export default function NavigationSettingsScreen() {
                     color={colors.textMuted}
                   />
                   <View style={styles.pickerCopy}>
-                    <Text style={styles.pickerRowTitle}>{destination.label}</Text>
-                    <Text style={styles.pickerRowDescription}>
+                    <AppText style={styles.pickerRowTitle}>{destination.label}</AppText>
+                    <AppText style={styles.pickerRowDescription}>
                       {destination.source === 'plugin'
                         ? `${destination.description} contribution`
                         : destination.description}
-                    </Text>
+                    </AppText>
                   </View>
                   {draftSlots.some(
                     (slot) => slot.destination.id === destination.id

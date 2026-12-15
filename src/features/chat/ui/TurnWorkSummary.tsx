@@ -1,6 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 
 import type { ToolExecutionEvent } from '@/engine/chat/chat-store';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
@@ -56,7 +57,7 @@ export function TurnWorkSummary({ events }: { events: ToolExecutionEvent[] }) {
         testID="turn-work-summary"
       >
         <Ionicons name="construct-outline" size={13} color={colors.textFaint} />
-        <Text style={styles.label}>{label}</Text>
+        <AppText style={styles.label}>{label}</AppText>
         <Ionicons
           name={expanded ? 'chevron-up' : 'chevron-down'}
           size={13}

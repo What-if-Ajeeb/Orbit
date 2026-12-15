@@ -2,15 +2,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect, type Href } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useState } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  Text,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/shared/ui/Button';
@@ -237,7 +230,7 @@ export default function ToolPermissionsScreen() {
         {notice ? (
           <View style={styles.success}>
             <Ionicons name="checkmark-circle-outline" size={17} color={colors.success} />
-            <Text style={styles.successText}>{notice}</Text>
+            <AppText style={styles.successText}>{notice}</AppText>
           </View>
         ) : null}
 
@@ -267,11 +260,11 @@ export default function ToolPermissionsScreen() {
                           />
                         </View>
                         <View style={styles.rowCopy}>
-                          <Text style={styles.rowTitle}>{meta.label}</Text>
-                          <Text style={styles.rowText}>
+                          <AppText style={styles.rowTitle}>{meta.label}</AppText>
+                          <AppText style={styles.rowText}>
                             {active ? 'Connected · scopes granted to this app' : 'Not connected'}
-                          </Text>
-                          <Text style={styles.scopes}>{meta.scopes.join('\n')}</Text>
+                          </AppText>
+                          <AppText style={styles.scopes}>{meta.scopes.join('\n')}</AppText>
                         </View>
                         <StatusPill
                           label={active ? 'Connected' : 'Not connected'}
@@ -288,7 +281,7 @@ export default function ToolPermissionsScreen() {
                 onPress={() => router.push('/connections' as Href)}
                 style={styles.link}
               >
-                <Text style={styles.linkText}>Manage connections</Text>
+                <AppText style={styles.linkText}>Manage connections</AppText>
                 <Ionicons name="chevron-forward" size={16} color={colors.accent} />
               </Pressable>
             </SettingsSection>
@@ -330,7 +323,7 @@ export default function ToolPermissionsScreen() {
                 onPress={() => router.push('/agents' as Href)}
                 style={styles.link}
               >
-                <Text style={styles.linkText}>Open agent list</Text>
+                <AppText style={styles.linkText}>Open agent list</AppText>
                 <Ionicons name="chevron-forward" size={16} color={colors.accent} />
               </Pressable>
             </SettingsSection>
@@ -352,15 +345,15 @@ export default function ToolPermissionsScreen() {
                     <View key={grant.id} style={index > 0 ? styles.divider : undefined}>
                       <View style={styles.row}>
                         <View style={styles.rowCopy}>
-                          <Text style={styles.rowTitle}>{grant.toolName}</Text>
-                          <Text style={styles.rowText}>
+                          <AppText style={styles.rowTitle}>{grant.toolName}</AppText>
+                          <AppText style={styles.rowText}>
                             {grant.agentName} · {grant.scopeKey}
-                          </Text>
-                          <Text style={styles.rowText}>Resource: {grant.resourceKey}</Text>
-                          <Text style={styles.cardMeta}>
+                          </AppText>
+                          <AppText style={styles.rowText}>Resource: {grant.resourceKey}</AppText>
+                          <AppText style={styles.cardMeta}>
                             {RISK_META[grant.risk].shortLabel} risk · used {grant.useCount} time
                             {grant.useCount === 1 ? '' : 's'}
-                          </Text>
+                          </AppText>
                         </View>
                         <View style={styles.actionColumn}>
                           <StatusPill
@@ -400,12 +393,12 @@ export default function ToolPermissionsScreen() {
                     <View key={denial.id} style={index > 0 ? styles.divider : undefined}>
                       <View style={styles.row}>
                         <View style={styles.rowCopy}>
-                          <Text style={styles.rowTitle}>Never allow</Text>
-                          <Text style={styles.rowText}>
+                          <AppText style={styles.rowTitle}>Never allow</AppText>
+                          <AppText style={styles.rowText}>
                             Agent: {denial.agentId} · Tool: {denial.toolName}
-                          </Text>
-                          <Text style={styles.cardMeta}>Scope: {denial.scopeKey}</Text>
-                          <Text style={styles.cardMeta}>Resource: {denial.resourceKey}</Text>
+                          </AppText>
+                          <AppText style={styles.cardMeta}>Scope: {denial.scopeKey}</AppText>
+                          <AppText style={styles.cardMeta}>Resource: {denial.resourceKey}</AppText>
                         </View>
                         <View style={styles.actionColumn}>
                           <StatusPill label="Saved choice" tone="danger" icon="ban-outline" />
@@ -427,12 +420,12 @@ export default function ToolPermissionsScreen() {
                     >
                       <View style={styles.row}>
                         <View style={styles.rowCopy}>
-                          <Text style={styles.rowTitle}>Ask every time</Text>
-                          <Text style={styles.rowText}>
+                          <AppText style={styles.rowTitle}>Ask every time</AppText>
+                          <AppText style={styles.rowText}>
                             Agent: {preference.agentId} · Tool: {preference.toolName}
-                          </Text>
-                          <Text style={styles.cardMeta}>Scope: {preference.scopeKey}</Text>
-                          <Text style={styles.cardMeta}>Resource: {preference.resourceKey}</Text>
+                          </AppText>
+                          <AppText style={styles.cardMeta}>Scope: {preference.scopeKey}</AppText>
+                          <AppText style={styles.cardMeta}>Resource: {preference.resourceKey}</AppText>
                         </View>
                         <View style={styles.actionColumn}>
                           <StatusPill
@@ -484,10 +477,10 @@ export default function ToolPermissionsScreen() {
                             />
                           </View>
                           <View style={styles.rowCopy}>
-                            <Text style={styles.rowTitle}>{summary.manifest.name}</Text>
-                            <Text style={styles.rowText}>
+                            <AppText style={styles.rowTitle}>{summary.manifest.name}</AppText>
+                            <AppText style={styles.rowText}>
                               {summary.grantedPermissions.length} granted · {missing} missing
-                            </Text>
+                            </AppText>
                           </View>
                           <StatusPill
                             label={missing === 0 ? 'Ready' : `${missing} missing`}
@@ -523,8 +516,8 @@ export default function ToolPermissionsScreen() {
                   <View key={rule.id} style={index > 0 ? styles.divider : undefined}>
                     <View style={styles.row}>
                       <View style={styles.rowCopy}>
-                        <Text style={styles.rowTitle}>{rule.name}</Text>
-                        <Text style={styles.cardMeta}>{rule.pattern}</Text>
+                        <AppText style={styles.rowTitle}>{rule.name}</AppText>
+                        <AppText style={styles.cardMeta}>{rule.pattern}</AppText>
                       </View>
                       <View style={styles.actionColumn}>
                         <StatusPill

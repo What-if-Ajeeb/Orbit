@@ -2,14 +2,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 
 import {
   AgentChatView,
@@ -190,7 +184,7 @@ export function TaskDetail({
     return (
       <View accessibilityLiveRegion="polite" style={styles.centered}>
         <ActivityIndicator color={colors.accent} />
-        <Text style={styles.emptyText}>Loading task…</Text>
+        <AppText style={styles.emptyText}>Loading task…</AppText>
       </View>
     );
   }
@@ -199,12 +193,12 @@ export function TaskDetail({
     return (
       <View style={styles.centered}>
         <Ionicons name="document-text-outline" size={28} color={colors.textFaint} />
-        <Text accessibilityRole="header" style={styles.emptyTitle}>
+        <AppText accessibilityRole="header" style={styles.emptyTitle}>
           Task not found
-        </Text>
-        <Text style={styles.emptyText}>
+        </AppText>
+        <AppText style={styles.emptyText}>
           This task is unavailable or belongs to a different account.
-        </Text>
+        </AppText>
         {!embedded ? (
           <Pressable
             accessibilityRole="button"
@@ -212,7 +206,7 @@ export function TaskDetail({
             onPress={() => router.back()}
             style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}
           >
-            <Text style={styles.backText}>Back to tasks</Text>
+            <AppText style={styles.backText}>Back to tasks</AppText>
           </Pressable>
         ) : null}
       </View>

@@ -2,14 +2,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, usePathname, type Href } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import {
-  PanResponder,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { PanResponder, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { chatLink } from '@/features/navigation/ui/AppSidebar';
@@ -176,13 +170,13 @@ export function TabletContextPanel() {
 
       <View style={styles.header}>
         <View style={styles.headerText}>
-          <Text style={styles.eyebrow}>TABLET WORKSPACE</Text>
-          <Text accessibilityRole="header" style={styles.title}>
+          <AppText style={styles.eyebrow}>TABLET WORKSPACE</AppText>
+          <AppText accessibilityRole="header" style={styles.title}>
             Context
-          </Text>
-          <Text numberOfLines={1} style={styles.subtitle}>
+          </AppText>
+          <AppText numberOfLines={1} style={styles.subtitle}>
             {routeLabel(pathname)}
-          </Text>
+          </AppText>
         </View>
         <Pressable
           accessibilityRole="button"
@@ -202,7 +196,7 @@ export function TabletContextPanel() {
         style={({ pressed }) => [styles.action, pressed && styles.pressed]}
       >
         <Ionicons name="add-circle-outline" size={18} color={colors.accent} />
-        <Text style={styles.actionText}>New chat</Text>
+        <AppText style={styles.actionText}>New chat</AppText>
       </Pressable>
 
       <Pressable
@@ -212,7 +206,7 @@ export function TabletContextPanel() {
         style={({ pressed }) => [styles.action, pressed && styles.pressed]}
       >
         <Ionicons name="time-outline" size={18} color={colors.accent} />
-        <Text style={styles.actionText}>Chat history</Text>
+        <AppText style={styles.actionText}>Chat history</AppText>
         <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
       </Pressable>
 
@@ -223,10 +217,10 @@ export function TabletContextPanel() {
         style={({ pressed }) => [styles.action, pressed && styles.pressed]}
       >
         <Ionicons name="shield-checkmark-outline" size={18} color={colors.accent} />
-        <Text style={styles.actionText}>Approvals</Text>
+        <AppText style={styles.actionText}>Approvals</AppText>
         {pendingCount > 0 ? (
           <View style={styles.badge}>
-            <Text style={styles.badgeText}>{pendingCount > 9 ? '9+' : pendingCount}</Text>
+            <AppText style={styles.badgeText}>{pendingCount > 9 ? '9+' : pendingCount}</AppText>
           </View>
         ) : (
           <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
@@ -234,14 +228,14 @@ export function TabletContextPanel() {
       </Pressable>
 
       <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>Open tasks</Text>
+        <AppText style={styles.sectionTitle}>Open tasks</AppText>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Open all tasks"
           onPress={() => router.navigate('/tasks' as Href)}
           style={({ pressed }) => [styles.linkButton, pressed && styles.pressed]}
         >
-          <Text style={styles.linkText}>View all</Text>
+          <AppText style={styles.linkText}>View all</AppText>
         </Pressable>
       </View>
 
@@ -254,8 +248,8 @@ export function TabletContextPanel() {
         {tasks.length === 0 ? (
           <View style={styles.empty}>
             <Ionicons name="checkbox-outline" size={28} color={colors.textFaint} />
-            <Text style={styles.emptyTitle}>Nothing open</Text>
-            <Text style={styles.emptyText}>Tasks you add will appear here.</Text>
+            <AppText style={styles.emptyTitle}>Nothing open</AppText>
+            <AppText style={styles.emptyText}>Tasks you add will appear here.</AppText>
           </View>
         ) : (
           tasks.map((task) => (
@@ -275,12 +269,12 @@ export function TabletContextPanel() {
                 onPress={() => router.navigate('/tasks' as Href)}
                 style={({ pressed }) => [styles.taskText, pressed && styles.pressed]}
               >
-                <Text numberOfLines={2} style={styles.taskTitle}>
+                <AppText numberOfLines={2} style={styles.taskTitle}>
                   {task.title}
-                </Text>
-                <Text numberOfLines={1} style={styles.taskDue}>
+                </AppText>
+                <AppText numberOfLines={1} style={styles.taskDue}>
                   {formatDue(task.dueAt)}
-                </Text>
+                </AppText>
               </Pressable>
             </View>
           ))

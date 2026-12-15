@@ -1,5 +1,6 @@
 import type { LucideIcon } from 'lucide-react-native';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { radius, spacing } from '@/shared/theme/theme';
@@ -31,8 +32,8 @@ export function FeaturePreviewCard({
         />
       </View>
       <View style={styles.copy}>
-        <Text style={styles.title}>{title}</Text>
-        {description ? <Text style={styles.description}>{description}</Text> : null}
+        <AppText style={styles.title}>{title}</AppText>
+        {description ? <AppText style={styles.description}>{description}</AppText> : null}
       </View>
     </View>
   );

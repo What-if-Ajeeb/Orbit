@@ -1,7 +1,8 @@
 import type { LucideIcon } from 'lucide-react-native';
 import { ChevronRight } from 'lucide-react-native';
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { radius, spacing, typography } from '@/shared/theme/theme';
@@ -54,23 +55,23 @@ export function SettingsRow({
       </View>
 
       <View style={styles.copy}>
-        <Text
+        <AppText
           numberOfLines={1}
           style={[styles.title, destructive && styles.titleDestructive]}
         >
           {title}
-        </Text>
+        </AppText>
         {description ? (
-          <Text numberOfLines={2} style={styles.description}>
+          <AppText numberOfLines={2} style={styles.description}>
             {description}
-          </Text>
+          </AppText>
         ) : null}
       </View>
 
       {value ? (
-        <Text numberOfLines={1} style={styles.value}>
+        <AppText numberOfLines={1} style={styles.value}>
           {value}
-        </Text>
+        </AppText>
       ) : null}
 
       {right}

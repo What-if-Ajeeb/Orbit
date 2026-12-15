@@ -2,7 +2,8 @@ import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter, type Href } from 'expo-router';
 import { memo, useState } from 'react';
-import { Alert, Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Image, Modal, Pressable, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 
 import { AgentActionCard } from '@/features/chat/ui/actions/AgentActionCard';
 import { pluginIcon } from '@/features/channels';
@@ -81,12 +82,12 @@ function AttachmentCard({
         </View>
       )}
       <View style={styles.attachmentCopy}>
-        <Text numberOfLines={1} style={styles.attachmentName}>
+        <AppText numberOfLines={1} style={styles.attachmentName}>
           {attachment.name}
-        </Text>
-        <Text numberOfLines={1} style={styles.attachmentMeta}>
+        </AppText>
+        <AppText numberOfLines={1} style={styles.attachmentMeta}>
           {isImage ? 'Image' : attachment.mimeType}
-        </Text>
+        </AppText>
       </View>
     </>
   );
@@ -201,38 +202,38 @@ export const ChatBubble = memo(function ChatBubble({
                 size={12}
                 color={colors.accent}
               />
-              <Text numberOfLines={1} style={styles.pluginPostBadgeText}>
+              <AppText numberOfLines={1} style={styles.pluginPostBadgeText}>
                 {pluginName}
-              </Text>
-              <Text style={styles.pluginPostKind}>Plugin post</Text>
+              </AppText>
+              <AppText style={styles.pluginPostKind}>Plugin post</AppText>
             </View>
           ) : null}
           {!isUser && (message.kind === 'brief' || message.kind === 'alert') ? (
             <View style={styles.monitorRow}>
               <View style={styles.monitorBadge}>
-                <Text style={styles.monitorBadgeText}>
+                <AppText style={styles.monitorBadgeText}>
                   {message.kind === 'brief' ? 'Morning brief' : 'Alert'}
-                </Text>
+                </AppText>
               </View>
               {message.aiGenerated ? (
                 <View style={styles.monitorBadgeMuted}>
-                  <Text style={styles.monitorBadgeMutedText}>AI summary</Text>
+                  <AppText style={styles.monitorBadgeMutedText}>AI summary</AppText>
                 </View>
               ) : null}
             </View>
           ) : null}
           {pluginPost?.title ? (
-            <Text style={styles.pluginPostTitle}>{pluginPost.title}</Text>
+            <AppText style={styles.pluginPostTitle}>{pluginPost.title}</AppText>
           ) : null}
           {hasText ? (
             pluginPost ? (
-              <Text style={styles.text}>{message.content}</Text>
+              <AppText style={styles.text}>{message.content}</AppText>
             ) : hasChatMarkdown(message.content) ? (
               <MarkdownText content={message.content} />
             ) : (
-              <Text style={[styles.text, isUser && styles.userText]}>
+              <AppText style={[styles.text, isUser && styles.userText]}>
                 {message.content}
-              </Text>
+              </AppText>
             )
           ) : null}
           {pluginPostUrl ? (
@@ -245,7 +246,7 @@ export const ChatBubble = memo(function ChatBubble({
                 pressed && styles.pluginPostLinkPressed,
               ]}
             >
-              <Text style={styles.pluginPostLinkText}>Open {pluginName}</Text>
+              <AppText style={styles.pluginPostLinkText}>Open {pluginName}</AppText>
               <Ionicons name="chevron-forward" size={15} color={colors.accent} />
             </Pressable>
           ) : null}
@@ -268,9 +269,9 @@ export const ChatBubble = memo(function ChatBubble({
                     size={12}
                     color={colors.accent}
                   />
-                  <Text numberOfLines={1} style={styles.statusChipText}>
+                  <AppText numberOfLines={1} style={styles.statusChipText}>
                     {`#${channel.name}`}
-                  </Text>
+                  </AppText>
                 </Pressable>
               ))}
             </View>
@@ -290,7 +291,7 @@ export const ChatBubble = memo(function ChatBubble({
       ) : null}
 
       {message.interrupted ? (
-        <Text style={styles.interrupted}>Stopped early — this is a partial reply.</Text>
+        <AppText style={styles.interrupted}>Stopped early — this is a partial reply.</AppText>
       ) : null}
 
       {message.artifacts.length > 0 ? (
@@ -318,9 +319,9 @@ export const ChatBubble = memo(function ChatBubble({
             size={12}
             color={message.agentVerified === true ? colors.success : colors.textFaint}
           />
-          <Text numberOfLines={1} style={styles.taskText}>
+          <AppText numberOfLines={1} style={styles.taskText}>
             {message.agentVerified === true ? 'Task verified' : `Task ${taskStatus}`}
-          </Text>
+          </AppText>
         </View>
       ) : null}
 
@@ -329,7 +330,7 @@ export const ChatBubble = memo(function ChatBubble({
       {actionIds.length > 0 ? (
         <View style={styles.actionCards}>
           {structured ? (
-            <Text style={styles.cardSectionLabel}>Approval request — exact payload</Text>
+            <AppText style={styles.cardSectionLabel}>Approval request — exact payload</AppText>
           ) : null}
           {actionIds.map((actionId) => (
             <AgentActionCard key={actionId} actionId={actionId} />

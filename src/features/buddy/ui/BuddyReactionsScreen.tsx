@@ -1,13 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  FlatList,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { ActivityIndicator, FlatList, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 
 import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
 import { GlassView } from '@/shared/ui/GlassView';
@@ -71,22 +66,22 @@ export default function BuddyReactionsScreen() {
         ListEmptyComponent={
           <GlassView style={styles.emptyCard}>
             <Ionicons name="sparkles-outline" size={26} color={colors.accent} />
-            <Text style={styles.emptyTitle}>No reactions yet</Text>
-            <Text style={styles.emptyText}>
+            <AppText style={styles.emptyTitle}>No reactions yet</AppText>
+            <AppText style={styles.emptyText}>
               Buddy reactions appear here when tasks, tools, approvals or interactions happen.
-            </Text>
+            </AppText>
           </GlassView>
         }
         renderItem={({ item }) => (
           <GlassView style={styles.card}>
             <View style={styles.cardHeader}>
-              <Text style={styles.eventType}>{item.eventType.replace(/_/g, ' ')}</Text>
-              <Text style={styles.time}>{timeLabel(item.createdAt)}</Text>
+              <AppText style={styles.eventType}>{item.eventType.replace(/_/g, ' ')}</AppText>
+              <AppText style={styles.time}>{timeLabel(item.createdAt)}</AppText>
             </View>
-            <Text style={styles.message}>{item.message}</Text>
-            <Text style={styles.meta}>
+            <AppText style={styles.message}>{item.message}</AppText>
+            <AppText style={styles.meta}>
               {item.animation} · {item.mood} · {item.presentation}
-            </Text>
+            </AppText>
           </GlassView>
         )}
       />

@@ -1,6 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { ScrollView, StyleSheet, Text, View, Pressable } from 'react-native';
+import { ScrollView, StyleSheet, View, Pressable } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
@@ -18,19 +19,19 @@ function FormNode({ form, isRoot }: { form: BuddyForm; isRoot?: boolean }) {
       <View style={styles.nodeAvatar}>
         <Ionicons name="paw" size={22} color={colors.accent} />
       </View>
-      <Text style={styles.nodeName}>{form.name}</Text>
-      <Text style={styles.nodeMeta}>
+      <AppText style={styles.nodeName}>{form.name}</AppText>
+      <AppText style={styles.nodeMeta}>
         Stage {form.stage} · {form.rarity}
-      </Text>
+      </AppText>
       {form.requirements ? (
-        <Text style={styles.nodeReq}>
+        <AppText style={styles.nodeReq}>
           {form.requirements.level ? `Lv.${form.requirements.level}` : ''}
           {form.requirements.bond ? ` · Bond ${form.requirements.bond}%` : ''}
           {form.requirements.tasksCompleted ? ` · ${form.requirements.tasksCompleted} tasks` : ''}
           {form.requirements.items?.length
             ? ` · ${form.requirements.items.map((item) => `${item.itemId} ×${item.quantity}`).join(', ')}`
             : ''}
-        </Text>
+        </AppText>
       ) : null}
     </View>
   );
@@ -48,7 +49,7 @@ export default function EvolutionTreeScreen() {
   if (!species) {
     return (
       <View style={[styles.root, styles.centered]}>
-        <Text style={{ color: colors.text }}>Species not found</Text>
+        <AppText style={{ color: colors.text }}>Species not found</AppText>
       </View>
     );
   }
@@ -64,12 +65,12 @@ export default function EvolutionTreeScreen() {
         <Pressable onPress={() => router.back()} hitSlop={12} style={styles.backBtn}>
           <Ionicons name="arrow-back" size={22} color={colors.text} />
         </Pressable>
-        <Text style={styles.title}>{species.name} Tree</Text>
+        <AppText style={styles.title}>{species.name} Tree</AppText>
         <View style={{ width: 40 }} />
       </View>
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <Text style={styles.subtitle}>{species.description}</Text>
+        <AppText style={styles.subtitle}>{species.description}</AppText>
 
         <FormNode form={base} isRoot />
 
@@ -85,11 +86,11 @@ export default function EvolutionTreeScreen() {
         ) : null}
 
         <GlassView style={styles.infoCard}>
-          <Text style={styles.infoTitle}>How evolution works</Text>
-          <Text style={styles.infoText}>
+          <AppText style={styles.infoTitle}>How evolution works</AppText>
+          <AppText style={styles.infoText}>
             Raise your buddy’s level by completing tasks and chatting. Increase bond by interacting.
             When requirements are met, open the Evolve screen and choose a path.
-          </Text>
+          </AppText>
         </GlassView>
       </ScrollView>
     </View>

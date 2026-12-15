@@ -2,7 +2,9 @@ import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { Bot, Check, GitBranch, Sparkles } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
-import { Alert, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
+import { AppTextInput } from '@/shared/ui/AppTextInput';
 
 import { Button } from '@/shared/ui/Button';
 import { GlassView } from '@/shared/ui/GlassView';
@@ -212,19 +214,19 @@ export default function MemorySettingsScreen() {
       <GlassView style={styles.card}>
         <View style={styles.editorHeader}>
           <View style={styles.editorCopy}>
-            <Text style={styles.editorTitle}>{selectedAgent?.name ?? 'Agent'} memory</Text>
-            <Text style={styles.editorDescription}>
+            <AppText style={styles.editorTitle}>{selectedAgent?.name ?? 'Agent'} memory</AppText>
+            <AppText style={styles.editorDescription}>
               {selectedConfig?.updatedAt
                 ? `Last saved ${formatRelative(selectedConfig.updatedAt)}`
                 : 'Nothing saved yet.'}
-            </Text>
+            </AppText>
           </View>
-          <Text style={styles.counter}>
+          <AppText style={styles.counter}>
             {memory.length.toLocaleString()} / {MEMORY_MAX.toLocaleString()}
-          </Text>
+          </AppText>
         </View>
 
-        <TextInput
+        <AppTextInput
           value={memory}
           onChangeText={(value) => {
             setMemory(value);
@@ -260,10 +262,10 @@ export default function MemorySettingsScreen() {
           />
         </View>
 
-        <Text style={styles.note}>
+        <AppText style={styles.note}>
           Memory is stored locally in the app database and is only sent to your configured AI
           provider as part of that agent&apos;s prompt.
-        </Text>
+        </AppText>
       </GlassView>
     </SettingsScreen>
   );

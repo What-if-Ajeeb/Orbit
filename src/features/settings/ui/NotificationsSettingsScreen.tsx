@@ -1,7 +1,8 @@
 import { useFocusEffect } from 'expo-router';
 import { Bell, BellRing, Clock, Settings, ShieldCheck } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
-import { Linking, Platform, StyleSheet, Switch, Text, View } from 'react-native';
+import { Linking, Platform, StyleSheet, Switch, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import {
@@ -221,9 +222,9 @@ export default function NotificationsSettingsScreen() {
 
       <View style={styles.noteRow}>
         <ShieldCheck size={16} color={colors.textFaint} strokeWidth={2} />
-        <Text style={styles.note}>
+        <AppText style={styles.note}>
           The app asks for notification access only when you enable reminders or send a test.
-        </Text>
+        </AppText>
       </View>
     </SettingsScreen>
   );

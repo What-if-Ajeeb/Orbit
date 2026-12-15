@@ -1,4 +1,5 @@
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 
 import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
 import { GlassView } from '@/shared/ui/GlassView';
@@ -23,44 +24,44 @@ export default function BuddyProfileScreen() {
       <BuddyDetailHeader title="Buddy Profile" />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         {loading || !buddy || !profile || !species || !form ? (
-          <Text style={styles.empty}>Loading profile…</Text>
+          <AppText style={styles.empty}>Loading profile…</AppText>
         ) : (
           <>
             <GlassView style={styles.hero}>
               <BuddyAvatar speciesId={buddy.speciesId} formId={buddy.currentFormId} size={112} interactive={false} />
               <View style={styles.heroCopy}>
-                <Text style={styles.name}>{buddy.nickname || form.name}</Text>
-                <Text style={styles.meta}>Character ID · {profile.characterId}</Text>
-                <Text style={styles.meta}>{profile.mbti} · {profile.personalityGroup} · {profile.species}</Text>
-                <Text style={styles.meta}>Level {buddy.level} · Bond {buddy.bond}% · {xpForLevel(buddy.level)} XP threshold</Text>
+                <AppText style={styles.name}>{buddy.nickname || form.name}</AppText>
+                <AppText style={styles.meta}>Character ID · {profile.characterId}</AppText>
+                <AppText style={styles.meta}>{profile.mbti} · {profile.personalityGroup} · {profile.species}</AppText>
+                <AppText style={styles.meta}>Level {buddy.level} · Bond {buddy.bond}% · {xpForLevel(buddy.level)} XP threshold</AppText>
               </View>
             </GlassView>
 
             <GlassView style={styles.card}>
-              <Text style={styles.section}>About</Text>
-              <Text style={styles.body}>{profile.description}</Text>
-              <Text style={styles.body}>Communication: {profile.communicationStyle}</Text>
+              <AppText style={styles.section}>About</AppText>
+              <AppText style={styles.body}>{profile.description}</AppText>
+              <AppText style={styles.body}>Communication: {profile.communicationStyle}</AppText>
             </GlassView>
 
             <GlassView style={styles.card}>
-              <Text style={styles.section}>Attribute profile</Text>
-              <Text style={styles.body}>
+              <AppText style={styles.section}>Attribute profile</AppText>
+              <AppText style={styles.body}>
                 {Object.entries(profile.attributes).map(([key, value]) => `${key}: ${value}/10`).join('\n')}
-              </Text>
+              </AppText>
             </GlassView>
 
             <GlassView style={styles.card}>
-              <Text style={styles.section}>Reaction language</Text>
-              <Text style={styles.body}>Task done: {profile.reactionTemplates.task_completed[0]}</Text>
-              <Text style={styles.body}>Setback: {profile.reactionTemplates.task_failed[0]}</Text>
-              <Text style={styles.body}>Approval: {profile.reactionTemplates.approval_required[0]}</Text>
+              <AppText style={styles.section}>Reaction language</AppText>
+              <AppText style={styles.body}>Task done: {profile.reactionTemplates.task_completed[0]}</AppText>
+              <AppText style={styles.body}>Setback: {profile.reactionTemplates.task_failed[0]}</AppText>
+              <AppText style={styles.body}>Approval: {profile.reactionTemplates.approval_required[0]}</AppText>
             </GlassView>
 
             <GlassView style={styles.card}>
-              <Text style={styles.section}>Expression & animation map</Text>
-              <Text style={styles.body}>
+              <AppText style={styles.section}>Expression & animation map</AppText>
+              <AppText style={styles.body}>
                 {Object.entries(profile.animationMap).map(([event, animation]) => `${event} → ${animation}`).join('\n')}
-              </Text>
+              </AppText>
             </GlassView>
           </>
         )}

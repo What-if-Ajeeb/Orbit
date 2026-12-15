@@ -1,6 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { type ElementRef, useCallback, useRef, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 
 import { BuddyAvatar } from '@/features/buddy/ui/BuddyAvatar';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
@@ -100,9 +101,9 @@ export function BuddyProfileCard({
         />
         <View style={styles.card} testID="buddy-profile-card">
           <View style={styles.header}>
-            <Text allowFontScaling maxFontSizeMultiplier={1.5} style={styles.title}>
+            <AppText allowFontScaling maxFontSizeMultiplier={1.5} style={styles.title}>
               Buddy profile
-            </Text>
+            </AppText>
             <Pressable
               accessibilityLabel="Close Buddy profile"
               accessibilityRole="button"
@@ -121,13 +122,13 @@ export function BuddyProfileCard({
               style={styles.shareCard}
               testID="buddy-share-card-preview"
             >
-              <Text
+              <AppText
                 allowFontScaling
                 maxFontSizeMultiplier={1.5}
                 style={styles.brand}
               >
                 ORBIT BUDDY
-              </Text>
+              </AppText>
               <View style={styles.hero}>
                 <BuddyAvatar
                   formId={buddy.currentFormId}
@@ -138,11 +139,11 @@ export function BuddyProfileCard({
                   state="idle"
                 />
                 <View style={styles.heroCopy}>
-                  <Text allowFontScaling maxFontSizeMultiplier={1.5} style={styles.name}>
+                  <AppText allowFontScaling maxFontSizeMultiplier={1.5} style={styles.name}>
                     {displayName}
-                  </Text>
+                  </AppText>
                   {isShiny ? (
-                    <Text
+                    <AppText
                       allowFontScaling
                       accessibilityLabel="Shiny form"
                       maxFontSizeMultiplier={1.5}
@@ -150,10 +151,10 @@ export function BuddyProfileCard({
                       testID="buddy-shiny-mark"
                     >
                       ✦ Shiny form
-                    </Text>
+                    </AppText>
                   ) : null}
                   {soulIsAi ? (
-                    <Text
+                    <AppText
                       allowFontScaling
                       accessibilityLabel="AI-generated soul"
                       maxFontSizeMultiplier={1.5}
@@ -161,17 +162,17 @@ export function BuddyProfileCard({
                       testID="buddy-soul-ai-badge"
                     >
                       AI soul
-                    </Text>
+                    </AppText>
                   ) : null}
-                  <Text allowFontScaling maxFontSizeMultiplier={1.5} style={styles.meta}>
+                  <AppText allowFontScaling maxFontSizeMultiplier={1.5} style={styles.meta}>
                     {profile.mbti} · {profile.personalityGroup} · {profile.species}
-                  </Text>
+                  </AppText>
                 </View>
               </View>
 
-              <Text allowFontScaling maxFontSizeMultiplier={1.5} style={styles.section}>
+              <AppText allowFontScaling maxFontSizeMultiplier={1.5} style={styles.section}>
                 Identity
-              </Text>
+              </AppText>
               <View style={styles.stats}>
                 {BUDDY_IDENTITY_STAT_KEYS.map((key) => {
                   const value = bones.stats[key];
@@ -185,47 +186,47 @@ export function BuddyProfileCard({
                       style={styles.statRow}
                       testID={`buddy-stat-${key}`}
                     >
-                      <Text allowFontScaling maxFontSizeMultiplier={1.5} style={styles.statLabel}>
+                      <AppText allowFontScaling maxFontSizeMultiplier={1.5} style={styles.statLabel}>
                         {label}
-                      </Text>
+                      </AppText>
                       {isPeak ? (
-                        <Text
+                        <AppText
                           accessibilityLabel="Peak stat"
                           style={styles.peak}
                           testID={`buddy-stat-peak-${key}`}
                         >
                           ★
-                        </Text>
+                        </AppText>
                       ) : null}
                       <View style={styles.track}>
                         <View
                           style={[styles.fill, { backgroundColor: colors.accent, width: `${value}%` }]}
                         />
                       </View>
-                      <Text allowFontScaling maxFontSizeMultiplier={1.5} style={styles.statValue}>
+                      <AppText allowFontScaling maxFontSizeMultiplier={1.5} style={styles.statValue}>
                         {value}
-                      </Text>
+                      </AppText>
                     </View>
                   );
                 })}
               </View>
 
-              <Text
+              <AppText
                 allowFontScaling
                 maxFontSizeMultiplier={1.5}
                 style={styles.quirk}
                 testID="buddy-quirk"
               >
                 {quirk}
-              </Text>
-              <Text allowFontScaling maxFontSizeMultiplier={1.5} style={styles.shareNote}>
+              </AppText>
+              <AppText allowFontScaling maxFontSizeMultiplier={1.5} style={styles.shareNote}>
                 Identity only · no XP, bond or chat data
-              </Text>
+              </AppText>
             </View>
 
-            <Text allowFontScaling maxFontSizeMultiplier={1.5} style={styles.progression}>
+            <AppText allowFontScaling maxFontSizeMultiplier={1.5} style={styles.progression}>
               Level {buddy.level} · Bond {buddy.bond}%
-            </Text>
+            </AppText>
 
             <View style={styles.actions}>
               {onGenerateSoul ? (
@@ -242,9 +243,9 @@ export function BuddyProfileCard({
                   ]}
                   testID="buddy-generate-soul"
                 >
-                  <Text allowFontScaling maxFontSizeMultiplier={1.5} style={styles.actionLabel}>
+                  <AppText allowFontScaling maxFontSizeMultiplier={1.5} style={styles.actionLabel}>
                     {soulPending ? 'Asking Buddy…' : 'Invite a soul'}
-                  </Text>
+                  </AppText>
                 </Pressable>
               ) : null}
               <Pressable
@@ -260,15 +261,15 @@ export function BuddyProfileCard({
                 ]}
                 testID="buddy-share-card"
               >
-                <Text allowFontScaling maxFontSizeMultiplier={1.5} style={styles.actionLabel}>
+                <AppText allowFontScaling maxFontSizeMultiplier={1.5} style={styles.actionLabel}>
                   {sharing ? 'Preparing…' : 'Share card'}
-                </Text>
+                </AppText>
               </Pressable>
             </View>
 
-            <Text allowFontScaling maxFontSizeMultiplier={1.5} style={styles.note}>
+            <AppText allowFontScaling maxFontSizeMultiplier={1.5} style={styles.note}>
               {'Stats and template quirks stay on this device. Soul uses AI only when you ask. Sharing sends only the card above.'}
-            </Text>
+            </AppText>
           </ScrollView>
         </View>
       </View>

@@ -1,16 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import {
-  Alert,
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  Text,
-  View,
-} from 'react-native';
+import { Alert, ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ScreenHeader } from '@/shared/ui/ScreenHeader';
@@ -127,7 +119,7 @@ export default function PolicyScreen() {
         {notice ? (
           <View style={styles.notice}>
             <Ionicons name="information-circle" size={15} color={colors.accent} />
-            <Text style={styles.noticeText}>{notice}</Text>
+            <AppText style={styles.noticeText}>{notice}</AppText>
           </View>
         ) : null}
 
@@ -140,17 +132,17 @@ export default function PolicyScreen() {
           ]}
         >
           <Ionicons name="refresh" size={15} color={colors.accent} />
-          <Text style={styles.resetText}>Reset to defaults</Text>
+          <AppText style={styles.resetText}>Reset to defaults</AppText>
         </Pressable>
 
         <View style={styles.section}>
-          <Text style={styles.sectionLabel}>
+          <AppText style={styles.sectionLabel}>
             Rules ({rules.length})
-          </Text>
+          </AppText>
 
           {rules.length === 0 ? (
             <View style={styles.empty}>
-              <Text style={styles.emptyText}>No policy rules configured.</Text>
+              <AppText style={styles.emptyText}>No policy rules configured.</AppText>
             </View>
           ) : (
             <View style={styles.list}>
@@ -158,8 +150,8 @@ export default function PolicyScreen() {
                 <View key={rule.id} style={styles.ruleRow}>
                   <View style={styles.ruleMain}>
                     <View style={styles.ruleText}>
-                      <Text style={styles.ruleName}>{rule.name}</Text>
-                      <Text style={styles.ruleDesc}>{rule.description}</Text>
+                      <AppText style={styles.ruleName}>{rule.name}</AppText>
+                      <AppText style={styles.ruleDesc}>{rule.description}</AppText>
                     </View>
                     <View style={styles.ruleRight}>
                     <View
@@ -171,14 +163,14 @@ export default function PolicyScreen() {
                         },
                       ]}
                     >
-                      <Text
+                      <AppText
                         style={[
                           styles.decisionText,
                           { color: toneColor[DECISION_META[rule.decision].tone] },
                         ]}
                       >
                         {DECISION_META[rule.decision].label}
-                      </Text>
+                      </AppText>
                     </View>
                       <Switch
                         accessibilityLabel={`Toggle ${rule.name}`}
@@ -199,10 +191,10 @@ export default function PolicyScreen() {
           )}
         </View>
 
-        <Text style={styles.footer}>
+        <AppText style={styles.footer}>
           Policy rules live on this device in SecureStore. Ask rules pause the
           agent and wait for your approval before executing.
-        </Text>
+        </AppText>
       </ScrollView>
     </View>
   );

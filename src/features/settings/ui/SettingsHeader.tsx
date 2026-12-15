@@ -1,7 +1,8 @@
 import { router, type Href } from 'expo-router';
 import { ChevronLeft, Menu } from 'lucide-react-native';
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useSidebar } from '@/shared/shell/sidebar-context';
@@ -62,9 +63,9 @@ export function SettingsHeader({
           )}
         </Pressable>
 
-        <Text accessibilityRole="header" numberOfLines={1} style={styles.title}>
+        <AppText accessibilityRole="header" numberOfLines={1} style={styles.title}>
           {title}
-        </Text>
+        </AppText>
 
         <View style={styles.iconButton}>{right ?? null}</View>
       </View>

@@ -2,18 +2,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  KeyboardAvoidingView,
-  Modal,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/shared/ui/Button';
@@ -266,17 +256,17 @@ export default function WorkflowsScreen() {
           onPress={() => openSheet(workflow)}
           style={({ pressed }) => [styles.cardBody, pressed && styles.pressed]}
         >
-          <Text style={styles.cardTitle}>{workflow.name}</Text>
-          <Text numberOfLines={3} style={styles.cardText}>
+          <AppText style={styles.cardTitle}>{workflow.name}</AppText>
+          <AppText numberOfLines={3} style={styles.cardText}>
             {workflow.instruction}
-          </Text>
+          </AppText>
           <View style={styles.metaRow}>
             <Ionicons name="time-outline" size={14} color={colors.textFaint} />
-            <Text style={styles.metaText}>
+            <AppText style={styles.metaText}>
               {workflow.lastRunAt
                 ? `Last run ${timeAgo(workflow.lastRunAt)} · ${workflow.runCount} run${workflow.runCount === 1 ? '' : 's'}`
                 : 'Never run'}
-            </Text>
+            </AppText>
             {workflow.lastRunStatus && workflow.lastRunStatus !== 'running' ? (
               <View style={[styles.dot, { backgroundColor: statusColor(workflow.lastRunStatus) }]} />
             ) : null}
@@ -302,7 +292,7 @@ export default function WorkflowsScreen() {
             ) : (
               <Ionicons name="play" size={16} color={colors.onInverse} />
             )}
-            <Text style={styles.runButtonText}>{isRunning ? 'Running…' : 'Run now'}</Text>
+            <AppText style={styles.runButtonText}>{isRunning ? 'Running…' : 'Run now'}</AppText>
           </Pressable>
 
           <Pressable
@@ -332,25 +322,25 @@ export default function WorkflowsScreen() {
           style={({ pressed }) => [styles.cardBody, pressed && styles.pressed]}
         >
           <View style={styles.runHeader}>
-            <Text numberOfLines={1} style={[styles.cardTitle, styles.flex]}>
+            <AppText numberOfLines={1} style={[styles.cardTitle, styles.flex]}>
               {item.workflowName}
-            </Text>
+            </AppText>
             <View style={[styles.chip, { backgroundColor: `${color}26` }]}>
-              <Text style={[styles.chipText, { color }]}>{STATUS_LABEL[item.status]}</Text>
+              <AppText style={[styles.chipText, { color }]}>{STATUS_LABEL[item.status]}</AppText>
             </View>
           </View>
-          <Text style={styles.metaText}>{timeAgo(item.startedAt)}</Text>
+          <AppText style={styles.metaText}>{timeAgo(item.startedAt)}</AppText>
           {item.summary ? (
-            <Text numberOfLines={expanded ? undefined : 3} style={styles.cardText}>
+            <AppText numberOfLines={expanded ? undefined : 3} style={styles.cardText}>
               {item.summary}
-            </Text>
+            </AppText>
           ) : null}
           {expanded && item.traces.length > 0 ? (
             <View style={styles.traces}>
               {item.traces.map((trace, index) => (
                 <View key={`${item.id}-${index}`} style={styles.traceRow}>
                   <Ionicons name="checkmark-circle" size={14} color={colors.success} />
-                  <Text style={styles.traceText}>{trace}</Text>
+                  <AppText style={styles.traceText}>{trace}</AppText>
                 </View>
               ))}
             </View>
@@ -363,7 +353,7 @@ export default function WorkflowsScreen() {
             onPress={() => openRunChat(item, Date.now())}
             style={({ pressed }) => [styles.openChat, pressed && styles.pressed]}
           >
-            <Text style={styles.openChatText}>Open full transcript</Text>
+            <AppText style={styles.openChatText}>Open full transcript</AppText>
             <Ionicons name="chevron-forward" size={16} color={colors.accent} />
           </Pressable>
         ) : null}
@@ -408,9 +398,9 @@ export default function WorkflowsScreen() {
             style={({ pressed }) => [styles.notice, pressed && styles.pressed]}
           >
             <Ionicons name="key-outline" size={16} color={colors.accent} />
-            <Text style={styles.noticeText}>
+            <AppText style={styles.noticeText}>
               Local mode only understands basic commands. Add an API key so workflows can do multi-step work.
-            </Text>
+            </AppText>
             <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
           </Pressable>
         ) : null}
@@ -447,9 +437,9 @@ export default function WorkflowsScreen() {
                   pressed && styles.tabPressed,
                 ]}
               >
-                <Text style={[styles.tabText, active && styles.tabTextActive]}>
+                <AppText style={[styles.tabText, active && styles.tabTextActive]}>
                   {option === 'workflows' ? `My workflows (${workflows.length})` : `Runs (${runs.length})`}
-                </Text>
+                </AppText>
               </Pressable>
             );
           })}
@@ -479,7 +469,7 @@ export default function WorkflowsScreen() {
                   actionLabel="New workflow"
                   onAction={() => openSheet()}
                 />
-                <Text style={styles.sectionLabel}>Start from a template</Text>
+                <AppText style={styles.sectionLabel}>Start from a template</AppText>
                 {TEMPLATES.map((template) => (
                   <Pressable
                     key={template.name}
@@ -488,10 +478,10 @@ export default function WorkflowsScreen() {
                     style={({ pressed }) => [styles.template, pressed && styles.pressed]}
                   >
                     <View style={styles.flex}>
-                      <Text style={styles.cardTitle}>{template.name}</Text>
-                      <Text numberOfLines={2} style={styles.cardText}>
+                      <AppText style={styles.cardTitle}>{template.name}</AppText>
+                      <AppText numberOfLines={2} style={styles.cardText}>
                         {template.instruction}
-                      </Text>
+                      </AppText>
                     </View>
                     <Ionicons name="add" size={22} color={colors.textMuted} />
                   </Pressable>
@@ -531,9 +521,9 @@ export default function WorkflowsScreen() {
             style={styles.scrim}
           />
           <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
-            <Text accessibilityRole="header" style={styles.sheetTitle}>
+            <AppText accessibilityRole="header" style={styles.sheetTitle}>
               {editingId === null ? 'New workflow' : 'Edit workflow'}
-            </Text>
+            </AppText>
 
             <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheetBody}>
               <TextField

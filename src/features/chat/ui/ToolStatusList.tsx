@@ -1,6 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import type { ToolExecutionEvent } from '@/engine/chat/chat';
@@ -39,7 +40,7 @@ export function ToolStatusList({ events }: ToolStatusListProps) {
         style={({ pressed }) => [styles.summary, pressed && styles.pressed]}
       >
         <Ionicons name="construct-outline" size={15} color={colors.textMuted} />
-        <Text style={styles.summaryText}>{label}</Text>
+        <AppText style={styles.summaryText}>{label}</AppText>
         <Ionicons
           name={expanded ? 'chevron-up' : 'chevron-down'}
           size={14}
@@ -61,17 +62,17 @@ export function ToolStatusList({ events }: ToolStatusListProps) {
               <View key={event.id} style={styles.row}>
                 <Ionicons name={ICONS[event.status]} size={16} color={iconColor} />
                 <View style={styles.copy}>
-                  <Text style={styles.title} numberOfLines={2}>
+                  <AppText style={styles.title} numberOfLines={2}>
                     {event.summary}
-                  </Text>
+                  </AppText>
                   {event.detail ? (
-                    <Text style={styles.detail} numberOfLines={2}>
+                    <AppText style={styles.detail} numberOfLines={2}>
                       {event.detail}
-                    </Text>
+                    </AppText>
                   ) : null}
                 </View>
                 {typeof event.durationMs === 'number' ? (
-                  <Text style={styles.duration}>{(event.durationMs / 1000).toFixed(1)}s</Text>
+                  <AppText style={styles.duration}>{(event.durationMs / 1000).toFixed(1)}s</AppText>
                 ) : null}
               </View>
             );

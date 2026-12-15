@@ -8,9 +8,15 @@ jest.mock('@/shared/hooks/useReducedMotion', () => ({
   useReducedMotion: () => mockReducedMotion,
 }));
 
-jest.mock('@/shared/theme/context', () => ({
-  useOptionalAppTheme: () => ({ colors: { accent: '#c65f2e' } }),
-}));
+jest.mock('@/shared/theme/context', () => {
+  const { darkColors } = require('@/shared/theme/theme');
+  const theme = { colors: darkColors, isLight: false };
+  return {
+    useAppTheme: () => theme,
+    useOptionalAppTheme: () => theme,
+    useStyles: (factory: (value: typeof theme) => unknown) => factory(theme),
+  };
+});
 
 const { BuddyHearts } = require('@/features/buddy/ui/BuddyHearts') as typeof import('@/features/buddy/ui/BuddyHearts');
 

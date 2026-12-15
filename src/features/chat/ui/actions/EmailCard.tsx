@@ -1,15 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Clipboard from 'expo-clipboard';
 import { useEffect, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import type { AgentActionRecord } from '@/engine/agent-actions/types';
@@ -105,7 +98,7 @@ export function EmailCard({ action, busy, error, onSend, onOpenDetails }: Props)
           onPress={() => setPostponed(true)}
           style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
         >
-          <Text style={styles.secondaryText}>Not now</Text>
+          <AppText style={styles.secondaryText}>Not now</AppText>
         </Pressable>
         <Pressable
           accessibilityLabel="Preview email"
@@ -131,9 +124,9 @@ export function EmailCard({ action, busy, error, onSend, onOpenDetails }: Props)
           ) : (
             <>
               <Ionicons name="send" size={15} color={colors.onInverse} />
-              <Text numberOfLines={1} style={styles.primaryText}>
+              <AppText numberOfLines={1} style={styles.primaryText}>
                 Send to {recipient}
-              </Text>
+              </AppText>
             </>
           )}
         </Pressable>
@@ -189,9 +182,9 @@ export function EmailCard({ action, busy, error, onSend, onOpenDetails }: Props)
         <View style={styles.successBox}>
           <View style={styles.successTitleRow}>
             <Ionicons name="checkmark-circle" size={18} color={colors.success} />
-            <Text style={styles.successTitle}>Email sent!</Text>
+            <AppText style={styles.successTitle}>Email sent!</AppText>
           </View>
-          <Text style={styles.successCopy}>Email sent to {recipient}.</Text>
+          <AppText style={styles.successCopy}>Email sent to {recipient}.</AppText>
           <View style={styles.successActions}>
             <Pressable
               accessibilityLabel="View sent email"
@@ -200,7 +193,7 @@ export function EmailCard({ action, busy, error, onSend, onOpenDetails }: Props)
               style={({ pressed }) => [styles.pillButton, pressed && styles.pressed]}
             >
               <Ionicons name="mail-open-outline" size={15} color={colors.text} />
-              <Text style={styles.pillText}>View Email</Text>
+              <AppText style={styles.pillText}>View Email</AppText>
             </Pressable>
             <Pressable
               accessibilityLabel="Copy sent email"
@@ -209,7 +202,7 @@ export function EmailCard({ action, busy, error, onSend, onOpenDetails }: Props)
               style={({ pressed }) => [styles.pillButton, pressed && styles.pressed]}
             >
               <Ionicons name="copy-outline" size={15} color={colors.text} />
-              <Text style={styles.pillText}>{copied ? 'Copied' : 'Copy Email'}</Text>
+              <AppText style={styles.pillText}>{copied ? 'Copied' : 'Copy Email'}</AppText>
             </Pressable>
           </View>
         </View>
@@ -218,7 +211,7 @@ export function EmailCard({ action, busy, error, onSend, onOpenDetails }: Props)
       {!completed && (action.status === 'rejected' || action.status === 'cancelled') ? (
         <View style={styles.noteBox}>
           <Ionicons name="information-circle-outline" size={15} color={colors.textMuted} />
-          <Text style={styles.noteText}>Nothing was sent.</Text>
+          <AppText style={styles.noteText}>Nothing was sent.</AppText>
         </View>
       ) : null}
 
@@ -242,14 +235,14 @@ export function EmailCard({ action, busy, error, onSend, onOpenDetails }: Props)
       {!completed && canSend && postponed ? (
         <View style={styles.noteBox}>
           <Ionicons name="pause-circle-outline" size={15} color={colors.textMuted} />
-          <Text style={styles.noteText}>Postponed. Nothing was sent.</Text>
+          <AppText style={styles.noteText}>Postponed. Nothing was sent.</AppText>
           <Pressable
             accessibilityLabel="Review email again"
             accessibilityRole="button"
             hitSlop={8}
             onPress={() => setPostponed(false)}
           >
-            <Text style={styles.noteAction}>Review</Text>
+            <AppText style={styles.noteAction}>Review</AppText>
           </Pressable>
         </View>
       ) : null}
@@ -257,11 +250,11 @@ export function EmailCard({ action, busy, error, onSend, onOpenDetails }: Props)
       {!completed && !canSend && action.status !== 'failed' ? (
         <View style={styles.noteBox}>
           <Ionicons name="time-outline" size={15} color={colors.textMuted} />
-          <Text style={styles.noteText}>
+          <AppText style={styles.noteText}>
             {action.status === 'executing'
               ? 'Sending this email…'
               : 'This email card is no longer active.'}
-          </Text>
+          </AppText>
         </View>
       ) : null}
 
@@ -276,9 +269,9 @@ export function EmailCard({ action, busy, error, onSend, onOpenDetails }: Props)
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
             <View style={styles.modalHeader}>
-              <Text accessibilityRole="header" style={styles.modalTitle}>
+              <AppText accessibilityRole="header" style={styles.modalTitle}>
                 Email preview
-              </Text>
+              </AppText>
               <Pressable
                 accessibilityLabel="Close email preview"
                 accessibilityRole="button"
@@ -294,9 +287,9 @@ export function EmailCard({ action, busy, error, onSend, onOpenDetails }: Props)
               {bcc ? <PreviewRow label="Bcc" value={bcc} /> : null}
               <PreviewRow label="Subject" value={subject || '—'} />
               <View style={styles.bodyBox}>
-                <Text selectable style={styles.bodyText}>
+                <AppText selectable style={styles.bodyText}>
                   {body || 'No message body'}
-                </Text>
+                </AppText>
               </View>
             </ScrollView>
             <View style={styles.modalActions}>
@@ -306,14 +299,14 @@ export function EmailCard({ action, busy, error, onSend, onOpenDetails }: Props)
                 style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
               >
                 <Ionicons name="copy-outline" size={15} color={colors.text} />
-                <Text style={styles.secondaryText}>{copied ? 'Copied' : 'Copy'}</Text>
+                <AppText style={styles.secondaryText}>{copied ? 'Copied' : 'Copy'}</AppText>
               </Pressable>
               <Pressable
                 accessibilityRole="button"
                 onPress={() => setViewVisible(false)}
                 style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
               >
-                <Text style={styles.primaryText}>Close</Text>
+                <AppText style={styles.primaryText}>Close</AppText>
               </Pressable>
             </View>
           </View>
@@ -327,10 +320,10 @@ function PreviewRow({ label, value }: { label: string; value: string }) {
   const styles = useStyles(makeStyles);
   return (
     <View style={styles.previewRow}>
-      <Text style={styles.previewLabel}>{label}</Text>
-      <Text selectable style={styles.previewValue}>
+      <AppText style={styles.previewLabel}>{label}</AppText>
+      <AppText selectable style={styles.previewValue}>
         {value}
-      </Text>
+      </AppText>
     </View>
   );
 }

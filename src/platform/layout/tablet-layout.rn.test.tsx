@@ -1,10 +1,22 @@
 import React from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 
 import { useResponsiveLayout } from '@/shared/hooks/useResponsiveLayout';
 
 import { TabletLayoutProvider, useTabletLayout } from '@/platform/layout/tablet-layout-context';
+
+jest.mock('@/shared/theme/context', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { darkColors } = require('@/shared/theme/theme');
+  const theme = { colors: darkColors, isLight: false };
+  return {
+    useAppTheme: () => theme,
+    useOptionalAppTheme: () => theme,
+    useStyles: (factory: (value: typeof theme) => unknown) => factory(theme),
+  };
+});
 
 jest.setTimeout(30000);
 
@@ -61,11 +73,11 @@ function Probe() {
 
   return (
     <View>
-      <Text testID="direct-panel-available">{String(directLayout.contextPanelAvailable)}</Text>
-      <Text testID="panel-available">{String(layout.contextPanelAvailable)}</Text>
-      <Text testID="sidebar-collapsed">{String(sidebarCollapsed)}</Text>
-      <Text testID="context-open">{String(contextPanelOpen)}</Text>
-      <Text testID="context-width">{String(contextPanelWidth)}</Text>
+      <AppText testID="direct-panel-available">{String(directLayout.contextPanelAvailable)}</AppText>
+      <AppText testID="panel-available">{String(layout.contextPanelAvailable)}</AppText>
+      <AppText testID="sidebar-collapsed">{String(sidebarCollapsed)}</AppText>
+      <AppText testID="context-open">{String(contextPanelOpen)}</AppText>
+      <AppText testID="context-width">{String(contextPanelWidth)}</AppText>
       <Pressable accessibilityRole="button" accessibilityLabel="Toggle sidebar" onPress={toggleSidebar} />
       <Pressable accessibilityRole="button" accessibilityLabel="Toggle context" onPress={toggleContextPanel} />
     </View>

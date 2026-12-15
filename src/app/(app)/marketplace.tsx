@@ -1,15 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect, useLocalSearchParams, type Href } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
+import { AppTextInput } from '@/shared/ui/AppTextInput';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/shared/ui/Button';
@@ -226,13 +220,13 @@ export default function MarketplaceScreen() {
         {actions.notice ? (
           <View style={styles.notice}>
             <Ionicons name="checkmark-circle-outline" size={17} color={colors.success} />
-            <Text style={styles.noticeText}>{actions.notice}</Text>
+            <AppText style={styles.noticeText}>{actions.notice}</AppText>
           </View>
         ) : null}
 
         <View style={styles.searchWrap}>
           <Ionicons name="search-outline" size={18} color={colors.textFaint} />
-          <TextInput
+          <AppTextInput
             value={query}
             onChangeText={setQuery}
             placeholder="Search tools and plugins"
@@ -267,9 +261,9 @@ export default function MarketplaceScreen() {
                   selected && styles.filterActive,
                 ]}
               >
-                <Text style={[styles.filterText, selected && styles.filterTextActive]}>
+                <AppText style={[styles.filterText, selected && styles.filterTextActive]}>
                   {item.label}
-                </Text>
+                </AppText>
               </Pressable>
             );
           })}
@@ -286,7 +280,7 @@ export default function MarketplaceScreen() {
                   onPress={() => router.push('/plugins' as Href)}
                   style={styles.sectionAction}
                 >
-                  <Text style={styles.sectionActionText}>Manage</Text>
+                  <AppText style={styles.sectionActionText}>Manage</AppText>
                 </Pressable>
               }
             >
@@ -317,12 +311,12 @@ export default function MarketplaceScreen() {
                             />
                           </View>
                           <View style={styles.cardCopy}>
-                            <Text style={styles.cardTitle}>
+                            <AppText style={styles.cardTitle}>
                               {summary.manifest.name}
-                            </Text>
-                            <Text style={styles.cardDescription} numberOfLines={2}>
+                            </AppText>
+                            <AppText style={styles.cardDescription} numberOfLines={2}>
                               {summary.manifest.description}
-                            </Text>
+                            </AppText>
                             <View style={styles.metaRow}>
                               <StatusPill
                                 label={state.label}
@@ -331,9 +325,9 @@ export default function MarketplaceScreen() {
                                   state.tone === 'success' || state.tone === 'danger'
                                 }
                               />
-                              <Text style={styles.cardMeta}>
+                              <AppText style={styles.cardMeta}>
                                 v{summary.manifest.version} · {summary.trustLevel}
-                              </Text>
+                              </AppText>
                             </View>
                           </View>
                         </View>
@@ -392,7 +386,7 @@ export default function MarketplaceScreen() {
                   onPress={() => router.push('/connections' as Href)}
                   style={styles.sectionAction}
                 >
-                  <Text style={styles.sectionActionText}>Connections</Text>
+                  <AppText style={styles.sectionActionText}>Connections</AppText>
                 </Pressable>
               }
             >
@@ -416,7 +410,7 @@ export default function MarketplaceScreen() {
                     return (
                       <View key={name} style={styles.toolCard}>
                         <View style={styles.toolTop}>
-                          <Text style={styles.toolName}>{name}</Text>
+                          <AppText style={styles.toolName}>{name}</AppText>
                           <StatusPill label={sourceLabel(tool.meta?.source)} tone="info" />
                           {connected === false ? (
                             <StatusPill label="Connect account" tone="warning" />
@@ -424,13 +418,13 @@ export default function MarketplaceScreen() {
                             <StatusPill label="Connected" tone="success" />
                           ) : null}
                         </View>
-                        <Text style={styles.cardDescription} numberOfLines={3}>
+                        <AppText style={styles.cardDescription} numberOfLines={3}>
                           {tool.definition.description || 'No description provided.'}
-                        </Text>
+                        </AppText>
                         {connected === false ? (
-                          <Text style={styles.warning}>
+                          <AppText style={styles.warning}>
                             Connect the account in Connections before agents can use this tool.
-                          </Text>
+                          </AppText>
                         ) : null}
                       </View>
                     );
@@ -471,11 +465,11 @@ export default function MarketplaceScreen() {
                         showDot
                       />
                       <View style={styles.mcpCopy}>
-                        <Text style={styles.mcpName}>{status.serverName}</Text>
-                        <Text style={styles.cardMeta}>
+                        <AppText style={styles.mcpName}>{status.serverName}</AppText>
+                        <AppText style={styles.cardMeta}>
                           {status.toolCount === 1 ? '1 tool' : `${status.toolCount} tools`}
                           {status.error ? ` · ${status.error}` : ''}
-                        </Text>
+                        </AppText>
                       </View>
                     </View>
                   ))}

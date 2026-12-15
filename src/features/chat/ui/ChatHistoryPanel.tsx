@@ -1,17 +1,8 @@
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState } from 'react';
-import {
-  Animated,
-  BackHandler,
-  Easing,
-  FlatList,
-  Pressable,
-  StyleSheet,
-  Text,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { Animated, BackHandler, Easing, FlatList, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { Conversation } from '@/engine/chat/chat';
@@ -68,12 +59,12 @@ function ConversationRow({
       </View>
 
       <View style={styles.rowText}>
-        <Text numberOfLines={1} style={[styles.rowTitle, active && styles.rowTitleActive]}>
+        <AppText numberOfLines={1} style={[styles.rowTitle, active && styles.rowTitleActive]}>
           {conversation.title}
-        </Text>
-        <Text style={styles.rowMeta}>
+        </AppText>
+        <AppText style={styles.rowMeta}>
           {countLabel} · {formatRelative(conversation.updatedAt)}
-        </Text>
+        </AppText>
       </View>
 
       <Pressable
@@ -168,11 +159,11 @@ export function ChatHistoryPanel({
 
         <View style={styles.header}>
           <View style={styles.headerText}>
-            <Text style={styles.eyebrow}>ORBIT AGENT</Text>
-            <Text style={styles.title}>Chat history</Text>
-            <Text style={styles.subtitle}>
+            <AppText style={styles.eyebrow}>ORBIT AGENT</AppText>
+            <AppText style={styles.title}>Chat history</AppText>
+            <AppText style={styles.subtitle}>
               {conversations.length} {conversations.length === 1 ? 'conversation' : 'conversations'}
-            </Text>
+            </AppText>
           </View>
           <Pressable
             accessibilityRole="button"
@@ -196,7 +187,7 @@ export function ChatHistoryPanel({
           ]}
         >
           <Ionicons name="add-circle-outline" size={19} color={colors.white} />
-          <Text style={styles.newChatText}>New chat</Text>
+          <AppText style={styles.newChatText}>New chat</AppText>
         </Pressable>
 
         <FlatList
@@ -216,15 +207,15 @@ export function ChatHistoryPanel({
           ListEmptyComponent={
             <View style={styles.empty}>
               <Ionicons name="chatbubbles-outline" size={32} color={colors.textFaint} />
-              <Text style={styles.emptyTitle}>No chats yet</Text>
-              <Text style={styles.emptyText}>
+              <AppText style={styles.emptyTitle}>No chats yet</AppText>
+              <AppText style={styles.emptyText}>
                 Start a new chat — your conversations are saved here.
-              </Text>
+              </AppText>
             </View>
           }
           ListFooterComponent={
             conversations.length > 0 ? (
-              <Text style={styles.hint}>Long-press a chat to delete it.</Text>
+              <AppText style={styles.hint}>Long-press a chat to delete it.</AppText>
             ) : undefined
           }
         />

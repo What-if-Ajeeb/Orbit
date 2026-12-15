@@ -1,4 +1,5 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 
 import { useStyles, type AppTheme } from '@/shared/theme/context';
 import { spacing } from '@/shared/theme/theme';
@@ -12,7 +13,7 @@ export function ApprovalCardNote() {
 
   return (
     <View style={styles.row}>
-      <Text style={styles.text}>Orbit is AI and can make mistakes.</Text>
+      <AppText style={styles.text}>Orbit is AI and can make mistakes.</AppText>
     </View>
   );
 }

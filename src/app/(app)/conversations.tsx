@@ -2,16 +2,9 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect, type Href } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
+import { AppTextInput } from '@/shared/ui/AppTextInput';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EmptyState } from '@/shared/ui/EmptyState';
@@ -185,7 +178,7 @@ export default function ConversationsScreen() {
 
         <FormError message={error} onDismiss={() => setError(null)} />
 
-        <TextInput
+        <AppTextInput
           value={query}
           onChangeText={setQuery}
           placeholder="Search conversations"
@@ -197,7 +190,7 @@ export default function ConversationsScreen() {
         {loading ? (
           <View style={styles.loading}>
             <ActivityIndicator color={colors.accent} />
-            <Text style={styles.loadingText}>Loading chats…</Text>
+            <AppText style={styles.loadingText}>Loading chats…</AppText>
           </View>
         ) : filtered.length === 0 ? (
           <EmptyState
@@ -228,7 +221,7 @@ export default function ConversationsScreen() {
                   <View style={styles.cardTop}>
                     <View style={styles.iconWrap}>
                       {isChannel ? (
-                        <Text style={styles.channelHash}>#</Text>
+                        <AppText style={styles.channelHash}>#</AppText>
                       ) : (
                         <Ionicons
                           name={(identity?.icon as keyof typeof Ionicons.glyphMap) ?? 'chatbubble-outline'}
@@ -238,14 +231,14 @@ export default function ConversationsScreen() {
                       )}
                     </View>
                     <View style={styles.cardCopy}>
-                      <Text style={styles.title} numberOfLines={1}>
+                      <AppText style={styles.title} numberOfLines={1}>
                         {conversation.title}
-                      </Text>
-                      <Text style={styles.meta} numberOfLines={1}>
+                      </AppText>
+                      <AppText style={styles.meta} numberOfLines={1}>
                         {isChannel
                           ? `${identity?.name ?? agentId} · Channel`
                           : identity?.name ?? agentId}
-                      </Text>
+                      </AppText>
                     </View>
                     <Pressable
                       accessibilityRole="button"
@@ -258,8 +251,8 @@ export default function ConversationsScreen() {
                     </Pressable>
                   </View>
                   <View style={styles.cardFooter}>
-                    <Text style={styles.meta}>{conversation.messageCount} messages</Text>
-                    <Text style={styles.meta}>{formatDate(conversation.updatedAt)}</Text>
+                    <AppText style={styles.meta}>{conversation.messageCount} messages</AppText>
+                    <AppText style={styles.meta}>{formatDate(conversation.updatedAt)}</AppText>
                   </View>
                 </GlassView>
               );

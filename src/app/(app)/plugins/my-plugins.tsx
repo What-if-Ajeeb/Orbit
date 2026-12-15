@@ -2,15 +2,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { setStringAsync as copyToClipboard } from 'expo-clipboard';
 import { router, type Href } from 'expo-router';
 import { useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/shared/ui/Button';
@@ -321,13 +314,13 @@ export default function MyPluginsScreen() {
         {error ? (
           <View style={[styles.banner, styles.bannerError]}>
             <Ionicons name="alert-circle-outline" size={16} color={colors.danger} />
-            <Text style={styles.bannerErrorText}>{error}</Text>
+            <AppText style={styles.bannerErrorText}>{error}</AppText>
           </View>
         ) : null}
         {notice ? (
           <View style={[styles.banner, styles.bannerNotice]}>
             <Ionicons name="checkmark-circle-outline" size={16} color={colors.success} />
-            <Text style={styles.bannerNoticeText}>{notice}</Text>
+            <AppText style={styles.bannerNoticeText}>{notice}</AppText>
           </View>
         ) : null}
 
@@ -337,15 +330,15 @@ export default function MyPluginsScreen() {
           title="Drafts"
           description="Builder drafts are saved on this device and never run installed code."
           action={
-            <Text style={styles.count}>
+            <AppText style={styles.count}>
               {drafts.drafts.length} draft{drafts.drafts.length === 1 ? '' : 's'}
-            </Text>
+            </AppText>
           }
         >
           {drafts.loading ? (
             <View style={styles.loadingRow}>
               <ActivityIndicator size="small" color={colors.accent} />
-              <Text style={styles.loadingText}>Loading drafts…</Text>
+              <AppText style={styles.loadingText}>Loading drafts…</AppText>
             </View>
           ) : drafts.drafts.length === 0 ? (
             <EmptyState
@@ -380,26 +373,26 @@ export default function MyPluginsScreen() {
                       </View>
                       <View style={styles.cardText}>
                         <View style={styles.titleRow}>
-                          <Text numberOfLines={1} style={styles.name}>
+                          <AppText numberOfLines={1} style={styles.name}>
                             {draft.name || draft.pluginId}
-                          </Text>
+                          </AppText>
                           <StatusPill label={status.label} tone={status.tone} />
                         </View>
-                        <Text numberOfLines={2} style={styles.description}>
+                        <AppText numberOfLines={2} style={styles.description}>
                           {draft.description || 'No description yet.'}
-                        </Text>
-                        <Text numberOfLines={1} style={styles.meta}>
+                        </AppText>
+                        <AppText numberOfLines={1} style={styles.meta}>
                           v{draft.version} · {draft.actions.length} action
                           {draft.actions.length === 1 ? '' : 's'} · updated{' '}
                           {formatRelative(draft.updatedAt)}
-                        </Text>
+                        </AppText>
                         <View style={styles.validationRow}>
                           <Ionicons
                             name={validation.ok ? 'checkmark-circle-outline' : 'alert-circle-outline'}
                             size={13}
                             color={validation.ok ? colors.success : colors.danger}
                           />
-                          <Text
+                          <AppText
                             style={[
                               styles.validationText,
                               { color: validation.ok ? colors.success : colors.danger },
@@ -408,9 +401,9 @@ export default function MyPluginsScreen() {
                             {validation.ok
                               ? 'Ready to install'
                               : `${validation.errors.length} issue${validation.errors.length === 1 ? '' : 's'} to fix`}
-                          </Text>
+                          </AppText>
                           {draft.preparedForPublish ? (
-                            <Text style={styles.reviewTag}>Review ready</Text>
+                            <AppText style={styles.reviewTag}>Review ready</AppText>
                           ) : null}
                         </View>
                       </View>
@@ -440,9 +433,9 @@ export default function MyPluginsScreen() {
           description="Built on this device. Permissions stay default-deny until you enable them."
         >
           {localInstalled.length === 0 ? (
-            <Text style={styles.emptyHint}>
+            <AppText style={styles.emptyHint}>
               No installed local plugins without a draft. Build and install a draft to see it here.
-            </Text>
+            </AppText>
           ) : (
             <View style={styles.list}>
               {localInstalled.map((summary) => (
@@ -460,15 +453,15 @@ export default function MyPluginsScreen() {
                       />
                     </View>
                     <View style={styles.cardText}>
-                      <Text numberOfLines={1} style={styles.name}>
+                      <AppText numberOfLines={1} style={styles.name}>
                         {summary.manifest.name}
-                      </Text>
-                      <Text numberOfLines={2} style={styles.description}>
+                      </AppText>
+                      <AppText numberOfLines={2} style={styles.description}>
                         {summary.manifest.description}
-                      </Text>
-                      <Text style={styles.meta}>
+                      </AppText>
+                      <AppText style={styles.meta}>
                         v{summary.manifest.version} · local
-                      </Text>
+                      </AppText>
                     </View>
                   </Pressable>
                   <Pressable
@@ -498,7 +491,7 @@ export default function MyPluginsScreen() {
                 }}
                 style={({ pressed }) => [styles.clearButton, pressed && styles.pressed]}
               >
-                <Text style={styles.clearText}>Clear</Text>
+                <AppText style={styles.clearText}>Clear</AppText>
               </Pressable>
             ) : null
           }
@@ -506,10 +499,10 @@ export default function MyPluginsScreen() {
           {logs.loading ? (
             <View style={styles.loadingRow}>
               <ActivityIndicator size="small" color={colors.accent} />
-              <Text style={styles.loadingText}>Loading activity…</Text>
+              <AppText style={styles.loadingText}>Loading activity…</AppText>
             </View>
           ) : logs.logs.length === 0 ? (
-            <Text style={styles.emptyHint}>No builder activity yet.</Text>
+            <AppText style={styles.emptyHint}>No builder activity yet.</AppText>
           ) : (
             <View style={styles.list}>
               {logs.logs.slice(0, 20).map((entry) => (
@@ -519,10 +512,10 @@ export default function MyPluginsScreen() {
                     size={14}
                     color={entry.level === 'error' ? colors.danger : colors.accent}
                   />
-                  <Text style={styles.logText} numberOfLines={2}>
+                  <AppText style={styles.logText} numberOfLines={2}>
                     {entry.message}
-                  </Text>
-                  <Text style={styles.logTime}>{formatRelative(entry.at)}</Text>
+                  </AppText>
+                  <AppText style={styles.logTime}>{formatRelative(entry.at)}</AppText>
                 </View>
               ))}
             </View>
@@ -539,10 +532,10 @@ function BuilderInfoNote() {
   return (
     <View style={[styles.info, { borderColor: colors.border }]}>
       <Ionicons name="information-circle-outline" size={16} color={colors.accent} />
-      <Text style={styles.infoText}>
+      <AppText style={styles.infoText}>
         Builder plugins compile to fixed, data-only sandbox programs. No JavaScript is
         executed in the app, and every run asks for fresh approval.
-      </Text>
+      </AppText>
     </View>
   );
 }

@@ -2,7 +2,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { useSession } from '@/platform/auth/context';
@@ -99,32 +100,32 @@ export function ReportPreviewCard({ artifact }: { artifact: ArtifactRef }) {
           <Ionicons name="document-text-outline" size={18} color={colors.accent} />
         </View>
         <View style={styles.cardHeaderCopy}>
-          <Text numberOfLines={1} style={styles.cardTitle}>
+          <AppText numberOfLines={1} style={styles.cardTitle}>
             {artifact.title}
-          </Text>
-          <Text style={styles.cardMeta}>
+          </AppText>
+          <AppText style={styles.cardMeta}>
             {label} · v{artifact.version}
             {content !== null ? ` · ${formatSize(utf8Length(content))}` : ''}
-          </Text>
+          </AppText>
         </View>
         <Ionicons name="chevron-forward" size={17} color={colors.textFaint} />
       </View>
 
       {content === null ? (
-        <Text style={styles.muted}>This report is no longer available.</Text>
+        <AppText style={styles.muted}>This report is no longer available.</AppText>
       ) : (
         <View style={styles.cardBody}>
           {summary.map((line, index) => (
-            <Text key={`summary-${index}`} numberOfLines={2} style={styles.summary}>
+            <AppText key={`summary-${index}`} numberOfLines={2} style={styles.summary}>
               {line}
-            </Text>
+            </AppText>
           ))}
           {metrics.map((line, index) => (
-            <Text key={`metric-${index}`} numberOfLines={1} style={styles.metric}>
+            <AppText key={`metric-${index}`} numberOfLines={1} style={styles.metric}>
               {line}
-            </Text>
+            </AppText>
           ))}
-          <Text style={styles.previewAction}>Preview report</Text>
+          <AppText style={styles.previewAction}>Preview report</AppText>
         </View>
       )}
     </Pressable>
@@ -161,17 +162,17 @@ export function ResearchSummaryCard({
           <Ionicons name="search-outline" size={18} color={colors.accent} />
         </View>
         <View style={styles.cardHeaderCopy}>
-          <Text style={styles.cardTitle}>Research summary</Text>
-          <Text style={styles.cardMeta}>{rows.length} recorded {rows.length === 1 ? 'step' : 'steps'}</Text>
+          <AppText style={styles.cardTitle}>Research summary</AppText>
+          <AppText style={styles.cardMeta}>{rows.length} recorded {rows.length === 1 ? 'step' : 'steps'}</AppText>
         </View>
       </View>
       <View style={styles.cardBody}>
         {rows.map((row) => (
           <View key={row.key} style={styles.summaryRow}>
             <Ionicons name="checkmark-circle-outline" size={13} color={colors.success} />
-            <Text numberOfLines={2} style={styles.summaryValue}>
+            <AppText numberOfLines={2} style={styles.summaryValue}>
               {row.value}
-            </Text>
+            </AppText>
           </View>
         ))}
       </View>
@@ -192,19 +193,19 @@ export function TaskResultCard({ task }: { task: AgentTask }) {
           <Ionicons name="cube-outline" size={18} color={colors.accent} />
         </View>
         <View style={styles.cardHeaderCopy}>
-          <Text style={styles.cardTitle}>Task result</Text>
-          <Text style={styles.cardMeta}>
+          <AppText style={styles.cardTitle}>Task result</AppText>
+          <AppText style={styles.cardMeta}>
             {statusLabel(task.status)} · attempt {task.attempts}
-          </Text>
+          </AppText>
         </View>
       </View>
       <View style={styles.cardBody}>
         {reason ? (
-          <Text numberOfLines={3} style={styles.summary}>
+          <AppText numberOfLines={3} style={styles.summary}>
             {reason}
-          </Text>
+          </AppText>
         ) : null}
-        <Text style={styles.muted}>Recorded status: {task.status}</Text>
+        <AppText style={styles.muted}>Recorded status: {task.status}</AppText>
       </View>
     </View>
   );

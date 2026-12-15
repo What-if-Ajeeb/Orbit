@@ -1,13 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { ReactNode } from 'react';
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
+import { AppTextInput } from '@/shared/ui/AppTextInput';
 
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import type { BuilderValidation } from '@/engine/plugins/builder';
@@ -42,8 +37,8 @@ export function BuilderToggleRow({
       ]}
     >
       <View style={styles.toggleText}>
-        <Text style={styles.toggleLabel}>{label}</Text>
-        {description ? <Text style={styles.toggleDescription}>{description}</Text> : null}
+        <AppText style={styles.toggleLabel}>{label}</AppText>
+        {description ? <AppText style={styles.toggleDescription}>{description}</AppText> : null}
       </View>
       <View style={[styles.checkbox, checked && styles.checkboxChecked]}>
         {checked ? (
@@ -70,7 +65,7 @@ export function BuilderChipGroup<T extends string>({
 
   return (
     <View style={styles.field}>
-      <Text style={styles.label}>{label}</Text>
+      <AppText style={styles.label}>{label}</AppText>
       <ScrollView horizontal showsHorizontalScrollIndicator={false}>
         <View style={styles.chips}>
           {options.map((option) => {
@@ -88,19 +83,19 @@ export function BuilderChipGroup<T extends string>({
                   pressed && styles.pressed,
                 ]}
               >
-                <Text style={[styles.chipText, selected && styles.chipTextSelected]}>
+                <AppText style={[styles.chipText, selected && styles.chipTextSelected]}>
                   {option.label}
-                </Text>
+                </AppText>
               </Pressable>
             );
           })}
         </View>
       </ScrollView>
-      <Text style={styles.hint}>
+      <AppText style={styles.hint}>
         {values.length === 0 ? `No ${label.toLowerCase()} selected` : `${values.length} selected`}
-      </Text>
+      </AppText>
       <View style={styles.srOnly} accessibilityLabel={`${label}: ${values.join(', ') || 'none'}`}>
-        <Text>{colors.text}</Text>
+        <AppText>{colors.text}</AppText>
       </View>
     </View>
   );
@@ -125,8 +120,8 @@ export function BuilderJsonField({
 
   return (
     <View style={styles.field}>
-      <Text style={styles.label}>{label}</Text>
-      <TextInput
+      <AppText style={styles.label}>{label}</AppText>
+      <AppTextInput
         accessibilityLabel={label}
         autoCapitalize="none"
         autoCorrect={false}
@@ -138,8 +133,8 @@ export function BuilderJsonField({
         style={[styles.jsonInput, error && styles.jsonInputError]}
         textAlignVertical="top"
       />
-      {error ? <Text style={styles.errorText}>{error}</Text> : null}
-      {hint ? <Text style={styles.hint}>{hint}</Text> : null}
+      {error ? <AppText style={styles.errorText}>{error}</AppText> : null}
+      {hint ? <AppText style={styles.hint}>{hint}</AppText> : null}
     </View>
   );
 }
@@ -161,19 +156,19 @@ export function BuilderFeedback({
       {success ? (
         <View style={styles.feedbackRow}>
           <Ionicons name="checkmark-circle-outline" size={15} color={colors.success} />
-          <Text style={styles.successText}>{success}</Text>
+          <AppText style={styles.successText}>{success}</AppText>
         </View>
       ) : null}
       {validation?.errors.map((message) => (
         <View key={message} style={styles.feedbackRow}>
           <Ionicons name="alert-circle-outline" size={15} color={colors.danger} />
-          <Text style={styles.errorText}>{message}</Text>
+          <AppText style={styles.errorText}>{message}</AppText>
         </View>
       ))}
       {validation?.warnings.map((message) => (
         <View key={message} style={styles.feedbackRow}>
           <Ionicons name="warning-outline" size={15} color={colors.warning} />
-          <Text style={styles.warningText}>{message}</Text>
+          <AppText style={styles.warningText}>{message}</AppText>
         </View>
       ))}
     </View>
@@ -211,7 +206,7 @@ export function BuilderStepper({
                 pressed && styles.pressed,
               ]}
             >
-              <Text
+              <AppText
                 style={[
                   styles.stepNumber,
                   selected && styles.stepNumberSelected,
@@ -219,8 +214,8 @@ export function BuilderStepper({
                 ]}
               >
                 {complete ? '✓' : index + 1}
-              </Text>
-              <Text style={[styles.stepLabel, selected && styles.stepLabelSelected]}>{step}</Text>
+              </AppText>
+              <AppText style={[styles.stepLabel, selected && styles.stepLabelSelected]}>{step}</AppText>
             </Pressable>
           );
         })}
@@ -236,7 +231,7 @@ export function BuilderInfo({ children }: { children: ReactNode }) {
   return (
     <View style={[styles.info, { borderColor: colors.border }]}>
       <Ionicons name="information-circle-outline" size={16} color={colors.accent} />
-      <Text style={styles.infoText}>{children}</Text>
+      <AppText style={styles.infoText}>{children}</AppText>
     </View>
   );
 }

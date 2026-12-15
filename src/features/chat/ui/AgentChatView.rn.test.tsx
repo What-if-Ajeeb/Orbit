@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 import React from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
-import { Keyboard } from 'react-native';
+import { Keyboard, StyleSheet } from 'react-native';
 
 import { AgentChatView } from '@/features/chat/ui/AgentChatView';
 import { layout } from '@/shared/theme/theme';
@@ -1631,16 +1631,16 @@ describe('AgentChatView', () => {
     await act(async () => {
       fireEvent(input, 'contentSizeChange', { nativeEvent: { contentSize: { height: 40 } } });
     });
-    expect(input.props.style).toEqual(
-      expect.arrayContaining([expect.objectContaining({ height: 64, maxHeight: 134 })])
+    expect(StyleSheet.flatten(input.props.style)).toEqual(
+      expect.objectContaining({ height: 64, maxHeight: 134 })
     );
     expect(input.props.scrollEnabled).toBe(false);
 
     await act(async () => {
       fireEvent(input, 'contentSizeChange', { nativeEvent: { contentSize: { height: 240 } } });
     });
-    expect(input.props.style).toEqual(
-      expect.arrayContaining([expect.objectContaining({ height: 134, maxHeight: 134 })])
+    expect(StyleSheet.flatten(input.props.style)).toEqual(
+      expect.objectContaining({ height: 134, maxHeight: 134 })
     );
     expect(input.props.scrollEnabled).toBe(true);
   });
@@ -1658,8 +1658,8 @@ describe('AgentChatView', () => {
     expect(list.props.contentContainerStyle).toEqual(
       expect.arrayContaining([expect.objectContaining({ paddingHorizontal: 16 })])
     );
-    expect(view.getByLabelText('Message').props.style).toEqual(
-      expect.arrayContaining([expect.objectContaining({ maxHeight: 90 })])
+    expect(StyleSheet.flatten(view.getByLabelText('Message').props.style)).toEqual(
+      expect.objectContaining({ maxHeight: 90 })
     );
   });
 

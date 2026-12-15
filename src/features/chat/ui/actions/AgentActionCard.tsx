@@ -2,16 +2,9 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
+import { AppTextInput } from '@/shared/ui/AppTextInput';
 
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { useSession } from '@/platform/auth/context';
@@ -250,25 +243,25 @@ export function AgentActionCard({ actionId }: Props) {
       })}
       effectLine={action.target ? `Affects ${action.target}` : undefined}
     >
-      <Text style={[styles.status, { color: iconColor }]}>{meta.label}</Text>
+      <AppText style={[styles.status, { color: iconColor }]}>{meta.label}</AppText>
 
       {expanded ? (
         <View style={styles.expanded}>
-          <Text style={styles.sectionLabel}>Exact target</Text>
+          <AppText style={styles.sectionLabel}>Exact target</AppText>
           <ScrollView style={styles.payloadBox} nestedScrollEnabled>
-            <Text selectable style={styles.payloadText}>
+            <AppText selectable style={styles.payloadText}>
               {action.target || '(none)'}
-            </Text>
+            </AppText>
           </ScrollView>
-          <Text style={styles.sectionLabel}>Exact payload</Text>
+          <AppText style={styles.sectionLabel}>Exact payload</AppText>
           <ScrollView style={styles.payloadBox} nestedScrollEnabled>
-            <Text selectable style={styles.payloadText}>
+            <AppText selectable style={styles.payloadText}>
               {payloadText}
-            </Text>
+            </AppText>
           </ScrollView>
-          <Text style={styles.metaText}>
+          <AppText style={styles.metaText}>
             {action.kind} · {action.toolName} · risk {action.risk} · {action.category}
-          </Text>
+          </AppText>
           <Pressable
             accessibilityRole="button"
             onPress={() =>
@@ -279,7 +272,7 @@ export function AgentActionCard({ actionId }: Props) {
             }
             style={styles.linkButton}
           >
-            <Text style={styles.linkText}>Open full action details</Text>
+            <AppText style={styles.linkText}>Open full action details</AppText>
           </Pressable>
         </View>
       ) : null}
@@ -287,9 +280,9 @@ export function AgentActionCard({ actionId }: Props) {
       {action.result ? (
         <View style={styles.resultBox}>
           <Ionicons name="terminal-outline" size={14} color={colors.success} />
-          <Text style={styles.resultText} numberOfLines={expanded ? undefined : 3}>
+          <AppText style={styles.resultText} numberOfLines={expanded ? undefined : 3}>
             {action.result}
-          </Text>
+          </AppText>
         </View>
       ) : null}
 
@@ -313,7 +306,7 @@ export function AgentActionCard({ actionId }: Props) {
             {busy === 'requesting' ? (
               <ActivityIndicator color={colors.onInverse} size="small" />
             ) : (
-              <Text style={styles.primaryText}>Review & request approval</Text>
+              <AppText style={styles.primaryText}>Review & request approval</AppText>
             )}
           </Pressable>
         ) : null}
@@ -330,7 +323,7 @@ export function AgentActionCard({ actionId }: Props) {
               {busy === 'approving' ? (
                 <ActivityIndicator color={colors.onInverse} size="small" />
               ) : (
-                <Text style={styles.primaryText}>Approve exact payload</Text>
+                <AppText style={styles.primaryText}>Approve exact payload</AppText>
               )}
             </Pressable>
             <Pressable
@@ -340,7 +333,7 @@ export function AgentActionCard({ actionId }: Props) {
               onPress={() => void run('rejecting', () => rejectAction(db, actionId, user.id))}
               style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
             >
-              <Text style={styles.secondaryText}>Reject</Text>
+              <AppText style={styles.secondaryText}>Reject</AppText>
             </Pressable>
           </>
         ) : null}
@@ -357,7 +350,7 @@ export function AgentActionCard({ actionId }: Props) {
               {busy === 'executing' ? (
                 <ActivityIndicator color={colors.onInverse} size="small" />
               ) : (
-                <Text style={styles.primaryText}>Execute confirmed action</Text>
+                <AppText style={styles.primaryText}>Execute confirmed action</AppText>
               )}
             </Pressable>
             <Pressable
@@ -367,7 +360,7 @@ export function AgentActionCard({ actionId }: Props) {
               onPress={() => void run('cancelling', () => cancelAction(db, actionId, user.id))}
               style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
             >
-              <Text style={styles.secondaryText}>Cancel</Text>
+              <AppText style={styles.secondaryText}>Cancel</AppText>
             </Pressable>
           </>
         ) : null}
@@ -380,7 +373,7 @@ export function AgentActionCard({ actionId }: Props) {
             onPress={() => void run('stopping', () => cancelAction(db, actionId, user.id))}
             style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
           >
-            <Text style={styles.secondaryText}>Request stop</Text>
+            <AppText style={styles.secondaryText}>Request stop</AppText>
           </Pressable>
         ) : null}
 
@@ -392,7 +385,7 @@ export function AgentActionCard({ actionId }: Props) {
             onPress={openEditor}
             style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
           >
-            <Text style={styles.secondaryText}>Edit payload</Text>
+            <AppText style={styles.secondaryText}>Edit payload</AppText>
           </Pressable>
         ) : null}
       </View>
@@ -401,13 +394,13 @@ export function AgentActionCard({ actionId }: Props) {
       <Modal visible={editorVisible} animationType="slide" transparent onRequestClose={() => setEditorVisible(false)}>
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
-            <Text accessibilityRole="header" style={styles.modalTitle}>
+            <AppText accessibilityRole="header" style={styles.modalTitle}>
               Edit exact payload
-            </Text>
-            <Text style={styles.modalCopy}>
+            </AppText>
+            <AppText style={styles.modalCopy}>
               Changing any value invalidates approval. You must review and confirm the new payload again.
-            </Text>
-            <TextInput
+            </AppText>
+            <AppTextInput
               accessibilityLabel="Action payload JSON"
               autoCapitalize="none"
               autoCorrect={false}
@@ -422,14 +415,14 @@ export function AgentActionCard({ actionId }: Props) {
                 onPress={() => setEditorVisible(false)}
                 style={styles.secondaryButton}
               >
-                <Text style={styles.secondaryText}>Close</Text>
+                <AppText style={styles.secondaryText}>Close</AppText>
               </Pressable>
               <Pressable
                 accessibilityRole="button"
                 onPress={() => void saveEdit()}
                 style={styles.primaryButton}
               >
-                <Text style={styles.primaryText}>Save & invalidate approval</Text>
+                <AppText style={styles.primaryText}>Save & invalidate approval</AppText>
               </Pressable>
             </View>
           </View>

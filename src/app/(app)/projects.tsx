@@ -2,14 +2,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect, type Href } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useState } from 'react';
-import {
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/shared/ui/Button';
@@ -76,14 +70,14 @@ function WorkspaceRow({ icon, title, detail, badge, onPress }: WorkspaceRowProps
         <Ionicons name={icon} size={18} color={colors.accent} />
       </View>
       <View style={styles.rowText}>
-        <Text numberOfLines={1} style={styles.rowTitle}>
+        <AppText numberOfLines={1} style={styles.rowTitle}>
           {title}
-        </Text>
-        <Text numberOfLines={1} style={styles.rowDetail}>
+        </AppText>
+        <AppText numberOfLines={1} style={styles.rowDetail}>
           {detail}
-        </Text>
+        </AppText>
       </View>
-      {badge ? <Text style={styles.rowBadge}>{badge}</Text> : null}
+      {badge ? <AppText style={styles.rowBadge}>{badge}</AppText> : null}
       <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
     </Pressable>
   );
@@ -223,28 +217,28 @@ export default function ProjectsScreen() {
               <Ionicons name="briefcase" size={22} color={colors.onInverse} />
             </View>
             <View style={styles.projectText}>
-              <Text style={styles.projectName}>Orbit workspace</Text>
-              <Text style={styles.projectScope}>Scope used for agent tools and approvals</Text>
+              <AppText style={styles.projectName}>Orbit workspace</AppText>
+              <AppText style={styles.projectScope}>Scope used for agent tools and approvals</AppText>
             </View>
             <StatusPill label="Active" tone="accent" showDot />
           </View>
 
           <View style={styles.counts}>
             <View style={styles.count}>
-              <Text style={styles.countValue}>{conversations.length}</Text>
-              <Text style={styles.countLabel}>Chats</Text>
+              <AppText style={styles.countValue}>{conversations.length}</AppText>
+              <AppText style={styles.countLabel}>Chats</AppText>
             </View>
             <View style={styles.count}>
-              <Text style={styles.countValue}>{openTasks}</Text>
-              <Text style={styles.countLabel}>Open tasks</Text>
+              <AppText style={styles.countValue}>{openTasks}</AppText>
+              <AppText style={styles.countLabel}>Open tasks</AppText>
             </View>
             <View style={styles.count}>
-              <Text style={styles.countValue}>{artifacts.length}</Text>
-              <Text style={styles.countLabel}>Files</Text>
+              <AppText style={styles.countValue}>{artifacts.length}</AppText>
+              <AppText style={styles.countLabel}>Files</AppText>
             </View>
             <View style={styles.count}>
-              <Text style={styles.countValue}>{runs.length}</Text>
-              <Text style={styles.countLabel}>Runs</Text>
+              <AppText style={styles.countValue}>{runs.length}</AppText>
+              <AppText style={styles.countLabel}>Runs</AppText>
             </View>
           </View>
 
@@ -261,7 +255,7 @@ export default function ProjectsScreen() {
           </View>
         </View>
 
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {error ? <AppText style={styles.error}>{error}</AppText> : null}
 
         {isEmpty ? (
           <EmptyState
@@ -275,9 +269,9 @@ export default function ProjectsScreen() {
 
         {conversations.length > 0 ? (
           <View style={styles.section}>
-            <Text accessibilityRole="header" style={styles.sectionTitle}>
+            <AppText accessibilityRole="header" style={styles.sectionTitle}>
               Conversations
-            </Text>
+            </AppText>
             {conversations.slice(0, 5).map((conversation) => (
               <WorkspaceRow
                 key={conversation.id}
@@ -292,16 +286,16 @@ export default function ProjectsScreen() {
               onPress={() => router.navigate('/conversations' as Href)}
               style={({ pressed }) => [styles.seeAll, pressed && styles.rowPressed]}
             >
-              <Text style={styles.seeAllText}>All conversations</Text>
+              <AppText style={styles.seeAllText}>All conversations</AppText>
             </Pressable>
           </View>
         ) : null}
 
         {tasks.length > 0 ? (
           <View style={styles.section}>
-            <Text accessibilityRole="header" style={styles.sectionTitle}>
+            <AppText accessibilityRole="header" style={styles.sectionTitle}>
               Tasks
-            </Text>
+            </AppText>
             {tasks.slice(0, 4).map((task) => (
               <WorkspaceRow
                 key={task.id}
@@ -317,9 +311,9 @@ export default function ProjectsScreen() {
 
         {files.length > 0 ? (
           <View style={styles.section}>
-            <Text accessibilityRole="header" style={styles.sectionTitle}>
+            <AppText accessibilityRole="header" style={styles.sectionTitle}>
               Files & attachments
-            </Text>
+            </AppText>
             {files.slice(0, 6).map((file) => (
               <WorkspaceRow
                 key={file.key}
@@ -334,9 +328,9 @@ export default function ProjectsScreen() {
 
         {results.length > 0 ? (
           <View style={styles.section}>
-            <Text accessibilityRole="header" style={styles.sectionTitle}>
+            <AppText accessibilityRole="header" style={styles.sectionTitle}>
               Research & results
-            </Text>
+            </AppText>
             {results.map((result) => (
               <WorkspaceRow
                 key={result.id}

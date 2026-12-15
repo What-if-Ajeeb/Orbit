@@ -1,17 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
-import {
-  Animated,
-  Easing,
-  KeyboardAvoidingView,
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Animated, Easing, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/shared/ui/Button';
@@ -150,10 +141,10 @@ export function CompanionPairingModal({
                 <Ionicons name="desktop-outline" size={20} color={colors.accent} />
               </View>
               <View style={styles.headerText}>
-                <Text style={styles.title}>Pair a computer</Text>
-                <Text style={styles.subtitle}>
+                <AppText style={styles.title}>Pair a computer</AppText>
+                <AppText style={styles.subtitle}>
                   Connect ORBIT Desktop Companion over an authenticated, encrypted channel.
-                </Text>
+                </AppText>
               </View>
               <Pressable
                 accessibilityRole="button"
@@ -178,10 +169,10 @@ export function CompanionPairingModal({
             >
               <View style={styles.securityNote}>
                 <Ionicons name="lock-closed-outline" size={14} color={colors.success} />
-                <Text style={styles.securityText}>
+                <AppText style={styles.securityText}>
                   Pairing exchanges a short-lived code for a device session token. The token is
                   stored only in SecureStore and is never shown in chat or audit history.
-                </Text>
+                </AppText>
               </View>
 
               {error ? <FormError message={error} /> : null}
@@ -229,10 +220,10 @@ export function CompanionPairingModal({
                 disabled={busy || !name.trim() || !endpoint.trim() || !code.trim()}
               />
 
-              <Text style={styles.footnote}>
+              <AppText style={styles.footnote}>
                 A paired computer still requires a separate approval for every high-risk command.
                 Revoke it any time from Agent Permissions.
-              </Text>
+              </AppText>
             </ScrollView>
           </Animated.View>
         </KeyboardAvoidingView>

@@ -7,16 +7,8 @@ import {
 } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/shared/ui/Button';
@@ -277,10 +269,10 @@ function StatTile({
       <View style={[styles.statIcon, { backgroundColor: toneSoftColor(tone, colors) }]}>
         <Ionicons name={icon} size={15} color={toneColor(tone, colors)} />
       </View>
-      <Text style={styles.statValue}>{value}</Text>
-      <Text style={styles.statLabel} numberOfLines={1}>
+      <AppText style={styles.statValue}>{value}</AppText>
+      <AppText style={styles.statLabel} numberOfLines={1}>
         {label}
-      </Text>
+      </AppText>
     </View>
   );
 }
@@ -295,7 +287,7 @@ function SectionAction({ label, onPress }: { label: string; onPress: () => void 
       onPress={onPress}
       style={({ pressed }) => [styles.sectionAction, pressed && styles.pressed]}
     >
-      <Text style={styles.sectionActionText}>{label}</Text>
+      <AppText style={styles.sectionActionText}>{label}</AppText>
       <Ionicons name="chevron-forward" size={13} color={colors.accent} />
     </Pressable>
   );
@@ -326,29 +318,29 @@ function DeviceRow({
       </View>
       <View style={styles.itemBody}>
         <View style={styles.itemTitleRow}>
-          <Text style={styles.itemTitle} numberOfLines={1}>
+          <AppText style={styles.itemTitle} numberOfLines={1}>
             {device.name}
-          </Text>
+          </AppText>
           <StatusPill
             label={paired ? 'Connected' : device.status === 'revoked' ? 'Revoked' : 'Offline'}
             tone={statusTone(tone)}
             showDot
           />
         </View>
-        <Text style={styles.itemMeta} numberOfLines={1}>
+        <AppText style={styles.itemMeta} numberOfLines={1}>
           {device.platform} · {device.endpoint}
-        </Text>
-        <Text style={styles.itemMeta} numberOfLines={1}>
+        </AppText>
+        <AppText style={styles.itemMeta} numberOfLines={1}>
           Fingerprint {shortFingerprint(device.fingerprint)}
-        </Text>
-        <Text style={styles.itemMeta}>
+        </AppText>
+        <AppText style={styles.itemMeta}>
           Paired {formatDateTime(device.pairedAt)}
           {device.lastSeenAt ? ` · last seen ${formatRelative(device.lastSeenAt)}` : ' · never used'}
-        </Text>
+        </AppText>
         {device.capabilities.length > 0 ? (
-          <Text style={styles.itemMeta} numberOfLines={2}>
+          <AppText style={styles.itemMeta} numberOfLines={2}>
             Capabilities: {device.capabilities.join(' · ')}
-          </Text>
+          </AppText>
         ) : null}
       </View>
       <Pressable
@@ -400,29 +392,29 @@ function AgentRow({
       </View>
       <View style={styles.itemBody}>
         <View style={styles.itemTitleRow}>
-          <Text style={styles.itemTitle} numberOfLines={1}>
+          <AppText style={styles.itemTitle} numberOfLines={1}>
             {entry.agent.name}
-          </Text>
+          </AppText>
           <StatusPill
             label={authorized ? `${entry.permissions} grant${entry.permissions === 1 ? '' : 's'}` : 'No grants'}
             tone={authorized ? 'success' : 'neutral'}
             showDot={authorized}
           />
         </View>
-        <Text style={styles.itemMeta} numberOfLines={2}>
+        <AppText style={styles.itemMeta} numberOfLines={2}>
           {roleLabel} · {entry.agent.description}
-        </Text>
-        <Text style={styles.itemMeta} numberOfLines={2}>
+        </AppText>
+        <AppText style={styles.itemMeta} numberOfLines={2}>
           {capabilities.length > 0
             ? `Capability scope: ${capabilities.slice(0, 3).join(' · ')}${capabilities.length > 3 ? ` · +${capabilities.length - 3}` : ''}`
             : 'Capability scope: none saved'}
-        </Text>
-        <Text style={styles.itemMeta} numberOfLines={1}>
+        </AppText>
+        <AppText style={styles.itemMeta} numberOfLines={1}>
           {entry.lastUsedAt
             ? `Last grant used ${formatRelative(entry.lastUsedAt)}`
             : 'No saved grant used yet'}
           {lastActivity ? ` · Last activity ${formatRelative(lastActivity)}` : ''}
-        </Text>
+        </AppText>
         {pendingApprovals > 0 ? (
           <StatusPill
             label={`${pendingApprovals} awaiting approval`}
@@ -447,7 +439,7 @@ function AgentRow({
           {busy ? (
             <ActivityIndicator size="small" color={colors.danger} />
           ) : (
-            <Text style={styles.smallActionText}>Revoke all</Text>
+            <AppText style={styles.smallActionText}>Revoke all</AppText>
           )}
         </Pressable>
       ) : null}
@@ -485,31 +477,31 @@ function GrantRow({
       </View>
       <View style={styles.itemBody}>
         <View style={styles.itemTitleRow}>
-          <Text style={styles.itemTitle} numberOfLines={2}>
+          <AppText style={styles.itemTitle} numberOfLines={2}>
             {grant.title}
-          </Text>
+          </AppText>
           <StatusPill label={status.label} tone={statusTone(status.tone)} showDot />
         </View>
-        <Text style={styles.itemMeta} numberOfLines={1}>
+        <AppText style={styles.itemMeta} numberOfLines={1}>
           Agent: {grant.agentName} · Project: {grant.projectLabel}
-        </Text>
-        <Text style={styles.itemMeta} numberOfLines={1}>
+        </AppText>
+        <AppText style={styles.itemMeta} numberOfLines={1}>
           Capability: {CATEGORY_META[grant.category].label} · Tool: {grant.toolName}
-        </Text>
-        <Text style={styles.itemMeta} numberOfLines={1}>
+        </AppText>
+        <AppText style={styles.itemMeta} numberOfLines={1}>
           Scope: {grantScopeLabel(grant.scope)} · Resource: {grant.resourceKey}
-        </Text>
+        </AppText>
         <View style={styles.chipRow}>
           <StatusPill
             label={RISK_META[grant.risk].shortLabel}
             tone={statusTone(riskTone)}
             icon="shield-outline"
           />
-          <Text style={styles.grantUsage}>
+          <AppText style={styles.grantUsage}>
             {grant.useCount} use{grant.useCount === 1 ? '' : 's'}
-          </Text>
+          </AppText>
         </View>
-        <Text style={styles.itemMeta}>{grantExpiryLabel(grant)}</Text>
+        <AppText style={styles.itemMeta}>{grantExpiryLabel(grant)}</AppText>
       </View>
       {grant.status === 'active' ? (
         <Pressable
@@ -547,20 +539,20 @@ function RequestRow({ request }: { request: PermissionRequestRecord }) {
       </View>
       <View style={styles.itemBody}>
         <View style={styles.itemTitleRow}>
-          <Text style={styles.itemTitle} numberOfLines={2}>
+          <AppText style={styles.itemTitle} numberOfLines={2}>
             {request.title}
-          </Text>
+          </AppText>
           <StatusPill label={meta.label} tone={statusTone(meta.tone)} showDot />
         </View>
-        <Text style={styles.itemMeta} numberOfLines={1}>
+        <AppText style={styles.itemMeta} numberOfLines={1}>
           Agent: {request.agentName} · Project: {request.projectLabel}
-        </Text>
-        <Text style={styles.itemMeta} numberOfLines={1}>
+        </AppText>
+        <AppText style={styles.itemMeta} numberOfLines={1}>
           Capability: {CATEGORY_META[request.category].label} · Tool: {request.toolName}
-        </Text>
-        <Text style={styles.itemMeta} numberOfLines={1}>
+        </AppText>
+        <AppText style={styles.itemMeta} numberOfLines={1}>
           Resource: {request.resourceKey} · {formatRelative(request.createdAt)}
-        </Text>
+        </AppText>
         <View style={styles.chipRow}>
           <StatusPill
             label={RISK_META[request.risk].shortLabel}
@@ -585,10 +577,10 @@ function AuditRow({ entry }: { entry: PermissionAuditRecord }) {
       </View>
       <View style={styles.auditBody}>
         <View style={styles.auditTitleRow}>
-          <Text style={styles.auditTitle}>{meta.label}</Text>
-          <Text style={styles.auditTime}>{formatRelative(entry.createdAt)}</Text>
+          <AppText style={styles.auditTitle}>{meta.label}</AppText>
+          <AppText style={styles.auditTime}>{formatRelative(entry.createdAt)}</AppText>
         </View>
-        <Text style={styles.auditDetail}>{entry.detail}</Text>
+        <AppText style={styles.auditDetail}>{entry.detail}</AppText>
       </View>
       {entry.risk ? (
         <StatusPill
@@ -622,18 +614,18 @@ function ActivityRow({
       </View>
       <View style={styles.itemBody}>
         <View style={styles.itemTitleRow}>
-          <Text style={styles.itemTitle} numberOfLines={2}>
+          <AppText style={styles.itemTitle} numberOfLines={2}>
             {entry.action}
-          </Text>
+          </AppText>
           <StatusPill label={meta.label} tone={statusTone(meta.tone)} showDot />
         </View>
-        <Text style={styles.itemMeta} numberOfLines={1}>
+        <AppText style={styles.itemMeta} numberOfLines={1}>
           {formatDateTime(entry.createdAt)} · Agent: {entry.agentName} · {entry.toolName}
-        </Text>
+        </AppText>
         {entry.resourceLabel ? (
-          <Text style={styles.itemMeta} numberOfLines={1}>
+          <AppText style={styles.itemMeta} numberOfLines={1}>
             Resource: {entry.resourceLabel}
-          </Text>
+          </AppText>
         ) : null}
         <View style={styles.chipRow}>
           <StatusPill label={entry.permissionUsed || 'No permission used'} tone="neutral" />
@@ -645,9 +637,9 @@ function ActivityRow({
           ) : null}
         </View>
         {outcome ? (
-          <Text style={[styles.itemMeta, entry.error ? styles.dangerText : undefined]} numberOfLines={2}>
+          <AppText style={[styles.itemMeta, entry.error ? styles.dangerText : undefined]} numberOfLines={2}>
             {outcome}
-          </Text>
+          </AppText>
         ) : null}
         {trashId && entry.status !== 'restored' ? (
           <Pressable
@@ -661,9 +653,9 @@ function ActivityRow({
             ) : (
               <Ionicons name="refresh-outline" size={14} color={colors.accent} />
             )}
-            <Text style={styles.restoreText}>
+            <AppText style={styles.restoreText}>
               {restoring ? 'Restoring…' : 'Restore original'}
-            </Text>
+            </AppText>
           </Pressable>
         ) : null}
       </View>
@@ -691,18 +683,18 @@ function OperationRow({
       </View>
       <View style={styles.itemBody}>
         <View style={styles.itemTitleRow}>
-          <Text style={styles.itemTitle} numberOfLines={2}>
+          <AppText style={styles.itemTitle} numberOfLines={2}>
             {operation.detail}
-          </Text>
+          </AppText>
           <StatusPill
             label={operation.status.charAt(0).toUpperCase() + operation.status.slice(1)}
             tone={statusTone(tone)}
             showDot
           />
         </View>
-        <Text style={styles.itemMeta} numberOfLines={1}>
+        <AppText style={styles.itemMeta} numberOfLines={1}>
           Agent: {operation.agentName} · Tool: {operation.toolName}
-        </Text>
+        </AppText>
         <View style={styles.chipRow}>
           <StatusPill
             label={operation.cancellable ? 'Cancellable' : 'Cannot be cancelled'}
@@ -771,17 +763,17 @@ function SavedChoiceRow({
       </View>
       <View style={styles.itemBody}>
         <View style={styles.itemTitleRow}>
-          <Text style={styles.itemTitle} numberOfLines={2}>
+          <AppText style={styles.itemTitle} numberOfLines={2}>
             {label}
-          </Text>
+          </AppText>
           <StatusPill label="Saved choice" tone={statusTone(tone)} />
         </View>
-        <Text style={styles.itemMeta} numberOfLines={1}>
+        <AppText style={styles.itemMeta} numberOfLines={1}>
           Agent: {entry.agentId} · Tool: {entry.toolName}
-        </Text>
-        <Text style={styles.itemMeta} numberOfLines={1}>
+        </AppText>
+        <AppText style={styles.itemMeta} numberOfLines={1}>
           Scope: {entry.scopeKey} · Resource: {entry.resourceKey}
-        </Text>
+        </AppText>
       </View>
       <Pressable
         accessibilityRole="button"
@@ -1216,14 +1208,14 @@ export default function PermissionsScreen() {
         {error ? (
           <View style={styles.banner}>
             <Ionicons name="alert-circle" size={15} color={colors.danger} />
-            <Text style={styles.bannerTextError}>{error}</Text>
+            <AppText style={styles.bannerTextError}>{error}</AppText>
           </View>
         ) : null}
 
         {notice ? (
           <View style={[styles.banner, styles.noticeBanner]}>
             <Ionicons name="checkmark-circle" size={15} color={colors.success} />
-            <Text style={styles.bannerTextNotice}>{notice}</Text>
+            <AppText style={styles.bannerTextNotice}>{notice}</AppText>
           </View>
         ) : null}
 
@@ -1249,25 +1241,25 @@ export default function PermissionsScreen() {
             </View>
             <View style={styles.emergencyText}>
               <View style={styles.inlineRow}>
-                <Text style={styles.emergencyTitle}>
+                <AppText style={styles.emergencyTitle}>
                   {stopped ? 'All agents are stopped' : 'Agents can request access'}
-                </Text>
+                </AppText>
                 <StatusPill
                   label={stopped ? 'Stopped' : 'Active'}
                   tone={stopped ? 'danger' : 'success'}
                   showDot
                 />
               </View>
-              <Text style={styles.emergencyCaption}>
+              <AppText style={styles.emergencyCaption}>
                 {stopped
                   ? data?.emergencyStopReason ||
                     'Emergency stop is active. Pending approvals are cancelled.'
                   : 'Every protected action pauses here for your decision. High-risk actions always ask.'}
-              </Text>
+              </AppText>
               {stopped && data?.stoppedAgents.length ? (
-                <Text style={styles.emergencyCaption}>
+                <AppText style={styles.emergencyCaption}>
                   Stopped agents: {data.stoppedAgents.join(', ')}
-                </Text>
+                </AppText>
               ) : null}
             </View>
           </View>
@@ -1319,14 +1311,14 @@ export default function PermissionsScreen() {
                 onPress={() => selectTab(option.key)}
                 style={[styles.segment, active && styles.segmentActive]}
               >
-                <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
+                <AppText style={[styles.segmentText, active && styles.segmentTextActive]}>
                   {option.label}
-                </Text>
+                </AppText>
                 {option.count ? (
                   <View style={[styles.segmentCount, active && styles.segmentCountActive]}>
-                    <Text style={[styles.segmentCountText, active && styles.segmentCountTextActive]}>
+                    <AppText style={[styles.segmentCountText, active && styles.segmentCountTextActive]}>
                       {option.count}
-                    </Text>
+                    </AppText>
                   </View>
                 ) : null}
               </Pressable>
@@ -1610,10 +1602,10 @@ export default function PermissionsScreen() {
 
         <View style={styles.footerRow}>
           <Ionicons name="lock-closed-outline" size={13} color={colors.textFaint} />
-          <Text style={styles.footer}>
+          <AppText style={styles.footer}>
             Secrets, tokens, and passwords are redacted before permission text reaches SQLite,
             chat, or this screen.
-          </Text>
+          </AppText>
         </View>
       </ScrollView>
 

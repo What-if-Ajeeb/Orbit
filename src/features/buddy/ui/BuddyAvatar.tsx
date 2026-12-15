@@ -1,6 +1,7 @@
 /* eslint-disable react-hooks/refs */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, AppState, Easing, Pressable, Text, View } from 'react-native';
+import { AccessibilityInfo, Animated, AppState, Easing, Pressable, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, Stop } from 'react-native-svg';
 
 import { BuddyHearts } from '@/features/buddy/ui/BuddyHearts';
@@ -91,7 +92,7 @@ export function BuddyAvatar({ speciesId, formId, size = 220, state = 'idle', spe
             justifyContent: 'center',
           }}
         >
-          <Text style={{ color: '#FFFFFF', fontSize: size * 0.11, lineHeight: size * 0.13 }}>{glyph}</Text>
+          <AppText style={{ color: '#FFFFFF', fontSize: size * 0.11, lineHeight: size * 0.13 }}>{glyph}</AppText>
         </View>
       ) : null}
     </View>

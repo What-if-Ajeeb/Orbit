@@ -1,15 +1,8 @@
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
+import { AppTextInput } from '@/shared/ui/AppTextInput';
 
 import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
 import { GlassView } from '@/shared/ui/GlassView';
@@ -100,12 +93,12 @@ export default function BuddyCustomizeScreen() {
             interactive={false}
             accessory={accessory}
           />
-          <Text style={styles.previewName}>{nickname.trim() || 'Buddy'}</Text>
+          <AppText style={styles.previewName}>{nickname.trim() || 'Buddy'}</AppText>
         </GlassView>
 
         <GlassView style={styles.card}>
-          <Text style={styles.section}>Nickname</Text>
-          <TextInput
+          <AppText style={styles.section}>Nickname</AppText>
+          <AppTextInput
             accessibilityLabel="Buddy nickname"
             maxLength={40}
             placeholder="Give your buddy a name"
@@ -117,8 +110,8 @@ export default function BuddyCustomizeScreen() {
         </GlassView>
 
         <GlassView style={styles.card}>
-          <Text style={styles.section}>Accessory</Text>
-          <Text style={styles.note}>Cosmetic only. Accessories never change stats, tools, permissions or Agent behavior.</Text>
+          <AppText style={styles.section}>Accessory</AppText>
+          <AppText style={styles.note}>Cosmetic only. Accessories never change stats, tools, permissions or Agent behavior.</AppText>
           <View style={styles.accessories}>
             {BUDDY_ACCESSORIES.map((item) => (
               <Pressable
@@ -133,9 +126,9 @@ export default function BuddyCustomizeScreen() {
                   pressed && styles.pressed,
                 ]}
               >
-                <Text style={[styles.chipText, accessory === item.id && styles.chipTextActive]}>
+                <AppText style={[styles.chipText, accessory === item.id && styles.chipTextActive]}>
                   {item.label}
-                </Text>
+                </AppText>
               </Pressable>
             ))}
           </View>
@@ -148,9 +141,9 @@ export default function BuddyCustomizeScreen() {
           onPress={() => void save()}
           style={({ pressed }) => [styles.saveButton, pressed && styles.pressed]}
         >
-          <Text style={styles.saveText}>{saving ? 'Saving…' : 'Save'}</Text>
+          <AppText style={styles.saveText}>{saving ? 'Saving…' : 'Save'}</AppText>
         </Pressable>
-        {status ? <Text style={styles.status}>{status}</Text> : null}
+        {status ? <AppText style={styles.status}>{status}</AppText> : null}
       </ScrollView>
     </KeyboardAvoidingView>
   );

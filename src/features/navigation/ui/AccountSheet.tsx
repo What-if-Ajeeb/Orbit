@@ -1,6 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, type Href } from 'expo-router';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useSession } from '@/platform/auth/context';
@@ -39,15 +40,15 @@ export function AccountSheet({ visible, onClose, initials }: AccountSheetProps) 
         >
           <View style={styles.identity}>
             <View style={styles.avatar}>
-              <Text style={styles.avatarText}>{initials || 'O'}</Text>
+              <AppText style={styles.avatarText}>{initials || 'O'}</AppText>
             </View>
             <View style={styles.identityCopy}>
-              <Text numberOfLines={1} style={styles.name}>
+              <AppText numberOfLines={1} style={styles.name}>
                 {user?.name ?? 'Orbit user'}
-              </Text>
-              <Text numberOfLines={1} style={styles.email}>
+              </AppText>
+              <AppText numberOfLines={1} style={styles.email}>
                 {user?.email ?? ''}
-              </Text>
+              </AppText>
             </View>
           </View>
 
@@ -101,7 +102,7 @@ function Row({
         size={20}
         color={destructive ? styles.destructiveColor : styles.rowColor}
       />
-      <Text style={[styles.rowLabel, destructive && styles.rowLabelDestructive]}>{label}</Text>
+      <AppText style={[styles.rowLabel, destructive && styles.rowLabelDestructive]}>{label}</AppText>
     </Pressable>
   );
 }

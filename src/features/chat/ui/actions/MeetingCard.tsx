@@ -2,18 +2,9 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import { useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Linking,
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Alert, Linking, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
+import { AppTextInput } from '@/shared/ui/AppTextInput';
 
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import type { AgentActionRecord } from '@/engine/agent-actions/types';
@@ -344,7 +335,7 @@ export function MeetingCard({
           ) : (
             <>
               <Ionicons name="create-outline" size={16} color={colors.text} />
-              <Text style={styles.secondaryText}>Edit</Text>
+              <AppText style={styles.secondaryText}>Edit</AppText>
             </>
           )}
         </Pressable>
@@ -364,7 +355,7 @@ export function MeetingCard({
           ) : (
             <>
               <Ionicons name="checkmark" size={17} color={colors.onInverse} />
-              <Text style={styles.primaryText}>Add to Calendar</Text>
+              <AppText style={styles.primaryText}>Add to Calendar</AppText>
             </>
           )}
         </Pressable>
@@ -424,7 +415,7 @@ export function MeetingCard({
         <View style={styles.successBox}>
           <View style={styles.successTitleRow}>
             <Ionicons name="checkmark-circle" size={18} color={colors.success} />
-            <Text style={styles.successTitle}>Meeting added to your calendar!</Text>
+            <AppText style={styles.successTitle}>Meeting added to your calendar!</AppText>
           </View>
           <Pressable
             accessibilityLabel="Copy meeting ID"
@@ -432,10 +423,10 @@ export function MeetingCard({
             onPress={() => void copyInvite()}
             style={({ pressed }) => [styles.idRow, pressed && styles.pressed]}
           >
-            <Text style={styles.idLabel}>Meeting ID</Text>
-            <Text numberOfLines={1} style={styles.idValue}>
+            <AppText style={styles.idLabel}>Meeting ID</AppText>
+            <AppText numberOfLines={1} style={styles.idValue}>
               {result.eventId || action.id}
-            </Text>
+            </AppText>
             <Ionicons
               name={copied ? 'checkmark' : 'copy-outline'}
               size={14}
@@ -451,7 +442,7 @@ export function MeetingCard({
               style={({ pressed }) => [styles.pillButton, pressed && styles.pressed]}
             >
               <Ionicons name="videocam-outline" size={15} color={colors.text} />
-              <Text style={styles.pillText}>Join Meeting</Text>
+              <AppText style={styles.pillText}>Join Meeting</AppText>
             </Pressable>
             <Pressable
               accessibilityLabel="View in calendar"
@@ -460,7 +451,7 @@ export function MeetingCard({
               style={({ pressed }) => [styles.pillButton, pressed && styles.pressed]}
             >
               <Ionicons name="calendar-outline" size={15} color={colors.text} />
-              <Text style={styles.pillText}>View in Calendar</Text>
+              <AppText style={styles.pillText}>View in Calendar</AppText>
             </Pressable>
             <Pressable
               accessibilityLabel="Copy meeting invite"
@@ -469,7 +460,7 @@ export function MeetingCard({
               style={({ pressed }) => [styles.pillButton, pressed && styles.pressed]}
             >
               <Ionicons name="copy-outline" size={15} color={colors.text} />
-              <Text style={styles.pillText}>{copied ? 'Copied' : 'Copy Invite'}</Text>
+              <AppText style={styles.pillText}>{copied ? 'Copied' : 'Copy Invite'}</AppText>
             </Pressable>
           </View>
         </View>
@@ -478,7 +469,7 @@ export function MeetingCard({
       {!completed && (action.status === 'rejected' || action.status === 'cancelled') ? (
         <View style={styles.noteBox}>
           <Ionicons name="information-circle-outline" size={15} color={colors.textMuted} />
-          <Text style={styles.noteText}>Nothing was added to your calendar.</Text>
+          <AppText style={styles.noteText}>Nothing was added to your calendar.</AppText>
         </View>
       ) : null}
 
@@ -502,11 +493,11 @@ export function MeetingCard({
       {!completed && !canConfirm && action.status !== 'failed' ? (
         <View style={styles.noteBox}>
           <Ionicons name="time-outline" size={15} color={colors.textMuted} />
-          <Text style={styles.noteText}>
+          <AppText style={styles.noteText}>
             {action.status === 'executing'
               ? 'Adding this meeting to your calendar…'
               : 'This meeting card is no longer active.'}
-          </Text>
+          </AppText>
         </View>
       ) : null}
     </ApprovalCardFrame>
@@ -520,9 +511,9 @@ export function MeetingCard({
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
             <View style={styles.modalHeader}>
-              <Text accessibilityRole="header" style={styles.modalTitle}>
+              <AppText accessibilityRole="header" style={styles.modalTitle}>
                 Edit meeting
-              </Text>
+              </AppText>
               <Pressable
                 accessibilityLabel="Close meeting editor"
                 accessibilityRole="button"
@@ -532,9 +523,9 @@ export function MeetingCard({
                 <Ionicons name="close" size={20} color={colors.textMuted} />
               </Pressable>
             </View>
-            <Text style={styles.modalCopy}>
+            <AppText style={styles.modalCopy}>
               Saving changes resets approval, so review the updated details before adding it.
-            </Text>
+            </AppText>
             <ScrollView
               contentContainerStyle={styles.form}
               keyboardShouldPersistTaps="handled"
@@ -585,7 +576,7 @@ export function MeetingCard({
                 placeholder="Agenda or context"
                 value={editor.notes}
               />
-              {editorError ? <Text style={styles.formError}>{editorError}</Text> : null}
+              {editorError ? <AppText style={styles.formError}>{editorError}</AppText> : null}
             </ScrollView>
             <View style={styles.modalActions}>
               <Pressable
@@ -593,14 +584,14 @@ export function MeetingCard({
                 onPress={() => setEditorVisible(false)}
                 style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
               >
-                <Text style={styles.secondaryText}>Cancel</Text>
+                <AppText style={styles.secondaryText}>Cancel</AppText>
               </Pressable>
               <Pressable
                 accessibilityRole="button"
                 onPress={saveEditor}
                 style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
               >
-                <Text style={styles.primaryText}>Save changes</Text>
+                <AppText style={styles.primaryText}>Save changes</AppText>
               </Pressable>
             </View>
           </View>
@@ -628,8 +619,8 @@ function Field({
 
   return (
     <View style={styles.field}>
-      <Text style={styles.fieldLabel}>{label}</Text>
-      <TextInput
+      <AppText style={styles.fieldLabel}>{label}</AppText>
+      <AppTextInput
         accessibilityLabel={label}
         autoCapitalize="none"
         autoCorrect={false}

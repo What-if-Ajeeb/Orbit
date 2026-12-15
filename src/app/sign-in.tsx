@@ -2,7 +2,8 @@ import { useStyles, type AppTheme } from '@/shared/theme/context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Link, router } from 'expo-router';
 import { useRef, useState } from 'react';
-import { StyleSheet, Text, View, type TextInputInstance } from 'react-native';
+import { StyleSheet, View, type TextInputInstance } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 
 import { AuthShell } from '@/shared/ui/AuthShell';
 import { Button } from '@/shared/ui/Button';
@@ -81,7 +82,7 @@ export default function SignInScreen() {
       <View style={styles.footerRule} />
 
       <View style={styles.footer}>
-        <Text style={styles.footerText}>New here?</Text>
+        <AppText style={styles.footerText}>New here?</AppText>
         <Link href="/sign-up" style={styles.footerLink}>
           Create an account
         </Link>
@@ -89,9 +90,9 @@ export default function SignInScreen() {
 
       <View style={styles.noteRow}>
         <Ionicons name="lock-closed-outline" size={13} color={styles.noteIcon.color} />
-        <Text style={styles.note}>
+        <AppText style={styles.note}>
           Local-first · account and sessions stay in SQLite on this phone
-        </Text>
+        </AppText>
       </View>
     </AuthShell>
   );

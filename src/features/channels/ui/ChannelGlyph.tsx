@@ -1,5 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { StyleSheet, Text } from 'react-native';
+import { StyleSheet } from 'react-native';
+import { AppText } from '@/shared/ui/AppText';
 
 import { useAppTheme } from '@/shared/theme/context';
 import { fonts } from '@/shared/theme/theme';
@@ -25,7 +26,7 @@ export function ChannelGlyph({ icon, size = 18, color }: ChannelGlyphProps) {
   }
 
   return (
-    <Text
+    <AppText
       accessibilityElementsHidden
       allowFontScaling={false}
       importantForAccessibility="no"
@@ -40,7 +41,7 @@ export function ChannelGlyph({ icon, size = 18, color }: ChannelGlyphProps) {
       ]}
     >
       #
-    </Text>
+    </AppText>
   );
 }
 
