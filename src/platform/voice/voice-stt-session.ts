@@ -5,6 +5,7 @@ import {
 } from 'expo-speech-recognition';
 
 import { friendlyVoiceError } from './voice-errors';
+import { acquire, owns, release } from './speechOwner';
 
 export type VoiceSttHandlers = {
   onInterim?: (text: string) => void;
@@ -40,6 +41,7 @@ export class VoiceSttSession {
   private handlers: VoiceSttHandlers = {};
   private active = false;
   private finalized = false;
+  private ownerToken: number | null = null;
   private lastLevelAt = Number.NEGATIVE_INFINITY;
 
   constructor(private readonly now: () => number = Date.now) {}
@@ -96,6 +98,16 @@ export class VoiceSttSession {
       }
     }
 
+    this.ownerToken = acquire('voice');
+
+    try {
+      if ((await ExpoSpeechRecognitionModule.getStateAsync()) !== 'inactive') {
+        ExpoSpeechRecognitionModule.abort();
+      }
+    } catch {
+      // A missing native state is not fatal; acquire already aborted an owner.
+    }
+
     this.subscriptions = [
       ExpoSpeechRecognitionModule.addListener('result', this.onResult),
       ExpoSpeechRecognitionModule.addListener('error', this.onError),
@@ -125,7 +137,7 @@ export class VoiceSttSession {
 
   /** Asks for a final result; listeners stay until the end event. */
   stop(): void {
-    if (!this.active) {
+    if (!this.active || !this.isOwner()) {
       return;
     }
 
@@ -133,6 +145,25 @@ export class VoiceSttSession {
       ExpoSpeechRecognitionModule.stop();
     } catch {
       this.cleanup();
+    }
+  }
+
+  /**
+   * If the native recognizer is still active while the reducer is paused,
+   * abort it and return the stale native state for diagnostics.
+   */
+  async reconcilePaused(): Promise<string | null> {
+    try {
+      const state = await ExpoSpeechRecognitionModule.getStateAsync();
+
+      if (state === 'inactive') {
+        return null;
+      }
+
+      this.cancel();
+      return state;
+    } catch {
+      return null;
     }
   }
 
@@ -150,17 +181,27 @@ export class VoiceSttSession {
     }
   }
 
+  private isOwner(): boolean {
+    return this.ownerToken !== null && owns('voice', this.ownerToken);
+  }
+
   private cleanup(): void {
     for (const subscription of this.subscriptions) {
       subscription.remove();
     }
 
     this.subscriptions = [];
+
+    if (this.ownerToken !== null) {
+      release('voice', this.ownerToken);
+      this.ownerToken = null;
+    }
+
     this.active = false;
   }
 
   private onResult = (event: ExpoSpeechRecognitionResultEvent): void => {
-    if (!this.active) {
+    if (!this.active || !this.isOwner()) {
       return;
     }
 
@@ -184,7 +225,7 @@ export class VoiceSttSession {
   };
 
   private onError = (event: ExpoSpeechRecognitionErrorEvent): void => {
-    if (!this.active) {
+    if (!this.active || !this.isOwner()) {
       return;
     }
 
@@ -193,7 +234,7 @@ export class VoiceSttSession {
   };
 
   private onEnd = (): void => {
-    if (!this.active) {
+    if (!this.active || !this.isOwner()) {
       return;
     }
 
@@ -202,13 +243,13 @@ export class VoiceSttSession {
   };
 
   private onSpeechEnd = (): void => {
-    if (this.active && !this.finalized) {
+    if (this.active && this.isOwner() && !this.finalized) {
       this.stop();
     }
   };
 
   private onVolume = (event: { value: number }): void => {
-    if (!this.active || !this.handlers.onLevel) {
+    if (!this.active || !this.isOwner() || !this.handlers.onLevel) {
       return;
     }
 
