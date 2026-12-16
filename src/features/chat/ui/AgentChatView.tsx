@@ -1,5 +1,4 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import * as Crypto from 'expo-crypto';
 import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -11,20 +10,19 @@ import { AddToChatSheet } from '@/features/chat/ui/AddToChatSheet';
 import { makeStyles } from '@/features/chat/ui/AgentChatView.styles';
 import type {
   AgentChatViewProps,
-  BuddySoulState,
   ChatRow,
 } from '@/features/chat/ui/AgentChatView.types';
 import {
   ALREADY_NEW_CHAT_MESSAGE,
   CHANNEL_SINGLE_THREAD_MESSAGE,
   buddyAddressNames,
-  buddyDisplayName,
   describeAiMode,
   hybridStateLabel,
   lastIndexWhere,
   taskStatusLabel,
   toPickedAttachment,
 } from '@/features/chat/ui/chatViewHelpers';
+import { useChatBuddy } from '@/features/chat/ui/hooks/useChatBuddy';
 import { useChatScroll } from '@/features/chat/ui/hooks/useChatScroll';
 import { ChatListFooter } from '@/features/chat/ui/thread/ChatListFooter';
 import { ChatListRow } from '@/features/chat/ui/thread/ChatListRow';
@@ -37,7 +35,7 @@ import {
   useChannels,
 } from '@/features/channels';
 import { usePluginMentions } from '@/features/chat/hooks/usePluginMentions';
-import { BuddyProfileCard , DockedBuddyCompanion , useBuddyReactions } from '@/features/buddy';
+import { BuddyProfileCard , DockedBuddyCompanion } from '@/features/buddy';
 import { ChatEmptyState } from '@/features/chat/ui/ChatEmptyState';
 import { ContextChip, type ContextChipData } from '@/features/chat/ui/ContextChip';
 import { composerBottomPadding, shouldShowFollowUps } from '@/features/chat/ui/composerSpacing';
@@ -59,12 +57,9 @@ import { useConversationState } from '@/features/chat/hooks/useConversationState
 import { useReducedMotion } from '@/shared/hooks/useReducedMotion';
 import { fitChannelName } from '@/engine/channels/index';
 
-import { requestBuddyCompletion } from '@/engine/ai/buddy-chat';
 import { isAiConfigured, loadAiSettings } from '@/engine/ai/settings';
 import { detectBuddyAsk, type BuddyAsk } from '@/engine/buddy/ask-detector';
-import { BUDDY_COMMAND_LIST, parseBuddyCommand, type BuddyCommand } from '@/engine/buddy/commands';
-import { loadBuddyChatContextEnabled } from '@/engine/buddy/chat-settings';
-import { requestBuddySoul } from '@/engine/buddy/soul';
+import { parseBuddyCommand } from '@/engine/buddy/commands';
 import { getActiveBuddy } from '@/engine/buddy/store';
 import {
   mergeAttachments,
@@ -156,7 +151,6 @@ export function AgentChatView({
   const handledNavRef = useRef<string | null>(null);
   const [mountedAt] = useState(() => Date.now());
   const announcedTurnRef = useRef<string | null>(null);
-  const buddyAskRef = useRef(false);
   const reducedMotion = useReducedMotion();
 
   const [loading, setLoading] = useState(true);
@@ -213,20 +207,33 @@ export function AgentChatView({
   const voice = useVoiceInput(setInput);
   const { cancel: cancelVoice } = voice;
   const {
-    events: buddyEvents,
-    mode: buddyReactionMode,
-    setReactionMode: setBuddyReactionMode,
-  } = useBuddyReactions();
-  const [buddyThinking, setBuddyThinking] = useState(false);
-  const [activeBuddy, setActiveBuddy] = useState<
-    Awaited<ReturnType<typeof getActiveBuddy>>
-  >(null);
-  const [buddyCardVisible, setBuddyCardVisible] = useState(false);
-  const [buddyNotice, setBuddyNotice] = useState<string | null>(null);
-  const [buddyPetPulse, setBuddyPetPulse] = useState(0);
-  const [buddySoul, setBuddySoul] = useState<BuddySoulState | null>(null);
-  const [buddySoulPending, setBuddySoulPending] = useState(false);
-  const previousReactionModeRef = useRef<'minimal' | 'full'>('full');
+    activeBuddy,
+    buddyCardVisible,
+    buddyNotice,
+    buddyPetPulse,
+    buddySoul,
+    buddySoulPending,
+    buddyThinking,
+    handleBuddyCardNotice,
+    handleBuddyCommand,
+    handleGenerateBuddySoul,
+    runBuddyAsk,
+    setActiveBuddy,
+    setBuddyCardVisible,
+  } = useChatBuddy({
+    user,
+    db,
+    cancelVoice,
+    clearDraft,
+    setAttachments,
+    activeIdRef,
+    adoptConversation,
+    scopeAgentId,
+    setMessages,
+    store,
+    refreshList,
+    messages,
+  });
 
   const refreshConversations = useCallback(async () => {
     await refreshList();
@@ -306,225 +313,6 @@ mainChannelIndex:
   const { streamedText, toolEvents: liveToolEvents, failure, taskNotice } = turnState;
   const isGenerating = turnState.status === 'sending' || turnState.status === 'streaming';
   const actionableTaskNotice = isTaskNoticeActionable(taskNotice) ? taskNotice : null;
-
-  const generateBuddySoul = useCallback(
-    async (buddy: NonNullable<Awaited<ReturnType<typeof getActiveBuddy>>>) => {
-      setBuddySoulPending(true);
-      try {
-        const soul = await requestBuddySoul(buddy);
-        setBuddySoul({ buddyId: buddy.id, ...soul });
-        return soul;
-      } finally {
-        setBuddySoulPending(false);
-      }
-    },
-    []
-  );
-
-  const handleGenerateBuddySoul = useCallback(() => {
-    const buddy = activeBuddy;
-    if (!buddy || buddySoulPending) return;
-    void generateBuddySoul(buddy).then((soul) => {
-      const notice =
-        soul.source === 'ai'
-          ? `${buddyDisplayName(buddy)} has a new AI soul.`
-          : `${buddyDisplayName(buddy)} kept its local quirk. AI is unavailable.`;
-      setBuddyNotice(notice);
-      announce(notice);
-    });
-  }, [activeBuddy, buddySoulPending, generateBuddySoul]);
-
-  const handleBuddyCardNotice = useCallback((notice: string) => {
-    setBuddyNotice(notice);
-    announce(notice);
-  }, []);
-
-  const handleBuddyCommand = useCallback(
-    async (command: BuddyCommand) => {
-      cancelVoice();
-      clearDraft();
-      setAttachments([]);
-
-      let notice: string | null = null;
-
-      try {
-        switch (command.kind) {
-          case 'open':
-          case 'card':
-          case 'pet': {
-            const buddy = activeBuddy ?? (user ? await getActiveBuddy(db, user.id) : null);
-            if (!buddy) {
-              notice = 'No Buddy is active yet.';
-              break;
-            }
-            setActiveBuddy(buddy);
-            setBuddyCardVisible(true);
-            if (command.kind === 'pet') {
-              setBuddyPetPulse((current) => current + 1);
-              notice = `${buddyDisplayName(buddy)} loved that. Hearts are local only.`;
-            } else {
-              notice = `${buddyDisplayName(buddy)} profile opened.`;
-            }
-            break;
-          }
-          case 'off':
-          case 'mute': {
-            if (buddyReactionMode !== 'off') {
-              previousReactionModeRef.current = buddyReactionMode;
-            }
-            await setBuddyReactionMode('off');
-            notice =
-              command.kind === 'mute'
-                ? 'Buddy is muted. Reactions use no AI.'
-                : 'Buddy reactions are off. Reactions use no AI.';
-            break;
-          }
-          case 'on':
-          case 'unmute': {
-            const next =
-              buddyReactionMode === 'off'
-                ? previousReactionModeRef.current
-                : buddyReactionMode;
-            await setBuddyReactionMode(next);
-            notice =
-              command.kind === 'unmute'
-                ? 'Buddy is unmuted. Reactions are on.'
-                : 'Buddy reactions are on.';
-            break;
-          }
-          case 'soul': {
-            const buddy = activeBuddy ?? (user ? await getActiveBuddy(db, user.id) : null);
-            if (!buddy) {
-              notice = 'No Buddy is active yet.';
-              break;
-            }
-            setActiveBuddy(buddy);
-            setBuddyCardVisible(true);
-            const soul = await generateBuddySoul(buddy);
-            notice =
-              soul.source === 'ai'
-                ? `${buddyDisplayName(buddy)} has a new AI soul.`
-                : `${buddyDisplayName(buddy)} kept its local quirk. AI is unavailable.`;
-            break;
-          }
-          case 'unsupported': {
-            notice = `Buddy commands: ${BUDDY_COMMAND_LIST.join(', ')}.`;
-            break;
-          }
-        }
-      } catch {
-        notice = 'Could not update Buddy. Please try again.';
-      }
-
-      setBuddyNotice(notice);
-      if (notice) announce(notice);
-    },
-    [
-      activeBuddy,
-      buddyReactionMode,
-      cancelVoice,
-      clearDraft,
-      db,
-      generateBuddySoul,
-      setBuddyReactionMode,
-      user,
-    ]
-  );
-
-  const runBuddyAsk = useCallback(
-    async (
-      buddy: NonNullable<Awaited<ReturnType<typeof getActiveBuddy>>>,
-      prompt: string,
-      originalText: string
-    ) => {
-      if (!user || buddyAskRef.current) return;
-      buddyAskRef.current = true;
-      setBuddyThinking(true);
-
-      try {
-        const turnKey = Crypto.randomUUID();
-        let conversationId = activeIdRef.current;
-        if (conversationId == null) {
-          const created = await store.createConversation(user.id, 'New chat', scopeAgentId);
-          adoptConversation(created);
-          conversationId = created.id;
-        }
-
-        await store.addMessage(
-          user.id,
-          conversationId,
-          'user',
-          originalText,
-          [],
-          [],
-          {
-            agentId: scopeAgentId,
-            turnKey,
-            buddy: { source: 'user', asked: true, speciesId: buddy.speciesId, formId: buddy.currentFormId },
-          }
-        );
-
-        const includeChatContext = await loadBuddyChatContextEnabled();
-        let lastAssistantReply: string | null = null;
-        for (let index = messages.length - 1; index >= 0; index -= 1) {
-          const candidate = messages[index];
-          if (candidate?.role === 'assistant' && !candidate.buddy) {
-            lastAssistantReply = candidate.content;
-            break;
-          }
-        }
-
-        const reply = await requestBuddyCompletion({
-          buddy,
-          message: prompt || originalText,
-          contextEvents: buddyEvents,
-          lastAssistantReply,
-          includeChatContext,
-        });
-
-        await store.addMessage(
-          user.id,
-          conversationId,
-          'assistant',
-          reply.text,
-          [],
-          [],
-          {
-            agentId: scopeAgentId,
-            turnKey,
-            buddy: {
-              source: reply.source,
-              offline: reply.offline,
-              speciesId: buddy.speciesId,
-              formId: buddy.currentFormId,
-            },
-          }
-        );
-
-        const refreshed = await store.listMessages(user.id, conversationId, 200);
-        setMessages(refreshed);
-        await refreshConversations();
-
-        announce(`${buddyDisplayName(buddy)} replied: ${reply.text}`);
-      } catch {
-        // A Buddy exchange never blocks or changes the agent. Failures are local.
-      } finally {
-        buddyAskRef.current = false;
-        setBuddyThinking(false);
-      }
-    },
-    [
-      activeIdRef,
-      adoptConversation,
-      buddyEvents,
-      messages,
-      refreshConversations,
-      scopeAgentId,
-      setMessages,
-      store,
-      user,
-    ]
-  );
 
   const rows = useMemo<ChatRow[]>(() => {
     // While regenerating, the reply being replaced is hidden so the streaming
@@ -675,6 +463,7 @@ mainChannelIndex:
       isSending,
       runBuddyAsk,
       runTurn,
+      setActiveBuddy,
       user,
     ]
   );
@@ -788,15 +577,6 @@ mainChannelIndex:
     announcedTurnRef.current = status;
   }, [turnState.status]);
 
-  useEffect(() => {
-    if (!buddyNotice) {
-      return;
-    }
-
-    const timer = setTimeout(() => setBuddyNotice(null), 5000);
-    return () => clearTimeout(timer);
-  }, [buddyNotice]);
-
   const historyNavKey = historyParam ? `${promptStamp ?? ''}|${historyParam}` : null;
   const historyOpen =
     !isChannelChat &&
@@ -895,6 +675,7 @@ mainChannelIndex:
     pickInitial,
     refreshList,
     scopeAgentId,
+    setActiveBuddy,
     store,
     user,
   ]);
