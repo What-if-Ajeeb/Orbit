@@ -2,7 +2,6 @@ import { memo, useState } from 'react';
 import { Animated } from 'react-native';
 
 import { ChatBubble } from '@/features/chat/ui/ChatBubble';
-import { FollowUpSuggestions } from '@/features/chat/ui/FollowUpSuggestions';
 import { MessageActions } from '@/features/chat/ui/MessageActions';
 import { MessageTimeSeparator } from '@/features/chat/ui/MessageTimeSeparator';
 import { TurnFailure } from '@/features/chat/ui/TurnFailure';
@@ -23,17 +22,10 @@ export const ChatListRow = memo(function ChatListRow({
   onEdit,
   onRegenerate,
   onFeedback,
-  onSuggestion,
 }: ChatListRowProps) {
   const styles = useStyles(makeChatRowStyles);
   const [animateOnMount] = useState(animateIn);
   const entrance = useEntrance({ enabled: animateOnMount, offsetY: 6, duration: 180 });
-  const showFollowUps =
-    !structured &&
-    !item.streaming &&
-    item.message.role === 'assistant' &&
-    item.suggestions.length > 0 &&
-    (item.message.kind === 'welcome' || item.showActions);
 
   return (
     <Animated.View style={[styles.row, entrance]}>
@@ -74,11 +66,6 @@ export const ChatListRow = memo(function ChatListRow({
             />
           ) : null
         }
-        followUps={
-          showFollowUps ? (
-            <FollowUpSuggestions suggestions={item.suggestions} onSuggestion={onSuggestion} />
-          ) : null
-        }
       />
     </Animated.View>
   );
@@ -97,7 +84,6 @@ export const ChatListRow = memo(function ChatListRow({
     previous.onRetry === next.onRetry &&
     previous.onEdit === next.onEdit &&
     previous.onRegenerate === next.onRegenerate &&
-    previous.onFeedback === next.onFeedback &&
-    previous.onSuggestion === next.onSuggestion
+    previous.onFeedback === next.onFeedback
   );
 });

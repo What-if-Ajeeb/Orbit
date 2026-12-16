@@ -1,7 +1,6 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 import React from 'react';
 import { act, fireEvent, render } from '@testing-library/react-native';
-import * as SecureStore from 'expo-secure-store';
 import { StyleSheet } from 'react-native';
 
 import { Composer } from '@/features/chat/ui/Composer';
@@ -66,10 +65,6 @@ jest.mock('@/shared/hooks/useReducedMotion', () => ({
 
 jest.mock('@/platform/haptics/haptics', () => ({ haptic: jest.fn() }));
 
-jest.mock('expo-secure-store', () => ({
-  getItemAsync: jest.fn(async () => '1'),
-  setItemAsync: jest.fn(async () => undefined),
-}));
 
 function makeVoice(overrides: Partial<VoiceInput> = {}): VoiceInput {
   return {
@@ -146,20 +141,6 @@ describe('Composer action button', () => {
 
     expect(view.queryByLabelText('Dictate')).toBeNull();
     expect(view.queryByLabelText('Voice mode')).toBeNull();
-  });
-
-  it('shows the voice hint once and dismisses it', async () => {
-    (SecureStore.getItemAsync as jest.Mock).mockResolvedValueOnce(null);
-    const view = await renderComposer();
-
-    expect(await view.findByText('Tap the waveform for Voice mode')).toBeTruthy();
-
-    await act(async () => {
-      fireEvent.press(view.getByLabelText('Dismiss voice hint'));
-    });
-
-    expect(view.queryByText('Tap the waveform for Voice mode')).toBeNull();
-    expect(SecureStore.setItemAsync).toHaveBeenCalledWith('orbit.voiceHintSeen.v1', '1');
   });
 
   it('shows send when there is text and sends', async () => {

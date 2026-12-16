@@ -1,5 +1,4 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import * as SecureStore from 'expo-secure-store';
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { AppText } from '@/shared/ui/AppText';
@@ -27,7 +26,6 @@ import type { VoiceInput } from '@/platform/voice/voice-input';
 import { layout, radius, spacing } from '@/shared/theme/theme';
 
 const NEAR_LIMIT_CHARS = 18_000;
-const VOICE_HINT_KEY = 'orbit.voiceHintSeen.v1';
 const MIN_INPUT_HEIGHT = layout.touchTarget;
 const LINE_HEIGHT = 22;
 const INPUT_VERTICAL_PADDING = 12;
@@ -94,7 +92,6 @@ export function Composer({
   });
   const [inputHeight, setInputHeight] = useState<number>(MIN_INPUT_HEIGHT);
   const [focused, setFocused] = useState(false);
-  const [showVoiceHint, setShowVoiceHint] = useState(false);
   const [selection, setSelection] = useState({ start: value.length, end: value.length });
   // One-shot caret placement after a programmatic mention insertion. Passing
   // `selection` continuously would fight the native selection while typing.
@@ -154,20 +151,6 @@ export function Composer({
   const showMentionPicker = Boolean(mentionQuery) && visibleMentionOptions.length > 0;
 
   useEffect(() => {
-    void SecureStore.getItemAsync(VOICE_HINT_KEY)
-      .then((seen) => {
-        if (!seen) setShowVoiceHint(true);
-      })
-      .catch(() => undefined);
-  }, []);
-
-  function markVoiceHintSeen() {
-    if (!showVoiceHint) return;
-    setShowVoiceHint(false);
-    void SecureStore.setItemAsync(VOICE_HINT_KEY, '1').catch(() => undefined);
-  }
-
-  useEffect(() => {
     if (reducedMotion) {
       buttonMorph.setValue(1);
       return;
@@ -197,7 +180,6 @@ export function Composer({
       }
 
       haptic('selection');
-      markVoiceHintSeen();
       onOpenVoiceMode?.();
       return;
     }
@@ -414,22 +396,6 @@ export function Composer({
             </Pressable>
           ))}
         </ScrollView>
-      ) : null}
-
-      {showVoiceHint ? (
-        <View style={styles.voiceHintRow}>
-          <AppText style={styles.voiceHint} tone="faint" variant="caption">
-            Tap the waveform for Voice mode
-          </AppText>
-          <Pressable
-            accessibilityLabel="Dismiss voice hint"
-            accessibilityRole="button"
-            hitSlop={8}
-            onPress={markVoiceHintSeen}
-          >
-            <Ionicons name="close" size={14} color={colors.textFaint} />
-          </Pressable>
-        </View>
       ) : null}
 
       <View style={styles.inputRow}>
@@ -742,17 +708,6 @@ const makeStyles = ({ colors }: AppTheme) =>
       minWidth: 0,
       paddingHorizontal: spacing.xs,
       paddingVertical: INPUT_VERTICAL_PADDING,
-    },
-    voiceHintRow: {
-      alignItems: 'center',
-      flexDirection: 'row',
-      gap: spacing.xs,
-      justifyContent: 'space-between',
-      paddingHorizontal: spacing.xs,
-      paddingBottom: 2,
-    },
-    voiceHint: {
-      flexShrink: 1,
     },
     counter: {
       color: colors.textMuted,
