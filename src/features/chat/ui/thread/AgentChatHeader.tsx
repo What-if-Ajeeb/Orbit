@@ -8,8 +8,7 @@ import type { AgentIdentity } from '@/engine/permissions/index';
 import { useAppTheme, useStyles } from '@/shared/theme/context';
 import { AppText } from '@/shared/ui/AppText';
 import { SidebarButton } from '@/features/navigation';
-import { ChannelBindingChip } from '@/features/channels';
-import type { ChannelBinding } from '@/features/channels/ui/channelBinding';
+import { ChannelBindingChip, type ChannelBinding } from '@/features/channels';
 import { spacing } from '@/shared/theme/theme';
 
 import { makeStyles } from '../AgentChatView.styles';

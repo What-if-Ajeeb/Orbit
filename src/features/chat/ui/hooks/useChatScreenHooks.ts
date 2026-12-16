@@ -1,0 +1,203 @@
+
+import { useCallback, useMemo } from 'react';
+
+import { usePluginMentions } from '@/features/chat/hooks/usePluginMentions';
+
+import { useChatDraft } from '@/features/chat/hooks/useChatDraft';
+
+import { type ChatMessage } from '@/engine/chat/chat';
+
+import { formatPluginMentionNotice, resolvePluginMentions } from '@/engine/plugins/mentions';
+
+import { useVoiceInput } from '@/platform/voice/voice-input';
+
+import { useChatBuddy } from './useChatBuddy';
+import { useChatScroll } from './useChatScroll';
+import { useChatSend } from './useChatSend';
+import { useChatSuggestions } from './useChatSuggestions';
+
+import type { useChatScreenDeps } from './useChatScreenDeps';
+
+type Deps = ReturnType<typeof useChatScreenDeps>;
+
+export function useChatScreenHooks(options: Deps) {
+  const {
+    activeId, activeIdRef, agent, allowCreatorMode, attachments, channel,
+    channels, creatorMode, db, includeMainChannelIndex, isTaskDetail, messages,
+    reducedMotion, refreshList, responsive, scopeAgentId, selectedProject, setAiLabel,
+    setAiReady, setAttachments, setMessages, store, user, adoptConversation,
+  } = options;
+
+  const { draft: input, setDraft: setInput, clearDraft } = useChatDraft(
+    user?.id ?? 0,
+    scopeAgentId,
+    activeId
+  );
+  const mentionCandidates = usePluginMentions();
+  const mentionResolution = useMemo(
+    () => resolvePluginMentions(input, mentionCandidates),
+    [input, mentionCandidates]
+  );
+  const mentionNotice = formatPluginMentionNotice(mentionResolution.unresolved);
+  const voice = useVoiceInput(setInput);
+  const { cancel: cancelVoice } = voice;
+
+  const {
+    activeBuddy,
+    buddyCardVisible,
+    buddyNotice,
+    buddyPetPulse,
+    buddySoul,
+    buddySoulPending,
+    buddyThinking,
+    handleBuddyCardNotice,
+    handleBuddyCommand,
+    handleGenerateBuddySoul,
+    runBuddyAsk,
+    setActiveBuddy,
+    setBuddyCardVisible,
+  } = useChatBuddy({
+    user,
+    db,
+    cancelVoice,
+    clearDraft,
+    setAttachments,
+    activeIdRef,
+    adoptConversation,
+    scopeAgentId,
+    setMessages,
+    store,
+    refreshList,
+    messages,
+  });
+
+  const refreshConversations = useCallback(async () => {
+    await refreshList();
+  }, [refreshList]);
+
+  const {
+    actionableTaskNotice,
+    failure,
+    isGenerating,
+    isSending,
+    liveToolEvents,
+    regenerateMessage,
+    reset: resetTurn,
+    retryMessage,
+    send,
+    setFeedback,
+    startFromSuggestion,
+    stopCurrentAgent,
+    streamedText,
+    turnState,
+  } = useChatSend({
+    db,
+    user,
+    agent,
+    scopeAgentId,
+    channel,
+    store,
+    activeIdRef,
+    adoptConversation,
+    setMessages,
+    refreshConversations,
+    setAiReady,
+    setAiLabel,
+    selectedProject,
+    allowCreatorMode,
+    creatorMode,
+    includeMainChannelIndex,
+    channels,
+    mentionCandidates,
+    input,
+    attachments,
+    clearDraft,
+    setAttachments,
+    cancelVoice,
+    activeBuddy,
+    setActiveBuddy,
+    buddyThinking,
+    buddySoulPending,
+    handleBuddyCommand,
+    runBuddyAsk,
+    messages,
+  });
+
+  const { contextChip, rows } = useChatSuggestions({
+    failure,
+    input,
+    isSending,
+    messages,
+    keyboardVisible: responsive.keyboardVisible,
+    streamedText,
+    replaceAssistantMessageId: turnState.payload?.replaceAssistantMessageId ?? null,
+    channel,
+    isTaskDetail,
+    selectedProject,
+  });
+
+  const editMessage = useCallback(
+    (message: ChatMessage) => {
+      setInput(message.content);
+      setAttachments([]);
+    },
+    [setAttachments, setInput]
+  );
+
+  const {
+    atBottom,
+    handleContentSizeChange,
+    handleScroll,
+    scrollRef,
+    scrollToLatest,
+  } = useChatScroll({
+    keyboardVisible: responsive.keyboardVisible,
+    reducedMotion,
+  });
+
+  return {
+    cancelVoice,
+    clearDraft,
+    input,
+    mentionCandidates,
+    mentionNotice,
+    mentionResolution,
+    setInput,
+    voice,
+    activeBuddy,
+    actionableTaskNotice,
+    atBottom,
+    buddyCardVisible,
+    buddyNotice,
+    buddyPetPulse,
+    buddySoul,
+    buddySoulPending,
+    buddyThinking,
+    contextChip,
+    editMessage,
+    failure,
+    handleBuddyCardNotice,
+    handleGenerateBuddySoul,
+    handleBuddyCommand,
+    handleContentSizeChange,
+    handleScroll,
+    isGenerating,
+    isSending,
+    liveToolEvents,
+    regenerateMessage,
+    resetTurn,
+    retryMessage,
+    rows,
+    runBuddyAsk,
+    scrollRef,
+    scrollToLatest,
+    send,
+    setActiveBuddy,
+    setBuddyCardVisible,
+    setFeedback,
+    startFromSuggestion,
+    stopCurrentAgent,
+    streamedText,
+    turnState,
+  };
+}

@@ -1,0 +1,251 @@
+import { ActivityIndicator, KeyboardAvoidingView, View } from 'react-native';
+
+import { pickCamera, pickDocuments, pickImages } from '@/engine/chat/chat-attachments';
+import { removePluginMentionTokens } from '@/engine/plugins/mentions';
+import { composerBottomPadding } from '@/features/chat/ui/composerSpacing';
+import { AgentChatHeader } from '@/features/chat/ui/thread/AgentChatHeader';
+import { ChatComposerArea } from '@/features/chat/ui/thread/ChatComposerArea';
+import { ChatList } from '@/features/chat/ui/thread/ChatList';
+import { ChatOverlays } from '@/features/chat/ui/thread/ChatOverlays';
+import { useChatScreenActions } from '@/features/chat/ui/hooks/useChatScreenActions';
+import { useChatScreenDeps } from '@/features/chat/ui/hooks/useChatScreenDeps';
+import { useChatScreenHooks } from '@/features/chat/ui/hooks/useChatScreenHooks';
+import { useChatTaskHooks } from '@/features/chat/ui/hooks/useChatTaskHooks';
+import type { AgentChatViewProps } from '@/features/chat/ui/AgentChatView.types';
+import { AppText } from '@/shared/ui/AppText';
+
+export function ChatScreen(props: AgentChatViewProps) {
+  const deps = useChatScreenDeps(props);
+  const hooks = useChatScreenHooks(deps);
+  const task = useChatTaskHooks({ deps, screen: hooks });
+  const all = { ...hooks, ...task };
+
+  if (!deps.user) {
+    return null;
+  }
+
+  return <ChatScreenReady deps={deps} hooks={all} user={deps.user} />;
+}
+
+type ScreenDeps = ReturnType<typeof useChatScreenDeps>;
+type ScreenHooks = ReturnType<typeof useChatScreenHooks> &
+  ReturnType<typeof useChatTaskHooks>;
+type SignedInUser = NonNullable<ScreenDeps['user']>;
+
+function ChatScreenReady({
+  deps,
+  hooks,
+  user,
+}: {
+  deps: ScreenDeps;
+  hooks: ScreenHooks;
+  user: SignedInUser;
+}) {
+  const actions = useChatScreenActions({
+    activeId: deps.activeId,
+    activeIdRef: deps.activeIdRef,
+    activeUser: user,
+    agent: deps.agent,
+    agentStopped: hooks.agentStopped,
+    attachments: deps.attachments,
+    buddyThinking: hooks.buddyThinking,
+    closeHistoryPanel: hooks.closeHistoryPanel,
+    db: deps.db,
+    input: hooks.input,
+    isChannelChat: deps.isChannelChat,
+    isSending: hooks.isSending,
+    isTaskDetail: deps.isTaskDetail,
+    openConversation: deps.openConversation,
+    removeStoredConversation: deps.removeStoredConversation,
+    resetTurn: hooks.resetTurn,
+    router: deps.router,
+    scopeAgentId: deps.scopeAgentId,
+    send: hooks.send,
+    setAddSheetOpen: deps.setAddSheetOpen,
+    setAttachments: deps.setAttachments,
+    setError: deps.setError,
+    setWebSearchEnabled: deps.setWebSearchEnabled,
+    startNewChatState: deps.startNewChatState,
+  });
+
+  return (
+    <KeyboardAvoidingView
+      testID="chat-keyboard-avoiding-padding"
+      behavior="padding"
+      style={deps.styles.root}
+    >
+      <View style={deps.styles.flex}>
+        <AgentChatHeader
+          agent={deps.agent}
+          aiLabel={deps.aiLabel}
+          aiReady={deps.aiReady}
+          activeTitle={hooks.activeTitle}
+          channel={deps.channel}
+          channelBinding={hooks.channelBinding}
+          channelBindingHref={hooks.channelBindingHref}
+          creatorMode={deps.creatorMode}
+          detail={deps.detail}
+          headerAccessory={deps.headerAccessory}
+          isGenerating={hooks.isGenerating}
+          isLandscape={deps.isLandscape}
+          isSending={hooks.isSending}
+          isTablet={deps.responsive.isTablet}
+          onChatMenu={hooks.openChatMenu}
+          onDetailMenu={() => hooks.setDetailMenuVisible(true)}
+          onHistory={hooks.openHistory}
+          onNewChat={() => void actions.startNewChat()}
+          onOpenSidebar={deps.openSidebar}
+          onSelectModel={() => deps.router.navigate('/settings/models')}
+          onToggleCreatorMode={deps.setCreatorMode}
+          startNewChat={actions.startNewChat}
+        />
+
+        <View style={deps.styles.listWrap}>
+          <ChatList
+            rows={hooks.rows}
+            contextChip={hooks.contextChip}
+            failure={hooks.failure}
+            isGenerating={hooks.isGenerating}
+            liveToolEvents={hooks.liveToolEvents}
+            streamedText={hooks.streamedText}
+            retryMessage={hooks.retryMessage}
+            detailTask={deps.detail?.task ?? null}
+            editMessage={hooks.editMessage}
+            isTaskDetail={deps.isTaskDetail}
+            mountedAt={deps.mountedAt}
+            reducedMotion={deps.reducedMotion}
+            regenerateMessage={hooks.regenerateMessage}
+            setFeedback={hooks.setFeedback}
+            startFromSuggestion={hooks.startFromSuggestion}
+            agent={deps.agent}
+            channel={deps.channel}
+            loading={deps.loading}
+            loadingEmpty={
+              <View style={deps.styles.loading}>
+                <ActivityIndicator color={deps.colors.accent} />
+                <AppText style={deps.styles.loadingText}>Loading conversation…</AppText>
+              </View>
+            }
+            scrollRef={hooks.scrollRef}
+            atBottom={hooks.atBottom}
+            onScroll={hooks.handleScroll}
+            onContentSizeChange={hooks.handleContentSizeChange}
+            scrollToLatest={hooks.scrollToLatest}
+            listStyle={deps.styles.flex}
+            contentContainerStyle={[
+              deps.styles.messageContent,
+              deps.responsive.isTablet && deps.styles.contentWide,
+              deps.isLandscape && deps.styles.landscapeMessageContent,
+            ]}
+          />
+        </View>
+      </View>
+
+      <ChatComposerArea
+        agent={deps.agent}
+        actionableTaskNotice={hooks.actionableTaskNotice}
+        activeUser={user}
+        addSheetOpen={deps.addSheetOpen}
+        agentStopped={hooks.agentStopped}
+        attachments={deps.attachments}
+        buddyNotice={hooks.buddyNotice}
+        canSend={actions.canSend}
+        conversationNotice={deps.conversationNotice}
+        error={deps.error}
+        input={hooks.input}
+        isLandscape={deps.isLandscape}
+        isSending={hooks.isSending}
+        isTablet={deps.responsive.isTablet}
+        mentionCandidates={hooks.mentionCandidates}
+        mentionNotice={hooks.mentionNotice}
+        mentions={hooks.mentionResolution.mentions}
+        onAdd={actions.openAddSheet}
+        onCamera={() => void actions.attachFromSheet(pickCamera)}
+        onChangeText={hooks.setInput}
+        onCloseAddSheet={actions.closeAddSheet}
+        onConnectors={actions.openConnectors}
+        onDictate={() => {
+          actions.closeAddSheet();
+          void hooks.voice.start(hooks.input);
+        }}
+        onDismissNotice={() => {
+          deps.setError(null);
+          deps.setNotice(null);
+        }}
+        onFiles={() => void actions.attachFromSheet(pickDocuments)}
+        onOpenVoiceMode={() => {
+          hooks.voice.cancel(true);
+          deps.router.push({
+            pathname: '/voice',
+            params: deps.activeId !== null ? { c: String(deps.activeId) } : {},
+          });
+        }}
+        onPhotos={() => void actions.attachFromSheet(pickImages)}
+        onRemoveAttachment={(id) =>
+          deps.setAttachments((current) => current.filter((item) => item.id !== id))
+        }
+        onRemoveMention={(pluginId) =>
+          hooks.setInput(
+            removePluginMentionTokens(hooks.input, pluginId, hooks.mentionCandidates)
+          )
+        }
+        onSend={() => void hooks.send()}
+        onStop={() => void hooks.stopCurrentAgent()}
+        onToggleWebSearch={(enabled) => void actions.toggleWebSearch(enabled)}
+        paddingBottom={composerBottomPadding(
+          deps.responsive.keyboardVisible,
+          deps.bottomInset
+        )}
+        projectScopes={deps.projectScopes}
+        selectedProject={deps.selectedProject}
+        setSelectedProject={deps.setSelectedProject}
+        showAddMenu={deps.showAddMenu}
+        voice={hooks.voice}
+        webSearchEnabled={deps.webSearchEnabled}
+      />
+
+      <ChatOverlays
+        activeBuddy={hooks.activeBuddy}
+        activeConversation={deps.activeConversation}
+        activeId={deps.activeId}
+        activeTitle={hooks.activeTitle}
+        allowCreatorMode={deps.allowCreatorMode}
+        buddyCardVisible={hooks.buddyCardVisible}
+        buddyPetPulse={hooks.buddyPetPulse}
+        buddySoul={hooks.buddySoul}
+        buddySoulPending={hooks.buddySoulPending}
+        canSaveAsChannel={hooks.canSaveAsChannel}
+        chatMenuVisible={hooks.chatMenuVisible}
+        closeChatMenu={hooks.closeChatMenu}
+        closeHistoryPanel={hooks.closeHistoryPanel}
+        confirmDeleteConversation={actions.confirmDeleteConversation}
+        conversations={deps.conversations}
+        creatorMode={deps.creatorMode}
+        detail={deps.detail}
+        detailMenuVisible={hooks.detailMenuVisible}
+        handleBuddyCardNotice={hooks.handleBuddyCardNotice}
+        handleGenerateBuddySoul={hooks.handleGenerateBuddySoul}
+        historyOpen={hooks.historyOpen}
+        isChannelChat={deps.isChannelChat}
+        isSending={hooks.isSending}
+        lockedConversationId={deps.lockedConversationId}
+        openAgentTools={hooks.openAgentTools}
+        openHistory={hooks.openHistory}
+        openRenameDialog={hooks.openRenameDialog}
+        openSaveAsChannel={hooks.openSaveAsChannel}
+        renameVisible={hooks.renameVisible}
+        saveChannelVisible={hooks.saveChannelVisible}
+        saveConversationAsChannel={deps.saveConversationAsChannel}
+        saveRename={hooks.saveRename}
+        selectConversation={actions.selectConversation}
+        setBuddyCardVisible={hooks.setBuddyCardVisible}
+        setCreatorMode={deps.setCreatorMode}
+        setDetailMenuVisible={hooks.setDetailMenuVisible}
+        setError={deps.setError}
+        setRenameVisible={hooks.setRenameVisible}
+        setSaveChannelVisible={hooks.setSaveChannelVisible}
+        startNewChat={actions.startNewChat}
+      />
+    </KeyboardAvoidingView>
+  );
+}
