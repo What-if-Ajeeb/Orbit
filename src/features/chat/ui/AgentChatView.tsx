@@ -2,15 +2,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Crypto from 'expo-crypto';
 import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import {
-  memo,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
-import { ActivityIndicator, Alert, Animated, AppState, FlatList, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View, type ListRenderItemInfo, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, AppState, FlatList, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View, type ListRenderItemInfo, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { AppText } from '@/shared/ui/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -19,7 +12,6 @@ import { makeStyles } from '@/features/chat/ui/AgentChatView.styles';
 import type {
   AgentChatViewProps,
   BuddySoulState,
-  ChatListRowProps,
   ChatRow,
 } from '@/features/chat/ui/AgentChatView.types';
 import {
@@ -34,8 +26,9 @@ import {
   taskStatusLabel,
   toPickedAttachment,
 } from '@/features/chat/ui/chatViewHelpers';
-import { makeChatRowStyles } from '@/features/chat/ui/thread/chatRowStyles';
-import { makeJumpToLatestStyles } from '@/features/chat/ui/thread/jumpToLatestStyles';
+import { ChatListFooter } from '@/features/chat/ui/thread/ChatListFooter';
+import { ChatListRow } from '@/features/chat/ui/thread/ChatListRow';
+import { JumpToLatest } from '@/features/chat/ui/thread/JumpToLatest';
 import {
   ChannelBindingChip,
   ChannelEditorSheet,
@@ -45,24 +38,16 @@ import {
 } from '@/features/channels';
 import { usePluginMentions } from '@/features/chat/hooks/usePluginMentions';
 import { BuddyProfileCard , DockedBuddyCompanion , useBuddyReactions } from '@/features/buddy';
-import { BuddyReplyHeader } from '@/features/chat/ui/BuddyReplyHeader';
-import { ChatBubble } from '@/features/chat/ui/ChatBubble';
 import { ChatEmptyState } from '@/features/chat/ui/ChatEmptyState';
 import { ContextChip, type ContextChipData } from '@/features/chat/ui/ContextChip';
 import { composerBottomPadding, shouldShowFollowUps } from '@/features/chat/ui/composerSpacing';
-import { MessageTimeSeparator } from '@/features/chat/ui/MessageTimeSeparator';
 import { buildThreadMeta, type ThreadMeta } from '@/features/chat/ui/threadRunMeta';
 import { ChatHistoryPanel } from '@/features/chat/ui/ChatHistoryPanel';
 import { ChatOptionsMenu } from '@/features/chat/ui/ChatOptionsMenu';
 import { ChatRenameDialog } from '@/features/chat/ui/ChatRenameDialog';
 import { Composer } from '@/features/chat/ui/Composer';
-import { FollowUpSuggestions } from '@/features/chat/ui/FollowUpSuggestions';
 import { FormError } from '@/shared/ui/FormError';
-import { MessageActions } from '@/features/chat/ui/MessageActions';
-import { ThinkingIndicator } from '@/features/chat/ui/ThinkingIndicator';
-import { friendlyStepLabel } from '@/features/chat/ui/friendly-step';
 import { SidebarButton , useBottomContentInset } from '@/features/navigation';
-import { TurnFailure } from '@/features/chat/ui/TurnFailure';
 import { useSession } from '@/platform/auth/context';
 import { useSidebar } from '@/shared/shell/sidebar-context';
 import { useTabletLayout } from '@/platform/layout/tablet-layout-context';
@@ -71,7 +56,6 @@ import { announce } from '@/platform/observability/announcements';
 import { useChatDraft } from '@/features/chat/hooks/useChatDraft';
 import { useChatTurn } from '@/features/chat/hooks/useChatTurn';
 import { useConversationState } from '@/features/chat/hooks/useConversationState';
-import { useEntrance, usePressScale } from '@/shared/hooks/useMotion';
 import { useReducedMotion } from '@/shared/hooks/useReducedMotion';
 import { fitChannelName } from '@/engine/channels/index';
 
@@ -115,104 +99,6 @@ export type {
   TaskDetailAction,
   TaskDetailHeaderInfo,
 } from '@/features/chat/ui/AgentChatView.types';
-
-const ChatListRow = memo(function ChatListRow({
-  item,
-  structured,
-  task,
-  animateIn = false,
-  onRetry,
-  onEdit,
-  onRegenerate,
-  onFeedback,
-  onSuggestion,
-}: ChatListRowProps) {
-  const styles = useStyles(makeChatRowStyles);
-  const [animateOnMount] = useState(animateIn);
-  const entrance = useEntrance({ enabled: animateOnMount, offsetY: 6, duration: 180 });
-  const showFollowUps =
-    !structured &&
-    !item.streaming &&
-    item.message.role === 'assistant' &&
-    item.suggestions.length > 0 &&
-    (item.message.kind === 'welcome' || item.showActions);
-
-  const tight = item.runPosition === 'middle' || item.runPosition === 'last';
-
-  return (
-    <Animated.View style={[styles.row, tight && styles.rowTight, entrance]}>
-      {item.showTimeSeparator ? (
-        <MessageTimeSeparator createdAt={item.message.createdAt} />
-      ) : null}
-      {item.message.buddy ? <BuddyReplyHeader buddy={item.message.buddy} /> : null}
-      <ChatBubble
-        message={item.message}
-        runPosition={item.runPosition}
-        streaming={item.streaming}
-        structured={structured}
-        task={task}
-      />
-      {item.failure ? <TurnFailure failure={item.failure} onRetry={onRetry} /> : null}
-      {item.showActions && !item.streaming ? (
-        <MessageActions
-          compact={item.message.role === 'assistant'}
-          message={item.message}
-          onEdit={item.message.role === 'user' ? () => onEdit(item.message) : undefined}
-          onRegenerate={item.message.role === 'assistant' ? onRegenerate : undefined}
-          onFeedback={
-            item.message.role === 'assistant'
-              ? (feedback) => onFeedback(item.message, feedback)
-              : undefined
-          }
-        />
-      ) : null}
-      {showFollowUps ? (
-        <FollowUpSuggestions suggestions={item.suggestions} onSuggestion={onSuggestion} />
-      ) : null}
-    </Animated.View>
-  );
-}, (previous, next) => {
-  return (
-    previous.item.message === next.item.message &&
-    previous.item.failure === next.item.failure &&
-    previous.item.showActions === next.item.showActions &&
-    previous.item.streaming === next.item.streaming &&
-    previous.item.runPosition === next.item.runPosition &&
-    previous.item.showTimeSeparator === next.item.showTimeSeparator &&
-    previous.item.suggestions === next.item.suggestions &&
-    previous.animateIn === next.animateIn &&
-    previous.structured === next.structured &&
-    previous.task === next.task &&
-    previous.onRetry === next.onRetry &&
-    previous.onEdit === next.onEdit &&
-    previous.onRegenerate === next.onRegenerate &&
-    previous.onFeedback === next.onFeedback &&
-    previous.onSuggestion === next.onSuggestion
-  );
-});
-
-function JumpToLatest({ onPress }: { onPress: () => void }) {
-  const styles = useStyles(makeJumpToLatestStyles);
-  const entrance = useEntrance({ offsetY: 4, duration: 140 });
-  const press = usePressScale(0.96);
-
-  return (
-    <Animated.View style={[styles.jumpButton, entrance]}>
-      <Animated.View style={press.animatedStyle}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Jump to latest"
-          onPress={onPress}
-          onPressIn={press.onPressIn}
-          onPressOut={press.onPressOut}
-          style={styles.jumpInner}
-        >
-          <AppText style={styles.jumpText}>Jump to latest ↓</AppText>
-        </Pressable>
-      </Animated.View>
-    </Animated.View>
-  );
-}
 
 export function AgentChatView({
   agent,
@@ -1217,6 +1103,19 @@ mainChannelIndex:
     void retryTurn();
   }, [retryTurn]);
 
+  const renderListFooter = useCallback(
+    () => (
+      <ChatListFooter
+        failure={failure}
+        isGenerating={isGenerating}
+        streamedText={streamedText}
+        toolName={liveToolEvents[liveToolEvents.length - 1]?.toolName}
+        onRetry={retryMessage}
+      />
+    ),
+    [failure, isGenerating, liveToolEvents, retryMessage, streamedText]
+  );
+
   const keyExtractor = useCallback(
     (item: ChatRow) => `${item.streaming ? 'stream' : item.message.role}-${item.message.id}`,
     []
@@ -1304,24 +1203,6 @@ mainChannelIndex:
     startFromSuggestion,
     styles,
   ]);
-
-  const renderListFooter = useCallback(
-    () => (
-      <>
-        {failure && failure.userMessageId === null ? (
-          <TurnFailure failure={failure} onRetry={retryMessage} />
-        ) : null}
-        {isGenerating && !streamedText ? (
-          <View accessibilityLiveRegion="polite">
-            <ThinkingIndicator
-              label={friendlyStepLabel(liveToolEvents[liveToolEvents.length - 1]?.toolName)}
-            />
-          </View>
-        ) : null}
-      </>
-    ),
-    [failure, isGenerating, liveToolEvents, retryMessage, streamedText]
-  );
 
   if (!user) {
     return null;

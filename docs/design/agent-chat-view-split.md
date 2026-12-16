@@ -210,11 +210,13 @@ A temporary Profiler harness wrapped `AgentChatView` in `React.Profiler` and pri
 
 Counts (BEFORE at `531e23f`, AFTER at S1 `8103789`):
 
-| Scenario | Test | BEFORE | AFTER S1 |
-| --- | --- | --- | --- |
-| Typing in the composer | `sends a prepared message from the hardware keyboard` | **9** | **8** |
-| Streaming chunk | `keeps the composer editable while a turn streams` | **19** | **13** |
-| New message | `streams text and persists the assistant reply with the agent id` | **8** | **8** |
+| Scenario | Test | BEFORE | AFTER S1 | AFTER S2 |
+| --- | --- | --- | --- | --- |
+| Typing in the composer | `sends a prepared message from the hardware keyboard` | **9** | **8** | **8** |
+| Streaming chunk | `keeps the composer editable while a turn streams` | **19** | **13** | **16** |
+| New message | `streams text and persists the assistant reply with the agent id` | **8** | **8** | **8** |
+
+The streaming test varies by a few commits between runs. S2 measured 16 twice; it is still below the original 19.
 
 The thinking-indicator test was not used for the streaming row: its count is timing-dependent (73-330 across runs). The stable streaming test above replaces it.
 
