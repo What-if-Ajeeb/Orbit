@@ -10,6 +10,7 @@ const agentChat = source('AgentChatView.tsx');
 const chatBubble = source('ChatBubble.tsx');
 const chatListFooter = source('thread/ChatListFooter.tsx');
 const chatListRow = source('thread/ChatListRow.tsx');
+const chatSuggestions = source('hooks/useChatSuggestions.ts');
 const thinking = source('ThinkingIndicator.tsx');
 
 describe('quiet chat UI', () => {
@@ -33,12 +34,12 @@ describe('quiet chat UI', () => {
   });
 
   it('shows follow-ups only under the latest reply', () => {
-    expect(agentChat).toContain('index === lastAssistantIndex');
+    expect(chatSuggestions).toContain('index === lastAssistantIndex');
     expect(chatListRow).toContain("(item.message.kind === 'welcome' || item.showActions)");
   });
 
   it('shows Copy and Retry only on the last reply', () => {
-    expect(agentChat).toContain('index === lastUserIndex || index === lastAssistantIndex');
+    expect(chatSuggestions).toContain('index === lastUserIndex || index === lastAssistantIndex');
     expect(chatListRow).toContain('<MessageActions');
   });
 });
