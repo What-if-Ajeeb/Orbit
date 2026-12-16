@@ -24,6 +24,10 @@ import { useChatSend } from '@/features/chat/ui/hooks/useChatSend';
 import { useChatSuggestions } from '@/features/chat/ui/hooks/useChatSuggestions';
 import { useChatTaskDetail } from '@/features/chat/ui/hooks/useChatTaskDetail';
 import { useChatThreadLoad } from '@/features/chat/ui/hooks/useChatThreadLoad';
+import { AgentChatHeader } from '@/features/chat/ui/thread/AgentChatHeader';
+import { ChatComposerArea } from '@/features/chat/ui/thread/ChatComposerArea';
+import { ChatList } from '@/features/chat/ui/thread/ChatList';
+import { ChatOverlays } from '@/features/chat/ui/thread/ChatOverlays';
 import { ChatListFooter } from '@/features/chat/ui/thread/ChatListFooter';
 import { ChatListRow } from '@/features/chat/ui/thread/ChatListRow';
 import { JumpToLatest } from '@/features/chat/ui/thread/JumpToLatest';
@@ -408,107 +412,6 @@ export function AgentChatView({
     };
   }, [activityUserId, addSheetOpen, db, showAddMenu]);
 
-  const renderListFooter = useCallback(
-    () => (
-      <ChatListFooter
-        failure={failure}
-        isGenerating={isGenerating}
-        streamedText={streamedText}
-        toolName={liveToolEvents[liveToolEvents.length - 1]?.toolName}
-        onRetry={retryMessage}
-      />
-    ),
-    [failure, isGenerating, liveToolEvents, retryMessage, streamedText]
-  );
-
-  const keyExtractor = useCallback(
-    (item: ChatRow) => `${item.streaming ? 'stream' : item.message.role}-${item.message.id}`,
-    []
-  );
-
-  const renderChatRow = useCallback(
-    ({ item }: ListRenderItemInfo<ChatRow>) => {
-      const isNew =
-        !reducedMotion &&
-        (item.streaming || item.message.createdAt >= mountedAt);
-
-      return (
-        <ChatListRow
-          item={item}
-          structured={isTaskDetail}
-          task={detail?.task ?? null}
-          animateIn={isNew}
-          onRetry={retryMessage}
-          onEdit={editMessage}
-          onRegenerate={regenerateMessage}
-          onFeedback={setFeedback}
-          onSuggestion={startFromSuggestion}
-        />
-      );
-    },
-    [
-      detail?.task,
-      editMessage,
-      isTaskDetail,
-      mountedAt,
-      reducedMotion,
-      regenerateMessage,
-      retryMessage,
-      setFeedback,
-      startFromSuggestion,
-    ]
-  );
-
-  const renderListEmpty = useCallback(() => {
-    if (loading) {
-      return (
-        <View style={styles.loading}>
-          <ActivityIndicator color={colors.accent} />
-          <AppText style={styles.loadingText}>Loading conversation…</AppText>
-        </View>
-      );
-    }
-
-    if (channel) {
-      return (
-        <ChatEmptyState
-          title={`# ${channel.name}`}
-          description={
-            channel.pluginName
-              ? `${channel.pluginName} gives this channel its context. Ask anything to start the conversation.`
-              : 'This channel keeps one conversation. Ask anything to get started.'
-          }
-          iconName="chatbubbles-outline"
-          showSuggestions={false}
-          onSuggestion={startFromSuggestion}
-        />
-      );
-    }
-
-    return (
-      <ChatEmptyState
-        title={isTaskDetail ? 'No conversation for this task yet' : `Chat with ${agent.name}`}
-        description={
-          isTaskDetail
-            ? 'This task has no linked conversation. Its recorded status is shown in the header.'
-            : agent.description
-        }
-        iconName={isTaskDetail ? 'document-text-outline' : undefined}
-        showSuggestions={!isTaskDetail}
-        onSuggestion={startFromSuggestion}
-      />
-    );
-  }, [
-    agent.description,
-    agent.name,
-    channel,
-    colors.accent,
-    isTaskDetail,
-    loading,
-    startFromSuggestion,
-    styles,
-  ]);
-
   if (!user) {
     return null;
   }
@@ -648,509 +551,171 @@ export function AgentChatView({
       style={styles.root}
     >
       <View style={styles.flex}>
-        <View
-          style={[
-            styles.header,
-            responsive.isTablet && styles.contentWide,
-            isLandscape && styles.landscapeHeader,
-            { paddingTop: insets.top + spacing.sm },
-          ]}
-        >
-          <View style={styles.headerRow}>
-            {detail ? (
-              <>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Back to tasks"
-                  hitSlop={8}
-                  onPress={detail.onBack ?? (() => router.back())}
-                  style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
-                >
-                  <Ionicons name="arrow-back" size={20} color={colors.text} />
-                </Pressable>
-
-                <View style={styles.detailTitleWrap}>
-                  <View style={styles.headerTitleWrap}>
-                    <AppText
-                      accessibilityRole="header"
-                      ellipsizeMode="tail"
-                      numberOfLines={1}
-                      style={styles.headerTitle}
-                    >
-                      {detail.title}
-                    </AppText>
-                    <AppText ellipsizeMode="tail" numberOfLines={1} style={styles.headerSubtitle}>
-                      <AppText style={{ color: colors.accent }}>● </AppText>
-                      {detail.status}
-                    </AppText>
-                  </View>
-                </View>
-
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Task options"
-                  hitSlop={8}
-                  onPress={detail.onMenu ?? (() => setDetailMenuVisible(true))}
-                  style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
-                >
-                  <Ionicons name="ellipsis-vertical" size={19} color={colors.text} />
-                </Pressable>
-              </>
-            ) : channel ? (
-              <>
-                <SidebarButton onPress={openSidebar} />
-
-                <View style={styles.headerTitleWrap}>
-                  <AppText
-                    accessibilityRole="header"
-                    ellipsizeMode="tail"
-                    numberOfLines={1}
-                    style={styles.headerTitle}
-                  >
-                    <AppText style={styles.channelHash}># </AppText>
-                    {channel.name}
-                  </AppText>
-                  {channelBinding ? (
-                    <View style={styles.headerSubtitleRow}>
-                      <ChannelBindingChip
-                        binding={channelBinding}
-                        size="header"
-                        onPress={
-                          channelBindingHref
-                            ? () => router.push(channelBindingHref)
-                            : undefined
-                        }
-                        pressHint={
-                          channelBindingHref
-                            ? 'Opens the plugin bound to this channel'
-                            : undefined
-                        }
-                      />
-                      <AppText style={styles.headerSubtitle}>channel</AppText>
-                    </View>
-                  ) : (
-                    <AppText ellipsizeMode="tail" numberOfLines={1} style={styles.headerSubtitle}>
-                      Channel
-                    </AppText>
-                  )}
-                </View>
-              </>
-            ) : (
-              <>
-                <SidebarButton onPress={openSidebar} />
-
-                <View style={styles.headerTitleWrap}>
-                  <AppText
-                    accessibilityRole="header"
-                    ellipsizeMode="tail"
-                    numberOfLines={1}
-                    style={styles.headerTitle}
-                  >
-                    {activeTitle}
-                  </AppText>
-                  <Pressable
-                    accessibilityHint="Opens AI model settings"
-                    accessibilityLabel="Open AI model settings"
-                    accessibilityRole="button"
-                    hitSlop={6}
-                    onPress={() => router.navigate('/settings/models')}
-                    style={({ pressed }) => [styles.headerSubtitleButton, pressed && styles.pressed]}
-                  >
-                    <AppText ellipsizeMode="tail" numberOfLines={1} style={styles.headerSubtitle}>
-                      {agent.name} · {aiLabel}
-                    </AppText>
-                    <Ionicons name="chevron-down" size={11} color={colors.textFaint} />
-                  </Pressable>
-                </View>
-
-                <View style={styles.headerActions}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="New chat"
-                    hitSlop={8}
-                    onPress={() => {
-                      void startNewChat();
-                    }}
-                    style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
-                  >
-                    <Ionicons name="create-outline" size={19} color={colors.text} />
-                  </Pressable>
-
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Open chat history"
-                    hitSlop={8}
-                    onPress={openHistory}
-                    style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
-                  >
-                    <Ionicons name="time-outline" size={20} color={colors.text} />
-                    {isGenerating || isSending ? <View style={styles.runningDot} /> : null}
-                  </Pressable>
-
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Chat options"
-                    hitSlop={8}
-                    onPress={openChatMenu}
-                    style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
-                  >
-                    <Ionicons name="ellipsis-vertical" size={20} color={colors.text} />
-                  </Pressable>
-                </View>
-              </>
-            )}
-          </View>
-
-          {headerAccessory ? (
-            <View style={styles.headerAccessory}>{headerAccessory}</View>
-          ) : null}
-
-          {aiReady === false ? (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => router.navigate('/settings')}
-              style={({ pressed }) => [styles.modeBanner, pressed && styles.pressed]}
-            >
-              <Ionicons name="key-outline" size={16} color={colors.accent} />
-              <AppText style={styles.modeBannerText}>
-                Not connected — basic commands only. Connect an AI provider in Settings.
-              </AppText>
-              <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
-            </Pressable>
-          ) : null}
-          {creatorMode ? (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => setCreatorMode(false)}
-              style={({ pressed }) => [styles.modeBanner, pressed && styles.pressed]}
-            >
-              <Ionicons name="construct" size={16} color={colors.accent} />
-              <AppText style={styles.modeBannerText}>Creator mode — cordis tools active</AppText>
-              <Ionicons name="close" size={16} color={colors.textFaint} />
-            </Pressable>
-          ) : null}
-        </View>
+        <AgentChatHeader
+          agent={agent}
+          aiLabel={aiLabel}
+          aiReady={aiReady}
+          activeTitle={activeTitle}
+          channel={channel}
+          channelBinding={channelBinding}
+          channelBindingHref={channelBindingHref}
+          creatorMode={creatorMode}
+          detail={detail}
+          headerAccessory={headerAccessory}
+          isGenerating={isGenerating}
+          isLandscape={isLandscape}
+          isSending={isSending}
+          isTablet={responsive.isTablet}
+          onChatMenu={openChatMenu}
+          onDetailMenu={() => setDetailMenuVisible(true)}
+          onHistory={openHistory}
+          onNewChat={() => void startNewChat()}
+          onOpenSidebar={openSidebar}
+          onSelectModel={() => router.navigate('/settings/models')}
+          onToggleCreatorMode={setCreatorMode}
+          startNewChat={startNewChat}
+        />
 
         <View style={styles.listWrap}>
-          <FlatList
-            ref={scrollRef}
-            testID="chat-message-list"
-            data={rows}
-            renderItem={renderChatRow}
-            keyExtractor={keyExtractor}
-            ListEmptyComponent={renderListEmpty}
-            ListHeaderComponent={
-              rows.length > 0 && contextChip ? <ContextChip chip={contextChip} /> : undefined
+          <ChatList
+            rows={rows}
+            contextChip={contextChip}
+            failure={failure}
+            isGenerating={isGenerating}
+            liveToolEvents={liveToolEvents}
+            streamedText={streamedText}
+            retryMessage={retryMessage}
+            detailTask={detail?.task ?? null}
+            editMessage={editMessage}
+            isTaskDetail={isTaskDetail}
+            mountedAt={mountedAt}
+            reducedMotion={reducedMotion}
+            regenerateMessage={regenerateMessage}
+            setFeedback={setFeedback}
+            startFromSuggestion={startFromSuggestion}
+            agent={agent}
+            channel={channel}
+            loading={loading}
+            loadingEmpty={
+              <View style={styles.loading}>
+                <ActivityIndicator color={colors.accent} />
+                <AppText style={styles.loadingText}>Loading conversation…</AppText>
+              </View>
             }
-            ListFooterComponent={renderListFooter}
-            style={styles.flex}
+            scrollRef={scrollRef}
+            atBottom={atBottom}
+            onScroll={handleScroll}
+            onContentSizeChange={handleContentSizeChange}
+            scrollToLatest={scrollToLatest}
+            listStyle={styles.flex}
             contentContainerStyle={[
               styles.messageContent,
               responsive.isTablet && styles.contentWide,
               isLandscape && styles.landscapeMessageContent,
             ]}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'none'}
-            showsVerticalScrollIndicator={false}
-            onScroll={handleScroll}
-            scrollEventThrottle={16}
-            onContentSizeChange={handleContentSizeChange}
           />
-          {!atBottom && rows.length > 0 ? <JumpToLatest onPress={scrollToLatest} /> : null}
         </View>
       </View>
 
-      <View
-        testID="chat-composer-wrap"
-        style={[
-          styles.composerWrap,
-          responsive.isTablet && styles.contentWide,
-          isLandscape && styles.landscapeComposer,
-          { paddingBottom: composerBottomPadding(responsive.keyboardVisible, bottomInset) },
-        ]}
-      >
-          <DockedBuddyCompanion />
-
-          {buddyNotice ? (
-            <View
-              accessibilityLiveRegion="polite"
-              style={styles.buddyNotice}
-              testID="buddy-command-notice"
-            >
-              <AppText style={styles.buddyNoticeText}>{buddyNotice}</AppText>
-            </View>
-          ) : null}
-
-          {error || conversationNotice ? (
-            <FormError
-              message={(error ?? conversationNotice) as string}
-              onDismiss={() => {
-                setError(null);
-                setNotice(null);
-              }}
-            />
-          ) : null}
-
-          {actionableTaskNotice ? (
-            <View style={styles.taskBanner} accessibilityLiveRegion="polite">
-              <Ionicons name="alert-circle-outline" size={15} color={colors.accent} />
-              <View style={styles.taskCopy}>
-                <AppText style={styles.taskTitle}>
-                  Task ·{' '}
-                  {hybridStateLabel(actionableTaskNotice.hybridState) ??
-                    taskStatusLabel(actionableTaskNotice.status)}
-                </AppText>
-                <AppText numberOfLines={2} style={styles.taskReason}>
-                  {actionableTaskNotice.reason}
-                </AppText>
-              </View>
-            </View>
-          ) : null}
-
-          {agentStopped ? (
-            <View style={styles.stoppedBanner}>
-              <Ionicons name="stop-circle-outline" size={16} color={colors.danger} />
-              <AppText style={styles.stoppedText}>
-                {agent.name} is stopped. New actions are blocked until you resume this agent.
-              </AppText>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Resume ${agent.name}`}
-                onPress={() => {
-                  void permissionManager.resumeAgent(activeUser.id, agent.id);
-                }}
-                style={styles.resumeButton}
-              >
-                <AppText style={styles.resumeText}>Resume</AppText>
-              </Pressable>
-            </View>
-          ) : null}
-
-          <Composer
-            value={input}
-            onChangeText={setInput}
-            onSend={() => {
-              void send();
-            }}
-            canSend={canSend}
-            isSending={isSending}
-            onStop={() => {
-              void stopCurrentAgent();
-            }}
-            placeholder="Message"
-            attachments={attachments}
-            onRemoveAttachment={(id) =>
-              setAttachments((current) => current.filter((item) => item.id !== id))
-            }
-            showAddMenu={showAddMenu} onAdd={openAddSheet}
-            onOpenVoiceMode={() => { voice.cancel(true); router.push({ pathname: '/voice', params: activeId !== null ? { c: String(activeId) } : {} }); }} voice={voice}
-            compact={isLandscape}
-            onBuddyCommandHint={(command) => setInput(command)}
-            mentionOptions={mentionCandidates}
-            mentions={mentionResolution.mentions}
-            mentionNotice={mentionNotice}
-            onRemoveMention={(pluginId) =>
-              setInput(removePluginMentionTokens(input, pluginId, mentionCandidates))
-            }
-          />
-        </View>
-
-      {showAddMenu ? (
-        <AddToChatSheet
-          visible={addSheetOpen}
-          onClose={closeAddSheet}
-          onCamera={() => {
-            void attachFromSheet(pickCamera);
-          }}
-          onPhotos={() => {
-            void attachFromSheet(pickImages);
-          }}
-          onFiles={() => {
-            void attachFromSheet(pickDocuments);
-          }}
-          projectScopes={projectScopes}
-          selectedProject={selectedProject}
-          onSelectProject={setSelectedProject}
-          webSearchEnabled={webSearchEnabled}
-          onToggleWebSearch={(enabled) => {
-            void toggleWebSearch(enabled);
-          }}
-          onOpenConnectors={openConnectors}
-          attachmentCount={attachments.length}
-          onDictate={() => { closeAddSheet(); void voice.start(input); }} dictateAvailable={voice.available !== false}
-        />
-      ) : null}
-
-      <ChatHistoryPanel
-        visible={historyOpen}
-        conversations={conversations}
-        activeId={activeId}
-        busy={isSending}
-        onClose={closeHistoryPanel}
-        onSelect={(conversation) => {
-          void selectConversation(conversation);
+      <ChatComposerArea
+        agent={agent}
+        actionableTaskNotice={actionableTaskNotice}
+        activeUser={activeUser}
+        addSheetOpen={addSheetOpen}
+        agentStopped={agentStopped}
+        attachments={attachments}
+        buddyNotice={buddyNotice}
+        canSend={canSend}
+        conversationNotice={conversationNotice}
+        error={error}
+        input={input}
+        isLandscape={isLandscape}
+        isSending={isSending}
+        isTablet={responsive.isTablet}
+        mentionCandidates={mentionCandidates}
+        mentionNotice={mentionNotice}
+        mentions={mentionResolution.mentions}
+        onAdd={openAddSheet}
+        onCamera={() => void attachFromSheet(pickCamera)}
+        onChangeText={setInput}
+        onCloseAddSheet={closeAddSheet}
+        onConnectors={openConnectors}
+        onDictate={() => {
+          closeAddSheet();
+          void voice.start(input);
         }}
-        onNew={() => {
-          void startNewChat();
+        onDismissNotice={() => {
+          setError(null);
+          setNotice(null);
         }}
-        onDelete={confirmDeleteConversation}
+        onFiles={() => void attachFromSheet(pickDocuments)}
+        onOpenVoiceMode={() => {
+          voice.cancel(true);
+          router.push({
+            pathname: '/voice',
+            params: activeId !== null ? { c: String(activeId) } : {},
+          });
+        }}
+        onPhotos={() => void attachFromSheet(pickImages)}
+        onRemoveAttachment={(id) =>
+          setAttachments((current) => current.filter((item) => item.id !== id))
+        }
+        onRemoveMention={(pluginId) =>
+          setInput(removePluginMentionTokens(input, pluginId, mentionCandidates))
+        }
+        onSend={() => void send()}
+        onStop={() => void stopCurrentAgent()}
+        onToggleWebSearch={(enabled) => void toggleWebSearch(enabled)}
+        paddingBottom={composerBottomPadding(responsive.keyboardVisible, bottomInset)}
+        projectScopes={projectScopes}
+        selectedProject={selectedProject}
+        setSelectedProject={setSelectedProject}
+        showAddMenu={showAddMenu}
+        voice={voice}
+        webSearchEnabled={webSearchEnabled}
       />
 
-      {detail ? null : (
-        <ChatOptionsMenu
-          visible={chatMenuVisible}
-          canManageConversation={activeConversation !== null && !isSending && !isChannelChat}
-          allowConversationSwitching={!isChannelChat}
-          allowCreatorMode={allowCreatorMode}
-          creatorMode={creatorMode}
-          onClose={closeChatMenu}
-          onRename={openRenameDialog}
-          onSaveAsChannel={isChannelChat ? undefined : openSaveAsChannel}
-          saveAsChannelDisabled={!canSaveAsChannel}
-          onDelete={() => {
-            closeChatMenu();
-
-            if (activeConversation) {
-              confirmDeleteConversation(activeConversation);
-            }
-          }}
-          onNew={() => {
-            closeChatMenu();
-            void startNewChat();
-          }}
-          onHistory={() => {
-            closeChatMenu();
-            openHistory();
-          }}
-          onModelSettings={() => {
-            closeChatMenu();
-            router.navigate('/settings/models');
-          }}
-          onTools={openAgentTools}
-          onToggleCreatorMode={() => setCreatorMode((current) => !current)}
-        />
-      )}
-
-      {detail || !renameVisible ? null : (
-        <ChatRenameDialog
-          visible
-          title={activeTitle}
-          onCancel={() => setRenameVisible(false)}
-          onSave={(title) => {
-            void saveRename(title);
-          }}
-        />
-      )}
-
-      {detail || isChannelChat || !saveChannelVisible || !activeConversation ? null : (
-        <ChannelEditorSheet
-          key={`save-as-channel:${activeConversation.id}`}
-          visible
-          mode="create"
-          initialName={fitChannelName(activeTitle)}
-          onClose={() => setSaveChannelVisible(false)}
-          onSubmit={async (input) => {
-            const created = await saveConversationAsChannel(activeConversation.id, input);
-            setSaveChannelVisible(false);
-            setError(null);
-            router.navigate(`/channels/${encodeURIComponent(created.id)}` as Href);
-          }}
-        />
-      )}
-
-      {detail ? (
-        <Modal
-          visible={detailMenuVisible}
-          transparent
-          animationType="fade"
-          onRequestClose={() => setDetailMenuVisible(false)}
-        >
-          <View style={styles.menuBackdrop}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Close task options"
-              style={StyleSheet.absoluteFill}
-              onPress={() => setDetailMenuVisible(false)}
-            />
-            <View style={styles.menuCard}>
-              {detail.actions?.map((action) => {
-                const tone = action.tone ?? 'default';
-                const color =
-                  tone === 'success'
-                    ? colors.success
-                    : tone === 'danger'
-                      ? colors.danger
-                      : colors.text;
-
-                return (
-                  <Pressable
-                    key={action.id}
-                    accessibilityRole="button"
-                    accessibilityLabel={action.label}
-                    accessibilityState={{ disabled: action.disabled }}
-                    disabled={action.disabled}
-                    onPress={() => {
-                      setDetailMenuVisible(false);
-                      action.onPress();
-                    }}
-                    style={({ pressed }) => [
-                      styles.menuItem,
-                      pressed && styles.pressed,
-                      action.disabled && styles.menuItemDisabled,
-                    ]}
-                  >
-                    <Ionicons name={action.icon} size={18} color={color} />
-                    <AppText
-                      style={[
-                        styles.menuText,
-                        tone === 'success' && { color: colors.success },
-                        tone === 'danger' && { color: colors.danger },
-                      ]}
-                    >
-                      {action.label}
-                    </AppText>
-                  </Pressable>
-                );
-              })}
-              {lockedConversationId !== null ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Open full conversation"
-                  onPress={() => {
-                    setDetailMenuVisible(false);
-                    router.push({
-                      pathname: '/chat',
-                      params: { c: String(lockedConversationId) },
-                    } as Href);
-                  }}
-                  style={({ pressed }) => [styles.menuItem, pressed && styles.pressed]}
-                >
-                  <Ionicons name="chatbubble-outline" size={18} color={colors.text} />
-                  <AppText style={styles.menuText}>Open full conversation</AppText>
-                </Pressable>
-              ) : null}
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Close options"
-                onPress={() => setDetailMenuVisible(false)}
-                style={({ pressed }) => [styles.menuItem, pressed && styles.pressed]}
-              >
-                <Ionicons name="close-outline" size={18} color={colors.text} />
-                <AppText style={styles.menuText}>Close</AppText>
-              </Pressable>
-            </View>
-          </View>
-        </Modal>
-      ) : null}
-      <BuddyProfileCard
-        buddy={activeBuddy}
-        onClose={() => setBuddyCardVisible(false)}
-        onGenerateSoul={activeBuddy ? handleGenerateBuddySoul : undefined}
-        onNotice={handleBuddyCardNotice}
-        petPulse={buddyPetPulse}
-        soul={activeBuddy && buddySoul?.buddyId === activeBuddy.id ? buddySoul : null}
-        soulPending={buddySoulPending}
-        visible={buddyCardVisible}
+      <ChatOverlays
+        activeBuddy={activeBuddy}
+        activeConversation={activeConversation}
+        activeId={activeId}
+        activeTitle={activeTitle}
+        allowCreatorMode={allowCreatorMode}
+        buddyCardVisible={buddyCardVisible}
+        buddyPetPulse={buddyPetPulse}
+        buddySoul={buddySoul}
+        buddySoulPending={buddySoulPending}
+        canSaveAsChannel={canSaveAsChannel}
+        chatMenuVisible={chatMenuVisible}
+        closeChatMenu={closeChatMenu}
+        closeHistoryPanel={closeHistoryPanel}
+        confirmDeleteConversation={confirmDeleteConversation}
+        conversations={conversations}
+        creatorMode={creatorMode}
+        detail={detail}
+        detailMenuVisible={detailMenuVisible}
+        handleBuddyCardNotice={handleBuddyCardNotice}
+        handleGenerateBuddySoul={handleGenerateBuddySoul}
+        historyOpen={historyOpen}
+        isChannelChat={isChannelChat}
+        isSending={isSending}
+        lockedConversationId={lockedConversationId}
+        openAgentTools={openAgentTools}
+        openHistory={openHistory}
+        openRenameDialog={openRenameDialog}
+        openSaveAsChannel={openSaveAsChannel}
+        renameVisible={renameVisible}
+        saveChannelVisible={saveChannelVisible}
+        saveConversationAsChannel={saveConversationAsChannel}
+        saveRename={saveRename}
+        selectConversation={selectConversation}
+        setBuddyCardVisible={setBuddyCardVisible}
+        setCreatorMode={setCreatorMode}
+        setDetailMenuVisible={setDetailMenuVisible}
+        setError={setError}
+        setRenameVisible={setRenameVisible}
+        setSaveChannelVisible={setSaveChannelVisible}
+        startNewChat={startNewChat}
       />
     </KeyboardAvoidingView>
   );
