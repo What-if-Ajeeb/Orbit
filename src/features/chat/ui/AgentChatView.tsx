@@ -24,6 +24,7 @@ import {
 } from '@/features/chat/ui/chatViewHelpers';
 import { useChatBuddy } from '@/features/chat/ui/hooks/useChatBuddy';
 import { useChatScroll } from '@/features/chat/ui/hooks/useChatScroll';
+import { useChatSuggestions } from '@/features/chat/ui/hooks/useChatSuggestions';
 import { ChatListFooter } from '@/features/chat/ui/thread/ChatListFooter';
 import { ChatListRow } from '@/features/chat/ui/thread/ChatListRow';
 import { JumpToLatest } from '@/features/chat/ui/thread/JumpToLatest';
@@ -37,9 +38,8 @@ import {
 import { usePluginMentions } from '@/features/chat/hooks/usePluginMentions';
 import { BuddyProfileCard , DockedBuddyCompanion } from '@/features/buddy';
 import { ChatEmptyState } from '@/features/chat/ui/ChatEmptyState';
-import { ContextChip, type ContextChipData } from '@/features/chat/ui/ContextChip';
-import { composerBottomPadding, shouldShowFollowUps } from '@/features/chat/ui/composerSpacing';
-import { buildThreadMeta, type ThreadMeta } from '@/features/chat/ui/threadRunMeta';
+import { ContextChip } from '@/features/chat/ui/ContextChip';
+import { composerBottomPadding } from '@/features/chat/ui/composerSpacing';
 import { ChatHistoryPanel } from '@/features/chat/ui/ChatHistoryPanel';
 import { ChatOptionsMenu } from '@/features/chat/ui/ChatOptionsMenu';
 import { ChatRenameDialog } from '@/features/chat/ui/ChatRenameDialog';
@@ -70,7 +70,6 @@ import {
 } from '@/engine/chat/chat-attachments';
 import { getChatStore, type ChatMessage, type Conversation } from '@/engine/chat/chat';
 import { setWebSearchPreference } from '@/engine/chat/chat-preferences';
-import { suggestFollowUps } from '@/engine/chat/chat-followups';
 import { isTaskNoticeActionable, type ChatTurnPayload } from '@/engine/chat/chat-turn';
 import { permissionManager } from '@/engine/permissions/index';
 import {
@@ -314,99 +313,18 @@ mainChannelIndex:
   const isGenerating = turnState.status === 'sending' || turnState.status === 'streaming';
   const actionableTaskNotice = isTaskNoticeActionable(taskNotice) ? taskNotice : null;
 
-  const rows = useMemo<ChatRow[]>(() => {
-    // While regenerating, the reply being replaced is hidden so the streaming
-    // row is the only assistant answer on screen.
-    const replacingAssistantId = isSending
-      ? (turnState.payload?.replaceAssistantMessageId ?? null)
-      : null;
-    const seenIds = new Set<number>();
-    const visibleMessages = messages.filter((message) => {
-      if (message.id === replacingAssistantId || seenIds.has(message.id)) {
-        return false;
-      }
-
-      seenIds.add(message.id);
-      return true;
-    });
-
-    const lastUserIndex = lastIndexWhere(
-      visibleMessages,
-      (message) => message.role === 'user' && !message.buddy
-    );
-    const lastAssistantIndex = lastIndexWhere(
-      visibleMessages,
-      (message) =>
-        message.role === 'assistant' &&
-        !message.buddy &&
-        message.kind !== 'plugin_post'
-    );
-    const recentUserPrompts = visibleMessages
-      .filter((message) => message.role === 'user' && !message.buddy)
-      .slice(-4)
-      .map((message) => message.content);
-    const followUps =
-      lastAssistantIndex >= 0 && !isSending
-        ? suggestFollowUps(visibleMessages[lastAssistantIndex], recentUserPrompts)
-        : [];
-    const lastAssistantMessage =
-      lastAssistantIndex >= 0 ? visibleMessages[lastAssistantIndex] : null;
-    const statusFollowUps = lastAssistantMessage?.statusOverview?.channels.length
-      ? ['Summarize my status with AI', ...followUps]
-      : followUps;
-    const followUpsAllowed = shouldShowFollowUps(responsive.keyboardVisible, input);
-
-    const result: Omit<ChatRow, keyof ThreadMeta>[] = visibleMessages.map((message, index) => {
-      const welcome = message.kind === 'welcome' ? message.welcome : undefined;
-
-      return {
-        message,
-        failure: failure?.userMessageId === message.id ? failure : null,
-        showActions:
-          !welcome &&
-          message.kind !== 'plugin_post' &&
-          !isSending &&
-          !message.buddy &&
-          (index === lastUserIndex || index === lastAssistantIndex),
-        streaming: false,
-        suggestions:
-          welcome && followUpsAllowed
-            ? welcome.starters
-            : index === lastAssistantIndex && followUpsAllowed
-              ? statusFollowUps
-              : [],
-      };
-    });
-
-    if (isSending && streamedText.trim()) {
-      result.push({
-        message: {
-          id: -1,
-          role: 'assistant',
-          content: streamedText,
-          traces: [],
-          artifacts: [],
-          createdAt: 0,
-        },
-        failure: null,
-        showActions: false,
-        streaming: true,
-        suggestions: [],
-      });
-    }
-
-    const meta = buildThreadMeta(result.map((row) => row.message));
-
-    return result.map((row, index) => ({ ...row, ...meta[index] }));
-  }, [failure, input, isSending, messages, responsive.keyboardVisible, streamedText, turnState.payload?.replaceAssistantMessageId]);
-
-  const contextChip = useMemo<ContextChipData | null>(() => {
-    if (isTaskDetail) return null;
-    if (channel) return { icon: 'chatbubbles-outline', label: channel.name };
-    return selectedProject && selectedProject.id !== WORKSPACE_PROJECT_ID
-      ? { icon: 'folder-outline', label: selectedProject.label }
-      : null;
-  }, [channel, isTaskDetail, selectedProject]);
+  const { contextChip, rows } = useChatSuggestions({
+    failure,
+    input,
+    isSending,
+    messages,
+    keyboardVisible: responsive.keyboardVisible,
+    streamedText,
+    replaceAssistantMessageId: turnState.payload?.replaceAssistantMessageId ?? null,
+    channel,
+    isTaskDetail,
+    selectedProject,
+  });
 
   const send = useCallback(
     async (rawText?: string) => {
