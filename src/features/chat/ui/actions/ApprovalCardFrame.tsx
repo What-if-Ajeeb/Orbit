@@ -6,6 +6,8 @@ import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { radius, spacing } from '@/shared/theme/theme';
 import { AppText } from '@/shared/ui/AppText';
 
+import { CardBase } from '@/features/chat/ui/thread/CardBase';
+
 import { ApprovalCardNote } from './ApprovalCardNote';
 
 export type ApprovalCardRow = {
@@ -89,21 +91,16 @@ export function ApprovalCardFrame({
   const size = formatBytes(attachment?.size);
 
   return (
-    <View accessibilityLabel={accessibilityLabel} accessibilityRole="summary" style={styles.card}>
-      <View style={styles.header}>
-        <View style={styles.typeIcon}>
-          <Ionicons name={typeIcon} size={18} color={colors.accent} />
-        </View>
-        <View style={styles.headerCopy}>
-          <AppText style={styles.eyebrow} variant="caption">
-            {typeLabel}
-          </AppText>
-          <AppText numberOfLines={2} style={styles.title} variant="bodySmall">
-            {title}
-          </AppText>
-        </View>
-        {headerActions ? <View style={styles.headerActions}>{headerActions}</View> : null}
-      </View>
+    <CardBase
+      accessibilityLabel={accessibilityLabel}
+      header={{
+        icon: typeIcon,
+        title,
+        subtitle: typeLabel,
+        actions: headerActions,
+      }}
+      footer={footer}
+    >
 
       {rows.length > 0 ? (
         <View style={styles.rows}>
@@ -148,10 +145,8 @@ export function ApprovalCardFrame({
 
       {children}
 
-      {footer ? <View style={styles.footer}>{footer}</View> : null}
-
       <ApprovalCardNote />
-    </View>
+    </CardBase>
   );
 }
 
