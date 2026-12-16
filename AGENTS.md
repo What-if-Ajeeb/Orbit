@@ -51,6 +51,9 @@ decision record: `docs/adr/0001-layered-feature-slices.md`.
 - Import another feature only through its `index.ts`.
 - `engine/` is UI-free: never import `react` or `react-native` there.
 - `shared/` imports nothing else from `src/`.
+- Keep chat files small: ESLint warns at 400 lines in `src/features/chat/ui`.
+- The hard limit is 600 lines, enforced by `npm run size:check`.
+- Five legacy files are baselined in `scripts/file-size-baseline.json`; they may not grow.
 - Run `npm run arch:check` before pushing; it fails on new boundary violations.
 
 ## Building with EAS
