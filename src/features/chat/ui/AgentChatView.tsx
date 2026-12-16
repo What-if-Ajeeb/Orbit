@@ -22,6 +22,7 @@ import { useChatBuddy } from '@/features/chat/ui/hooks/useChatBuddy';
 import { useChatScroll } from '@/features/chat/ui/hooks/useChatScroll';
 import { useChatSend } from '@/features/chat/ui/hooks/useChatSend';
 import { useChatSuggestions } from '@/features/chat/ui/hooks/useChatSuggestions';
+import { useChatTaskDetail } from '@/features/chat/ui/hooks/useChatTaskDetail';
 import { useChatThreadLoad } from '@/features/chat/ui/hooks/useChatThreadLoad';
 import { ChatListFooter } from '@/features/chat/ui/thread/ChatListFooter';
 import { ChatListRow } from '@/features/chat/ui/thread/ChatListRow';
@@ -29,8 +30,6 @@ import { JumpToLatest } from '@/features/chat/ui/thread/JumpToLatest';
 import {
   ChannelBindingChip,
   ChannelEditorSheet,
-  channelBindingFor,
-  pluginIcon,
   useChannels,
 } from '@/features/channels';
 import { usePluginMentions } from '@/features/chat/hooks/usePluginMentions';
@@ -107,24 +106,6 @@ export function AgentChatView({
   const isLandscape = responsive.layoutWidth > responsive.layoutHeight;
   const scopeAgentId = agentId ?? agent.id;
   const isChannelChat = channel !== null;
-  const channelBinding = channel
-    ? channelBindingFor(
-        channel,
-        channel.pluginId
-          ? [
-              {
-                id: channel.pluginId,
-                name: channel.pluginName ?? channel.pluginId,
-                icon: pluginIcon(channel.pluginIcon),
-              },
-            ]
-          : []
-      )
-    : null;
-  const channelBindingHref =
-    channelBinding && channelBinding.kind !== 'agent'
-      ? (`/plugin/${encodeURIComponent(channelBinding.id)}` as Href)
-      : null;
   const lockedConversationId = detail?.conversationId ?? channel?.conversationId ?? null;
   const isTaskDetail = detail !== null;
   const {
@@ -162,22 +143,16 @@ export function AgentChatView({
     userId: user?.id ?? null,
     scopeKey: scopeAgentId,
   });
+  const activeConversation = conversations.find((item) => item.id === activeId) ?? null;
   const [attachments, setAttachments] = useState<PickedAttachment[]>([]);
   const [aiReady, setAiReady] = useState<boolean | null>(null);
   const [aiLabel, setAiLabel] = useState('Local mode');
-  const [agentStopped, setAgentStopped] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [creatorMode, setCreatorMode] = useState(false);
-  const [historyManualOpen, setHistoryManualOpen] = useState(false);
-  const [historyDismissedKey, setHistoryDismissedKey] = useState<string | null>(null);
   const [addSheetOpen, setAddSheetOpen] = useState(false);
   const [webSearchEnabled, setWebSearchEnabled] = useState(true);
   const [selectedProject, setSelectedProject] = useState<ChatProjectScope | null>(null);
   const [projectScopes, setProjectScopes] = useState<ChatProjectScope[]>([WORKSPACE_PROJECT_SCOPE]);
-  const [detailMenuVisible, setDetailMenuVisible] = useState(false);
-  const [chatMenuVisible, setChatMenuVisible] = useState(false);
-  const [renameVisible, setRenameVisible] = useState(false);
-  const [saveChannelVisible, setSaveChannelVisible] = useState(false);
   const { draft: input, setDraft: setInput, clearDraft } = useChatDraft(
     user?.id ?? 0,
     scopeAgentId,
@@ -307,6 +282,43 @@ export function AgentChatView({
     messages,
   });
 
+  const {
+    activeTitle,
+    agentStopped,
+    canSaveAsChannel,
+    channelBinding,
+    channelBindingHref,
+    chatMenuVisible,
+    closeChatMenu,
+    closeHistoryPanel,
+    detailMenuVisible,
+    historyOpen,
+    openAgentTools,
+    openChatMenu,
+    openHistory,
+    openRenameDialog,
+    openSaveAsChannel,
+    renameVisible,
+    saveChannelVisible,
+    saveRename,
+    setDetailMenuVisible,
+    setRenameVisible,
+    setSaveChannelVisible,
+  } = useChatTaskDetail({
+    user,
+    agent,
+    router,
+    store,
+    channel,
+    activeConversation,
+    updateConversation,
+    setError,
+    isChannelChat,
+    isSending,
+    historyParam,
+    promptStamp,
+  });
+
   const { contextChip, rows } = useChatSuggestions({
     failure,
     input,
@@ -338,11 +350,6 @@ export function AgentChatView({
     keyboardVisible: responsive.keyboardVisible,
     reducedMotion,
   });
-
-  const historyNavKey = historyParam ? `${promptStamp ?? ''}|${historyParam}` : null;
-  const historyOpen =
-    !isChannelChat &&
-    (historyManualOpen || (historyNavKey !== null && historyDismissedKey !== historyNavKey));
 
   useChatThreadLoad({
     user,
@@ -376,36 +383,6 @@ export function AgentChatView({
   });
 
   const activityUserId = user?.id ?? null;
-
-  useEffect(() => {
-    if (activityUserId === null) {
-      return;
-    }
-
-    let mounted = true;
-
-    const refresh = async () => {
-      try {
-        const state = permissionManager.getState();
-
-        if (mounted) {
-          setAgentStopped(state.stoppedAgents.includes(agent.id));
-        }
-      } catch {
-        // Agent state is supplementary; a failed read must not break the chat.
-      }
-    };
-
-    void refresh();
-    const unsubscribe = permissionManager.subscribe(() => {
-      void refresh();
-    });
-
-    return () => {
-      mounted = false;
-      unsubscribe();
-    };
-  }, [agent.id, activityUserId]);
 
   useEffect(() => {
     if (!showAddMenu || !addSheetOpen || activityUserId === null) {
@@ -543,79 +520,6 @@ export function AgentChatView({
     !buddyThinking &&
     !agentStopped &&
     (input.trim().length > 0 || attachments.length > 0);
-  const activeConversation = conversations.find((item) => item.id === activeId) ?? null;
-  const activeTitle = activeConversation?.title ?? 'New chat';
-  // Channels are master-agent threads; only a master chat with messages can
-  // be promoted instead of silently changing a specialist chat's agent.
-  const canSaveAsChannel =
-    activeConversation !== null &&
-    agent.role === 'master' &&
-    !isChannelChat &&
-    !isSending &&
-    (activeConversation.messageCount ?? 0) > 0;
-
-  function closeHistoryPanel() {
-    setHistoryManualOpen(false);
-
-    if (historyNavKey !== null) {
-      setHistoryDismissedKey(historyNavKey);
-    }
-  }
-
-  function openHistory() {
-    if (isChannelChat) {
-      setError(CHANNEL_SINGLE_THREAD_MESSAGE);
-      return;
-    }
-
-    Keyboard.dismiss();
-    setHistoryManualOpen(true);
-  }
-
-  function openChatMenu() {
-    Keyboard.dismiss();
-    setChatMenuVisible(true);
-  }
-
-  function closeChatMenu() {
-    setChatMenuVisible(false);
-  }
-
-  function openRenameDialog() {
-    closeChatMenu();
-    setRenameVisible(true);
-  }
-
-  function openSaveAsChannel() {
-    closeChatMenu();
-    setSaveChannelVisible(true);
-  }
-
-  function openAgentTools() {
-    closeChatMenu();
-    router.push(`/agents/${encodeURIComponent(agent.id)}/tools` as Href);
-  }
-
-  async function saveRename(title: string) {
-    setRenameVisible(false);
-
-    if (!activeConversation) {
-      return;
-    }
-
-    try {
-      const updated = await store.renameConversation(
-        activeUser.id,
-        activeConversation.id,
-        title
-      );
-      updateConversation(updated);
-      setError(null);
-    } catch {
-      setError('Could not rename that chat. Try again.');
-    }
-  }
-
   function openAddSheet() {
     Keyboard.dismiss();
     setAddSheetOpen(true);
