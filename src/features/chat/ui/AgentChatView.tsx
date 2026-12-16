@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
+import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, FlatList, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View, type ListRenderItemInfo } from 'react-native';
@@ -16,7 +16,6 @@ import {
   ALREADY_NEW_CHAT_MESSAGE,
   CHANNEL_SINGLE_THREAD_MESSAGE,
   buddyAddressNames,
-  describeAiMode,
   hybridStateLabel,
   lastIndexWhere,
   taskStatusLabel,
@@ -25,6 +24,7 @@ import {
 import { useChatBuddy } from '@/features/chat/ui/hooks/useChatBuddy';
 import { useChatScroll } from '@/features/chat/ui/hooks/useChatScroll';
 import { useChatSuggestions } from '@/features/chat/ui/hooks/useChatSuggestions';
+import { useChatThreadLoad } from '@/features/chat/ui/hooks/useChatThreadLoad';
 import { ChatListFooter } from '@/features/chat/ui/thread/ChatListFooter';
 import { ChatListRow } from '@/features/chat/ui/thread/ChatListRow';
 import { JumpToLatest } from '@/features/chat/ui/thread/JumpToLatest';
@@ -57,7 +57,7 @@ import { useConversationState } from '@/features/chat/hooks/useConversationState
 import { useReducedMotion } from '@/shared/hooks/useReducedMotion';
 import { fitChannelName } from '@/engine/channels/index';
 
-import { isAiConfigured, loadAiSettings } from '@/engine/ai/settings';
+
 import { detectBuddyAsk, type BuddyAsk } from '@/engine/buddy/ask-detector';
 import { parseBuddyCommand } from '@/engine/buddy/commands';
 import { getActiveBuddy } from '@/engine/buddy/store';
@@ -85,7 +85,6 @@ import {
   type ChatProjectScope,
 } from '@/engine/chat/project-scopes';
 import { useVoiceInput } from '@/platform/voice/voice-input';
-import { WELCOME_POLICY, ensureWelcomeMessage } from '../state/welcome';
 import { spacing } from '@/shared/theme/theme';
 
 export type {
@@ -146,8 +145,6 @@ export function AgentChatView({
     h: historyParam,
   } = useLocalSearchParams<{ prompt?: string; t?: string; c?: string; n?: string; h?: string }>();
 
-  const handledPromptRef = useRef<string | null>(null);
-  const handledNavRef = useRef<string | null>(null);
   const [mountedAt] = useState(() => Date.now());
   const announcedTurnRef = useRef<string | null>(null);
   const reducedMotion = useReducedMotion();
@@ -500,207 +497,36 @@ mainChannelIndex:
     !isChannelChat &&
     (historyManualOpen || (historyNavKey !== null && historyDismissedKey !== historyNavKey));
 
-  const isSendingRef = useRef(false);
-
-  useEffect(() => {
-    isSendingRef.current = isSending;
-  }, [isSending]);
-
-  const hasExplicitTarget = Boolean(conversationParam || newParam);
-
-  const load = useCallback(async () => {
-    if (!user) {
-      return;
-    }
-
-    setLoading(true);
-
-    if (isTaskDetail && lockedConversationId === null) {
-      clearActive();
-      setLoading(false);
-      return;
-    }
-
-    try {
-      const [list, settings] = await Promise.all([refreshList(), loadAiSettings()]);
-      const aiConfigured = isAiConfigured(settings);
-
-      setAiReady(aiConfigured);
-      setAiLabel(describeAiMode(settings));
-      setWebSearchEnabled(settings.webSearch !== false);
-
-      if (!list) {
-        return;
-      }
-
-      let currentList = list;
-
-      // A fresh primary chat gets one local welcome. Existing accounts already
-      // have conversations, so this never rewrites their history.
-      if (
-        !isTaskDetail &&
-        !isChannelChat &&
-        agent.role === 'master' &&
-        WELCOME_POLICY.userFirstChat &&
-        list.length === 0
-      ) {
-        try {
-          const created = await store.createConversation(user.id, 'New chat', scopeAgentId);
-          await ensureWelcomeMessage({
-            store,
-            userId: user.id,
-            conversationId: created.id,
-            trigger: 'user-first-chat',
-            aiConfigured,
-          });
-          currentList = (await refreshList()) ?? [created, ...list];
-        } catch (welcomeError) {
-          console.warn('Could not create the first-chat welcome.', welcomeError);
-        }
-      }
-
-      if (lockedConversationId !== null) {
-        // Locked chats (task detail, channel) keep their single thread.
-        await openConversation(lockedConversationId);
-      } else if (!hasExplicitTarget && !isSendingRef.current) {
-        // F2: only the first focus of a mount/scope may choose a chat, and it
-        // never replaces an active one or a running turn.
-        await pickInitial(currentList);
-      }
-
-      try {
-        setActiveBuddy(await getActiveBuddy(db, user.id));
-      } catch {
-        setActiveBuddy(null);
-      }
-    } catch (loadError) {
-      console.warn('Could not load the agent conversation.', loadError);
-      setError(
-        loadError instanceof Error ? loadError.message : 'Could not load this conversation.'
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [
-    agent.role,
-    clearActive,
+  useChatThreadLoad({
+    user,
     db,
-    hasExplicitTarget,
-    isChannelChat,
+    store,
+    scopeAgentId,
+    agentRole: agent.role,
+    isSending,
     isTaskDetail,
+    isChannelChat,
     lockedConversationId,
-    openConversation,
-    pickInitial,
-    refreshList,
-    scopeAgentId,
-    setActiveBuddy,
-    store,
-    user,
-  ]);
-
-  useFocusEffect(
-    useCallback(() => {
-      void load();
-
-      // Blurring the screen drops every response still in flight.
-      return () => invalidateConversation();
-    }, [invalidateConversation, load])
-  );
-
-  useEffect(() => {
-    if (typeof prompt !== 'string' || !prompt.length) {
-      return;
-    }
-
-    const key = `${promptStamp ?? ''}:${prompt}`;
-
-    if (handledPromptRef.current === key) {
-      return;
-    }
-
-    handledPromptRef.current = key;
-    setInput(prompt);
-  }, [prompt, promptStamp, setInput]);
-
-  useEffect(() => {
-    if (
-      !user ||
-      isTaskDetail ||
-      isChannelChat ||
-      (!conversationParam && !newParam && !historyParam)
-    ) {
-      return;
-    }
-
-    const key = `${promptStamp ?? ''}|${conversationParam ?? ''}|${newParam ?? ''}|${historyParam ?? ''}`;
-
-    if (handledNavRef.current === key) {
-      return;
-    }
-
-    handledNavRef.current = key;
-
-    if (historyParam) {
-      return;
-    }
-
-    const userId = user.id;
-    // A newer navigation can start while this one is still awaiting SQLite;
-    // only the latest effect may commit the new-chat branch.
-    let cancelled = false;
-    const live = () => !cancelled;
-
-    if (conversationParam) {
-      // F6: the controller validates the id against this user and agent scope
-      // before binding it, and falls back with a notice when it is not valid.
-      void openFromParam(conversationParam);
-
-      return () => {
-        cancelled = true;
-      };
-    }
-
-    void (async () => {
-      try {
-        const list = await refreshList();
-
-        if (!live() || !list) return;
-
-        const empty = list.find((item) => item.messageCount === 0 && item.title === 'New chat');
-        const target = empty ?? (await store.createConversation(userId, 'New chat', scopeAgentId));
-
-        if (!live()) return;
-
-        adoptConversation(target, {
-          conversations: empty ? list : [target, ...list],
-          messages: [],
-        });
-      } catch (createError) {
-        if (live()) {
-          setError(
-            createError instanceof Error ? createError.message : 'Could not start a new chat.'
-          );
-        }
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    adoptConversation,
-    conversationParam,
-    historyParam,
-    isChannelChat,
-    isTaskDetail,
-    newParam,
-    openFromParam,
+    prompt,
     promptStamp,
+    conversationParam,
+    newParam,
+    historyParam,
     refreshList,
-    scopeAgentId,
-    store,
-    user,
-  ]);
+    openConversation,
+    openFromParam,
+    pickInitial,
+    clearActive,
+    adoptConversation,
+    invalidateConversation,
+    setActiveBuddy,
+    setLoading,
+    setError,
+    setAiReady,
+    setAiLabel,
+    setWebSearchEnabled,
+    setInput,
+  });
 
   const activityUserId = user?.id ?? null;
 
