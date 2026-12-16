@@ -16,6 +16,8 @@ import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { radius, spacing } from '@/shared/theme/theme';
 import { AppText } from '@/shared/ui/AppText';
 
+import { CardBase } from '@/features/chat/ui/thread/CardBase';
+
 import { artifactPreview, type ArtifactPreview } from './artifactPreview';
 import { formatUpdatedAt } from './artifactUpdatedAt';
 
@@ -170,6 +172,12 @@ export const ArtifactOutputCard = memo(function ArtifactOutputCard({
         : `Open artifact ${artifact.title}, ${label} version ${artifact.version}${updated ? `, ${updated}` : ''}`;
 
   return (
+    <CardBase
+      accessibilityRole="none"
+      contentStyle={styles.cardContent}
+      padding={0}
+      style={styles.cardShell}
+    >
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
@@ -215,16 +223,19 @@ export const ArtifactOutputCard = memo(function ArtifactOutputCard({
         )}
       </View>
     </Pressable>
+    </CardBase>
   );
 });
 
 const makeStyles = ({ colors }: AppTheme) =>
   StyleSheet.create({
+    cardShell: {
+      overflow: 'hidden',
+    },
+    cardContent: {
+      gap: 0,
+    },
     card: {
-      backgroundColor: colors.surface,
-      borderColor: colors.border,
-      borderRadius: radius.md,
-      borderWidth: StyleSheet.hairlineWidth,
       overflow: 'hidden',
     },
     preview: {

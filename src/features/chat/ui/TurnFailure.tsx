@@ -4,6 +4,7 @@ import { AppText } from '@/shared/ui/AppText';
 
 import { useStyles, type AppTheme } from '@/shared/theme/context';
 import type { ChatTurnFailure } from '@/engine/chat/chat-turn';
+import { CardBase } from '@/features/chat/ui/thread/CardBase';
 import { layout, radius, spacing } from '@/shared/theme/theme';
 
 type TurnFailureProps = {
@@ -17,13 +18,27 @@ export function TurnFailure({ failure, onRetry, onDismiss }: TurnFailureProps) {
   const [detailsOpen, setDetailsOpen] = useState(false);
 
   return (
-    <View
+    <CardBase
       accessibilityLiveRegion="polite"
       accessibilityRole="alert"
-      style={styles.container}
+      header={{
+        icon: 'alert-circle-outline',
+        title: failure.message,
+        actions: onDismiss ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Dismiss error"
+            hitSlop={8}
+            onPress={onDismiss}
+            style={styles.dismiss}
+          >
+            <AppText style={styles.dismissText}>×</AppText>
+          </Pressable>
+        ) : undefined,
+      }}
+      variant="error"
     >
-      <View style={styles.copy}>
-        <AppText style={styles.message}>{failure.message}</AppText>
+      <View style={styles.actionsRow}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Retry failed message"
@@ -43,48 +58,21 @@ export function TurnFailure({ failure, onRetry, onDismiss }: TurnFailureProps) {
             onPress={() => setDetailsOpen((open) => !open)}
             style={({ pressed }) => [styles.detailsToggle, pressed && styles.pressed]}
           >
-            <AppText style={styles.detailsToggleText}>{detailsOpen ? 'Hide details' : 'Details'}</AppText>
+            <AppText style={styles.detailsToggleText}>
+              {detailsOpen ? 'Hide details' : 'Details'}
+            </AppText>
           </Pressable>
           {detailsOpen ? <AppText style={styles.details}>{failure.details}</AppText> : null}
         </View>
       ) : null}
-
-      {onDismiss ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Dismiss error"
-          hitSlop={8}
-          onPress={onDismiss}
-          style={styles.dismiss}
-        >
-          <AppText style={styles.dismissText}>×</AppText>
-        </Pressable>
-      ) : null}
-    </View>
+    </CardBase>
   );
 }
 
 const makeStyles = ({ colors }: AppTheme) =>
   StyleSheet.create({
-    container: {
-      alignSelf: 'stretch',
-      backgroundColor: colors.dangerSoft,
-      borderColor: colors.danger,
-      borderRadius: radius.md,
-      borderWidth: 1,
+    actionsRow: {
       flexDirection: 'row',
-      gap: spacing.sm,
-      marginTop: spacing.sm,
-      padding: spacing.sm,
-    },
-    copy: {
-      flex: 1,
-      gap: spacing.sm,
-    },
-    message: {
-      color: colors.text,
-      fontSize: 14,
-      lineHeight: 20,
     },
     retry: {
       alignItems: 'center',

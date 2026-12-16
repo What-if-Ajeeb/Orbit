@@ -12,6 +12,7 @@ import { useStyles } from '@/shared/theme/context';
 import type { ChatListRowProps } from '../AgentChatView.types';
 import { BuddyReplyHeader } from './BuddyReplyHeader';
 import { makeChatRowStyles } from './chatRowStyles';
+import { MessageBlock } from './MessageBlock';
 
 export const ChatListRow = memo(function ChatListRow({
   item,
@@ -34,38 +35,51 @@ export const ChatListRow = memo(function ChatListRow({
     item.suggestions.length > 0 &&
     (item.message.kind === 'welcome' || item.showActions);
 
-  const tight = item.runPosition === 'middle' || item.runPosition === 'last';
-
   return (
-    <Animated.View style={[styles.row, tight && styles.rowTight, entrance]}>
-      {item.showTimeSeparator ? (
-        <MessageTimeSeparator createdAt={item.message.createdAt} />
-      ) : null}
-      {item.message.buddy ? <BuddyReplyHeader buddy={item.message.buddy} /> : null}
-      <ChatBubble
-        message={item.message}
+    <Animated.View style={[styles.row, entrance]}>
+      <MessageBlock
         runPosition={item.runPosition}
-        streaming={item.streaming}
-        structured={structured}
-        task={task}
+        leading={
+          <>
+            {item.showTimeSeparator ? (
+              <MessageTimeSeparator createdAt={item.message.createdAt} />
+            ) : null}
+            {item.message.buddy ? <BuddyReplyHeader buddy={item.message.buddy} /> : null}
+          </>
+        }
+        body={
+          <ChatBubble
+            message={item.message}
+            runPosition={item.runPosition}
+            streaming={item.streaming}
+            structured={structured}
+            task={task}
+          />
+        }
+        cards={
+          item.failure ? <TurnFailure failure={item.failure} onRetry={onRetry} /> : null
+        }
+        actions={
+          item.showActions && !item.streaming ? (
+            <MessageActions
+              compact={item.message.role === 'assistant'}
+              message={item.message}
+              onEdit={item.message.role === 'user' ? () => onEdit(item.message) : undefined}
+              onRegenerate={item.message.role === 'assistant' ? onRegenerate : undefined}
+              onFeedback={
+                item.message.role === 'assistant'
+                  ? (feedback) => onFeedback(item.message, feedback)
+                  : undefined
+              }
+            />
+          ) : null
+        }
+        followUps={
+          showFollowUps ? (
+            <FollowUpSuggestions suggestions={item.suggestions} onSuggestion={onSuggestion} />
+          ) : null
+        }
       />
-      {item.failure ? <TurnFailure failure={item.failure} onRetry={onRetry} /> : null}
-      {item.showActions && !item.streaming ? (
-        <MessageActions
-          compact={item.message.role === 'assistant'}
-          message={item.message}
-          onEdit={item.message.role === 'user' ? () => onEdit(item.message) : undefined}
-          onRegenerate={item.message.role === 'assistant' ? onRegenerate : undefined}
-          onFeedback={
-            item.message.role === 'assistant'
-              ? (feedback) => onFeedback(item.message, feedback)
-              : undefined
-          }
-        />
-      ) : null}
-      {showFollowUps ? (
-        <FollowUpSuggestions suggestions={item.suggestions} onSuggestion={onSuggestion} />
-      ) : null}
     </Animated.View>
   );
 }, (previous, next) => {
