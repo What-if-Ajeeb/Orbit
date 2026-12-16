@@ -1,5 +1,6 @@
 import type { Href, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from 'react';
+import { AppState } from 'react-native';
 
 import {
   channelBindingFor,
@@ -7,7 +8,7 @@ import {
 } from '@/features/channels';
 import type { AgentIdentity } from '@/engine/permissions/index';
 import { permissionManager } from '@/engine/permissions/index';
-import type { ChatStore, Conversation } from '@/engine/chat/chat';
+import type { ChatMessage, ChatStore, Conversation } from '@/engine/chat/chat';
 
 import type { ChannelChatHeader } from '../AgentChatView.types';
 import { CHANNEL_SINGLE_THREAD_MESSAGE } from '../chatViewHelpers';
@@ -27,6 +28,9 @@ type UseChatTaskDetailOptions = {
   isSending: boolean;
   historyParam?: string;
   promptStamp?: string;
+  markChannelRead: (channelId: string, readAt?: number) => Promise<void>;
+  loading: boolean;
+  messages: ChatMessage[];
 };
 
 export function useChatTaskDetail({
@@ -42,6 +46,9 @@ export function useChatTaskDetail({
   isSending,
   historyParam,
   promptStamp,
+  markChannelRead,
+  loading,
+  messages,
 }: UseChatTaskDetailOptions) {
   const [detailMenuVisible, setDetailMenuVisible] = useState(false);
   const [chatMenuVisible, setChatMenuVisible] = useState(false);
@@ -112,6 +119,41 @@ export function useChatTaskDetail({
       unsubscribe();
     };
   }, [agent.id, activityUserId]);
+
+  useEffect(() => {
+    if (!channel?.id) {
+      return;
+    }
+
+    const markRead = () => {
+      if (AppState.currentState === 'active') {
+        void markChannelRead(channel.id).catch(() => {
+          // Read markers are best effort; they should not break chat.
+        });
+      }
+    };
+
+    markRead();
+    const subscription = AppState.addEventListener('change', (next) => {
+      if (next === 'active') {
+        markRead();
+      }
+    });
+
+    return () => subscription.remove();
+  }, [channel?.id, markChannelRead]);
+
+  useEffect(() => {
+    if (!channel?.id || loading || messages.length === 0) {
+      return;
+    }
+
+    const last = messages[messages.length - 1];
+    const createdAt = last?.createdAt ?? Date.now();
+    void markChannelRead(channel.id, createdAt).catch(() => {
+      // Ignore read-marker failures; the next focus/open will retry.
+    });
+  }, [channel?.id, loading, markChannelRead, messages]);
 
   const closeHistoryPanel = useCallback(() => {
     setHistoryManualOpen(false);
