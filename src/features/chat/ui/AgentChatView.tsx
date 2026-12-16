@@ -3,7 +3,7 @@ import * as Crypto from 'expo-crypto';
 import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, AppState, FlatList, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View, type ListRenderItemInfo, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { ActivityIndicator, Alert, AppState, FlatList, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View, type ListRenderItemInfo } from 'react-native';
 import { AppText } from '@/shared/ui/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -21,11 +21,11 @@ import {
   buddyDisplayName,
   describeAiMode,
   hybridStateLabel,
-  isNearBottom,
   lastIndexWhere,
   taskStatusLabel,
   toPickedAttachment,
 } from '@/features/chat/ui/chatViewHelpers';
+import { useChatScroll } from '@/features/chat/ui/hooks/useChatScroll';
 import { ChatListFooter } from '@/features/chat/ui/thread/ChatListFooter';
 import { ChatListRow } from '@/features/chat/ui/thread/ChatListRow';
 import { JumpToLatest } from '@/features/chat/ui/thread/JumpToLatest';
@@ -152,14 +152,11 @@ export function AgentChatView({
     h: historyParam,
   } = useLocalSearchParams<{ prompt?: string; t?: string; c?: string; n?: string; h?: string }>();
 
-  const scrollRef = useRef<FlatList<ChatRow>>(null);
   const handledPromptRef = useRef<string | null>(null);
   const handledNavRef = useRef<string | null>(null);
   const [mountedAt] = useState(() => Date.now());
-  const atBottomRef = useRef(true);
   const announcedTurnRef = useRef<string | null>(null);
   const buddyAskRef = useRef(false);
-  const scrollFrameRef = useRef<ReturnType<typeof requestAnimationFrame> | null>(null);
   const reducedMotion = useReducedMotion();
 
   const [loading, setLoading] = useState(true);
@@ -202,7 +199,6 @@ export function AgentChatView({
   const [chatMenuVisible, setChatMenuVisible] = useState(false);
   const [renameVisible, setRenameVisible] = useState(false);
   const [saveChannelVisible, setSaveChannelVisible] = useState(false);
-  const [atBottom, setAtBottom] = useState(true);
   const { draft: input, setDraft: setInput, clearDraft } = useChatDraft(
     user?.id ?? 0,
     scopeAgentId,
@@ -761,52 +757,16 @@ mainChannelIndex:
     [activeIdRef, setMessages, store, user]
   );
 
-  const scrollToLatest = useCallback(() => {
-    atBottomRef.current = true;
-    setAtBottom(true);
-    scrollRef.current?.scrollToEnd({ animated: !reducedMotion });
-  }, [reducedMotion]);
-
-  const handleScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const nearBottom = isNearBottom(event);
-
-    if (nearBottom !== atBottomRef.current) {
-      atBottomRef.current = nearBottom;
-      setAtBottom(nearBottom);
-    }
-  }, []);
-
-  const handleContentSizeChange = useCallback(() => {
-    if (!atBottomRef.current || scrollFrameRef.current !== null) {
-      return;
-    }
-
-    // Streaming emits many content-size changes per second. Coalescing them to
-    // one frame keeps the list from fighting the user's scroll.
-    scrollFrameRef.current = requestAnimationFrame(() => {
-      scrollFrameRef.current = null;
-      if (atBottomRef.current) {
-        scrollRef.current?.scrollToEnd({ animated: false });
-      }
-    });
-  }, []);
-
-  useEffect(
-    () => () => {
-      if (scrollFrameRef.current !== null) {
-        cancelAnimationFrame(scrollFrameRef.current);
-      }
-    },
-    []
-  );
-
-  useEffect(() => {
-    // useTabletLayout already owns the single keyboard listener. Reuse its
-    // state instead of registering another show listener here.
-    if (responsive.keyboardVisible && atBottomRef.current) {
-      scrollRef.current?.scrollToEnd({ animated: false });
-    }
-  }, [responsive.keyboardVisible]);
+  const {
+    atBottom,
+    handleContentSizeChange,
+    handleScroll,
+    scrollRef,
+    scrollToLatest,
+  } = useChatScroll({
+    keyboardVisible: responsive.keyboardVisible,
+    reducedMotion,
+  });
 
   useEffect(() => {
     const status = turnState.status;
