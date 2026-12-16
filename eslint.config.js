@@ -108,6 +108,15 @@ module.exports = defineConfig([
     },
   },
   {
+    // Keep chat UI files small. ESLint's max-lines has one severity, so 400 is
+    // the lint warning; 600 remains the hard review/CI ceiling.
+    files: ['src/features/chat/ui/**/*.{ts,tsx}'],
+    ignores: ['**/*.test.ts', '**/*.test.tsx', '**/*.rn.test.ts', '**/*.rn.test.tsx'],
+    rules: {
+      'max-lines': ['warn', { max: 400, skipBlankLines: false, skipComments: false }],
+    },
+  },
+  {
     files: ['src/**/*.{ts,tsx}'],
     rules: {
       'import/no-restricted-paths': [

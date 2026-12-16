@@ -52,7 +52,9 @@ jobs:
         run: npm run lint
 
       - name: Architecture boundaries
-        run: npm run arch:check
+        run: |
+          npm run arch:check
+          npm run size:check
 
       - name: Vitest
         run: npm test

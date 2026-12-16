@@ -76,6 +76,7 @@
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
     "arch:check": "depcruise src --config .dependency-cruiser.cjs --ignore-known --output-type err",
+    "size:check": "node scripts/check-file-size.mjs",
     "arch:baseline": "depcruise src --config .dependency-cruiser.cjs --output-type baseline > .dependency-cruiser-known-violations.json",
     "test": "vitest run",
     "test:watch": "vitest",
