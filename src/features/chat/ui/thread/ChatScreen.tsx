@@ -1,4 +1,5 @@
-import { ActivityIndicator, KeyboardAvoidingView, View } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { KeyboardAvoidingView, View } from 'react-native';
 
 import { pickCamera, pickDocuments, pickImages } from '@/engine/chat/chat-attachments';
 import { removePluginMentionTokens } from '@/engine/plugins/mentions';
@@ -10,13 +11,13 @@ import { shouldShowApprovalBanner } from '@/features/chat/ui/thread/chatDockMode
 import { usePendingApprovals } from '@/features/chat/ui/hooks/usePendingApprovals';
 import { useVoiceHint } from '@/features/chat/ui/hooks/useVoiceHint';
 import { ChatList } from '@/features/chat/ui/thread/ChatList';
+import { ChatLoadingSkeleton } from '@/features/chat/ui/thread/ChatLoadingSkeleton';
 import { ChatOverlays } from '@/features/chat/ui/thread/ChatOverlays';
 import { useChatScreenActions } from '@/features/chat/ui/hooks/useChatScreenActions';
 import { useChatScreenDeps } from '@/features/chat/ui/hooks/useChatScreenDeps';
 import { useChatScreenHooks } from '@/features/chat/ui/hooks/useChatScreenHooks';
 import { useChatTaskHooks } from '@/features/chat/ui/hooks/useChatTaskHooks';
 import type { AgentChatViewProps } from '@/features/chat/ui/AgentChatView.types';
-import { AppText } from '@/shared/ui/AppText';
 
 export function ChatScreen(props: AgentChatViewProps) {
   const deps = useChatScreenDeps(props);
@@ -81,6 +82,23 @@ function ChatScreenReady({
     : 0;
   const dockHidden =
     deps.responsive.keyboardVisible || hooks.input.trim().length > 0;
+  const { rows, scrollToMessage, turnState } = hooks;
+  const lastScrolledUser = useRef<number | null>(null);
+
+  useEffect(() => {
+    const id = turnState.payload?.userMessageId;
+
+    if (!id || id === lastScrolledUser.current) {
+      return;
+    }
+
+    if (!rows.some((row) => row.message.id === id)) {
+      return;
+    }
+
+    lastScrolledUser.current = id;
+    scrollToMessage(id);
+  }, [rows, scrollToMessage, turnState.payload?.userMessageId]);
 
   return (
     <KeyboardAvoidingView
@@ -134,14 +152,10 @@ function ChatScreenReady({
             agent={deps.agent}
             channel={deps.channel}
             loading={deps.loading}
-            loadingEmpty={
-              <View style={deps.styles.loading}>
-                <ActivityIndicator color={deps.colors.accent} />
-                <AppText style={deps.styles.loadingText}>Loading conversation…</AppText>
-              </View>
-            }
+            loadingEmpty={<ChatLoadingSkeleton />}
             scrollRef={hooks.scrollRef}
-            atBottom={hooks.atBottom}
+            showJumpToLatest={hooks.showJumpToLatest}
+            onScrollBeginDrag={hooks.onScrollBeginDrag}
             onScroll={hooks.handleScroll}
             onContentSizeChange={hooks.handleContentSizeChange}
             scrollToLatest={hooks.scrollToLatest}

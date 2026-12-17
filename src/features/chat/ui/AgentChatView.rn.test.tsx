@@ -1674,6 +1674,7 @@ describe('AgentChatView', () => {
     expect(view.queryByLabelText('Jump to latest')).toBeNull();
 
     await act(async () => {
+      fireEvent(view.getByTestId('chat-message-list'), 'scrollBeginDrag');
       fireEvent(view.getByTestId('chat-message-list'), 'scroll', {
         nativeEvent: {
           contentOffset: { x: 0, y: 0 },

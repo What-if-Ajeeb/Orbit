@@ -150,9 +150,13 @@ export function useChatScreenHooks(options: Deps) {
     handleScroll,
     scrollRef,
     scrollToLatest,
+    onScrollBeginDrag,
+    scrollToMessage,
+    showJumpToLatest,
   } = useChatScroll({
     keyboardVisible: responsive.keyboardVisible,
     reducedMotion,
+    rows,
   });
 
   return {
@@ -181,6 +185,7 @@ export function useChatScreenHooks(options: Deps) {
     handleBuddyCommand,
     handleContentSizeChange,
     handleScroll,
+    onScrollBeginDrag,
     isGenerating,
     isSending,
     liveToolEvents,
@@ -192,7 +197,9 @@ export function useChatScreenHooks(options: Deps) {
     runBuddyAsk,
     scrollRef,
     scrollToLatest,
+    scrollToMessage,
     send,
+    showJumpToLatest,
     setActiveBuddy,
     setBuddyCardVisible,
     setFeedback,

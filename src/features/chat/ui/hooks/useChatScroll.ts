@@ -7,19 +7,38 @@ import type { ChatRow } from '../AgentChatView.types';
 type UseChatScrollOptions = {
   keyboardVisible: boolean;
   reducedMotion: boolean;
+  rows: ChatRow[];
 };
 
-export function useChatScroll({ keyboardVisible, reducedMotion }: UseChatScrollOptions) {
+export function useChatScroll({ keyboardVisible, reducedMotion, rows }: UseChatScrollOptions) {
   const scrollRef = useRef<FlatList<ChatRow>>(null);
   const atBottomRef = useRef(true);
   const scrollFrameRef = useRef<ReturnType<typeof requestAnimationFrame> | null>(null);
   const [atBottom, setAtBottom] = useState(true);
+  const [userScrolledAway, setUserScrolledAway] = useState(false);
 
   const scrollToLatest = useCallback(() => {
     atBottomRef.current = true;
     setAtBottom(true);
+    setUserScrolledAway(false);
     scrollRef.current?.scrollToEnd({ animated: !reducedMotion });
   }, [reducedMotion]);
+
+  const scrollToMessage = useCallback(
+    (messageId: number) => {
+      const index = rows.findIndex((row) => row.message.id === messageId);
+
+      if (index < 0) {
+        return;
+      }
+
+      atBottomRef.current = false;
+      setAtBottom(false);
+      setUserScrolledAway(false);
+      scrollRef.current?.scrollToIndex({ animated: true, index, viewPosition: 0.33 });
+    },
+    [rows]
+  );
 
   const handleScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const nearBottom = isNearBottom(event);
@@ -27,7 +46,15 @@ export function useChatScroll({ keyboardVisible, reducedMotion }: UseChatScrollO
     if (nearBottom !== atBottomRef.current) {
       atBottomRef.current = nearBottom;
       setAtBottom(nearBottom);
+
+      if (nearBottom) {
+        setUserScrolledAway(false);
+      }
     }
+  }, []);
+
+  const onScrollBeginDrag = useCallback(() => {
+    setUserScrolledAway(true);
   }, []);
 
   const handleContentSizeChange = useCallback(() => {
@@ -66,7 +93,10 @@ export function useChatScroll({ keyboardVisible, reducedMotion }: UseChatScrollO
     atBottom,
     handleContentSizeChange,
     handleScroll,
+    onScrollBeginDrag,
     scrollRef,
     scrollToLatest,
+    scrollToMessage,
+    showJumpToLatest: !atBottom && userScrolledAway,
   };
 }
