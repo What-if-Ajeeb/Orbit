@@ -123,7 +123,7 @@ export function useChatScreenHooks(options: Deps) {
     messages,
   });
 
-  const { contextChip, rows } = useChatSuggestions({
+  const { contextChip, latestSuggestions, rows } = useChatSuggestions({
     failure,
     input,
     isSending,
@@ -187,6 +187,7 @@ export function useChatScreenHooks(options: Deps) {
     regenerateMessage,
     resetTurn,
     retryMessage,
+    latestSuggestions,
     rows,
     runBuddyAsk,
     scrollRef,

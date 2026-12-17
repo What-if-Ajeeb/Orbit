@@ -78,5 +78,4 @@ export type ChatListRowProps = {
   onEdit: (message: ChatMessage) => void;
   onRegenerate: () => void;
   onFeedback: (message: ChatMessage, feedback: 'like' | 'dislike') => void;
-  onSuggestion: (prompt: string) => void;
 };

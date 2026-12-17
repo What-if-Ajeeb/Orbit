@@ -5,6 +5,10 @@ import { removePluginMentionTokens } from '@/engine/plugins/mentions';
 import { composerBottomPadding } from '@/features/chat/ui/composerSpacing';
 import { AgentChatHeader } from '@/features/chat/ui/thread/AgentChatHeader';
 import { ChatComposerArea } from '@/features/chat/ui/thread/ChatComposerArea';
+import { ChatDock } from '@/features/chat/ui/thread/ChatDock';
+import { shouldShowApprovalBanner } from '@/features/chat/ui/thread/chatDockModel';
+import { usePendingApprovals } from '@/features/chat/ui/hooks/usePendingApprovals';
+import { useVoiceHint } from '@/features/chat/ui/hooks/useVoiceHint';
 import { ChatList } from '@/features/chat/ui/thread/ChatList';
 import { ChatOverlays } from '@/features/chat/ui/thread/ChatOverlays';
 import { useChatScreenActions } from '@/features/chat/ui/hooks/useChatScreenActions';
@@ -67,6 +71,16 @@ function ChatScreenReady({
     setWebSearchEnabled: deps.setWebSearchEnabled,
     startNewChatState: deps.startNewChatState,
   });
+  const { dismissVoiceHint, voiceHintVisible } = useVoiceHint();
+  const pendingApprovals = usePendingApprovals(user.id, deps.activeId);
+  const needsInputCount = shouldShowApprovalBanner({
+    pendingInConversation: pendingApprovals.length,
+    atBottom: hooks.atBottom,
+  })
+    ? pendingApprovals.length
+    : 0;
+  const dockHidden =
+    deps.responsive.keyboardVisible || hooks.input.trim().length > 0;
 
   return (
     <KeyboardAvoidingView
@@ -140,6 +154,16 @@ function ChatScreenReady({
           />
         </View>
       </View>
+
+      <ChatDock
+        needsInputCount={needsInputCount}
+        onReview={hooks.scrollToLatest}
+        suggestions={hooks.latestSuggestions}
+        onSuggestion={hooks.startFromSuggestion}
+        voiceHintVisible={voiceHintVisible}
+        onDismissVoiceHint={dismissVoiceHint}
+        hidden={dockHidden}
+      />
 
       <ChatComposerArea
         agent={deps.agent}

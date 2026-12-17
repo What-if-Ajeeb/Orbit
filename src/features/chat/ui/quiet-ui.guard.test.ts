@@ -35,7 +35,8 @@ describe('quiet chat UI', () => {
 
   it('shows follow-ups only under the latest reply', () => {
     expect(chatSuggestions).toContain('index === lastAssistantIndex');
-    expect(chatListRow).toContain("(item.message.kind === 'welcome' || item.showActions)");
+    expect(chatSuggestions).toContain('welcome && followUpsAllowed');
+    expect(chatSuggestions).toContain('index === lastAssistantIndex && followUpsAllowed');
   });
 
   it('shows Copy and Retry only on the last reply', () => {

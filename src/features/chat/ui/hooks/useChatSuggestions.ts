@@ -10,6 +10,7 @@ import type { ContextChipData } from '@/features/chat/ui/ContextChip';
 
 import type { ChannelChatHeader, ChatRow } from '../AgentChatView.types';
 import { lastIndexWhere } from '../chatViewHelpers';
+import { latestSuggestions as latestSuggestionsFor } from '../thread/chatDockModel';
 
 type UseChatSuggestionsOptions = {
   failure: ChatTurnFailure | null;
@@ -136,5 +137,7 @@ export function useChatSuggestions({
       : null;
   }, [channel, isTaskDetail, selectedProject]);
 
-  return { contextChip, rows };
+  const latestSuggestions = latestSuggestionsFor(rows);
+
+  return { contextChip, latestSuggestions, rows };
 }

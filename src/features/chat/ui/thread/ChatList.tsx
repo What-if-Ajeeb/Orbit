@@ -100,7 +100,6 @@ export function ChatList({
           onEdit={editMessage}
           onRegenerate={regenerateMessage}
           onFeedback={setFeedback}
-          onSuggestion={startFromSuggestion}
         />
       );
     },
@@ -113,7 +112,6 @@ export function ChatList({
       regenerateMessage,
       retryMessage,
       setFeedback,
-      startFromSuggestion,
     ]
   );
 
