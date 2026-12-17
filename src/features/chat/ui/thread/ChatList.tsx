@@ -21,6 +21,7 @@ import { ContextChip } from '@/features/chat/ui/ContextChip';
 import type { ChannelChatHeader, ChatRow } from '../AgentChatView.types';
 import { ChatListFooter } from './ChatListFooter';
 import { ChatListRow } from './ChatListRow';
+import { ChatStarterEmpty } from './ChatStarterEmpty';
 import { JumpToLatest } from './JumpToLatest';
 
 type ChatListProps = {
@@ -44,9 +45,10 @@ type ChatListProps = {
   loading: boolean;
   loadingEmpty: ReactNode;
   scrollRef: RefObject<FlatList<ChatRow> | null>;
-  atBottom: boolean;
+  showJumpToLatest: boolean;
   onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
   onContentSizeChange: () => void;
+  onScrollBeginDrag: () => void;
   scrollToLatest: () => void;
   listStyle: StyleProp<ViewStyle>;
   contentContainerStyle: StyleProp<ViewStyle>;
@@ -73,9 +75,10 @@ export function ChatList({
   loading,
   loadingEmpty,
   scrollRef,
-  atBottom,
+  showJumpToLatest,
   onScroll,
   onContentSizeChange,
+  onScrollBeginDrag,
   scrollToLatest,
   listStyle,
   contentContainerStyle,
@@ -149,21 +152,20 @@ export function ChatList({
       );
     }
 
+    if (!isTaskDetail) {
+      return <ChatStarterEmpty agentName={agent.name} onSuggestion={startFromSuggestion} />;
+    }
+
     return (
       <ChatEmptyState
-        title={isTaskDetail ? 'No conversation for this task yet' : `Chat with ${agent.name}`}
-        description={
-          isTaskDetail
-            ? 'This task has no linked conversation. Its recorded status is shown in the header.'
-            : agent.description
-        }
-        iconName={isTaskDetail ? 'document-text-outline' : undefined}
-        showSuggestions={!isTaskDetail}
+        title="No conversation for this task yet"
+        description="This task has no linked conversation. Its recorded status is shown in the header."
+        iconName="document-text-outline"
+        showSuggestions={false}
         onSuggestion={startFromSuggestion}
       />
     );
   }, [
-    agent.description,
     agent.name,
     channel,
     isTaskDetail,
@@ -191,10 +193,14 @@ export function ChatList({
         keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'none'}
         showsVerticalScrollIndicator={false}
         onScroll={onScroll}
+        onScrollBeginDrag={onScrollBeginDrag}
+        onScrollToIndexFailed={({ index, averageItemLength }) => {
+          scrollRef.current?.scrollToOffset({ animated: false, offset: index * averageItemLength });
+        }}
         scrollEventThrottle={16}
         onContentSizeChange={onContentSizeChange}
       />
-      {!atBottom && rows.length > 0 ? <JumpToLatest onPress={scrollToLatest} /> : null}
+      {showJumpToLatest && rows.length > 0 ? <JumpToLatest onPress={scrollToLatest} /> : null}
     </>
   );
 }

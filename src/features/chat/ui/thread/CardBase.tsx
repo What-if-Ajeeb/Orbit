@@ -68,7 +68,7 @@ export const CardBase = memo(function CardBase({
             <Ionicons name={header.icon} size={18} color={colors.accent} />
           </View>
           <View style={styles.headerCopy}>
-            <AppText numberOfLines={2} style={styles.title} variant="bodySmall">
+            <AppText accessibilityRole="header" numberOfLines={2} style={styles.title} variant="bodySmall">
               {header.title}
             </AppText>
             {header.subtitle ? (
@@ -77,12 +77,12 @@ export const CardBase = memo(function CardBase({
               </AppText>
             ) : null}
           </View>
-          {header.actions ? <View style={styles.headerActions}>{header.actions}</View> : null}
+          {header.actions ? <View accessibilityRole="toolbar" style={styles.headerActions}>{header.actions}</View> : null}
         </View>
       ) : null}
 
       <View style={[styles.content, contentStyle]}>{children}</View>
-      {footer ? <View style={styles.footer}>{footer}</View> : null}
+      {footer ? <View accessibilityRole="toolbar" style={styles.footer}>{footer}</View> : null}
     </View>
   );
 });

@@ -7,7 +7,7 @@ import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { useEntrance, usePressScale } from '@/shared/hooks/useMotion';
 import { fonts, radius, spacing, typography } from '@/shared/theme/theme';
 
-const STARTER_SUGGESTIONS = [
+export const STARTER_SUGGESTIONS = [
   'Explain a concept in simple terms',
   'Draft a concise project update',
   'Summarize something I add to chat',
