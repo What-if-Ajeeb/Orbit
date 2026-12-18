@@ -111,6 +111,7 @@ async function initializeDatabase(db: SQLiteDatabase): Promise<void> {
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   return (
     <FatalErrorScreen
+      hasError
       error={error}
       onRetry={() => {
         void retry();

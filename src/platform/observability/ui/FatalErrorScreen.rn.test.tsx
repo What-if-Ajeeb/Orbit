@@ -23,30 +23,71 @@ jest.mock('expo-clipboard', () => ({
 
 jest.mock('expo-constants', () => ({ expoConfig: { version: '1.10.7' } }));
 
+function Thrower({ value }: { value: unknown }): never {
+  throw value;
+}
+
+async function renderBoundary(value: unknown) {
+  return render(
+    <FatalErrorBoundary>
+      <Thrower value={value} />
+    </FatalErrorBoundary>
+  );
+}
+
 describe('FatalErrorScreen', () => {
   afterEach(() => {
     clearDiagnosticReport();
     jest.restoreAllMocks();
   });
 
-  it('renders with no providers and shows the real error plus both buttons', async () => {
-    const onRetry = jest.fn();
-    reportDiagnostic(
-      'Startup phase',
-      new Error('Boom with sk-abcdefghijklmnop'),
-      'at Child\nat Parent'
-    );
+  it('shows a thrown Error on the first screen render with both buttons', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const view = await renderBoundary(new Error('Child exploded'));
 
-    const view = await render(<FatalErrorScreen onRetry={onRetry} />);
-
-    expect(view.getByText('Orbit could not finish starting')).toBeTruthy();
-    expect(view.getByText('Startup phase')).toBeTruthy();
-    expect(view.getAllByText(/Boom with/).length).toBeGreaterThan(0);
-    expect(view.getByText(/at Child/)).toBeTruthy();
-    expect(view.getByText(/at Parent/)).toBeTruthy();
-    expect(view.getByText('Orbit 1.10.7')).toBeTruthy();
+    expect(view.getAllByText(/Child exploded/).length).toBeGreaterThan(0);
     expect(view.getByText('Copy details')).toBeTruthy();
     expect(view.getByText('Try again')).toBeTruthy();
+  });
+
+  it.each([
+    [undefined, /Thrown value: undefined/],
+    ['plain string', /plain string/],
+    [{ code: 42 }, /Thrown object/],
+  ])('describes a non-Error throw (%s)', async (value, expected) => {
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const view = await renderBoundary(value);
+
+    expect(view.getAllByText(expected).length).toBeGreaterThan(0);
+  });
+
+  it('picks up a report published before the screen mounts', async () => {
+    reportDiagnostic('Startup phase', new Error('Published before mount'));
+
+    const view = await render(<FatalErrorScreen onRetry={jest.fn()} />);
+
+    expect(view.getAllByText(/Published before mount/).length).toBeGreaterThan(0);
+    expect(view.getByText('Try again')).toBeTruthy();
+  });
+
+  it('shows captured early-startup errors when no report exists', async () => {
+    recordEarlyStartupError(new Error('Early boom'));
+
+    const view = await render(<FatalErrorScreen onRetry={jest.fn()} />);
+
+    expect(view.getAllByText(/Early boom/).length).toBeGreaterThan(0);
+    expect(view.getByText(/Captured early errors: [1-9]/)).toBeTruthy();
+  });
+
+  it('copies redacted details and keeps the provider-free fallback', async () => {
+    const onRetry = jest.fn();
+    const view = await render(
+      <FatalErrorScreen
+        hasError
+        error={new Error('Boom with sk-abcdefghijklmnop')}
+        onRetry={onRetry}
+      />
+    );
 
     fireEvent.press(view.getByText('Try again'));
     expect(onRetry).toHaveBeenCalledTimes(1);
@@ -54,10 +95,6 @@ describe('FatalErrorScreen', () => {
     fireEvent.press(view.getByText('Copy details'));
     expect(mockClipboard).toHaveBeenCalledTimes(1);
     expect(String(mockClipboard.mock.calls[0][0])).not.toContain('sk-abcdefghijklmnop');
-  });
-
-  it('derives the failed boundary state', () => {
-    expect(FatalErrorBoundary.getDerivedStateFromError()).toEqual({ failed: true });
   });
 
   it('caps the early-startup error store', () => {

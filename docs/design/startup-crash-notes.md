@@ -168,4 +168,6 @@ Paste the `FATAL EXCEPTION` block (Android) or the iOS crash log, and say which 
 - The early-startup store keeps at most 20 entries.
 - Crash text is redacted for tokens, keys, emails, phone numbers, home paths, card numbers and chat content before display, logging or storage.
 - `_layout.tsx` exports an expo-router `ErrorBoundary` that uses the same provider-free screen.
+- The boundary now stores the thrown value in its own state and passes it to the screen as props, so the first screen render already has the error. The screen uses `useSyncExternalStore` for the global report fallback.
+- When nothing is known, the screen shows the last startup stage, app and Android versions, time, and captured early-startup errors instead of “unknown”.
 - The original first error is still unknown; the next phone logcat should now show it instead of the double fault.

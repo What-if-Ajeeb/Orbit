@@ -50,3 +50,32 @@ export function redactCrashText(value: string): string {
       '$1=[redacted]'
     );
 }
+
+/** Turns anything thrown into text the crash screen can show. */
+export function describeThrown(value: unknown): { message: string; stack?: string } {
+  if (value instanceof Error) {
+    return { message: value.message || value.name, stack: value.stack };
+  }
+
+  if (typeof value === 'string') {
+    return { message: value };
+  }
+
+  if (value === undefined) {
+    return { message: 'Thrown value: undefined' };
+  }
+
+  if (value === null) {
+    return { message: 'Thrown value: null' };
+  }
+
+  if (typeof value === 'object') {
+    try {
+      return { message: `Thrown object: ${JSON.stringify(value)}` };
+    } catch {
+      return { message: 'Thrown object (could not be serialized)' };
+    }
+  }
+
+  return { message: `Thrown ${typeof value}: ${String(value)}` };
+}
