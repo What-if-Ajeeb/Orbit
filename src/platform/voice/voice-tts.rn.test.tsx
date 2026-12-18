@@ -60,6 +60,15 @@ describe('VoiceTtsQueue', () => {
     expect(queue.pending()).toBe(0);
   });
 
+  it('never speaks the same sentence twice in a row', () => {
+    const queue = new VoiceTtsQueue();
+
+    queue.enqueue('One.');
+    queue.enqueue('One.');
+
+    expect(mockSpeak).toHaveBeenCalledTimes(1);
+  });
+
   it('clears the queue and ignores the old callbacks on barge-in', () => {
     const onSentenceDone = jest.fn();
     const queue = new VoiceTtsQueue({ onSentenceDone });

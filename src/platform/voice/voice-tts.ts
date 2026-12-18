@@ -130,7 +130,7 @@ export class VoiceTtsQueue {
   enqueue(sentence: string): void {
     const text = sentence.trim();
 
-    if (!text) {
+    if (!text || text === this.current || text === this.queue[this.queue.length - 1]) {
       return;
     }
 
