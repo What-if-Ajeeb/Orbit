@@ -1,0 +1,45 @@
+/**
+ * Static colors for crash surfaces that render above the app's providers.
+ * Keep this file dependency-free: it must work before ThemeProvider mounts.
+ */
+export const ERROR_PALETTE = {
+  dark: {
+    background: '#121212',
+    surface: '#1E1E1D',
+    text: '#ECECEA',
+    muted: '#A19F9A',
+    faint: '#8E8C87',
+    border: 'rgba(255, 255, 255, 0.12)',
+    danger: '#F0707F',
+    accent: '#D97757',
+  },
+  light: {
+    background: '#FAF9F5',
+    surface: '#FFFFFF',
+    text: '#141413',
+    muted: '#5E5D59',
+    faint: '#6B6A65',
+    border: 'rgba(20, 20, 19, 0.12)',
+    danger: '#B83243',
+    accent: '#B5502F',
+  },
+} as const;
+
+export type ErrorPalette = (typeof ERROR_PALETTE)[keyof typeof ERROR_PALETTE];
+
+/**
+ * Conservative, dependency-free redaction for crash text. Covers common keys,
+ * tokens, passwords and card numbers without importing the engine.
+ */
+export function redactCrashText(value: string): string {
+  return value
+    .replace(
+      /\b(?:sk-|ghp_|gho_|github_pat_|xox[baprs]-|AKIA)[A-Za-z0-9_-]{8,}\b/g,
+      '[redacted]'
+    )
+    .replace(/\b\d{4}[ -]?\d{4}[ -]?\d{4}[ -]?\d{4}\b/g, '[redacted card]')
+    .replace(
+      /\b(password|passwd|token|secret|api[_ -]?key)\b\s*[:=]\s*\S+/gi,
+      '$1=[redacted]'
+    );
+}

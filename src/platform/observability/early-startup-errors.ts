@@ -17,9 +17,11 @@ export type EarlyStartupError = {
   isFatal: boolean;
   message: string;
   stack?: string;
+  componentStack?: string;
 };
 
 const captured: EarlyStartupError[] = [];
+const MAX_CAPTURED = 20;
 let alertShown = false;
 
 const root = globalThis as GlobalWithErrorUtils;
@@ -31,6 +33,33 @@ function describe(error: unknown): { message: string; stack?: string } {
   }
 
   return { message: String(error) };
+}
+
+export function recordEarlyStartupError(
+  error: unknown,
+  isFatal = false,
+  componentStack?: string
+): EarlyStartupError {
+  const { message, stack } = describe(error);
+  const entry: EarlyStartupError = {
+    at: new Date().toISOString(),
+    isFatal,
+    message,
+    ...(stack ? { stack } : {}),
+    ...(componentStack ? { componentStack } : {}),
+  };
+
+  captured.push(entry);
+
+  if (captured.length > MAX_CAPTURED) {
+    captured.shift();
+  }
+
+  if (isFatal) {
+    showAlert(message, stack);
+  }
+
+  return entry;
 }
 
 function showAlert(message: string, stack?: string): void {
@@ -63,19 +92,7 @@ if (!root[INSTALLED_FLAG] && root.ErrorUtils?.setGlobalHandler) {
   const previousHandler = root.ErrorUtils.getGlobalHandler?.();
 
   root.ErrorUtils.setGlobalHandler((error: unknown, isFatal = false) => {
-    const { message, stack } = describe(error);
-
-    captured.push({
-      at: new Date().toISOString(),
-      isFatal,
-      message,
-      ...(stack ? { stack } : {}),
-    });
-
-    if (isFatal) {
-      showAlert(message, stack);
-    }
-
+    recordEarlyStartupError(error, isFatal);
     previousHandler?.(error, isFatal);
   });
 }

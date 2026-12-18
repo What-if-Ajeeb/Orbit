@@ -61,7 +61,11 @@ module.exports = defineConfig([
   },
   {
     files: ['src/**/*.{ts,tsx}'],
-    ignores: ['src/shared/ui/**'],
+    ignores: [
+      'src/shared/ui/**',
+      // Crash surfaces render above ThemeProvider and must use plain Text.
+      'src/platform/observability/ui/FatalErrorScreen.tsx',
+    ],
     rules: {
       'no-restricted-imports': [
         'warn',
