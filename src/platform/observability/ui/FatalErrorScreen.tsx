@@ -85,6 +85,7 @@ export function FatalErrorScreen({
   const earlyErrors = getEarlyStartupErrors();
   const startupStage = getStartupStage();
   const time = shown?.at ?? new Date().toISOString();
+  const shouldRender = hasError || shown !== null || earlyErrors.length > 0;
 
   const copyDetails = useCallback(() => {
     const details = [
@@ -110,6 +111,10 @@ export function FatalErrorScreen({
 
     void Clipboard.setStringAsync(details);
   }, [appVersion, earlyErrors, shown, startupStage, time]);
+
+  if (!shouldRender) {
+    return null;
+  }
 
   return (
     <View style={styles.root} accessibilityRole="alert">

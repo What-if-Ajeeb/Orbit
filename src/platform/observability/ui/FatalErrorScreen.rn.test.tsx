@@ -41,6 +41,12 @@ describe('FatalErrorScreen', () => {
     jest.restoreAllMocks();
   });
 
+  it('renders nothing when there is no error evidence', async () => {
+    const view = await render(<FatalErrorScreen />);
+
+    expect(view.toJSON()).toBeNull();
+  });
+
   it('shows a thrown Error on the first screen render with both buttons', async () => {
     jest.spyOn(console, 'error').mockImplementation(() => undefined);
     const view = await renderBoundary(new Error('Child exploded'));
