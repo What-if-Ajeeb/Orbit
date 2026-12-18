@@ -48,6 +48,11 @@ function fixture(overrides: Record<string, unknown> = {}) {
   };
 }
 
+jest.mock('expo-secure-store', () => ({
+  getItemAsync: jest.fn(async () => null),
+  setItemAsync: jest.fn(async () => undefined),
+}));
+
 jest.mock('expo-keep-awake', () => ({
   activateKeepAwakeAsync: (...args: unknown[]) => {
     mockActivate(...args);
@@ -118,7 +123,11 @@ jest.mock('@/shared/theme/context', () => {
     const values = require('@/shared/theme/theme');
     const light = mockLight;
 
-    return { colors: light ? values.lightColors : values.darkColors, isLight: light };
+    return {
+      colors: light ? values.lightColors : values.darkColors,
+      glass: light ? values.lightGlass : values.darkGlass,
+      isLight: light,
+    };
   };
 
   return {
@@ -220,6 +229,19 @@ describe('VoiceScreen', () => {
         params: expect.objectContaining({ prompt: 'half a thought' }),
       })
     );
+  });
+
+  it('changes the recognition language from the dock', async () => {
+    const view = await renderScreen();
+
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Recognition language: English'));
+    });
+    await act(async () => {
+      fireEvent.press(await view.findByText('Hindi'));
+    });
+
+    await waitFor(() => expect(mockVoiceOptions.language).toBe('hi-IN'));
   });
 
   it('disables the mic until the conversation is ready', async () => {

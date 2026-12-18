@@ -10,6 +10,7 @@ import {
 import { AppState } from 'react-native';
 
 import { useChatTurn, useConversationState } from '@/features/chat';
+import { DEFAULT_VOICE_LANGUAGE, type VoiceLanguage } from '@/features/voice/model/languages';
 import { StreamingSpeechSplitter } from '@/features/voice/model/speechText';
 import {
   initialVoiceSession,
@@ -49,6 +50,7 @@ type UseVoiceModeOptions = {
   channelPurpose?: string | null;
   channelPluginId?: string | null;
   onlyBoundPluginTools?: boolean;
+  language?: VoiceLanguage;
 };
 
 /** Keeps per-sentence TTS callbacks out of React render state. */
@@ -76,6 +78,10 @@ class TtsBridge {
   prepare(): Promise<void> {
     return this.queue.prepare();
   }
+
+  setLanguage(language: string): void {
+    this.queue.setSettings({ language });
+  }
 }
 
 export function useVoiceMode({
@@ -85,6 +91,7 @@ export function useVoiceMode({
   channelPurpose = null,
   channelPluginId = null,
   onlyBoundPluginTools = false,
+  language = DEFAULT_VOICE_LANGUAGE,
 }: UseVoiceModeOptions) {
   const db = useSQLiteContext();
   const { user } = useSession();
@@ -139,10 +146,11 @@ export function useVoiceMode({
   }, [spokenReplies]);
 
   useEffect(() => {
+    tts.setLanguage(language);
     void tts.prepare().catch((error: unknown) => {
       setVoiceError(error instanceof Error ? error.message : 'Speech output is unavailable.');
     });
-  }, [tts]);
+  }, [language, tts]);
 
   useEffect(() => {
     attachmentsRef.current = attachments;

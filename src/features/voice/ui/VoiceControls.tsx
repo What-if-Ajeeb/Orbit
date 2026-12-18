@@ -18,6 +18,8 @@ type VoiceControlsProps = {
   onSpeaker: () => void;
   onClose: () => void;
   micDisabled?: boolean;
+  languageLabel: string;
+  onLanguage: () => void;
 };
 
 function micLabel(status: VoiceSessionStatus, micDisabled = false): string {
@@ -39,6 +41,8 @@ export const VoiceControls = memo(function VoiceControls({
   onSpeaker,
   onClose,
   micDisabled = false,
+  languageLabel,
+  onLanguage,
 }: VoiceControlsProps) {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
@@ -99,7 +103,17 @@ export const VoiceControls = memo(function VoiceControls({
       </Pressable>
 
       <Pressable
-        accessibilityLabel={spokenReplies ? 'Turn spoken replies off' : 'Turn spoken replies on'}
+        accessibilityLabel={`Recognition language: ${languageLabel}`}
+        accessibilityRole="button"
+        onPress={onLanguage}
+        style={({ pressed }) => [styles.small, pressed && styles.pressed]}
+        testID="voice-language"
+      >
+        <Ionicons name="globe-outline" size={20} color={colors.text} />
+      </Pressable>
+
+      <Pressable
+        accessibilityLabel={spokenReplies ? 'Mute replies' : 'Unmute replies'}
         accessibilityRole="button"
         accessibilityState={{ selected: spokenReplies }}
         onPress={onSpeaker}

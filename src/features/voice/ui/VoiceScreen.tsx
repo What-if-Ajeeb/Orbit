@@ -14,16 +14,20 @@ import {
 } from '@/engine/chat/chat-attachments';
 import { WORKSPACE_PROJECT_SCOPE } from '@/engine/chat/project-scopes';
 import { getAgentIdentity, MASTER_AGENT } from '@/engine/permissions/agents';
+import { useVoiceLanguage } from '@/features/voice/hooks/useVoiceLanguage';
 import { useVoiceMode } from '@/features/voice/hooks/useVoiceMode';
+import { VOICE_LANGUAGES, isVoiceLanguage, voiceLanguageLabel } from '@/features/voice/model/languages';
 import { VoiceControls } from '@/features/voice/ui/VoiceControls';
 import { VoiceDiagnosticsSheet } from '@/features/voice/ui/VoiceDiagnosticsSheet';
 import { VoiceOrb } from '@/features/voice/ui/VoiceOrb';
 import { VoiceStatusLine } from '@/features/voice/ui/VoiceStatusLine';
 import { VoiceTranscript } from '@/features/voice/ui/VoiceTranscript';
+import { VoiceWaveform } from '@/features/voice/ui/VoiceWaveform';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { radius, spacing } from '@/shared/theme/theme';
 import { AppText } from '@/shared/ui/AppText';
 import { Brand } from '@/shared/ui/Brand';
+import { ChoiceSheet } from '@/shared/ui/ChoiceSheet';
 
 const KEEP_AWAKE_TAG = 'orbit-voice-mode';
 
@@ -43,6 +47,8 @@ export function VoiceScreen({ conversationId, agentId, channelId }: VoiceScreenP
   const channel = channelId ? (channels.find((item) => item.id === channelId) ?? null) : null;
   const [addOpen, setAddOpen] = useState(false);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
+  const [languageOpen, setLanguageOpen] = useState(false);
+  const { language, setLanguage } = useVoiceLanguage();
   const {
     activeId,
     attachments,
@@ -68,6 +74,7 @@ export function VoiceScreen({ conversationId, agentId, channelId }: VoiceScreenP
     channelPurpose: channel?.purpose ?? null,
     channelPluginId: channel?.pluginId ?? null,
     onlyBoundPluginTools: channel?.onlyBoundPluginTools === true,
+    language,
   });
 
   useEffect(() => {
@@ -175,6 +182,10 @@ export function VoiceScreen({ conversationId, agentId, channelId }: VoiceScreenP
           <VoiceStatusLine phase={phase} toolName={latestToolName} />
         ) : null}
 
+        {started ? (
+          <VoiceWaveform active={session.status === 'listening'} level={level} />
+        ) : null}
+
         {pendingApproval ? (
           <View style={styles.approval}>
             <AppText style={styles.approvalText} variant="bodySmall">
@@ -255,6 +266,8 @@ export function VoiceScreen({ conversationId, agentId, channelId }: VoiceScreenP
       <VoiceControls
         modelLabel={agent.name}
         micDisabled={!ready}
+        languageLabel={voiceLanguageLabel(language)}
+        onLanguage={() => setLanguageOpen(true)}
         onAdd={() => setAddOpen(true)}
         onClose={endVoice}
         onMic={tapMic}
@@ -263,6 +276,26 @@ export function VoiceScreen({ conversationId, agentId, channelId }: VoiceScreenP
         spokenReplies={spokenReplies}
         status={session.status}
       />
+
+      {languageOpen ? (
+        <ChoiceSheet
+          visible
+          title="Voice language"
+          options={VOICE_LANGUAGES.map((entry) => ({
+            id: entry.id,
+            label: entry.label,
+            detail: entry.id,
+            selected: entry.id === language,
+          }))}
+          onSelect={(id) => {
+            if (isVoiceLanguage(id)) {
+              setLanguage(id);
+            }
+            setLanguageOpen(false);
+          }}
+          onClose={() => setLanguageOpen(false)}
+        />
+      ) : null}
 
       <AddToChatSheet
         visible={addOpen}
