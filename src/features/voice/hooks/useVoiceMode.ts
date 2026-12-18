@@ -11,6 +11,7 @@ import { AppState } from 'react-native';
 
 import { useChatTurn, useConversationState } from '@/features/chat';
 import { DEFAULT_VOICE_LANGUAGE, type VoiceLanguage } from '@/features/voice/model/languages';
+import { VoiceTurnGate } from '@/features/voice/model/voiceTurnGate';
 import { StreamingSpeechSplitter } from '@/features/voice/model/speechText';
 import {
   initialVoiceSession,
@@ -124,6 +125,9 @@ export function useVoiceMode({
   const [spokenReplies, setSpokenRepliesState] = useState(true);
   const [attachments, setAttachments] = useState<PickedAttachment[]>([]);
   const [eventLog, setEventLog] = useState<VoiceEventLogEntry[]>([]);
+  const [turnGate] = useState(() => new VoiceTurnGate());
+  const turnActiveRef = useRef(false);
+  const stopTurnRef = useRef<(() => void) | null>(null);
 
   const spokenRepliesRef = useRef(true);
   const attachmentsRef = useRef<PickedAttachment[]>([]);
@@ -243,8 +247,17 @@ export function useVoiceMode({
             onEnd: options.onEnd,
             onFinal: (text) => {
               setInterim('');
+              const action = turnGate.request(text, turnActiveRef.current);
+
+              if (action === 'queued') {
+                stopTurnRef.current?.();
+              }
+
               options.onFinal(text);
-              sendRef.current(text);
+
+              if (action === 'send') {
+                sendRef.current(text);
+              }
             },
           });
         },
@@ -282,10 +295,11 @@ export function useVoiceMode({
 
     return () => {
       driverRef.current = null;
+      turnGate.clear();
       stt.cancel();
       tts.stop();
     };
-  }, [stt, tts]);
+  }, [stt, tts, turnGate]);
 
   const streamedLength = useRef(0);
   const previousTurnStatus = useRef(turn.state.status);
@@ -329,6 +343,10 @@ export function useVoiceMode({
     const status = turn.state.status;
 
     if (status === 'done' || status === 'stopped') {
+      if (turnGate.hasPending()) {
+        return;
+      }
+
       voiceLog('AI response received', {
         status,
         chars: turn.state.streamedText.length,
@@ -346,6 +364,10 @@ export function useVoiceMode({
     }
 
     if (status === 'failed') {
+      if (turnGate.hasPending()) {
+        return;
+      }
+
       logVoiceError('AI turn failed', turn.state.failure);
       speech.reset();
       driverRef.current?.dispatch({
@@ -354,7 +376,26 @@ export function useVoiceMode({
         at: Date.now(),
       });
     }
-  }, [speech, turn.state.failure?.message, turn.state.status]);
+  }, [
+    speech,
+    turn.state.failure,
+    turn.state.status,
+    turn.state.streamedText.length,
+    turnGate,
+  ]);
+  useEffect(() => {
+    turnActiveRef.current = turn.isActive;
+    stopTurnRef.current = turn.stop;
+
+    if (!turn.isActive) {
+      const pending = turnGate.takeOnSettle(false);
+
+      if (pending) {
+        sendRef.current(pending);
+      }
+    }
+  }, [turn.isActive, turn.stop, turnGate]);
+
 
   const permissionState = useSyncExternalStore(
     (listener) => permissionManager.subscribe(listener),
@@ -428,6 +469,7 @@ export function useVoiceMode({
   }
 
   function close() {
+    turnGate.clear();
     driverRef.current?.dispatch({ type: 'close', at: Date.now() });
   }
 
