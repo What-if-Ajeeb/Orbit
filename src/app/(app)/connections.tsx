@@ -291,7 +291,7 @@ export default function ConnectionsScreen() {
             }
           />
           {notice ? (
-            <View accessibilityRole="status" style={styles.success}>
+            <View accessibilityRole="alert" style={styles.success}>
               <Ionicons name="checkmark-circle-outline" size={18} color={colors.success} />
               <AppText style={styles.successText}>{notice}</AppText>
             </View>

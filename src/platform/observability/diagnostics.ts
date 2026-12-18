@@ -1,6 +1,8 @@
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 
+import { redactCrashText } from './ui/errorPalette';
+
 /**
  * Small, dependency-free crash diagnostics. A fatal JS error (or an interrupted
  * launch) is shown on screen so a release build never fails silently.
@@ -14,6 +16,7 @@ export type DiagnosticReport = {
   phase: string;
   message: string;
   stack?: string;
+  componentStack?: string;
   at: string;
 };
 
@@ -109,10 +112,20 @@ function describe(error: unknown): Pick<DiagnosticReport, 'message' | 'stack'> {
 }
 
 /** Records an error and notifies the crash screen. Safe to call from anywhere. */
-export function reportDiagnostic(phase: string, error: unknown): void {
+export function reportDiagnostic(
+  phase: string,
+  error: unknown,
+  componentStack?: string
+): void {
   const { message, stack } = describe(error);
 
-  publish({ phase, message, stack, at: new Date().toISOString() });
+  publish({
+    phase,
+    message: redactCrashText(message),
+    ...(stack ? { stack: redactCrashText(stack) } : {}),
+    ...(componentStack ? { componentStack: redactCrashText(componentStack) } : {}),
+    at: new Date().toISOString(),
+  });
 }
 
 type GlobalErrorHandler = (error: unknown, isFatal?: boolean) => void;

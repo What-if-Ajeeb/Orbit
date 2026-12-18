@@ -1,7 +1,8 @@
-import { Text, type TextProps } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { Text, useColorScheme, type TextProps } from 'react-native';
 
 import { useAppTheme } from '@/shared/theme/context';
-import { typography } from '@/shared/theme/theme';
+import { darkColors, lightColors, typography } from '@/shared/theme/theme';
 
 export type AppTextVariant = keyof typeof typography;
 
@@ -23,12 +24,31 @@ type AppTextProps = TextProps & {
 };
 
 /**
- * One text primitive for the app: it always applies a typography token (so no
- * text falls back to the phone's system font) and a theme color (so no screen
- * hard-codes a hex value). Screens can migrate incrementally.
+ * One text primitive for the app: it always applies a typography token and a
+ * theme color. If a crash surface renders above ThemeProvider, it falls back
+ * to static palette colors instead of throwing and hiding the real error.
  */
+function useThemeOrFallback() {
+  try {
+    return useAppTheme();
+  } catch {
+    return null;
+  }
+}
+
 export function AppText({ variant = 'body', tone = 'default', style, ...rest }: AppTextProps) {
-  const { colors } = useAppTheme();
+  const theme = useThemeOrFallback();
+  const scheme = useColorScheme();
+  const colors = theme?.colors ?? (scheme === 'light' ? lightColors : darkColors);
+  const warned = useRef(false);
+
+  useEffect(() => {
+    if (!theme && __DEV__ && !warned.current) {
+      warned.current = true;
+      console.warn('AppText rendered without ThemeProvider; using static palette colors.');
+    }
+  }, [theme]);
+
   const toneColor: Record<AppTextTone, string> = {
     default: colors.text,
     muted: colors.textMuted,

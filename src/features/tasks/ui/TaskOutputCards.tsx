@@ -156,7 +156,7 @@ export function ResearchSummaryCard({
   }
 
   return (
-    <View accessibilityRole="group" accessibilityLabel="Research summary" style={styles.card}>
+    <View accessibilityRole="summary" accessibilityLabel="Research summary" style={styles.card}>
       <View style={styles.cardHeader}>
         <View style={styles.icon}>
           <Ionicons name="search-outline" size={18} color={colors.accent} />
@@ -187,7 +187,7 @@ export function TaskResultCard({ task }: { task: AgentTask }) {
   const reason = task.verification?.reason ?? task.error;
 
   return (
-    <View accessibilityRole="group" accessibilityLabel="Task result" style={styles.card}>
+    <View accessibilityRole="summary" accessibilityLabel="Task result" style={styles.card}>
       <View style={styles.cardHeader}>
         <View style={styles.icon}>
           <Ionicons name="cube-outline" size={18} color={colors.accent} />
