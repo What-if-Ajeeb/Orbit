@@ -15,6 +15,7 @@ import {
 import { WORKSPACE_PROJECT_SCOPE } from '@/engine/chat/project-scopes';
 import { getAgentIdentity, MASTER_AGENT } from '@/engine/permissions/agents';
 import { useVoiceLanguage } from '@/features/voice/hooks/useVoiceLanguage';
+import { voiceLog } from '@/platform/voice/voice-log';
 import { useVoiceMode } from '@/features/voice/hooks/useVoiceMode';
 import { VOICE_LANGUAGES, isVoiceLanguage, voiceLanguageLabel } from '@/features/voice/model/languages';
 import { VoiceControls } from '@/features/voice/ui/VoiceControls';
@@ -78,6 +79,12 @@ export function VoiceScreen({ conversationId, agentId, channelId }: VoiceScreenP
   });
 
   useEffect(() => {
+    voiceLog('Voice screen mounted', { conversationId, agentId, channelId });
+
+    return () => voiceLog('Voice screen unmounted');
+  }, [agentId, channelId, conversationId]);
+
+  useEffect(() => {
     const active =
       session.status === 'listening' ||
       session.status === 'thinking' ||
@@ -118,6 +125,7 @@ export function VoiceScreen({ conversationId, agentId, channelId }: VoiceScreenP
   }
 
   function endVoice() {
+    voiceLog('Voice mode closing');
     close();
     openChat();
   }
@@ -270,7 +278,10 @@ export function VoiceScreen({ conversationId, agentId, channelId }: VoiceScreenP
         onLanguage={() => setLanguageOpen(true)}
         onAdd={() => setAddOpen(true)}
         onClose={endVoice}
-        onMic={tapMic}
+        onMic={() => {
+          voiceLog('Mic tapped', { status: session.status });
+          tapMic();
+        }}
         onModel={() => router.push('/settings/models')}
         onSpeaker={() => setSpokenReplies(!spokenReplies)}
         spokenReplies={spokenReplies}

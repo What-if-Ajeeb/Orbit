@@ -5,6 +5,7 @@ import type {
   VoiceTtsProvider,
   VoiceTtsSettings,
 } from './voice-tts-provider';
+import { voiceError, voiceLog } from './voice-log';
 
 export type { VoiceTtsSettings } from './voice-tts-provider';
 
@@ -208,6 +209,7 @@ export class VoiceTtsQueue {
 
     const generation = this.generation;
     this.current = sentence;
+    voiceLog('TTS started', { sentence, language: this.settings.language });
     this.events.onSentenceStart?.(sentence);
     this.timeout = setTimeout(() => this.finish(generation), doneTimeoutFor(sentence));
 
@@ -230,6 +232,7 @@ export class VoiceTtsQueue {
       this.timeout = null;
     }
 
+    voiceLog('TTS finished', { sentence });
     this.events.onSentenceDone?.(sentence);
     this.next();
   }
@@ -247,6 +250,7 @@ export class VoiceTtsQueue {
       this.timeout = null;
     }
 
+    voiceError('TTS error', error);
     this.events.onError?.(error);
     this.events.onQueueEmpty?.();
   }

@@ -34,6 +34,7 @@ import {
 } from '@/platform/voice/voice-session-driver';
 import { VoiceSttSession } from '@/platform/voice/voice-stt-session';
 import { VoiceTtsQueue } from '@/platform/voice/voice-tts';
+import { voiceError as logVoiceError, voiceLog } from '@/platform/voice/voice-log';
 
 export const NO_REPLY_TIMEOUT_MS = 30_000;
 
@@ -210,6 +211,7 @@ export function useVoiceMode({
 
   function send(text: string) {
     const clean = text.trim();
+    voiceLog('AI request started', { chars: clean.length, conversationId: activeIdRef.current });
 
     if (!clean) {
       return;
@@ -276,6 +278,7 @@ export function useVoiceMode({
     });
 
     driverRef.current = driver;
+    voiceLog('Session driver created');
 
     return () => {
       driverRef.current = null;
@@ -326,6 +329,10 @@ export function useVoiceMode({
     const status = turn.state.status;
 
     if (status === 'done' || status === 'stopped') {
+      voiceLog('AI response received', {
+        status,
+        chars: turn.state.streamedText.length,
+      });
       const sentences = speech.flush();
 
       if (spokenRepliesRef.current) {
@@ -339,6 +346,7 @@ export function useVoiceMode({
     }
 
     if (status === 'failed') {
+      logVoiceError('AI turn failed', turn.state.failure);
       speech.reset();
       driverRef.current?.dispatch({
         type: 'error',

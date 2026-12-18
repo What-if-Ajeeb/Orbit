@@ -5,6 +5,7 @@ import {
 } from 'expo-speech-recognition';
 
 import { friendlyVoiceError } from './voice-errors';
+import { voiceError, voiceLog } from './voice-log';
 import { acquire, owns, release } from './speechOwner';
 
 export type VoiceSttHandlers = {
@@ -66,6 +67,11 @@ export class VoiceSttSession {
     try {
       const permission = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
 
+      voiceLog('Permission status', {
+        granted: permission.granted,
+        canAskAgain: permission.canAskAgain,
+      });
+
       if (!permission.granted) {
         const blocked = !permission.granted && permission.canAskAgain === false;
         this.handlers.onError?.(
@@ -100,6 +106,10 @@ export class VoiceSttSession {
     }
 
     this.ownerToken = acquire('voice');
+    voiceLog('STT initialization', {
+      language: options.language,
+      preferOnDevice: options.preferOnDevice,
+    });
 
     try {
       if ((await ExpoSpeechRecognitionModule.getStateAsync()) !== 'inactive') {
@@ -118,6 +128,7 @@ export class VoiceSttSession {
     ];
 
     try {
+      voiceLog('Listening started', { language: options.language, onDevice });
       ExpoSpeechRecognitionModule.start({
         lang: options.language,
         interimResults: true,
@@ -127,7 +138,8 @@ export class VoiceSttSession {
         volumeChangeEventOptions: { enabled: true, intervalMillis: LEVEL_INTERVAL_MS },
         androidIntentOptions: { EXTRA_LANGUAGE_MODEL: 'web_search' },
       });
-    } catch {
+    } catch (error: unknown) {
+      voiceError('Listening start failed', error);
       this.handlers.onError?.('Voice mode could not start listening.', 'audio-capture');
       this.cleanup();
       return false;
@@ -207,6 +219,7 @@ export class VoiceSttSession {
     }
 
     const text = transcriptOf(event);
+    voiceLog('Speech result received', { isFinal: event.isFinal, text });
 
     if (!text) {
       return;
@@ -218,6 +231,7 @@ export class VoiceSttSession {
       }
 
       this.finalized = true;
+      voiceLog('Transcript', { final: text });
       this.handlers.onFinal?.(text);
       return;
     }
@@ -230,6 +244,7 @@ export class VoiceSttSession {
       return;
     }
 
+    voiceError('Recognition error', { code: event.error, message: event.message });
     this.handlers.onError?.(friendlyVoiceError(event.error, event.message), event.error);
     this.cleanup();
   };
@@ -239,6 +254,7 @@ export class VoiceSttSession {
       return;
     }
 
+    voiceLog('Listening ended', { unexpected: !this.finalized });
     this.handlers.onEnd?.(!this.finalized);
     this.cleanup();
   };
