@@ -1,5 +1,7 @@
 import { Alert, Platform } from 'react-native';
 
+import { redactCrashText } from './ui/errorPalette';
+
 type ErrorHandler = (error: unknown, isFatal?: boolean) => void;
 
 type ErrorUtilsLike = {
@@ -44,9 +46,9 @@ export function recordEarlyStartupError(
   const entry: EarlyStartupError = {
     at: new Date().toISOString(),
     isFatal,
-    message,
-    ...(stack ? { stack } : {}),
-    ...(componentStack ? { componentStack } : {}),
+    message: redactCrashText(message),
+    ...(stack ? { stack: redactCrashText(stack) } : {}),
+    ...(componentStack ? { componentStack: redactCrashText(componentStack) } : {}),
   };
 
   captured.push(entry);

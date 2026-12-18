@@ -1,6 +1,6 @@
 import Constants from 'expo-constants';
 import * as Clipboard from 'expo-clipboard';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -30,6 +30,12 @@ function safe(value: string | undefined): string {
 type FatalErrorScreenProps = {
   /** Resets the boundary after the user has copied the report. */
   onRetry?: () => void;
+  /** Last action after repeated resets; closes the app. */
+  onClose?: () => void;
+  /** Route-level errors arrive before a diagnostic report exists. */
+  error?: Error;
+  componentStack?: string;
+  phase?: string;
 };
 
 /**
@@ -37,12 +43,31 @@ type FatalErrorScreenProps = {
  * static palette colors and no app providers, so it still renders when a
  * provider is the thing that failed.
  */
-export function FatalErrorScreen({ onRetry }: FatalErrorScreenProps) {
+export function FatalErrorScreen({
+  onRetry,
+  onClose,
+  error,
+  componentStack,
+  phase = 'Route render error',
+}: FatalErrorScreenProps) {
   const scheme = useColorScheme();
   const palette = ERROR_PALETTE[scheme === 'light' ? 'light' : 'dark'];
   const styles = makeStyles(palette);
   const [report, setReport] = useState<DiagnosticReport | null>(() => getDiagnosticReport());
   const appVersion = Constants.expoConfig?.version ?? 'unknown';
+  const shown = useMemo<DiagnosticReport | null>(
+    () =>
+      error
+        ? {
+            phase,
+            message: error.message,
+            stack: error.stack,
+            componentStack,
+            at: new Date().toISOString(),
+          }
+        : report,
+    [componentStack, error, phase, report]
+  );
 
   useEffect(
     () =>
@@ -55,37 +80,37 @@ export function FatalErrorScreen({ onRetry }: FatalErrorScreenProps) {
   const copyDetails = useCallback(() => {
     const details = [
       `App version: ${appVersion}`,
-      report ? `Phase: ${safe(report.phase)}` : 'Phase: unknown',
-      report ? `Time: ${report.at}` : '',
-      report ? `Message: ${safe(report.message)}` : '',
-      report?.stack ? `Stack:\n${safe(firstLines(report.stack, 8))}` : '',
-      report?.componentStack
-        ? `Component stack:\n${safe(firstLines(report.componentStack, 8))}`
+      shown ? `Phase: ${safe(shown.phase)}` : 'Phase: unknown',
+      shown ? `Time: ${shown.at}` : '',
+      shown ? `Message: ${safe(shown.message)}` : '',
+      shown?.stack ? `Stack:\n${safe(firstLines(shown.stack, 8))}` : '',
+      shown?.componentStack
+        ? `Component stack:\n${safe(firstLines(shown.componentStack, 8))}`
         : '',
     ]
       .filter(Boolean)
       .join('\n\n');
 
     void Clipboard.setStringAsync(details);
-  }, [appVersion, report]);
+  }, [appVersion, shown]);
 
   return (
     <View style={styles.root} accessibilityRole="alert">
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.heading}>Orbit could not finish starting</Text>
-        <Text style={styles.phase}>{report ? safe(report.phase) : 'Unknown error'}</Text>
+        <Text style={styles.phase}>{shown ? safe(shown.phase) : 'Unknown error'}</Text>
         <Text style={styles.message}>
-          {report
-            ? safe(report.message)
+          {shown
+            ? safe(shown.message)
             : 'No error details were recorded. Try again, then copy the details if it repeats.'}
         </Text>
-        {report?.stack ? (
-          <Text style={styles.stack}>{safe(firstLines(report.stack, 8))}</Text>
+        {shown?.stack ? (
+          <Text style={styles.stack}>{safe(firstLines(shown.stack, 8))}</Text>
         ) : null}
-        {report?.componentStack ? (
+        {shown?.componentStack ? (
           <>
             <Text style={styles.label}>Component stack</Text>
-            <Text style={styles.stack}>{safe(firstLines(report.componentStack, 8))}</Text>
+            <Text style={styles.stack}>{safe(firstLines(shown.componentStack, 8))}</Text>
           </>
         ) : null}
         <Text style={styles.meta}>Orbit {appVersion}</Text>
@@ -111,6 +136,19 @@ export function FatalErrorScreen({ onRetry }: FatalErrorScreenProps) {
               ]}
             >
               <Text style={[styles.buttonLabel, styles.primaryLabel]}>Try again</Text>
+            </Pressable>
+          ) : onClose ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close the app"
+              onPress={onClose}
+              style={({ pressed }) => [
+                styles.button,
+                styles.primary,
+                pressed && styles.buttonPressed,
+              ]}
+            >
+              <Text style={[styles.buttonLabel, styles.primaryLabel]}>Close the app</Text>
             </Pressable>
           ) : null}
         </View>

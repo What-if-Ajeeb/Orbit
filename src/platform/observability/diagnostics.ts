@@ -1,6 +1,8 @@
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 
+import { redactCrashText } from './ui/errorPalette';
+
 /**
  * Small, dependency-free crash diagnostics. A fatal JS error (or an interrupted
  * launch) is shown on screen so a release build never fails silently.
@@ -119,9 +121,9 @@ export function reportDiagnostic(
 
   publish({
     phase,
-    message,
-    stack,
-    ...(componentStack ? { componentStack } : {}),
+    message: redactCrashText(message),
+    ...(stack ? { stack: redactCrashText(stack) } : {}),
+    ...(componentStack ? { componentStack: redactCrashText(componentStack) } : {}),
     at: new Date().toISOString(),
   });
 }

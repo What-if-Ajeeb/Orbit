@@ -2,11 +2,25 @@
 import React from 'react';
 import { act, render, waitFor } from '@testing-library/react-native';
 
-import RootLayout from '@/app/_layout';
+import RootLayout, { ErrorBoundary } from '@/app/_layout';
 
 jest.setTimeout(30_000);
 
+let mockThrowInProvider = false;
+
 jest.mock('expo-font', () => ({ useFonts: () => [true, null] }));
+
+jest.mock('@/shared/ui/PaperThemeBridge', () => {
+  return {
+    PaperThemeBridge: ({ children }: { children?: React.ReactNode }) => {
+      if (mockThrowInProvider) {
+        throw new Error('Provider exploded on first render');
+      }
+
+      return children;
+    },
+  };
+});
 
 jest.mock('@/platform/observability/ui/FatalErrorScreen', () => {
   const ReactModule = require('react');
@@ -93,11 +107,32 @@ jest.mock('@/engine/calendar/calendar-reminders', () => ({
 }));
 
 describe('RootLayout', () => {
+  beforeEach(() => {
+    mockThrowInProvider = false;
+  });
+
   it('renders the real provider tree without throwing', async () => {
     const view = await render(<RootLayout />);
 
     await act(async () => undefined);
 
     await waitFor(() => expect(view.toJSON()).toBeTruthy());
+  });
+
+  it('shows the provider-free fallback when a provider throws on first render', async () => {
+    mockThrowInProvider = true;
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const view = await render(<RootLayout />);
+
+    await waitFor(() => expect(view.getByTestId('fatal-fallback')).toBeTruthy());
+  });
+
+  it('uses the same fallback from the expo-router ErrorBoundary export', async () => {
+    const view = await render(
+      <ErrorBoundary error={new Error('Route boom')} retry={jest.fn(async () => undefined)} />
+    );
+
+    expect(view.getByTestId('fatal-fallback')).toBeTruthy();
   });
 });

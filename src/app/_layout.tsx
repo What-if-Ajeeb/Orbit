@@ -7,7 +7,7 @@ import { Inter_500Medium } from '@expo-google-fonts/inter/500Medium';
 import { Inter_600SemiBold } from '@expo-google-fonts/inter/600SemiBold';
 import { Inter_700Bold } from '@expo-google-fonts/inter/700Bold';
 import { useFonts } from 'expo-font';
-import { Stack, SplashScreen } from 'expo-router';
+import { Stack, SplashScreen, type ErrorBoundaryProps } from 'expo-router';
 import { SQLiteProvider, useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
@@ -105,6 +105,19 @@ async function initializeDatabase(db: SQLiteDatabase): Promise<void> {
     reportDiagnostic('Database initialization', error);
     throw error;
   }
+}
+
+/** Expo Router's route-level boundary uses the same provider-free screen. */
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  return (
+    <FatalErrorScreen
+      error={error}
+      onRetry={() => {
+        void retry();
+      }}
+      phase="Route render error"
+    />
+  );
 }
 
 export default function RootLayout() {

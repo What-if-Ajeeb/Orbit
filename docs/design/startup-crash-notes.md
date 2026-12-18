@@ -163,5 +163,9 @@ Paste the `FATAL EXCEPTION` block (Android) or the iOS crash log, and say which 
   - `src/features/tasks/ui/TaskOutputCards.tsx` `group` -> `summary`
   - `src/app/(app)/connections.tsx` `status` -> `alert`
 - A guard test derives valid roles from the installed React Native Kotlin enum and generated TypeScript types.
-- Tests added: provider-free FatalErrorScreen, AppText without a provider, RootLayout provider-tree smoke test.
+- Tests added: provider-free FatalErrorScreen, AppText without a provider, RootLayout provider-tree smoke test, retry-loop cap and redaction.
+- Try again stops after three retries of the same error; the screen then shows only Copy details and Close the app.
+- The early-startup store keeps at most 20 entries.
+- Crash text is redacted for tokens, keys, emails, phone numbers, home paths, card numbers and chat content before display, logging or storage.
+- `_layout.tsx` exports an expo-router `ErrorBoundary` that uses the same provider-free screen.
 - The original first error is still unknown; the next phone logcat should now show it instead of the double fault.

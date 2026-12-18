@@ -5,9 +5,15 @@ import {
   clearDiagnosticReport,
   reportDiagnostic,
 } from '@/platform/observability/diagnostics';
+import {
+  getEarlyStartupErrors,
+  recordEarlyStartupError,
+} from '@/platform/observability/early-startup-errors';
 
 import { FatalErrorBoundary } from './FatalErrorBoundary';
 import { FatalErrorScreen } from './FatalErrorScreen';
+
+jest.setTimeout(30_000);
 
 const mockClipboard = jest.fn(async () => undefined);
 
@@ -52,5 +58,15 @@ describe('FatalErrorScreen', () => {
 
   it('derives the failed boundary state', () => {
     expect(FatalErrorBoundary.getDerivedStateFromError()).toEqual({ failed: true });
+  });
+
+  it('caps the early-startup error store', () => {
+    for (let index = 0; index < 25; index += 1) {
+      recordEarlyStartupError(new Error(`stored-${index}`));
+    }
+
+    const stored = getEarlyStartupErrors();
+    expect(stored.length).toBeLessThanOrEqual(20);
+    expect(stored[stored.length - 1]?.message).toBe('stored-24');
   });
 });

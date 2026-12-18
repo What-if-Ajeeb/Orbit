@@ -38,8 +38,15 @@ export function redactCrashText(value: string): string {
       '[redacted]'
     )
     .replace(/\b\d{4}[ -]?\d{4}[ -]?\d{4}[ -]?\d{4}\b/g, '[redacted card]')
+    .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[redacted email]')
+    .replace(/(?:\/Users\/|\/home\/|[A-Za-z]:\\Users\\)[^\s:]+/g, '[redacted path]')
+    .replace(/(?<!\d)(?:\+?\d[\d ().-]{8,}\d)(?!\d)/g, '[redacted number]')
     .replace(
       /\b(password|passwd|token|secret|api[_ -]?key)\b\s*[:=]\s*\S+/gi,
+      '$1=[redacted]'
+    )
+    .replace(
+      /\b(content|prompt|reply|transcript|chat)\b\s*[:=]\s*(["']).*?\2/gi,
       '$1=[redacted]'
     );
 }
