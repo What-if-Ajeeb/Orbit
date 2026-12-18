@@ -5,6 +5,7 @@ import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AddToChatSheet } from '@/features/chat';
+import { useChannels } from '@/features/channels';
 import {
   pickCamera,
   pickDocuments,
@@ -12,6 +13,7 @@ import {
   type PickedAttachment,
 } from '@/engine/chat/chat-attachments';
 import { WORKSPACE_PROJECT_SCOPE } from '@/engine/chat/project-scopes';
+import { getAgentIdentity, MASTER_AGENT } from '@/engine/permissions/agents';
 import { useVoiceMode } from '@/features/voice/hooks/useVoiceMode';
 import { VoiceControls } from '@/features/voice/ui/VoiceControls';
 import { VoiceDiagnosticsSheet } from '@/features/voice/ui/VoiceDiagnosticsSheet';
@@ -27,13 +29,18 @@ const KEEP_AWAKE_TAG = 'orbit-voice-mode';
 
 type VoiceScreenProps = {
   conversationId: number | null;
+  agentId?: string;
+  channelId?: string | null;
 };
 
-export function VoiceScreen({ conversationId }: VoiceScreenProps) {
+export function VoiceScreen({ conversationId, agentId, channelId }: VoiceScreenProps) {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { channels } = useChannels();
+  const agent = (agentId ? getAgentIdentity(agentId) : null) ?? MASTER_AGENT;
+  const channel = channelId ? (channels.find((item) => item.id === channelId) ?? null) : null;
   const [addOpen, setAddOpen] = useState(false);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const {
@@ -45,6 +52,7 @@ export function VoiceScreen({ conversationId }: VoiceScreenProps) {
     level,
     messages,
     pendingApproval,
+    ready,
     session,
     setAttachments,
     setSpokenReplies,
@@ -53,7 +61,14 @@ export function VoiceScreen({ conversationId }: VoiceScreenProps) {
     tapMic,
     voiceError,
     latestToolName,
-  } = useVoiceMode({ conversationId });
+  } = useVoiceMode({
+    conversationId,
+    agent,
+    channelId: channel?.id ?? null,
+    channelPurpose: channel?.purpose ?? null,
+    channelPluginId: channel?.pluginId ?? null,
+    onlyBoundPluginTools: channel?.onlyBoundPluginTools === true,
+  });
 
   useEffect(() => {
     const active =
@@ -238,7 +253,8 @@ export function VoiceScreen({ conversationId }: VoiceScreenProps) {
       </View>
 
       <VoiceControls
-        modelLabel="Master Agent"
+        modelLabel={agent.name}
+        micDisabled={!ready}
         onAdd={() => setAddOpen(true)}
         onClose={endVoice}
         onMic={tapMic}

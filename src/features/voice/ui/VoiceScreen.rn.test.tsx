@@ -18,6 +18,7 @@ const mockReplace = jest.fn();
 const mockPush = jest.fn();
 let mockLight = false;
 let mockVoice: ReturnType<typeof fixture>;
+let mockVoiceOptions: Record<string, unknown> = {};
 
 async function renderScreen() {
   return render(<VoiceScreen conversationId={7} />);
@@ -34,6 +35,7 @@ function fixture(overrides: Record<string, unknown> = {}) {
     level: 0,
     messages: [],
     pendingApproval: false,
+    ready: true,
     session: initialVoiceSession({ now: 0 }),
     setAttachments: jest.fn(),
     setSpokenReplies: jest.fn(),
@@ -68,7 +70,24 @@ jest.mock('react-native-safe-area-context', () => ({
 jest.mock('@/shared/hooks/useReducedMotion', () => ({ useReducedMotion: () => false }));
 
 jest.mock('@/features/voice/hooks/useVoiceMode', () => ({
-  useVoiceMode: () => mockVoice,
+  useVoiceMode: (options: Record<string, unknown>) => {
+    mockVoiceOptions = options;
+    return mockVoice;
+  },
+}));
+
+jest.mock('@/features/channels', () => ({
+  useChannels: () => ({
+    channels: [
+      {
+        id: 'ch_travel',
+        name: 'Travel',
+        purpose: 'Trips',
+        pluginId: null,
+        onlyBoundPluginTools: false,
+      },
+    ],
+  }),
 }));
 
 jest.mock('@/features/chat', () => {
@@ -201,6 +220,24 @@ describe('VoiceScreen', () => {
         params: expect.objectContaining({ prompt: 'half a thought' }),
       })
     );
+  });
+
+  it('disables the mic until the conversation is ready', async () => {
+    mockVoice = fixture({ ready: false });
+    const view = await renderScreen();
+
+    expect(view.getByLabelText('Loading conversation')).toBeDisabled();
+  });
+
+  it('passes the current agent and channel context into voice mode', async () => {
+    await render(<VoiceScreen conversationId={7} agentId="master" channelId="ch_travel" />);
+
+    expect(mockVoiceOptions).toMatchObject({
+      agent: expect.objectContaining({ id: 'master' }),
+      channelId: 'ch_travel',
+      channelPurpose: 'Trips',
+      onlyBoundPluginTools: false,
+    });
   });
 
   it.each([false, true])('renders in light mode: %s', async (light) => {

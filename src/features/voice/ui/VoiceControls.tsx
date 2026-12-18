@@ -17,9 +17,11 @@ type VoiceControlsProps = {
   onMic: () => void;
   onSpeaker: () => void;
   onClose: () => void;
+  micDisabled?: boolean;
 };
 
-function micLabel(status: VoiceSessionStatus): string {
+function micLabel(status: VoiceSessionStatus, micDisabled = false): string {
+  if (micDisabled) return 'Loading conversation';
   if (status === 'listening') return 'Pause listening';
   if (status === 'thinking') return 'Orbit is thinking';
   if (status === 'speaking') return 'Interrupt Orbit';
@@ -36,10 +38,12 @@ export const VoiceControls = memo(function VoiceControls({
   onMic,
   onSpeaker,
   onClose,
+  micDisabled = false,
 }: VoiceControlsProps) {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
   const thinking = status === 'thinking';
+  const micUnavailable = thinking || micDisabled;
   const speaking = status === 'speaking';
 
   return (
@@ -67,10 +71,10 @@ export const VoiceControls = memo(function VoiceControls({
       </Pressable>
 
       <Pressable
-        accessibilityLabel={micLabel(status)}
+        accessibilityLabel={micLabel(status, micDisabled)}
         accessibilityRole="button"
-        accessibilityState={{ disabled: thinking }}
-        disabled={thinking}
+        accessibilityState={{ disabled: micUnavailable }}
+        disabled={micUnavailable}
         onPress={onMic}
         style={({ pressed }) => [
           styles.mic,

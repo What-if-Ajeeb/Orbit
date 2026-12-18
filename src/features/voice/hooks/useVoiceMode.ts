@@ -23,7 +23,7 @@ import {
   WORKSPACE_PROJECT_ID,
   WORKSPACE_PROJECT_LABEL,
 } from '@/engine/chat/project-scopes';
-import { permissionManager } from '@/engine/permissions/index';
+import { permissionManager, type AgentIdentity } from '@/engine/permissions/index';
 import { MASTER_AGENT } from '@/engine/permissions/agents';
 import type { PickedAttachment } from '@/engine/chat/chat-attachments';
 import { useSession } from '@/platform/auth/context';
@@ -44,6 +44,11 @@ export type VoiceEventLogEntry = {
 
 type UseVoiceModeOptions = {
   conversationId: number | null;
+  agent?: AgentIdentity;
+  channelId?: string | null;
+  channelPurpose?: string | null;
+  channelPluginId?: string | null;
+  onlyBoundPluginTools?: boolean;
 };
 
 /** Keeps per-sentence TTS callbacks out of React render state. */
@@ -73,13 +78,18 @@ class TtsBridge {
   }
 }
 
-export function useVoiceMode({ conversationId }: UseVoiceModeOptions) {
+export function useVoiceMode({
+  conversationId,
+  agent = MASTER_AGENT,
+  channelId = null,
+  channelPurpose = null,
+  channelPluginId = null,
+  onlyBoundPluginTools = false,
+}: UseVoiceModeOptions) {
   const db = useSQLiteContext();
   const { user } = useSession();
   const userId = user?.id ?? null;
   const store = useMemo(() => getChatStore(db), [db]);
-  const agent = MASTER_AGENT;
-
   const conversation = useConversationState({
     store,
     userId,
@@ -98,6 +108,8 @@ export function useVoiceMode({ conversationId }: UseVoiceModeOptions) {
   const [session, setSession] = useState<VoiceSession>(() =>
     initialVoiceSession({ now: Date.now() })
   );
+  const [loadedConversationId, setLoadedConversationId] = useState<number | null>(null);
+  const ready = conversationId === null || loadedConversationId === conversationId;
   const [interim, setInterim] = useState('');
   const [level, setLevel] = useState(0);
   const [voiceError, setVoiceError] = useState<string | null>(null);
@@ -137,9 +149,18 @@ export function useVoiceMode({ conversationId }: UseVoiceModeOptions) {
   }, [attachments]);
 
   useEffect(() => {
-    if (conversationId !== null) {
-      void openConversation(conversationId);
+    if (conversationId === null) {
+      return;
     }
+
+    let active = true;
+    void openConversation(conversationId).then(() => {
+      if (active) setLoadedConversationId(conversationId);
+    });
+
+    return () => {
+      active = false;
+    };
   }, [conversationId, openConversation]);
 
   const refreshConversations = useCallback(async () => {
@@ -153,13 +174,13 @@ export function useVoiceMode({ conversationId }: UseVoiceModeOptions) {
       projectId: WORKSPACE_PROJECT_ID,
       projectLabel: WORKSPACE_PROJECT_LABEL,
       creatorMode: false,
-      channelPurpose: null,
+      channelPurpose,
       mainChannelIndex: null,
-      channelPluginId: null,
-      onlyBoundPluginTools: false,
+      channelPluginId,
+      onlyBoundPluginTools,
       mentionedPlugins: [],
     }),
-    []
+    [channelPluginId, channelPurpose, onlyBoundPluginTools]
   );
 
   const turn = useChatTurn({
@@ -167,6 +188,7 @@ export function useVoiceMode({ conversationId }: UseVoiceModeOptions) {
     user,
     agent,
     scopeAgentId: agent.id,
+    channelId,
     store,
     activeIdRef,
     onConversationCreated: adoptConversation,
@@ -417,6 +439,7 @@ export function useVoiceMode({ conversationId }: UseVoiceModeOptions) {
     level,
     messages,
     pendingApproval: pendingApprovalId !== null,
+    ready,
     session,
     setAttachments,
     setSpokenReplies,
