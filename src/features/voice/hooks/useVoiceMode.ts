@@ -53,6 +53,7 @@ type UseVoiceModeOptions = {
   channelPluginId?: string | null;
   onlyBoundPluginTools?: boolean;
   language?: VoiceLanguage;
+  preferOnDevice?: boolean;
 };
 
 /** Keeps per-sentence TTS callbacks out of React render state. */
@@ -94,6 +95,7 @@ export function useVoiceMode({
   channelPluginId = null,
   onlyBoundPluginTools = false,
   language = DEFAULT_VOICE_LANGUAGE,
+  preferOnDevice = false,
 }: UseVoiceModeOptions) {
   const db = useSQLiteContext();
   const { user } = useSession();

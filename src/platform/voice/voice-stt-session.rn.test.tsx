@@ -70,6 +70,16 @@ describe('VoiceSttSession', () => {
     );
   });
 
+  it('uses network recognition when the caller does not prefer on-device', async () => {
+    const session = new VoiceSttSession();
+
+    await session.start({ language: 'en-US', preferOnDevice: false, onFinal: jest.fn() });
+
+    expect(mockStart).toHaveBeenCalledWith(
+      expect.objectContaining({ requiresOnDeviceRecognition: false })
+    );
+  });
+
   it('falls back to network recognition when the language pack is not installed', async () => {
     mockGetLocales.mockResolvedValue({ locales: ['en-US'], installedLocales: [] });
     const session = new VoiceSttSession();
