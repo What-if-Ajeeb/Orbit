@@ -49,6 +49,8 @@ const DYNAMICALLY_REGISTERED = new Set([
   'plugin__orbit_builtin_data_toolkit__dedupe_compare',
   'plugin__orbit_builtin_data_toolkit__date_time_math',
   'plugin__orbit_builtin_web_research__web_fetch',
+  'plugin__orbit_builtin_web_research__news_digest',
+  'plugin__orbit_builtin_web_research__page_monitor',
 ]);
 
 /**
@@ -81,6 +83,8 @@ const INTENTIONALLY_NOT_DEFAULT = new Set([
   // bound to the exact URL (and body hash).
   'sandbox_fetch_url',
   'plugin__orbit_builtin_web_research__web_fetch',
+  'plugin__orbit_builtin_web_research__news_digest',
+  'plugin__orbit_builtin_web_research__page_monitor',
   // Privileged: needs a paired desktop or an explicit grant.
   'computer_execute',
   // Escalation primitives the model reaches for last, never by default.

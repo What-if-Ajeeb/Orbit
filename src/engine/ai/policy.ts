@@ -394,7 +394,7 @@ function defaultRules(): ToolPolicyRule[] {
       description:
         'Web research reads a public URL through the sandbox; every call asks for the exact URL.',
       match: 'prefix',
-      pattern: 'plugin__orbit_builtin_web_research__web_fetch',
+      pattern: 'plugin__orbit_builtin_web_research__',
       decision: 'ask',
       enabled: true,
       sandbox: { allowNetwork: true },
