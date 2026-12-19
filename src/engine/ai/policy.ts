@@ -235,6 +235,17 @@ function defaultRules(): ToolPolicyRule[] {
       sandbox: {},
     },
     {
+      id: 'policy.scheduler.plus',
+      name: 'Scheduler plus',
+      description:
+        'Read-only calendar slot search. It never creates or changes events.',
+      match: 'prefix',
+      pattern: 'plugin__orbit_builtin_scheduler_plus__',
+      decision: 'allow',
+      enabled: true,
+      sandbox: {},
+    },
+    {
       id: 'policy.briefings',
       name: 'Local briefings',
       description:

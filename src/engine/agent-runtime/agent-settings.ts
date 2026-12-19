@@ -93,6 +93,8 @@ export const DEFAULT_ALLOWED_TOOLS = [
   'plugin__orbit_builtin_data_toolkit__table_summarize',
   'plugin__orbit_builtin_data_toolkit__dedupe_compare',
   'plugin__orbit_builtin_data_toolkit__date_time_math',
+  // Read-only calendar slot search; creates nothing.
+  'plugin__orbit_builtin_scheduler_plus__find_free_slots',
 ];
 
 function clampText(value: unknown, max: number): string {
