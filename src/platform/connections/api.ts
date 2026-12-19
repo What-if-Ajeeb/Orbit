@@ -185,6 +185,55 @@ export async function gmailMessageMeta(
   };
 }
 
+export type GmailThread = {
+  id: string;
+  messages: GmailMessageMeta[];
+};
+
+/** Metadata-only thread read: enough to tell who replied, never the body. */
+export async function gmailThreadRead(
+  userId: number,
+  threadId: string,
+  signal?: AbortSignal | null
+): Promise<GmailThread> {
+  const id = requireString(threadId, 'threadId', 200).replace(/[^\w-]/g, '');
+  const data = await googleApiJson<JsonRecord>(
+    userId,
+    'gmail',
+    `https://gmail.googleapis.com/gmail/v1/users/me/threads/${encodeURIComponent(
+      id
+    )}?format=metadata&metadataHeaders=Subject&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Date`,
+    {},
+    signal
+  );
+  const messages = Array.isArray(data.messages) ? data.messages.slice(0, 50) : [];
+
+  return {
+    id: typeof data.id === 'string' ? data.id : id,
+    messages: messages.map((item) => {
+      const record = asRecord(item);
+      const payload = asRecord(record?.payload);
+      const headers = payload?.headers;
+      const internal = Number(record?.internalDate);
+
+      return {
+        id: typeof record?.id === 'string' ? record.id : '',
+        threadId: typeof record?.threadId === 'string' ? record.threadId : id,
+        subject: headerValue(headers, 'subject'),
+        from: headerValue(headers, 'from'),
+        to: headerValue(headers, 'to'),
+        date: headerValue(headers, 'date'),
+        internalDate: Number.isFinite(internal) && internal > 0 ? internal : null,
+        labelIds: Array.isArray(record?.labelIds)
+          ? record.labelIds
+              .filter((label): label is string => typeof label === 'string')
+              .slice(0, 20)
+          : [],
+      };
+    }),
+  };
+}
+
 export async function gmailRead(
   userId: number,
   args: Record<string, unknown>,
