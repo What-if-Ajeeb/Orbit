@@ -215,7 +215,11 @@ function ChatScreenReady({
           hooks.voice.cancel(true);
           deps.router.push({
             pathname: '/voice',
-            params: deps.activeId !== null ? { c: String(deps.activeId) } : {},
+            params: {
+              ...(deps.activeId !== null ? { c: String(deps.activeId) } : {}),
+              agentId: deps.agent.id,
+              ...(deps.channel ? { channelId: deps.channel.id } : {}),
+            },
           });
         }}
         onPhotos={() => void actions.attachFromSheet(pickImages)}

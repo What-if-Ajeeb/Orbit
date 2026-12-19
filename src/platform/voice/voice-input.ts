@@ -27,7 +27,10 @@ export type VoiceInput = {
  * the recognizer is the platform service, and only the resulting text is
  * handed back to the composer.
  */
-export function useVoiceInput(onTranscript: (text: string) => void): VoiceInput {
+export function useVoiceInput(
+  onTranscript: (text: string) => void,
+  language?: string
+): VoiceInput {
   const [available] = useState<boolean | null>(() => {
     try {
       return ExpoSpeechRecognitionModule.isRecognitionAvailable();
@@ -135,7 +138,7 @@ export function useVoiceInput(onTranscript: (text: string) => void): VoiceInput 
       baseRef.current = currentText.trim().slice(0, MAX_TRANSCRIPT_CHARS);
       ownerRef.current = acquire('dictation');
       ExpoSpeechRecognitionModule.start({
-        lang: 'en-US',
+        lang: language?.trim() || Intl.DateTimeFormat().resolvedOptions().locale || 'en-US',
         interimResults: true,
         continuous: false,
         maxAlternatives: 1,
@@ -144,7 +147,7 @@ export function useVoiceInput(onTranscript: (text: string) => void): VoiceInput 
     } catch {
       setError('Voice input could not be started on this device.');
     }
-  }, []);
+  }, [language]);
 
   const stop = useCallback(() => {
     try {

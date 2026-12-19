@@ -1,10 +1,13 @@
 import * as Speech from 'expo-speech';
 
-export type VoiceTtsSettings = {
-  voiceId?: string | null;
-  speed?: number;
-  language?: string | null;
-};
+import type {
+  VoiceTtsHandlers,
+  VoiceTtsProvider,
+  VoiceTtsSettings,
+} from './voice-tts-provider';
+import { voiceError, voiceLog } from './voice-log';
+
+export type { VoiceTtsSettings } from './voice-tts-provider';
 
 export type VoiceTtsEvents = {
   onSentenceStart?: (sentence: string) => void;
@@ -38,6 +41,42 @@ export function pickSpeechLanguage(
   return sameLanguage?.language ?? 'en-US';
 }
 
+/** System TTS today; a Kokoro engine can implement the same port later. */
+export const expoSpeechTtsProvider: VoiceTtsProvider = {
+  id: 'expo-speech',
+  async prepare(settings) {
+    const voices = await Speech.getAvailableVoicesAsync();
+
+    if (voices.length === 0) {
+      throw new Error('No speech voice is installed on this device.');
+    }
+
+    return {
+      ...settings,
+      language: pickSpeechLanguage(settings.language, voices),
+    };
+  },
+  speak(text, handlers: VoiceTtsHandlers, settings) {
+    Speech.speak(text, {
+      voice: settings.voiceId ?? undefined,
+      language: settings.language ?? defaultSpeechLanguage(),
+      rate: settings.speed,
+      onDone: handlers.onDone,
+      onStopped: handlers.onDone,
+      onError: handlers.onError,
+    });
+  },
+  stop() {
+    void Speech.stop();
+  },
+  async pause() {
+    await Speech.pause();
+  },
+  async resume() {
+    await Speech.resume();
+  },
+};
+
 /** One short spoken check for diagnostics. */
 export function speakTest(): void {
   Speech.speak('Orbit voice test.', { language: defaultSpeechLanguage() });
@@ -66,7 +105,8 @@ export class VoiceTtsQueue {
 
   constructor(
     private readonly events: VoiceTtsEvents = {},
-    settings: VoiceTtsSettings = {}
+    settings: VoiceTtsSettings = {},
+    private readonly provider: VoiceTtsProvider = expoSpeechTtsProvider
   ) {
     this.settings = settings;
   }
@@ -77,16 +117,7 @@ export class VoiceTtsQueue {
 
   /** Loads voice data and resolves a language that actually exists. */
   async prepare(): Promise<void> {
-    const voices = await Speech.getAvailableVoicesAsync();
-
-    if (voices.length === 0) {
-      throw new Error('No speech voice is installed on this device.');
-    }
-
-    this.settings = {
-      ...this.settings,
-      language: pickSpeechLanguage(this.settings.language, voices),
-    };
+    this.settings = await this.provider.prepare(this.settings);
   }
 
   pending(): number {
@@ -100,7 +131,7 @@ export class VoiceTtsQueue {
   enqueue(sentence: string): void {
     const text = sentence.trim();
 
-    if (!text) {
+    if (!text || text === this.current || text === this.queue[this.queue.length - 1]) {
       return;
     }
 
@@ -119,12 +150,14 @@ export class VoiceTtsQueue {
       this.timeout = null;
     }
 
-    void Speech.stop();
+    this.provider.stop();
   }
 
   async pause(): Promise<boolean> {
+    if (!this.provider.pause) return false;
+
     try {
-      await Speech.pause();
+      await this.provider.pause();
       return true;
     } catch {
       return false;
@@ -132,8 +165,10 @@ export class VoiceTtsQueue {
   }
 
   async resume(): Promise<boolean> {
+    if (!this.provider.resume) return false;
+
     try {
-      await Speech.resume();
+      await this.provider.resume();
       return true;
     } catch {
       return false;
@@ -147,14 +182,14 @@ export class VoiceTtsQueue {
     this.current = sample;
     this.events.onSentenceStart?.(sample);
 
-    Speech.speak(sample, {
-      voice: voiceId,
-      language: this.settings.language ?? defaultSpeechLanguage(),
-      rate: this.settings.speed,
-      onDone: () => this.finish(generation),
-      onStopped: () => this.finish(generation),
-      onError: (error) => this.fail(generation, error),
-    });
+    this.provider.speak(
+      sample,
+      {
+        onDone: () => this.finish(generation),
+        onError: (error) => this.fail(generation, error),
+      },
+      { ...this.settings, voiceId }
+    );
   }
 
   private next(): void {
@@ -174,17 +209,14 @@ export class VoiceTtsQueue {
 
     const generation = this.generation;
     this.current = sentence;
+    voiceLog('TTS started', { sentence, language: this.settings.language });
     this.events.onSentenceStart?.(sentence);
     this.timeout = setTimeout(() => this.finish(generation), doneTimeoutFor(sentence));
 
-    Speech.speak(sentence, {
-      voice: this.settings.voiceId ?? undefined,
-      language: this.settings.language ?? defaultSpeechLanguage(),
-      rate: this.settings.speed,
+    this.provider.speak(sentence, {
       onDone: () => this.finish(generation),
-      onStopped: () => this.finish(generation),
       onError: (error) => this.fail(generation, error),
-    });
+    }, this.settings);
   }
 
   private finish(generation: number): void {
@@ -200,6 +232,7 @@ export class VoiceTtsQueue {
       this.timeout = null;
     }
 
+    voiceLog('TTS finished', { sentence });
     this.events.onSentenceDone?.(sentence);
     this.next();
   }
@@ -217,6 +250,7 @@ export class VoiceTtsQueue {
       this.timeout = null;
     }
 
+    voiceError('TTS error', error);
     this.events.onError?.(error);
     this.events.onQueueEmpty?.();
   }

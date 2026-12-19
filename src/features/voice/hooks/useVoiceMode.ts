@@ -10,6 +10,8 @@ import {
 import { AppState } from 'react-native';
 
 import { useChatTurn, useConversationState } from '@/features/chat';
+import { DEFAULT_VOICE_LANGUAGE, type VoiceLanguage } from '@/features/voice/model/languages';
+import { VoiceTurnGate } from '@/features/voice/model/voiceTurnGate';
 import { StreamingSpeechSplitter } from '@/features/voice/model/speechText';
 import {
   initialVoiceSession,
@@ -23,7 +25,7 @@ import {
   WORKSPACE_PROJECT_ID,
   WORKSPACE_PROJECT_LABEL,
 } from '@/engine/chat/project-scopes';
-import { permissionManager } from '@/engine/permissions/index';
+import { permissionManager, type AgentIdentity } from '@/engine/permissions/index';
 import { MASTER_AGENT } from '@/engine/permissions/agents';
 import type { PickedAttachment } from '@/engine/chat/chat-attachments';
 import { useSession } from '@/platform/auth/context';
@@ -33,6 +35,7 @@ import {
 } from '@/platform/voice/voice-session-driver';
 import { VoiceSttSession } from '@/platform/voice/voice-stt-session';
 import { VoiceTtsQueue } from '@/platform/voice/voice-tts';
+import { voiceError as logVoiceError, voiceLog } from '@/platform/voice/voice-log';
 
 export const NO_REPLY_TIMEOUT_MS = 30_000;
 
@@ -44,6 +47,13 @@ export type VoiceEventLogEntry = {
 
 type UseVoiceModeOptions = {
   conversationId: number | null;
+  agent?: AgentIdentity;
+  channelId?: string | null;
+  channelPurpose?: string | null;
+  channelPluginId?: string | null;
+  onlyBoundPluginTools?: boolean;
+  language?: VoiceLanguage;
+  preferOnDevice?: boolean;
 };
 
 /** Keeps per-sentence TTS callbacks out of React render state. */
@@ -71,15 +81,26 @@ class TtsBridge {
   prepare(): Promise<void> {
     return this.queue.prepare();
   }
+
+  setLanguage(language: string): void {
+    this.queue.setSettings({ language });
+  }
 }
 
-export function useVoiceMode({ conversationId }: UseVoiceModeOptions) {
+export function useVoiceMode({
+  conversationId,
+  agent = MASTER_AGENT,
+  channelId = null,
+  channelPurpose = null,
+  channelPluginId = null,
+  onlyBoundPluginTools = false,
+  language = DEFAULT_VOICE_LANGUAGE,
+  preferOnDevice = false,
+}: UseVoiceModeOptions) {
   const db = useSQLiteContext();
   const { user } = useSession();
   const userId = user?.id ?? null;
   const store = useMemo(() => getChatStore(db), [db]);
-  const agent = MASTER_AGENT;
-
   const conversation = useConversationState({
     store,
     userId,
@@ -98,12 +119,17 @@ export function useVoiceMode({ conversationId }: UseVoiceModeOptions) {
   const [session, setSession] = useState<VoiceSession>(() =>
     initialVoiceSession({ now: Date.now() })
   );
+  const [loadedConversationId, setLoadedConversationId] = useState<number | null>(null);
+  const ready = conversationId === null || loadedConversationId === conversationId;
   const [interim, setInterim] = useState('');
   const [level, setLevel] = useState(0);
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [spokenReplies, setSpokenRepliesState] = useState(true);
   const [attachments, setAttachments] = useState<PickedAttachment[]>([]);
   const [eventLog, setEventLog] = useState<VoiceEventLogEntry[]>([]);
+  const [turnGate] = useState(() => new VoiceTurnGate());
+  const turnActiveRef = useRef(false);
+  const stopTurnRef = useRef<(() => void) | null>(null);
 
   const spokenRepliesRef = useRef(true);
   const attachmentsRef = useRef<PickedAttachment[]>([]);
@@ -127,19 +153,29 @@ export function useVoiceMode({ conversationId }: UseVoiceModeOptions) {
   }, [spokenReplies]);
 
   useEffect(() => {
+    tts.setLanguage(language);
     void tts.prepare().catch((error: unknown) => {
       setVoiceError(error instanceof Error ? error.message : 'Speech output is unavailable.');
     });
-  }, [tts]);
+  }, [language, tts]);
 
   useEffect(() => {
     attachmentsRef.current = attachments;
   }, [attachments]);
 
   useEffect(() => {
-    if (conversationId !== null) {
-      void openConversation(conversationId);
+    if (conversationId === null) {
+      return;
     }
+
+    let active = true;
+    void openConversation(conversationId).then(() => {
+      if (active) setLoadedConversationId(conversationId);
+    });
+
+    return () => {
+      active = false;
+    };
   }, [conversationId, openConversation]);
 
   const refreshConversations = useCallback(async () => {
@@ -153,13 +189,13 @@ export function useVoiceMode({ conversationId }: UseVoiceModeOptions) {
       projectId: WORKSPACE_PROJECT_ID,
       projectLabel: WORKSPACE_PROJECT_LABEL,
       creatorMode: false,
-      channelPurpose: null,
+      channelPurpose,
       mainChannelIndex: null,
-      channelPluginId: null,
-      onlyBoundPluginTools: false,
+      channelPluginId,
+      onlyBoundPluginTools,
       mentionedPlugins: [],
     }),
-    []
+    [channelPluginId, channelPurpose, onlyBoundPluginTools]
   );
 
   const turn = useChatTurn({
@@ -167,6 +203,7 @@ export function useVoiceMode({ conversationId }: UseVoiceModeOptions) {
     user,
     agent,
     scopeAgentId: agent.id,
+    channelId,
     store,
     activeIdRef,
     onConversationCreated: adoptConversation,
@@ -180,6 +217,7 @@ export function useVoiceMode({ conversationId }: UseVoiceModeOptions) {
 
   function send(text: string) {
     const clean = text.trim();
+    voiceLog('AI request started', { chars: clean.length, conversationId: activeIdRef.current });
 
     if (!clean) {
       return;
@@ -211,8 +249,17 @@ export function useVoiceMode({ conversationId }: UseVoiceModeOptions) {
             onEnd: options.onEnd,
             onFinal: (text) => {
               setInterim('');
+              const action = turnGate.request(text, turnActiveRef.current);
+
+              if (action === 'queued') {
+                stopTurnRef.current?.();
+              }
+
               options.onFinal(text);
-              sendRef.current(text);
+
+              if (action === 'send') {
+                sendRef.current(text);
+              }
             },
           });
         },
@@ -246,13 +293,15 @@ export function useVoiceMode({ conversationId }: UseVoiceModeOptions) {
     });
 
     driverRef.current = driver;
+    voiceLog('Session driver created');
 
     return () => {
       driverRef.current = null;
+      turnGate.clear();
       stt.cancel();
       tts.stop();
     };
-  }, [stt, tts]);
+  }, [stt, tts, turnGate]);
 
   const streamedLength = useRef(0);
   const previousTurnStatus = useRef(turn.state.status);
@@ -296,6 +345,14 @@ export function useVoiceMode({ conversationId }: UseVoiceModeOptions) {
     const status = turn.state.status;
 
     if (status === 'done' || status === 'stopped') {
+      if (turnGate.hasPending()) {
+        return;
+      }
+
+      voiceLog('AI response received', {
+        status,
+        chars: turn.state.streamedText.length,
+      });
       const sentences = speech.flush();
 
       if (spokenRepliesRef.current) {
@@ -309,6 +366,11 @@ export function useVoiceMode({ conversationId }: UseVoiceModeOptions) {
     }
 
     if (status === 'failed') {
+      if (turnGate.hasPending()) {
+        return;
+      }
+
+      logVoiceError('AI turn failed', turn.state.failure);
       speech.reset();
       driverRef.current?.dispatch({
         type: 'error',
@@ -316,7 +378,26 @@ export function useVoiceMode({ conversationId }: UseVoiceModeOptions) {
         at: Date.now(),
       });
     }
-  }, [speech, turn.state.failure?.message, turn.state.status]);
+  }, [
+    speech,
+    turn.state.failure,
+    turn.state.status,
+    turn.state.streamedText.length,
+    turnGate,
+  ]);
+  useEffect(() => {
+    turnActiveRef.current = turn.isActive;
+    stopTurnRef.current = turn.stop;
+
+    if (!turn.isActive) {
+      const pending = turnGate.takeOnSettle(false);
+
+      if (pending) {
+        sendRef.current(pending);
+      }
+    }
+  }, [turn.isActive, turn.stop, turnGate]);
+
 
   const permissionState = useSyncExternalStore(
     (listener) => permissionManager.subscribe(listener),
@@ -390,6 +471,7 @@ export function useVoiceMode({ conversationId }: UseVoiceModeOptions) {
   }
 
   function close() {
+    turnGate.clear();
     driverRef.current?.dispatch({ type: 'close', at: Date.now() });
   }
 
@@ -417,6 +499,7 @@ export function useVoiceMode({ conversationId }: UseVoiceModeOptions) {
     level,
     messages,
     pendingApproval: pendingApprovalId !== null,
+    ready,
     session,
     setAttachments,
     setSpokenReplies,

@@ -5,6 +5,7 @@ import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AddToChatSheet } from '@/features/chat';
+import { useChannels } from '@/features/channels';
 import {
   pickCamera,
   pickDocuments,
@@ -12,30 +13,43 @@ import {
   type PickedAttachment,
 } from '@/engine/chat/chat-attachments';
 import { WORKSPACE_PROJECT_SCOPE } from '@/engine/chat/project-scopes';
+import { getAgentIdentity, MASTER_AGENT } from '@/engine/permissions/agents';
+import { useVoiceLanguage } from '@/features/voice/hooks/useVoiceLanguage';
+import { voiceLog } from '@/platform/voice/voice-log';
 import { useVoiceMode } from '@/features/voice/hooks/useVoiceMode';
+import { VOICE_LANGUAGES, isVoiceLanguage, voiceLanguageLabel } from '@/features/voice/model/languages';
 import { VoiceControls } from '@/features/voice/ui/VoiceControls';
 import { VoiceDiagnosticsSheet } from '@/features/voice/ui/VoiceDiagnosticsSheet';
 import { VoiceOrb } from '@/features/voice/ui/VoiceOrb';
 import { VoiceStatusLine } from '@/features/voice/ui/VoiceStatusLine';
 import { VoiceTranscript } from '@/features/voice/ui/VoiceTranscript';
+import { VoiceWaveform } from '@/features/voice/ui/VoiceWaveform';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { radius, spacing } from '@/shared/theme/theme';
 import { AppText } from '@/shared/ui/AppText';
 import { Brand } from '@/shared/ui/Brand';
+import { ChoiceSheet } from '@/shared/ui/ChoiceSheet';
 
 const KEEP_AWAKE_TAG = 'orbit-voice-mode';
 
 type VoiceScreenProps = {
   conversationId: number | null;
+  agentId?: string;
+  channelId?: string | null;
 };
 
-export function VoiceScreen({ conversationId }: VoiceScreenProps) {
+export function VoiceScreen({ conversationId, agentId, channelId }: VoiceScreenProps) {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { channels } = useChannels();
+  const agent = (agentId ? getAgentIdentity(agentId) : null) ?? MASTER_AGENT;
+  const channel = channelId ? (channels.find((item) => item.id === channelId) ?? null) : null;
   const [addOpen, setAddOpen] = useState(false);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
+  const [languageOpen, setLanguageOpen] = useState(false);
+  const { language, setLanguage } = useVoiceLanguage();
   const {
     activeId,
     attachments,
@@ -45,6 +59,7 @@ export function VoiceScreen({ conversationId }: VoiceScreenProps) {
     level,
     messages,
     pendingApproval,
+    ready,
     session,
     setAttachments,
     setSpokenReplies,
@@ -53,7 +68,21 @@ export function VoiceScreen({ conversationId }: VoiceScreenProps) {
     tapMic,
     voiceError,
     latestToolName,
-  } = useVoiceMode({ conversationId });
+  } = useVoiceMode({
+    conversationId,
+    agent,
+    channelId: channel?.id ?? null,
+    channelPurpose: channel?.purpose ?? null,
+    channelPluginId: channel?.pluginId ?? null,
+    onlyBoundPluginTools: channel?.onlyBoundPluginTools === true,
+    language,
+  });
+
+  useEffect(() => {
+    voiceLog('Voice screen mounted', { conversationId, agentId, channelId });
+
+    return () => voiceLog('Voice screen unmounted');
+  }, [agentId, channelId, conversationId]);
 
   useEffect(() => {
     const active =
@@ -96,6 +125,7 @@ export function VoiceScreen({ conversationId }: VoiceScreenProps) {
   }
 
   function endVoice() {
+    voiceLog('Voice mode closing');
     close();
     openChat();
   }
@@ -158,6 +188,10 @@ export function VoiceScreen({ conversationId }: VoiceScreenProps) {
 
         {started && session.status !== 'error' ? (
           <VoiceStatusLine phase={phase} toolName={latestToolName} />
+        ) : null}
+
+        {started ? (
+          <VoiceWaveform active={session.status === 'listening'} level={level} />
         ) : null}
 
         {pendingApproval ? (
@@ -238,15 +272,41 @@ export function VoiceScreen({ conversationId }: VoiceScreenProps) {
       </View>
 
       <VoiceControls
-        modelLabel="Master Agent"
+        modelLabel={agent.name}
+        micDisabled={!ready}
+        languageLabel={voiceLanguageLabel(language)}
+        onLanguage={() => setLanguageOpen(true)}
         onAdd={() => setAddOpen(true)}
         onClose={endVoice}
-        onMic={tapMic}
+        onMic={() => {
+          voiceLog('Mic tapped', { status: session.status });
+          tapMic();
+        }}
         onModel={() => router.push('/settings/models')}
         onSpeaker={() => setSpokenReplies(!spokenReplies)}
         spokenReplies={spokenReplies}
         status={session.status}
       />
+
+      {languageOpen ? (
+        <ChoiceSheet
+          visible
+          title="Voice language"
+          options={VOICE_LANGUAGES.map((entry) => ({
+            id: entry.id,
+            label: entry.label,
+            detail: entry.id,
+            selected: entry.id === language,
+          }))}
+          onSelect={(id) => {
+            if (isVoiceLanguage(id)) {
+              setLanguage(id);
+            }
+            setLanguageOpen(false);
+          }}
+          onClose={() => setLanguageOpen(false)}
+        />
+      ) : null}
 
       <AddToChatSheet
         visible={addOpen}
