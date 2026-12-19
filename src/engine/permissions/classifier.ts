@@ -82,6 +82,9 @@ const DATA_TOOLKIT_TOOL_PATTERN = /^plugin__orbit_builtin_data_toolkit__/;
 /** Read-only local briefings over calendar, tasks and channels. */
 const BRIEFINGS_TOOL_PATTERN = /^plugin__orbit_builtin_briefings__/;
 
+/** Read-only calendar slot search. */
+const SCHEDULER_PLUS_TOOL_PATTERN = /^plugin__orbit_builtin_scheduler_plus__/;
+
 const COMMAND_TOOL_PATTERN =
   /(?:^|_)(?:command|terminal|shell|exec|execute|run)(?:$|_)/i;
 
@@ -631,6 +634,30 @@ export function classifyToolAction(input: ClassifyInput): ClassifiedPermissionAc
       cancellable: true,
       autoApprove: true,
       metadata: { localOnly: true, noNetwork: true, dataToolkit: true },
+    });
+  }
+
+  if (SCHEDULER_PLUS_TOOL_PATTERN.test(name)) {
+    return makeAction(input, {
+      category: 'database_operations',
+      risk: 'low',
+      title: `Run ${display}`,
+      summary:
+        'This reads your local calendar to find free time. It creates no event, sends nothing and uses no network.',
+      actions: [`Run ${display}`],
+      target: {
+        kind: 'resource',
+        label: 'Local calendar',
+        detail: input.projectLabel,
+      },
+      reason: 'The agent needs to find an open time slot.',
+      scopeKey: `scheduler-plus:${rawName}:${input.projectId}`,
+      resourceKey: `scheduler-plus:${rawName}:${input.projectId}`,
+      narrowable: true,
+      reversible: true,
+      cancellable: true,
+      autoApprove: true,
+      metadata: { localOnly: true, noNetwork: true },
     });
   }
 

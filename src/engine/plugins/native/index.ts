@@ -52,6 +52,11 @@ import {
   memoryManifest,
 } from '@/engine/plugins/native/memory';
 import {
+  SCHEDULER_PLUS_PLUGIN_ID,
+  schedulerPlusImplementation,
+  schedulerPlusManifest,
+} from '@/engine/plugins/native/scheduler-plus';
+import {
   BRIEFINGS_PLUGIN_ID,
   briefingsImplementation,
   briefingsManifest,
@@ -90,6 +95,7 @@ export const NATIVE_PLUGIN_DEFINITIONS: NativePluginDefinition[] = [
   { manifest: sandboxManifest, implementation: sandboxImplementation },
   { manifest: webResearchManifest, implementation: webResearchImplementation },
   { manifest: briefingsManifest, implementation: briefingsImplementation },
+  { manifest: schedulerPlusManifest, implementation: schedulerPlusImplementation },
 ];
 
 export const NATIVE_PLUGIN_MANIFESTS: PluginManifest[] =
@@ -120,6 +126,8 @@ export const NATIVE_PLUGIN_READMES: Record<string, string> = {
     'Reads buddy state, inventory and evolution options and performs approved activation or evolution through the existing buddy store. Rewards remain owned by tasks.ts and chat-store.ts.',
   [MCP_PLUGIN_ID]:
     'Reads existing MCP mirror status and server metadata and can force an approved re-sync. It has no second HTTP transport, gate or synthetic plugin store.',
+  [SCHEDULER_PLUS_PLUGIN_ID]:
+    'Read-only calendar utilities for finding free slots inside working hours. It never creates or edits events.',
   [BRIEFINGS_PLUGIN_ID]:
     'Builds read-only morning, evening and meeting-prep briefs from local calendar, tasks and channels. Delivery is left to the scheduler or chat.',
   [WEB_RESEARCH_PLUGIN_ID]:
@@ -140,6 +148,7 @@ export {
   MEMORY_PLUGIN_ID,
   PROJECTS_PLUGIN_ID,
   SANDBOX_PLUGIN_ID,
+  SCHEDULER_PLUS_PLUGIN_ID,
   TASKS_PLUGIN_ID,
   WEB_RESEARCH_PLUGIN_ID,
 };

@@ -54,6 +54,7 @@ const DYNAMICALLY_REGISTERED = new Set([
   'plugin__orbit_builtin_briefings__morning_brief',
   'plugin__orbit_builtin_briefings__evening_report',
   'plugin__orbit_builtin_briefings__meeting_prep',
+  'plugin__orbit_builtin_scheduler_plus__find_free_slots',
 ]);
 
 /**

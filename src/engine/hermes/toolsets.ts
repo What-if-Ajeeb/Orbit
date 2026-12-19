@@ -22,6 +22,7 @@ const TOOLSET_RULES: { id: string; label: string; pattern: RegExp }[] = [
     pattern: /^plugin__orbit_builtin_data_toolkit__/,
   },
   { id: 'briefings', label: 'Briefings', pattern: /^plugin__orbit_builtin_briefings__/ },
+  { id: 'scheduler', label: 'Scheduler', pattern: /^plugin__orbit_builtin_scheduler_plus__/ },
   {
     id: 'plugins',
     label: 'Plugins and onboarding',
