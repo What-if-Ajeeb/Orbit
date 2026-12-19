@@ -79,6 +79,9 @@ const SANDBOX_NETWORK_TOOL_PATTERN =
  */
 const DATA_TOOLKIT_TOOL_PATTERN = /^plugin__orbit_builtin_data_toolkit__/;
 
+/** Read-only local briefings over calendar, tasks and channels. */
+const BRIEFINGS_TOOL_PATTERN = /^plugin__orbit_builtin_briefings__/;
+
 const COMMAND_TOOL_PATTERN =
   /(?:^|_)(?:command|terminal|shell|exec|execute|run)(?:$|_)/i;
 
@@ -628,6 +631,30 @@ export function classifyToolAction(input: ClassifyInput): ClassifiedPermissionAc
       cancellable: true,
       autoApprove: true,
       metadata: { localOnly: true, noNetwork: true, dataToolkit: true },
+    });
+  }
+
+  if (BRIEFINGS_TOOL_PATTERN.test(name)) {
+    return makeAction(input, {
+      category: 'database_operations',
+      risk: 'low',
+      title: `Build ${display}`,
+      summary:
+        'This reads your local calendar, tasks and channels to compose a brief. It changes nothing and uses no network.',
+      actions: [`Run ${display}`],
+      target: {
+        kind: 'resource',
+        label: 'Local briefing',
+        detail: input.projectLabel,
+      },
+      reason: 'The agent needs a local summary of your day.',
+      scopeKey: `briefings:${rawName}:${input.projectId}`,
+      resourceKey: `briefings:${rawName}:${input.projectId}`,
+      narrowable: true,
+      reversible: true,
+      cancellable: true,
+      autoApprove: true,
+      metadata: { localOnly: true, noNetwork: true, briefing: true },
     });
   }
 
