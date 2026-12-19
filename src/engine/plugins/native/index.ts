@@ -52,6 +52,11 @@ import {
   memoryManifest,
 } from '@/engine/plugins/native/memory';
 import {
+  WEB_RESEARCH_PLUGIN_ID,
+  webResearchImplementation,
+  webResearchManifest,
+} from '@/engine/plugins/native/web-research';
+import {
   SANDBOX_PLUGIN_ID,
   sandboxImplementation,
   sandboxManifest,
@@ -78,6 +83,7 @@ export const NATIVE_PLUGIN_DEFINITIONS: NativePluginDefinition[] = [
   { manifest: buddyManifest, implementation: buddyImplementation },
   { manifest: mcpManifest, implementation: mcpImplementation },
   { manifest: sandboxManifest, implementation: sandboxImplementation },
+  { manifest: webResearchManifest, implementation: webResearchImplementation },
 ];
 
 export const NATIVE_PLUGIN_MANIFESTS: PluginManifest[] =
@@ -108,6 +114,8 @@ export const NATIVE_PLUGIN_READMES: Record<string, string> = {
     'Reads buddy state, inventory and evolution options and performs approved activation or evolution through the existing buddy store. Rewards remain owned by tasks.ts and chat-store.ts.',
   [MCP_PLUGIN_ID]:
     'Reads existing MCP mirror status and server metadata and can force an approved re-sync. It has no second HTTP transport, gate or synthetic plugin store.',
+  [WEB_RESEARCH_PLUGIN_ID]:
+    'Reads one approved public HTTPS page as clean text through the mediated sandbox. No browser automation and no credentials.',
   [SANDBOX_PLUGIN_ID]:
     'Android-only security policy and permission mediation. It validates manifests, approvals, paths, URLs and request envelopes and mediates bounded app-private file reads, writes, listings, stats and searches plus one approved HTTPS fetch after Rust allows them. It never executes code and fails closed on iOS and web.',
 };
@@ -124,6 +132,7 @@ export {
   PROJECTS_PLUGIN_ID,
   SANDBOX_PLUGIN_ID,
   TASKS_PLUGIN_ID,
+  WEB_RESEARCH_PLUGIN_ID,
 };
 
 /**

@@ -388,6 +388,17 @@ function defaultRules(): ToolPolicyRule[] {
       enabled: true,
       sandbox: { allowNetwork: true },
     },
+    {
+      id: 'policy.web.research.fetch',
+      name: 'Web research fetch',
+      description:
+        'Web research reads a public URL through the sandbox; every call asks for the exact URL.',
+      match: 'prefix',
+      pattern: 'plugin__orbit_builtin_web_research__web_fetch',
+      decision: 'ask',
+      enabled: true,
+      sandbox: { allowNetwork: true },
+    },
     ...GOOGLE_WRITE_TOOLS.map(
       (toolName): ToolPolicyRule => ({
         id: `policy.google.${toolName}`,

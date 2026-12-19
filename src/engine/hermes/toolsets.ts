@@ -14,7 +14,7 @@ const TOOLSET_RULES: { id: string; label: string; pattern: RegExp }[] = [
   { id: 'tasks', label: 'Tasks and reminders', pattern: /^(?:create|list|complete|delete|update)_task|^schedule_|^task_wait$/ },
   { id: 'channels', label: 'Channels', pattern: /^channels_/ },
   { id: 'memory', label: 'Memory', pattern: /^memory_/ },
-  { id: 'web', label: 'Web', pattern: /^(?:web_|search_web)|search_web$/ },
+  { id: 'web', label: 'Web', pattern: /^(?:web_|search_web)|search_web$|^plugin__orbit_builtin_web_research__/ },
   { id: 'mcp', label: 'Connected MCP servers', pattern: /^mcp__/ },
   {
     id: 'data',
