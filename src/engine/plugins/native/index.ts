@@ -115,7 +115,7 @@ export const NATIVE_PLUGIN_READMES: Record<string, string> = {
   [MCP_PLUGIN_ID]:
     'Reads existing MCP mirror status and server metadata and can force an approved re-sync. It has no second HTTP transport, gate or synthetic plugin store.',
   [WEB_RESEARCH_PLUGIN_ID]:
-    'Reads one approved public HTTPS page as clean text through the mediated sandbox. No browser automation and no credentials.',
+    'Reads approved public HTTPS pages and feeds through the mediated sandbox, digests RSS/Atom items and compares monitored pages against plugin storage. No browser automation and no credentials.',
   [SANDBOX_PLUGIN_ID]:
     'Android-only security policy and permission mediation. It validates manifests, approvals, paths, URLs and request envelopes and mediates bounded app-private file reads, writes, listings, stats and searches plus one approved HTTPS fetch after Rust allows them. It never executes code and fails closed on iOS and web.',
 };
