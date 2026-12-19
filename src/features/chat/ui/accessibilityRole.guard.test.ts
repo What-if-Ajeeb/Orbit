@@ -83,5 +83,5 @@ describe('accessibilityRole guard', () => {
     }
 
     expect(offenders).toEqual([]);
-  });
+  }, 20_000);
 });

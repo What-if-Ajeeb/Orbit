@@ -55,6 +55,7 @@ const DYNAMICALLY_REGISTERED = new Set([
   'plugin__orbit_builtin_briefings__evening_report',
   'plugin__orbit_builtin_briefings__meeting_prep',
   'plugin__orbit_builtin_scheduler_plus__find_free_slots',
+  'plugin__orbit_builtin_mail_assistant__inbox_triage',
 ]);
 
 /**
@@ -110,6 +111,7 @@ const INTENTIONALLY_NOT_DEFAULT = new Set([
   'google_drive_read',
   'google_drive_trash',
   'slack_channels_list',
+  'plugin__orbit_builtin_mail_assistant__inbox_triage',
 ]);
 
 describe('tool wiring guard', () => {

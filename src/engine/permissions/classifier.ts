@@ -63,6 +63,9 @@ const GOOGLE_WRITE_TOOLS = new Set([
 
 const SLACK_READ_TOOLS = new Set(['slack_channels_list']);
 
+/** Native mail triage over the connected Gmail account. */
+const MAIL_ASSISTANT_TOOL_PATTERN = /^plugin__orbit_builtin_mail_assistant__/;
+
 /**
  * The sandbox's reviewed file tools. `sandbox_read_file` keeps its existing
  * generic file-read classification; only the newer operations are matched here.
@@ -761,15 +764,19 @@ export function classifyToolAction(input: ClassifyInput): ClassifiedPermissionAc
   if (
     GOOGLE_READ_TOOLS.has(name) ||
     GOOGLE_WRITE_TOOLS.has(name) ||
-    SLACK_READ_TOOLS.has(name)
+    SLACK_READ_TOOLS.has(name) ||
+    MAIL_ASSISTANT_TOOL_PATTERN.test(name)
   ) {
+    const mailAssistant = MAIL_ASSISTANT_TOOL_PATTERN.test(name);
     const writing = GOOGLE_WRITE_TOOLS.has(name);
     const isSlack = SLACK_READ_TOOLS.has(name);
-    const provider = isSlack
-      ? 'Slack'
-      : name.includes('gmail')
-        ? 'Gmail'
-        : 'Google Drive';
+    const provider = mailAssistant
+      ? 'Gmail'
+      : isSlack
+        ? 'Slack'
+        : name.includes('gmail')
+          ? 'Gmail'
+          : 'Google Drive';
     const connection = isSlack ? 'slack' : 'google';
     const knownAccount = Boolean(input.accountKey?.trim());
     const accountKey = input.accountKey?.trim() || 'unidentified';
