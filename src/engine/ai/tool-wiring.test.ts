@@ -51,6 +51,9 @@ const DYNAMICALLY_REGISTERED = new Set([
   'plugin__orbit_builtin_web_research__web_fetch',
   'plugin__orbit_builtin_web_research__news_digest',
   'plugin__orbit_builtin_web_research__page_monitor',
+  'plugin__orbit_builtin_briefings__morning_brief',
+  'plugin__orbit_builtin_briefings__evening_report',
+  'plugin__orbit_builtin_briefings__meeting_prep',
 ]);
 
 /**
@@ -85,6 +88,9 @@ const INTENTIONALLY_NOT_DEFAULT = new Set([
   'plugin__orbit_builtin_web_research__web_fetch',
   'plugin__orbit_builtin_web_research__news_digest',
   'plugin__orbit_builtin_web_research__page_monitor',
+  'plugin__orbit_builtin_briefings__morning_brief',
+  'plugin__orbit_builtin_briefings__evening_report',
+  'plugin__orbit_builtin_briefings__meeting_prep',
   // Privileged: needs a paired desktop or an explicit grant.
   'computer_execute',
   // Escalation primitives the model reaches for last, never by default.

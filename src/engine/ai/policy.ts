@@ -235,6 +235,17 @@ function defaultRules(): ToolPolicyRule[] {
       sandbox: {},
     },
     {
+      id: 'policy.briefings',
+      name: 'Local briefings',
+      description:
+        'Read-only briefs over local calendar, tasks and channels. They do not send or change anything.',
+      match: 'prefix',
+      pattern: 'plugin__orbit_builtin_briefings__',
+      decision: 'allow',
+      enabled: true,
+      sandbox: {},
+    },
+    {
       id: 'policy.agent.action.prepare',
       name: 'Prepare approval cards',
       description:

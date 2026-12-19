@@ -52,6 +52,11 @@ import {
   memoryManifest,
 } from '@/engine/plugins/native/memory';
 import {
+  BRIEFINGS_PLUGIN_ID,
+  briefingsImplementation,
+  briefingsManifest,
+} from '@/engine/plugins/native/briefings';
+import {
   WEB_RESEARCH_PLUGIN_ID,
   webResearchImplementation,
   webResearchManifest,
@@ -84,6 +89,7 @@ export const NATIVE_PLUGIN_DEFINITIONS: NativePluginDefinition[] = [
   { manifest: mcpManifest, implementation: mcpImplementation },
   { manifest: sandboxManifest, implementation: sandboxImplementation },
   { manifest: webResearchManifest, implementation: webResearchImplementation },
+  { manifest: briefingsManifest, implementation: briefingsImplementation },
 ];
 
 export const NATIVE_PLUGIN_MANIFESTS: PluginManifest[] =
@@ -114,6 +120,8 @@ export const NATIVE_PLUGIN_READMES: Record<string, string> = {
     'Reads buddy state, inventory and evolution options and performs approved activation or evolution through the existing buddy store. Rewards remain owned by tasks.ts and chat-store.ts.',
   [MCP_PLUGIN_ID]:
     'Reads existing MCP mirror status and server metadata and can force an approved re-sync. It has no second HTTP transport, gate or synthetic plugin store.',
+  [BRIEFINGS_PLUGIN_ID]:
+    'Builds read-only morning, evening and meeting-prep briefs from local calendar, tasks and channels. Delivery is left to the scheduler or chat.',
   [WEB_RESEARCH_PLUGIN_ID]:
     'Reads approved public HTTPS pages and feeds through the mediated sandbox, digests RSS/Atom items and compares monitored pages against plugin storage. No browser automation and no credentials.',
   [SANDBOX_PLUGIN_ID]:
@@ -123,6 +131,7 @@ export const NATIVE_PLUGIN_READMES: Record<string, string> = {
 export {
   AGENT_PLUGIN_ID,
   BUDDY_PLUGIN_ID,
+  BRIEFINGS_PLUGIN_ID,
   BROWSER_PLUGIN_ID,
   CODE_PLUGIN_ID,
   DATA_TOOLKIT_PLUGIN_ID,
