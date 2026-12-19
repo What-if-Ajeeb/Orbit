@@ -52,6 +52,11 @@ import {
   memoryManifest,
 } from '@/engine/plugins/native/memory';
 import {
+  MAIL_ASSISTANT_PLUGIN_ID,
+  mailAssistantImplementation,
+  mailAssistantManifest,
+} from '@/engine/plugins/native/mail-assistant';
+import {
   SCHEDULER_PLUS_PLUGIN_ID,
   schedulerPlusImplementation,
   schedulerPlusManifest,
@@ -96,6 +101,7 @@ export const NATIVE_PLUGIN_DEFINITIONS: NativePluginDefinition[] = [
   { manifest: webResearchManifest, implementation: webResearchImplementation },
   { manifest: briefingsManifest, implementation: briefingsImplementation },
   { manifest: schedulerPlusManifest, implementation: schedulerPlusImplementation },
+  { manifest: mailAssistantManifest, implementation: mailAssistantImplementation },
 ];
 
 export const NATIVE_PLUGIN_MANIFESTS: PluginManifest[] =
@@ -126,6 +132,8 @@ export const NATIVE_PLUGIN_READMES: Record<string, string> = {
     'Reads buddy state, inventory and evolution options and performs approved activation or evolution through the existing buddy store. Rewards remain owned by tasks.ts and chat-store.ts.',
   [MCP_PLUGIN_ID]:
     'Reads existing MCP mirror status and server metadata and can force an approved re-sync. It has no second HTTP transport, gate or synthetic plugin store.',
+  [MAIL_ASSISTANT_PLUGIN_ID]:
+    'Reads and ranks inbox mail through the connected Gmail account. It never sends and never creates drafts by itself.',
   [SCHEDULER_PLUS_PLUGIN_ID]:
     'Read-only calendar utilities for finding free slots inside working hours. It never creates or edits events.',
   [BRIEFINGS_PLUGIN_ID]:
@@ -144,6 +152,7 @@ export {
   CODE_PLUGIN_ID,
   DATA_TOOLKIT_PLUGIN_ID,
   FILES_PLUGIN_ID,
+  MAIL_ASSISTANT_PLUGIN_ID,
   MCP_PLUGIN_ID,
   MEMORY_PLUGIN_ID,
   PROJECTS_PLUGIN_ID,

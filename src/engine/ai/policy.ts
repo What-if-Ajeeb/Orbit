@@ -235,6 +235,17 @@ function defaultRules(): ToolPolicyRule[] {
       sandbox: {},
     },
     {
+      id: 'policy.mail.assistant',
+      name: 'Mail assistant',
+      description:
+        'Reads the connected Gmail inbox to rank messages; it never sends or creates drafts.',
+      match: 'prefix',
+      pattern: 'plugin__orbit_builtin_mail_assistant__',
+      decision: 'ask',
+      enabled: true,
+      sandbox: {},
+    },
+    {
       id: 'policy.scheduler.plus',
       name: 'Scheduler plus',
       description:
