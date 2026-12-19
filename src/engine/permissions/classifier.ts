@@ -70,7 +70,8 @@ const SLACK_READ_TOOLS = new Set(['slack_channels_list']);
 const SANDBOX_FILE_TOOL_PATTERN = /sandbox_(write|list|stat|search)_files?$/;
 
 /** One mediated HTTPS fetch, classified as external network access. */
-const SANDBOX_NETWORK_TOOL_PATTERN = /^sandbox_fetch_url$/;
+const SANDBOX_NETWORK_TOOL_PATTERN =
+  /^(?:sandbox_fetch_url|plugin__orbit_builtin_web_research__web_fetch)$/;
 
 /**
  * Reviewed orbit.data-toolkit transforms. They operate only on the supplied
