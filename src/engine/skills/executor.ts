@@ -10,11 +10,11 @@ import { secureExecuteTool, type SecureToolSandboxGate } from '@/engine/permissi
 import type { AgentIdentity } from '@/engine/permissions/types';
 import { sandboxGate as defaultSandboxGate } from '@/engine/sandbox/adapters';
 
+import { stepArguments } from '@/engine/skills/step-args';
 import {
   parseSkillManifest,
   type SkillCapabilityManifest,
   type SkillManifest,
-  type SkillStep,
 } from '@/engine/skills/manifest';
 
 export type DeclarativeSkillExecution = {
@@ -78,24 +78,6 @@ export async function loadSkillManifest(
     throw new Error(`Skill ${skillId} manifest failed its integrity check.`);
   }
   return manifest;
-}
-
-function valueAtPath(input: Record<string, unknown>, path: string): unknown {
-  let current: unknown = input;
-  for (const part of path.split('.')) {
-    if (!current || typeof current !== 'object') return undefined;
-    current = (current as Record<string, unknown>)[part];
-  }
-  return current;
-}
-
-function stepArguments(step: SkillStep, input: Record<string, unknown>): Record<string, unknown> {
-  const args: Record<string, unknown> = { ...(step.args ?? {}) };
-  for (const [argName, inputPath] of Object.entries(step.map ?? {})) {
-    const value = valueAtPath(input, inputPath);
-    if (value !== undefined) args[argName] = value;
-  }
-  return args;
 }
 
 function isAllowed(context: DeclarativeSkillContext, toolName: string): boolean {
@@ -261,7 +243,7 @@ export async function executeDeclarativeSkill(
         return fail(`${step.tool} is not granted to this agent.`);
       }
 
-      const args = stepArguments(step, input);
+      const args = stepArguments(step, input, results);
       const rawArguments = JSON.stringify(args);
       const policy = policyEngine.evaluate(step.tool, args);
       const secured = await secureExecuteTool({
