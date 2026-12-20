@@ -1,6 +1,6 @@
-import type { SkillStep } from './manifest';
+import type { SkillToolStep } from './manifest';
 
-function valueAtPath(input: Record<string, unknown>, path: string): unknown {
+export function valueAtPath(input: Record<string, unknown>, path: string): unknown {
   let current: unknown = input;
 
   for (const part of path.split('.')) {
@@ -16,7 +16,7 @@ function valueAtPath(input: Record<string, unknown>, path: string): unknown {
  * first, then from previous results as `steps.<index>.result.<field>`.
  */
 export function stepArguments(
-  step: SkillStep,
+  step: SkillToolStep,
   input: Record<string, unknown>,
   stepResults: readonly Record<string, unknown>[] = []
 ): Record<string, unknown> {

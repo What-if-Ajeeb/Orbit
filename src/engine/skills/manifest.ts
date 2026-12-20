@@ -35,13 +35,28 @@ const FORBIDDEN_FIELDS = new Set([
 
 const FORBIDDEN_VALUES = /^\s*(?:function|class|=>|=>\s*\{|(?:async\s+)?function\s*\()/;
 
-export type SkillStep = {
+export type SkillToolStep = {
   tool: string;
   args?: Record<string, unknown>;
   /** Maps an output argument to a dot path in the capability input. */
   map?: Record<string, string>;
   optional?: boolean;
 };
+
+/**
+ * Host-side model synthesis over earlier step results. It cannot execute code:
+ * the executor sends a bounded prompt and validates the returned citations.
+ */
+export type SkillSynthesisStep = {
+  synthesize: {
+    instructions: string;
+    /** Dot path to the sources; defaults to all earlier steps. */
+    sources?: string;
+    maxSources?: number;
+  };
+};
+
+export type SkillStep = SkillToolStep | SkillSynthesisStep;
 
 export type SkillCapabilityManifest = {
   name: string;
@@ -169,6 +184,34 @@ export function parseSkillManifest(raw: unknown): SkillManifest {
 
     const steps: SkillStep[] = cap.steps.map((stepEntry, stepIndex) => {
       const step = asObject(stepEntry, `steps[${stepIndex}]`);
+
+      if ('synthesize' in step) {
+        if (Object.keys(step).length !== 1) {
+          throw new Error(`Unknown step field beside synthesize`);
+        }
+        const synthesis = asObject(step.synthesize, `steps[${stepIndex}].synthesize`);
+        const allowed = new Set(['instructions', 'sources', 'maxSources']);
+        for (const key of Object.keys(synthesis)) {
+          if (!allowed.has(key)) throw new Error(`Unknown synthesis field: ${key}`);
+        }
+        const maxSources = synthesis.maxSources;
+        if (
+          maxSources !== undefined &&
+          (typeof maxSources !== 'number' || !Number.isInteger(maxSources) || maxSources < 1 || maxSources > 8)
+        ) {
+          throw new Error('synthesis.maxSources must be an integer from 1 to 8.');
+        }
+        return {
+          synthesize: {
+            instructions: asString(synthesis.instructions, 'synthesis.instructions', 2_000),
+            ...(synthesis.sources
+              ? { sources: asString(synthesis.sources, 'synthesis.sources', 120) }
+              : {}),
+            ...(maxSources !== undefined ? { maxSources } : {}),
+          },
+        };
+      }
+
       const allowedStep = new Set(['tool', 'args', 'map', 'optional']);
       for (const key of Object.keys(step)) {
         if (!allowedStep.has(key)) throw new Error(`Unknown step field: ${key}`);
@@ -268,6 +311,70 @@ export function builtinSkillManifests(): SkillManifest[] {
           // No bundled search provider exists. The declarative executor reports
           // this honestly instead of fabricating results.
           steps: [{ tool: 'web_search', map: { query: 'query' } }],
+        },
+      ],
+    },
+    {
+      schemaVersion: SKILL_MANIFEST_VERSION,
+      id: 'skill_deep_research',
+      name: 'Deep Research',
+      description: 'Search the web and synthesize a cited answer from the returned sources.',
+      version: '1.0.0',
+      enabled: true,
+      autoLoad: false,
+      capabilities: [
+        {
+          name: 'research',
+          description: 'Research one topic with grounded citations and uncertainty.',
+          inputSchema: {
+            type: 'object',
+            properties: { topic: { type: 'string' } },
+            required: ['topic'],
+            additionalProperties: false,
+          },
+          steps: [
+            { tool: 'web_search', map: { query: 'topic' } },
+            {
+              synthesize: {
+                instructions:
+                  'Research the topic using only the sources. Summarize what is supported, cite source ids for every factual claim, preserve source provenance, and state uncertainty or disagreement.',
+                sources: 'steps.0.result',
+                maxSources: 6,
+              },
+            },
+          ],
+        },
+      ],
+    },
+    {
+      schemaVersion: SKILL_MANIFEST_VERSION,
+      id: 'skill_source_verify',
+      name: 'Source Verify',
+      description: 'Check one claim against search results and separate support from contradiction.',
+      version: '1.0.0',
+      enabled: true,
+      autoLoad: false,
+      capabilities: [
+        {
+          name: 'verify_claim',
+          description: 'Verify a claim with cited support, contradiction and uncertainty.',
+          inputSchema: {
+            type: 'object',
+            properties: { claim: { type: 'string' } },
+            required: ['claim'],
+            additionalProperties: false,
+          },
+          steps: [
+            { tool: 'web_search', map: { query: 'claim' } },
+            {
+              synthesize: {
+                instructions:
+                  'Verify the claim using only the sources. Say whether each source supports, contradicts or does not address it. Cite source ids for every conclusion, preserve provenance, and report uncertainty instead of guessing.',
+                sources: 'steps.0.result',
+                maxSources: 6,
+              },
+            },
+          ],
         },
       ],
     },

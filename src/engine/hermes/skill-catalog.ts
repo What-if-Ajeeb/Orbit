@@ -11,7 +11,9 @@ import type { SkillIndexEntry } from '@/engine/hermes/types';
 
 function requiredTools(manifest: SkillManifest): string[] {
   return manifest.capabilities.flatMap((capability) =>
-    capability.steps.filter((step) => !step.optional).map((step) => step.tool)
+    capability.steps.flatMap((step) =>
+      'tool' in step && !step.optional ? [step.tool] : []
+    )
   );
 }
 
@@ -109,11 +111,14 @@ export function viewSkillCapability(
   if (!manifest || !capability) return null;
 
   const steps = capability.steps
-    .map(
-      (step) =>
-        `  ${step.optional ? '[optional] ' : ''}${step.tool}${
-          Object.keys(step.map ?? {}).length > 0 ? ` → ${Object.keys(step.map ?? {}).join(', ')}` : ''
-        }`
+    .map((step) =>
+      'synthesize' in step
+        ? `  [host synthesis] ${step.synthesize.sources ?? 'all previous steps'}`
+        : `  ${step.optional ? '[optional] ' : ''}${step.tool}${
+            Object.keys(step.map ?? {}).length > 0
+              ? ` → ${Object.keys(step.map ?? {}).join(', ')}`
+              : ''
+          }`
     )
     .join('\n');
   return `Skill ${manifest.id} / ${capability.name}\n${capability.description}\nSteps:\n${steps}`;

@@ -34,8 +34,11 @@ describe('declarative skill manifests', () => {
     const manifests = builtinSkillManifests().map((manifest) => parseSkillManifest(manifest));
     const tools = manifests.flatMap(declarativeToolDefinitions);
 
-    expect(manifests).toHaveLength(3);
+    expect(manifests).toHaveLength(5);
     expect(tools.map((tool) => tool.name)).toContain(WEB_SEARCH_TOOL_NAME);
+    expect(tools.map((tool) => tool.name)).toEqual(
+      expect.arrayContaining(['skill_deep_research_research', 'skill_source_verify_verify_claim'])
+    );
     expect(findSkillTool(WEB_SEARCH_TOOL_NAME, manifests)?.manifest.id).toBe(WEB_SEARCH_SKILL_ID);
   });
 
