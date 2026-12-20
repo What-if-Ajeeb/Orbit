@@ -67,6 +67,23 @@ vi.mock('@/engine/mcp/settings', () => ({
   loadMcpServers: vi.fn(async () => []),
 }));
 
+vi.mock('@/engine/plugins/storage', () => {
+  const store = new Map<string, unknown>();
+  return {
+    PluginKeyValueStorage: class {
+      async get(_pluginId: string, key: string) {
+        return store.get(key) ?? null;
+      }
+      async set(_pluginId: string, key: string, value: unknown) {
+        store.set(key, value);
+      }
+      async delete(_pluginId: string, key: string) {
+        store.delete(key);
+      }
+    },
+  };
+});
+
 const mocks = vi.hoisted(() => ({
   initialize: vi.fn(),
   getSnapshot: vi.fn(),
@@ -157,6 +174,8 @@ describe('ORBIT Sandbox native plugin', () => {
       'files.write',
       'network.access',
       'sandbox.inspect',
+      'storage.read',
+      'storage.write',
     ]);
     expect(manifest.version).toBe('2.1.0');
   });
@@ -881,5 +900,170 @@ describe('ORBIT Sandbox native plugin', () => {
     } finally {
       db.close();
     }
+  });
+});
+
+describe('sandbox file batch tools', () => {
+  it('converts a text file with separate read and write approvals', async () => {
+    const { harness } = await enableSandbox();
+    mocks.initialize.mockResolvedValue({ limits: { maxFileBytes: 100_000 } });
+    mocks.validatePath.mockImplementation(async (value: string) => ({
+      ok: true,
+      normalizedPath: `/sandbox/${value}`,
+    }));
+    mocks.requestOperationApproval.mockResolvedValue({
+      permission: 'files.read',
+      resource: 'x',
+      grantedAt: 1,
+      expiresAt: 2,
+    });
+    mocks.readFile.mockResolvedValue({
+      decision: 'allow',
+      path: '/sandbox/in.json',
+      content: '{"a":1}',
+    });
+    mocks.writeFile.mockResolvedValue({
+      decision: 'allow',
+      path: '/sandbox/out.md',
+      bytesWritten: 15,
+    });
+    const tool = harness.toolHost.tools.get(
+      'plugin__orbit_builtin_sandbox__sandbox_file_convert'
+    );
+
+    const result = await tool!.execute(
+      { db: {} as SQLiteDatabase, userId: 7 },
+      { sourcePath: 'in.json', targetPath: 'out.md', from: 'json', to: 'markdown' }
+    );
+    const data = JSON.parse(result.content) as Record<string, unknown>;
+
+    expect(data).toMatchObject({
+      source: '/sandbox/in.json',
+      target: '/sandbox/out.md',
+      from: 'json',
+      to: 'markdown',
+    });
+    expect(mocks.writeFile).toHaveBeenCalledWith(
+      expect.objectContaining({ content: expect.stringContaining('```json') })
+    );
+  });
+
+  it('previews a patch without writing', async () => {
+    const { harness } = await enableSandbox();
+    mocks.validatePath.mockResolvedValue({ ok: true, normalizedPath: '/sandbox/file.txt' });
+    mocks.requestOperationApproval.mockResolvedValue({
+      permission: 'files.read',
+      resource: 'x',
+      grantedAt: 1,
+      expiresAt: 2,
+    });
+    mocks.readFile.mockResolvedValue({
+      decision: 'allow',
+      path: '/sandbox/file.txt',
+      content: 'one\ntwo',
+    });
+    const tool = harness.toolHost.tools.get(
+      'plugin__orbit_builtin_sandbox__sandbox_file_patch'
+    );
+
+    const result = await tool!.execute(
+      { db: {} as SQLiteDatabase, userId: 7 },
+      { action: 'preview', path: 'file.txt', edits: [{ old: 'two', new: 'TWO' }] }
+    );
+    const data = JSON.parse(result.content) as Record<string, unknown>;
+
+    expect(data).toMatchObject({ action: 'preview', applied: false, restored: false });
+    expect(String(data.diff)).toContain('-two');
+    expect(String(data.diff)).toContain('+TWO');
+    expect(mocks.writeFile).not.toHaveBeenCalled();
+  });
+});
+
+describe('sandbox patch rollback', () => {
+  async function tool() {
+    const { harness } = await enableSandbox();
+    mocks.initialize.mockResolvedValue({ limits: { maxFileBytes: 100_000 } });
+    mocks.validatePath.mockResolvedValue({ ok: true, normalizedPath: '/sandbox/file.txt' });
+    mocks.requestOperationApproval.mockResolvedValue({
+      permission: 'files.read',
+      resource: 'x',
+      grantedAt: 1,
+      expiresAt: 2,
+    });
+    mocks.writeFile.mockResolvedValue({
+      decision: 'allow',
+      path: '/sandbox/file.txt',
+      bytesWritten: 7,
+    });
+    return harness.toolHost.tools.get(
+      'plugin__orbit_builtin_sandbox__sandbox_file_patch'
+    )!;
+  }
+
+  it('restores the original after an approved patch', async () => {
+    const patch = await tool();
+    mocks.readFile
+      .mockResolvedValueOnce({ decision: 'allow', path: '/sandbox/file.txt', content: 'one\ntwo' })
+      .mockResolvedValueOnce({ decision: 'allow', path: '/sandbox/file.txt', content: 'one\nTWO' });
+    const context = {
+      db: {} as SQLiteDatabase,
+      userId: 7,
+      grantedPermissions: ['files.read', 'files.write', 'storage.read', 'storage.write'],
+    };
+    const applied = JSON.parse(
+      (
+        await patch.execute(context, {
+          action: 'apply',
+          path: 'file.txt',
+          edits: [{ old: 'two', new: 'TWO' }],
+        })
+      ).content
+    ) as Record<string, unknown>;
+
+    expect(applied.applied).toBe(true);
+
+    const undone = JSON.parse(
+      (
+        await patch.execute(context, {
+          action: 'undo',
+          patchId: applied.patchId,
+        })
+      ).content
+    ) as Record<string, unknown>;
+
+    expect(undone.restored).toBe(true);
+    expect(mocks.writeFile).toHaveBeenLastCalledWith(
+      expect.objectContaining({ content: 'one\ntwo' })
+    );
+  });
+
+  it('refuses to roll back a changed file', async () => {
+    const patch = await tool();
+    mocks.readFile
+      .mockResolvedValueOnce({ decision: 'allow', path: '/sandbox/file.txt', content: 'one\ntwo' })
+      .mockResolvedValueOnce({ decision: 'allow', path: '/sandbox/file.txt', content: 'one\nCHANGED' });
+    const context = {
+      db: {} as SQLiteDatabase,
+      userId: 7,
+      grantedPermissions: ['files.read', 'files.write', 'storage.read', 'storage.write'],
+    };
+    const applied = JSON.parse(
+      (
+        await patch.execute(context, {
+          action: 'apply',
+          path: 'file.txt',
+          edits: [{ old: 'two', new: 'TWO' }],
+        })
+      ).content
+    ) as Record<string, unknown>;
+
+    const failed = JSON.parse(
+      (await patch.execute(context, { action: 'undo', patchId: applied.patchId })).content
+    ) as Record<string, unknown>;
+
+    expect(failed).toMatchObject({
+      ok: false,
+      error: expect.stringMatching(/changed after the patch/),
+    });
   });
 });
