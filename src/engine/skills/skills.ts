@@ -2,8 +2,8 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { hashChain, stableJson } from '@/engine/agent-runtime/hash';
 import type { CapabilityGrant } from '@/engine/agent-runtime/types';
-import { toolFail, agentToolRegistry, type AgentTool } from '@/engine/ai/tool-registry';
-import type { JsonSchema } from '@/engine/ai/types';
+import { agentToolRegistry, type AgentTool } from '@/engine/ai/tool-registry';
+import type { JsonSchema, LlmToolDefinition } from '@/engine/ai/types';
 import { MASTER_AGENT } from '@/engine/permissions/agents';
 import type { AgentIdentity } from '@/engine/permissions/types';
 
@@ -16,6 +16,7 @@ import {
   declarativeToolDefinitions,
   parseSkillManifest,
   WEB_SEARCH_SKILL_ID,
+  skillToolName,
   type SkillManifest,
   type SkillStep,
 } from '@/engine/skills/manifest';
@@ -530,21 +531,78 @@ export async function registerDeclarativeSkillTools(
 
   for (const manifest of manifests) {
     for (const definition of declarativeToolDefinitions(manifest)) {
-      const tool: AgentTool = {
-        meta: { source: 'builtin' },
-        definition,
-        execute: async () => ({
-          content: toolFail(
-            `${definition.name} must be dispatched through the ORBIT agent runtime.`
-          ),
-          trace: '',
-        }),
-      };
-      agentToolRegistry.register(tool, { replace: true });
+      const capability = manifest.capabilities.find(
+        (entry) => skillToolName(manifest, entry) === definition.name
+      );
+
+      if (capability) {
+        agentToolRegistry.register(declarativeSkillTool(manifest, capability, definition), {
+          replace: true,
+        });
+      }
     }
   }
 
   return manifests;
+}
+
+/**
+ * The raw registry contract for a declarative skill. The controller may expand
+ * steps itself, but a direct registry call now executes the same data-only
+ * workflow instead of returning an inert error.
+ */
+type SkillRunner = (
+  context: DeclarativeSkillContext,
+  skillId: string,
+  capability: string,
+  input: Record<string, unknown>
+) => Promise<DeclarativeSkillExecution>;
+
+export function declarativeSkillTool(
+  manifest: SkillManifest,
+  capability: SkillManifest['capabilities'][number],
+  definition: LlmToolDefinition,
+  run?: SkillRunner
+): AgentTool {
+  return {
+    meta: { source: 'builtin' },
+    definition,
+    execute: async (context, args) => {
+      const executeSkill =
+        run ??
+        (async (...callArgs) => {
+          const { executeDeclarativeSkill } = await import('@/engine/skills/executor');
+          return executeDeclarativeSkill(...callArgs);
+        });
+      const execution = await executeSkill(
+        {
+          db: context.db,
+          userId: context.userId,
+          conversationId: context.conversationId,
+          agent: context.agent ?? MASTER_AGENT,
+          projectId: context.projectId ?? 'orbit-workspace',
+          projectLabel: context.projectLabel ?? 'Orbit workspace',
+          signal: context.signal,
+          grants: context.grants,
+          isToolAllowed: context.isToolAllowed,
+        },
+        manifest.id,
+        capability.name,
+        args
+      );
+
+      return {
+        content: JSON.stringify({
+          ok: execution.success,
+          ...execution.output,
+          ...(execution.error ? { error: execution.error } : {}),
+        }),
+        trace: execution.success
+          ? `Skill ${manifest.name} → ${capability.name}`
+          : `Skill ${manifest.name} failed`,
+      };
+    },
+  };
 }
 
 export class SkillExecutor {

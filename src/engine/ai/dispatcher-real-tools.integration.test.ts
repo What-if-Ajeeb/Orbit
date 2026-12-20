@@ -178,6 +178,6 @@ describe('dispatcher: real tool execution', () => {
     // outcome and verification judges it. A bad argument must surface as a
     // structured failure, never as a silent empty result.
     expect(JSON.parse(failed.content)).toMatchObject({ ok: false });
-    expect(failed.content).toContain('title is required');
+    expect(failed.content).toContain('Missing required argument: title');
   });
 });

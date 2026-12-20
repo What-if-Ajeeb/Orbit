@@ -1,6 +1,8 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
+import { validateToolArguments } from '@/engine/ai/tool-arguments';
 import type { LlmToolDefinition } from '@/engine/ai/types';
+import type { CapabilityGrant } from '@/engine/agent-runtime/types';
 import type { AgentIdentity } from '@/engine/permissions/types';
 
 export type ToolExecution = {
@@ -18,6 +20,13 @@ export type AgentToolContext = {
   signal?: AbortSignal;
   /** Identity of the agent whose turn is running. Never passed to plugin code. */
   agent?: AgentIdentity;
+  /** Project scope for declarative skills. */
+  projectId?: string;
+  projectLabel?: string;
+  /** Delegated grants for declarative skill steps. */
+  grants?: CapabilityGrant[];
+  /** Active agent tool allowlist for declarative skill steps. */
+  isToolAllowed?: (toolName: string) => boolean;
 };
 
 export type AgentToolProvenance = {
@@ -128,6 +137,12 @@ export class AgentToolRegistry {
 
     if (!args) {
       return { content: toolFail('Arguments must be a JSON object.'), trace: '' };
+    }
+
+    const schemaError = validateToolArguments(args, tool.definition.parameters);
+
+    if (schemaError) {
+      return { content: toolFail(`Invalid arguments: ${schemaError}`), trace: '' };
     }
 
     return tool.execute(context, args);

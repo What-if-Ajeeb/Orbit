@@ -1,5 +1,8 @@
+import { validateToolArguments } from '@/engine/ai/tool-arguments';
 import type { JsonSchema } from '@/engine/ai/types';
 import type { CapabilityPlanCall } from '@/engine/agent-runtime/types';
+
+export { validateToolArguments };
 
 /** Tool names this session is allowed to call. */
 export type ValidToolNames = ReadonlySet<string> | readonly string[];
@@ -217,54 +220,6 @@ export function capDelegateTaskCalls(calls: CapabilityPlanCall[]): CapabilityPla
     count += 1;
     return count <= MAX_DELEGATE_TASK_CALLS;
   });
-}
-
-/**
- * Conservative argument check: required keys and simple primitive types only.
- * Unknown/complex schema features are ignored rather than false-rejected.
- */
-export function validateToolArguments(
-  args: Record<string, unknown>,
-  schema?: JsonSchema
-): string | null {
-  if (!schema) return null;
-
-  for (const key of schema.required ?? []) {
-    if (!(key in args)) return `Missing required argument: ${key}.`;
-  }
-
-  for (const [key, value] of Object.entries(args)) {
-    const property = schema.properties[key];
-
-    if (!property || typeof property !== 'object' || Array.isArray(property)) continue;
-
-    const expected = (property as { type?: unknown }).type;
-    if (typeof expected !== 'string') continue;
-
-    if (expected === 'integer' && !Number.isInteger(value)) {
-      return `Argument ${key} must be an integer.`;
-    }
-    if (expected === 'number' && (typeof value !== 'number' || !Number.isFinite(value))) {
-      return `Argument ${key} must be a number.`;
-    }
-    if (expected === 'string' && typeof value !== 'string') {
-      return `Argument ${key} must be a string.`;
-    }
-    if (expected === 'boolean' && typeof value !== 'boolean') {
-      return `Argument ${key} must be a boolean.`;
-    }
-    if (
-      expected === 'object' &&
-      (typeof value !== 'object' || value === null || Array.isArray(value))
-    ) {
-      return `Argument ${key} must be an object.`;
-    }
-    if (expected === 'array' && !Array.isArray(value)) {
-      return `Argument ${key} must be an array.`;
-    }
-  }
-
-  return null;
 }
 
 export type PreparedToolCall = {
