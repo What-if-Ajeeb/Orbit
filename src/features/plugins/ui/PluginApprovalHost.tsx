@@ -152,9 +152,24 @@ function PluginApprovalDialog({
 
             {install ? (
               <View style={styles.installBlock}>
+                <AppText style={styles.sectionLabel}>TASK THAT REQUESTED THIS</AppText>
+                <AppText style={styles.detailText}>
+                  {install.task?.trim() || install.reason}
+                </AppText>
                 <AppText style={styles.sectionLabel}>WHY THIS IS NEEDED</AppText>
                 <AppText style={styles.detailText}>{install.capabilityLabel}</AppText>
-                <AppText style={styles.detailText}>Version {install.pluginVersion}</AppText>
+                <AppText style={styles.detailText}>
+                  {install.conversationId != null
+                    ? `Conversation #${install.conversationId} · version ${install.pluginVersion}`
+                    : `Version ${install.pluginVersion}`}
+                </AppText>
+                <AppText style={styles.sectionLabel}>RISK</AppText>
+                <AppText style={styles.detailText}>
+                  {TRUST_LABEL[install.trustLevel]} ·{' '}
+                  {install.sensitivePermissions.length > 0
+                    ? `${install.sensitivePermissions.length} sensitive permission(s) requested`
+                    : 'No sensitive permissions requested'}
+                </AppText>
                 <AppText style={styles.sectionLabel}>INSPECTED PACKAGE</AppText>
                 <AppText style={styles.detailText}>
                   {install.inspection?.pluginId ?? install.pluginId} · {install.inspection?.registry ?? 'bundled-catalog'} · request #{request.id}
