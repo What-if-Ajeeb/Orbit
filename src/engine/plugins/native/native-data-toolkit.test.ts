@@ -107,6 +107,9 @@ const TOOL_NAMES = {
   table: 'plugin__orbit_builtin_data_toolkit__table_summarize',
   dedupe: 'plugin__orbit_builtin_data_toolkit__dedupe_compare',
   date: 'plugin__orbit_builtin_data_toolkit__date_time_math',
+  text: 'plugin__orbit_builtin_data_toolkit__text_extract',
+  hash: 'plugin__orbit_builtin_data_toolkit__hash_encode',
+  calc: 'plugin__orbit_builtin_data_toolkit__calculate',
 } as const;
 
 type ToolkitTool = keyof typeof TOOL_NAMES;
@@ -604,5 +607,34 @@ describe('bounded failure behaviour', () => {
 
     expect(result.data.ok).toBe(false);
     expect(typeof result.data.error).toBe('string');
+  });
+});
+
+
+describe('orbit.data-toolkit phase 3 tools', () => {
+  it('extracts text, links and tables', async () => {
+    const harness = await enableDataToolkit();
+    const { data } = await run(harness, 'text', {
+      content: '<p>Hello</p><a href="https://a.example">A</a>',
+    });
+
+    expect(data.text).toContain('Hello');
+    expect(data.links).toEqual(['https://a.example']);
+  });
+
+  it('hashes and encodes safely', async () => {
+    const harness = await enableDataToolkit();
+    const { data } = await run(harness, 'hash', { action: 'hash', value: 'abc' });
+
+    expect(data.result).toBe(
+      'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'
+    );
+  });
+
+  it('calculates without eval', async () => {
+    const harness = await enableDataToolkit();
+    const { data } = await run(harness, 'calc', { expression: '2+3*4' });
+
+    expect(data.value).toBe(14);
   });
 });
