@@ -378,6 +378,28 @@ function defaultRules(): ToolPolicyRule[] {
       sandbox: {},
     },
     {
+      id: 'policy.sandbox.convert',
+      name: 'Sandbox file conversion',
+      description:
+        'Converting writes a new sandbox file and requires approval every time.',
+      match: 'exact',
+      pattern: 'sandbox_file_convert',
+      decision: 'ask',
+      enabled: true,
+      sandbox: {},
+    },
+    {
+      id: 'policy.sandbox.patch',
+      name: 'Sandbox file patch',
+      description:
+        'Patching changes a sandbox file and requires approval every time.',
+      match: 'exact',
+      pattern: 'sandbox_file_patch',
+      decision: 'ask',
+      enabled: true,
+      sandbox: {},
+    },
+    {
       id: 'policy.sandbox.list',
       name: 'Sandbox directory listing',
       description:

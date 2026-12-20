@@ -70,7 +70,8 @@ const MAIL_ASSISTANT_TOOL_PATTERN = /^plugin__orbit_builtin_mail_assistant__/;
  * The sandbox's reviewed file tools. `sandbox_read_file` keeps its existing
  * generic file-read classification; only the newer operations are matched here.
  */
-const SANDBOX_FILE_TOOL_PATTERN = /sandbox_(write|list|stat|search)_files?$/;
+const SANDBOX_FILE_TOOL_PATTERN =
+  /sandbox_(write|list|stat|search)_files?|sandbox_file_(convert|patch)$/;
 
 /** One mediated HTTPS fetch, classified as external network access. */
 const SANDBOX_NETWORK_TOOL_PATTERN =
@@ -729,7 +730,7 @@ export function classifyToolAction(input: ClassifyInput): ClassifiedPermissionAc
   const sandboxFileOperation = SANDBOX_FILE_TOOL_PATTERN.exec(name);
 
   if (sandboxFileOperation) {
-    const operation = sandboxFileOperation[1];
+    const operation = sandboxFileOperation[1] ?? 'write';
     const writing = operation === 'write';
     const scope = `sandbox:${operation}:${input.projectId}:${path || 'sandbox'}`;
 

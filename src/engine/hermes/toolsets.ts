@@ -31,7 +31,7 @@ const TOOLSET_RULES: { id: string; label: string; pattern: RegExp }[] = [
   },
   { id: 'skills', label: 'Declarative skills', pattern: /^skill_/ },
   { id: 'artifacts', label: 'Artifacts', pattern: /^artifact_/ },
-  { id: 'files', label: 'Files and sandbox reads', pattern: /^fs__|^sandbox_(?:read|write|list|stat|search)_files?|^read_file|^search_files/ },
+  { id: 'files', label: 'Files and sandbox reads', pattern: /^fs__|^sandbox_(?:read|write|list|stat|search)_files?|^sandbox_file_(?:convert|patch)|^read_file|^search_files/ },
   { id: 'network', label: 'Mediated network fetches', pattern: /^sandbox_fetch_url$/ },
   {
     id: 'safety',

@@ -10,6 +10,8 @@ import {
   type SandboxPermission,
 } from '@/engine/sandbox/types';
 
+import { SqlitePluginPersistence } from '@/engine/plugins/persistence';
+import { PluginKeyValueStorage } from '@/engine/plugins/storage';
 import { seedPluginManifest } from '@/engine/plugins/manifest-seed';
 import type {
   PluginImplementation,
@@ -18,10 +20,15 @@ import type {
 import {
   nativeHostTool,
   nativeOutputSchema,
+  nativeTool,
   objectSchema,
+  readEnum,
   readNumber,
   readString,
 } from '@/engine/plugins/native/helpers';
+
+import { convertFileContent, type FileFormat } from './fileConvert';
+import { applyPatch, patchPreview, type PatchEdit } from './patchText';
 
 export const SANDBOX_PLUGIN_ID = 'orbit.builtin.sandbox';
 
@@ -52,8 +59,16 @@ export const sandboxManifest: PluginManifest = seedPluginManifest({
   minimumOrbitVersion: '1.0.0',
   platformSupport: ['android'],
   entryPoint: { kind: 'builtin', moduleId: 'orbit-native-sandbox' },
-  permissions: ['ai.invoke', 'files.read', 'files.write', 'network.access', 'sandbox.inspect'],
-  capabilities: ['tools.ai'],
+  permissions: [
+    'ai.invoke',
+    'files.read',
+    'files.write',
+    'network.access',
+    'sandbox.inspect',
+    'storage.read',
+    'storage.write',
+  ],
+  capabilities: ['tools.ai', 'storage.namespaced'],
   dependencies: [{ pluginId: 'orbit.core.tools', version: '^1.0.0' }],
   lifecycleHooks: ['onStart', 'onStop', 'onError'],
   dataSchemaVersion: 1,
@@ -1074,6 +1089,274 @@ const fetchUrlTool = nativeHostTool('sandbox_fetch_url', {
   },
 });
 
+async function readSandboxText(
+  context: Parameters<Parameters<typeof nativeHostTool>[1]['execute']>[1],
+  requestedPath: string,
+  reason: string
+): Promise<{ path: string; content: string }> {
+  const manager = getMobileSandboxManager();
+  await manager.initialize();
+  const targetPath = await requireNormalizedSandboxPath(manager, requestedPath);
+  const approval = await manager.requestOperationApproval({
+    pluginId: SANDBOX_PLUGIN_ID,
+    pluginName: 'ORBIT Sandbox',
+    trustLevel: 'official',
+    permission: 'files.read',
+    resource: targetPath,
+    reason,
+  });
+  const result = await manager.readFile({
+    pluginId: SANDBOX_PLUGIN_ID,
+    manifest: sandboxPolicyManifest,
+    path: targetPath,
+    grantedPermissions: grantedSandboxPermissions(context.grantedPermissions),
+    approval,
+  });
+
+  return { path: result.path ?? targetPath, content: result.content ?? '' };
+}
+
+async function writeSandboxText(
+  context: Parameters<Parameters<typeof nativeHostTool>[1]['execute']>[1],
+  requestedPath: string,
+  content: string,
+  reason: string
+): Promise<{ path: string; bytesWritten: number }> {
+  const manager = getMobileSandboxManager();
+  const description = await manager.initialize();
+  const bytes = utf8ToBytes(content);
+  const maxFileBytes = description.limits?.maxFileBytes;
+
+  if (maxFileBytes !== undefined && bytes.length > maxFileBytes) {
+    throw new Error(`The content is ${bytes.length} bytes; the limit is ${maxFileBytes}.`);
+  }
+
+  const targetPath = await requireNormalizedSandboxPath(manager, requestedPath);
+  const contentHash = bytesToHex(sha256(bytes));
+  const approval = await manager.requestOperationApproval({
+    pluginId: SANDBOX_PLUGIN_ID,
+    pluginName: 'ORBIT Sandbox',
+    trustLevel: 'official',
+    permission: 'files.write',
+    resource: `${targetPath}#${contentHash}`,
+    reason,
+  });
+  const result = await manager.writeFile({
+    pluginId: SANDBOX_PLUGIN_ID,
+    manifest: sandboxPolicyManifest,
+    path: targetPath,
+    content,
+    contentHash,
+    grantedPermissions: grantedSandboxPermissions(context.grantedPermissions),
+    approval,
+  });
+
+  return { path: result.path ?? targetPath, bytesWritten: result.bytesWritten ?? bytes.length };
+}
+
+const FILE_CONVERT_OUTPUT_SCHEMA = nativeOutputSchema({
+  source: { type: 'string' },
+  target: { type: 'string' },
+  from: { type: 'string' },
+  to: { type: 'string' },
+  bytes: { type: 'integer' },
+});
+
+const fileConvertTool = nativeHostTool('sandbox_file_convert', {
+  name: 'sandbox_file_convert',
+  description:
+    'Convert a text file between JSON, CSV, plain text, Markdown and HTML inside the app-private sandbox. Reads one file and writes one file, each behind its own approval. Binary office formats are rejected.',
+  permissions: ['files.read', 'files.write'],
+  parameters: objectSchema(
+    {
+      sourcePath: { type: 'string' },
+      targetPath: { type: 'string' },
+      from: { type: 'string', enum: ['json', 'csv', 'text', 'markdown', 'html'] },
+      to: { type: 'string', enum: ['json', 'csv', 'text', 'markdown', 'html'] },
+    },
+    ['sourcePath', 'targetPath', 'from', 'to']
+  ),
+  outputSchema: FILE_CONVERT_OUTPUT_SCHEMA,
+  async execute(args, context) {
+    const sourcePath = readString(args, 'sourcePath', { required: true, maxLength: 1_024 })!;
+    const targetPath = readString(args, 'targetPath', { required: true, maxLength: 1_024 })!;
+    const from = readEnum(
+      args,
+      'from',
+      ['json', 'csv', 'text', 'markdown', 'html'] as const,
+      { required: true }
+    ) as FileFormat;
+    const to = readEnum(
+      args,
+      'to',
+      ['json', 'csv', 'text', 'markdown', 'html'] as const,
+      { required: true }
+    ) as FileFormat;
+    const source = await readSandboxText(context, sourcePath, 'Read a text file to convert it.');
+    const converted = convertFileContent(source.content, from, to);
+    const target = await writeSandboxText(
+      context,
+      targetPath,
+      converted,
+      'Write the converted text file. The approval is bound to this path and content hash.'
+    );
+
+    return {
+      source: source.path,
+      target: target.path,
+      from,
+      to,
+      bytes: target.bytesWritten,
+    };
+  },
+});
+
+const FILE_PATCH_OUTPUT_SCHEMA = nativeOutputSchema({
+  action: { type: 'string' },
+  path: { type: 'string' },
+  applied: { type: 'boolean' },
+  restored: { type: 'boolean' },
+  patchId: { type: 'string' },
+  diff: { type: 'string' },
+  bytes: { type: 'integer' },
+});
+
+const filePatchTool = nativeTool('sandbox_file_patch', {
+  name: 'sandbox_file_patch',
+  description:
+    'Preview, apply or undo exact-text edits in one sandbox text file. Every old string must occur exactly once. Applying stores the original for undo and writes only after approval; undo verifies the current hash before restoring.',
+  permissions: ['files.read', 'files.write', 'storage.read', 'storage.write'],
+  parameters: objectSchema({
+    action: { type: 'string', enum: ['preview', 'apply', 'undo'] },
+    path: { type: 'string' },
+    edits: {
+      type: 'array',
+      minItems: 1,
+      maxItems: 20,
+      items: {
+        type: 'object',
+        properties: { old: { type: 'string' }, new: { type: 'string' } },
+        required: ['old', 'new'],
+        additionalProperties: false,
+      },
+    },
+    patchId: { type: 'string' },
+  }),
+  outputSchema: FILE_PATCH_OUTPUT_SCHEMA,
+  async execute(args, context) {
+    const action =
+      readEnum(args, 'action', ['preview', 'apply', 'undo'] as const, {
+        defaultValue: 'preview',
+      }) ?? 'preview';
+    const storage = new PluginKeyValueStorage(new SqlitePluginPersistence(context.db));
+
+    if (action === 'undo') {
+      const patchId = readString(args, 'patchId', { required: true, maxLength: 128 })!;
+      const key = `patch-undo:${patchId}`;
+      const saved = (await storage.get(SANDBOX_PLUGIN_ID, key)) as {
+        path: string;
+        before: string;
+        afterHash: string;
+      } | null;
+
+      if (!saved) throw new Error('That patch is no longer available to undo.');
+
+      const current = await readSandboxText(context, saved.path, 'Read the file before undoing a patch.');
+      const currentHash = bytesToHex(sha256(utf8ToBytes(current.content)));
+
+      if (currentHash !== saved.afterHash) {
+        throw new Error('The file changed after the patch; refusing to overwrite it.');
+      }
+
+      const write = await writeSandboxText(
+        context,
+        saved.path,
+        saved.before,
+        'Restore the file to its pre-patch content. The approval is bound to this exact content.'
+      );
+      await storage.delete(SANDBOX_PLUGIN_ID, key);
+
+      return {
+        action,
+        path: write.path,
+        applied: false,
+        restored: true,
+        patchId,
+        diff: patchPreview(current.content, saved.before),
+        bytes: write.bytesWritten,
+      };
+    }
+
+    const path = readString(args, 'path', { required: true, maxLength: 1_024 })!;
+    const rawEdits = args.edits;
+
+    if (!Array.isArray(rawEdits) || rawEdits.length === 0) {
+      throw new Error('edits must be a non-empty array.');
+    }
+
+    const edits: PatchEdit[] = rawEdits.map((entry, index) => {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+        throw new Error(`edits[${index}] must be an object.`);
+      }
+      const record = entry as Record<string, unknown>;
+      if (typeof record.old !== 'string' || typeof record.new !== 'string') {
+        throw new Error(`edits[${index}] needs string old and new.`);
+      }
+      return { old: record.old, new: record.new };
+    });
+    const current = await readSandboxText(context, path, 'Read the file to preview a patch.');
+    const patched = applyPatch(current.content, edits);
+
+    if (action === 'preview') {
+      return {
+        action,
+        path: current.path,
+        applied: false,
+        restored: false,
+        patchId: '',
+        diff: patched.diff,
+        bytes: patched.next.length,
+      };
+    }
+
+    const patchId = bytesToHex(
+      sha256(utf8ToBytes(`${current.path}\n${current.content}\n${patched.next}`))
+    ).slice(0, 24);
+    const key = `patch-undo:${patchId}`;
+    const afterHash = bytesToHex(sha256(utf8ToBytes(patched.next)));
+
+    // Persist undo state before the write so a crash cannot leave an
+    // unrecoverable file change.
+    await storage.set(SANDBOX_PLUGIN_ID, key, {
+      path: current.path,
+      before: current.content,
+      afterHash,
+    });
+
+    try {
+      const write = await writeSandboxText(
+        context,
+        current.path,
+        patched.next,
+        'Apply an exact-text patch. The approval is bound to the new content hash.'
+      );
+
+      return {
+        action,
+        path: write.path,
+        applied: true,
+        restored: false,
+        patchId,
+        diff: patched.diff,
+        bytes: write.bytesWritten,
+      };
+    } catch (error) {
+      await storage.delete(SANDBOX_PLUGIN_ID, key);
+      throw error;
+    }
+  },
+});
+
 export const sandboxImplementation: PluginImplementation = {
   hooks: {
     onStart() {
@@ -1100,5 +1383,7 @@ export const sandboxImplementation: PluginImplementation = {
     void sdk.tools.register(statFileTool);
     void sdk.tools.register(searchFilesTool);
     void sdk.tools.register(fetchUrlTool);
+    void sdk.tools.register(fileConvertTool);
+    void sdk.tools.register(filePatchTool);
   },
 };
