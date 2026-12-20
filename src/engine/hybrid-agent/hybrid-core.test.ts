@@ -306,6 +306,32 @@ describe('exact approval binding', () => {
     expect((await getAgentTask(db, taskId))?.hybridState).toBe('BLOCKED');
   });
 
+  it('invalidates an expired approval even when granted', async () => {
+    db = newDb();
+    const taskId = await runningTask();
+    const bound = { ...makeBinding(taskId), requestedAt: Date.now() - 60 * 60 * 1000 };
+    const approvalId = await enterApprovalWait({
+      db,
+      taskId,
+      userId: 1,
+      binding: bound,
+      trace: { traceId: 'trace-expired' },
+    });
+
+    const state = await resolveApprovalWait({
+      db,
+      approvalId,
+      taskId,
+      userId: 1,
+      binding: bound,
+      trace: { traceId: 'trace-expired' },
+      granted: true,
+    });
+
+    expect(state).toBe('invalidated');
+    expect((await getAgentTask(db, taskId))?.hybridState).toBe('BLOCKED');
+  });
+
   it('blocks the task when the user denies', async () => {
     db = newDb();
     const taskId = await runningTask();
