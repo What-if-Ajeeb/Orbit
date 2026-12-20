@@ -10,7 +10,12 @@ import { secureExecuteTool, type SecureToolSandboxGate } from '@/engine/permissi
 import type { AgentIdentity } from '@/engine/permissions/types';
 import { sandboxGate as defaultSandboxGate } from '@/engine/sandbox/adapters';
 
-import { stepArguments } from '@/engine/skills/step-args';
+import { stepArguments, valueAtPath } from '@/engine/skills/step-args';
+import {
+  collectSynthesisSources,
+  validateSynthesis,
+  type Synthesizer,
+} from '@/engine/skills/synthesis';
 import {
   parseSkillManifest,
   type SkillCapabilityManifest,
@@ -41,6 +46,8 @@ export type DeclarativeSkillContext = {
   /** Extra allowlist check, normally the active agent's tool configuration. */
   isToolAllowed?: (toolName: string) => boolean;
   sandboxGate?: SecureToolSandboxGate;
+  /** Test seam; production uses Orbit's configured provider. */
+  synthesize?: Synthesizer;
 };
 
 export async function loadSkillManifest(
@@ -233,6 +240,37 @@ export async function executeDeclarativeSkill(
     const results: Record<string, unknown>[] = [];
 
     for (const step of capability.steps) {
+      if ('synthesize' in step) {
+        const scope = { steps: results };
+        const selected = step.synthesize.sources
+          ? valueAtPath(scope, step.synthesize.sources)
+          : results;
+        const sources = collectSynthesisSources(selected, step.synthesize.maxSources ?? 6);
+
+        if (sources.length === 0) {
+          return fail(`Synthesis in ${skillId} has no source results.`);
+        }
+
+        const synthesize =
+          context.synthesize ?? (await import('@/engine/skills/hostSynthesis')).hostSynthesize;
+        const synthesized = await synthesize({
+          instructions: step.synthesize.instructions,
+          sources,
+          ...(context.signal ? { signal: context.signal } : {}),
+        });
+        const issues = validateSynthesis(
+          synthesized,
+          sources.map((source) => source.id)
+        );
+
+        if (issues.length > 0) {
+          return fail(`Synthesis in ${skillId} failed grounding: ${issues.join('; ')}.`);
+        }
+
+        results.push({ tool: 'synthesize', result: { ...synthesized } });
+        continue;
+      }
+
       if (!agentToolRegistry.get(step.tool)) {
         if (step.optional) continue;
         return fail(
