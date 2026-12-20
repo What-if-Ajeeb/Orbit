@@ -19,7 +19,12 @@ import {
   objectSchema,
   readEnum,
   readNumber,
+  readString,
 } from '@/engine/plugins/native/helpers';
+
+import { calculate } from './calculator';
+import { hashEncode } from './hashEncode';
+import { extractText } from './textExtract';
 
 export const DATA_TOOLKIT_PLUGIN_ID = 'orbit.builtin.data-toolkit';
 
@@ -2168,6 +2173,92 @@ const dateTimeMathTool = nativeHostTool('date_time_math', {
 // Plugin implementation
 // ---------------------------------------------------------------------------
 
+const textExtractTool = nativeHostTool('text_extract', {
+  name: 'text_extract',
+  description:
+    'Extract readable text, links and tables from bounded HTML, XML or Markdown. It parses data only: no code, no file or network access.',
+  parameters: objectSchema(
+    {
+      content: { type: 'string' },
+      format: { type: 'string', enum: ['auto', 'html', 'xml', 'markdown'] },
+      maxChars: { type: 'integer', minimum: 1_000, maximum: 20_000 },
+    },
+    ['content']
+  ),
+  outputSchema: nativeOutputSchema({
+    format: { type: 'string' },
+    text: { type: 'string' },
+    truncated: { type: 'boolean' },
+    links: { type: 'array', items: { type: 'string' } },
+    tables: {
+      type: 'array',
+      items: { type: 'array', items: { type: 'array', items: { type: 'string' } } },
+    },
+  }),
+  execute(args) {
+    const content = readString(args, 'content', { required: true, maxLength: 50_000 })!;
+    const format =
+      readEnum(args, 'format', ['auto', 'html', 'xml', 'markdown'] as const, {
+        defaultValue: 'auto',
+      }) ?? 'auto';
+    const maxChars = readNumber(args, 'maxChars', { min: 1_000, max: 20_000 }) ?? 10_000;
+    return extractText(content, format, maxChars);
+  },
+});
+
+const hashEncodeTool = nativeHostTool('hash_encode', {
+  name: 'hash_encode',
+  description:
+    'Hash text with SHA-256/SHA-512, compute an HMAC, generate a UUID, or encode/decode base64. Standard libraries only; the key is never echoed.',
+  parameters: objectSchema({
+    action: {
+      type: 'string',
+      enum: ['hash', 'hmac', 'uuid', 'base64_encode', 'base64_decode'],
+    },
+    value: { type: 'string' },
+    key: { type: 'string' },
+    algorithm: { type: 'string', enum: ['sha256', 'sha512'] },
+  }),
+  outputSchema: nativeOutputSchema({
+    action: { type: 'string' },
+    algorithm: { type: 'string' },
+    result: { type: 'string' },
+  }),
+  async execute(args) {
+    const action =
+      readEnum(
+        args,
+        'action',
+        ['hash', 'hmac', 'uuid', 'base64_encode', 'base64_decode'] as const,
+        { defaultValue: 'hash' }
+      ) ?? 'hash';
+    const algorithm =
+      readEnum(args, 'algorithm', ['sha256', 'sha512'] as const, {
+        defaultValue: 'sha256',
+      }) ?? 'sha256';
+    const value = readString(args, 'value', { maxLength: 10_000 });
+    const key = readString(args, 'key', { maxLength: 512 });
+    const result = await hashEncode({ action, value, key, algorithm });
+
+    return { action, algorithm, result };
+  },
+});
+
+const calculateTool = nativeHostTool('calculate', {
+  name: 'calculate',
+  description:
+    'Evaluate a bounded arithmetic expression (numbers, + - * / % ^, parentheses, pi/e, sqrt/abs/round/floor/ceil/min/max). A hand-written parser, never eval or Function.',
+  parameters: objectSchema({ expression: { type: 'string' } }, ['expression']),
+  outputSchema: nativeOutputSchema({
+    expression: { type: 'string' },
+    value: { type: 'number' },
+  }),
+  execute(args) {
+    const expression = readString(args, 'expression', { required: true, maxLength: 500 })!;
+    return { expression, value: calculate(expression) };
+  },
+});
+
 export const dataToolkitImplementation: PluginImplementation = {
   hooks: {
     onStart() {
@@ -2185,6 +2276,9 @@ export const dataToolkitImplementation: PluginImplementation = {
     void sdk.tools.register(tableSummarizeTool);
     void sdk.tools.register(dedupeCompareTool);
     void sdk.tools.register(dateTimeMathTool);
+    void sdk.tools.register(textExtractTool);
+    void sdk.tools.register(hashEncodeTool);
+    void sdk.tools.register(calculateTool);
   },
 };
 
@@ -2193,4 +2287,7 @@ export const DATA_TOOLKIT_TOOL_NAMES = [
   'table_summarize',
   'dedupe_compare',
   'date_time_math',
+  'text_extract',
+  'hash_encode',
+  'calculate',
 ] as const;

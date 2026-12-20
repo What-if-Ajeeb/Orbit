@@ -93,6 +93,9 @@ export const DEFAULT_ALLOWED_TOOLS = [
   'plugin__orbit_builtin_data_toolkit__table_summarize',
   'plugin__orbit_builtin_data_toolkit__dedupe_compare',
   'plugin__orbit_builtin_data_toolkit__date_time_math',
+  'plugin__orbit_builtin_data_toolkit__text_extract',
+  'plugin__orbit_builtin_data_toolkit__hash_encode',
+  'plugin__orbit_builtin_data_toolkit__calculate',
   // Read-only calendar slot search; creates nothing.
   'plugin__orbit_builtin_scheduler_plus__find_free_slots',
 ];
