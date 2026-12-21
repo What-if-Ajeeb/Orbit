@@ -166,6 +166,7 @@ const requestTool: AgentTool = {
       pluginId,
       mode: modeOf(args.mode),
       signal: context.signal,
+      conversationId: context.conversationId ?? null,
     });
 
     const toolNames = result.ok

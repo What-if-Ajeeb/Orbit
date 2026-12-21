@@ -273,6 +273,7 @@ export type DemandRequest = {
   pluginId?: string;
   mode?: DemandMode;
   agentId?: string | null;
+  conversationId?: number | null;
   /** Cancels a pending install approval; cancellation never changes plugins. */
   signal?: AbortSignal;
 };
@@ -299,6 +300,7 @@ export type DemandResult =
       ok: false;
       code:
         | 'no-capability'
+        | 'capability-mismatch'
         | 'unavailable'
         | 'denied'
         | 'cancelled'
@@ -359,6 +361,44 @@ export function inferDemandCapabilities(
   }
 
   return found;
+}
+
+export type CapabilityResolution =
+  | { ok: true; capability: DemandCapability; inferred: DemandCapability[] }
+  | { ok: false; error: string; inferred: DemandCapability[] };
+
+/**
+ * Never trusts a model-supplied capability on its own. A mismatch either
+ * re-infers from the task or is rejected when the task mentions nothing.
+ */
+export function resolveDemandCapability(
+  task: string,
+  requested: DemandCapability | null | undefined,
+  mode: DemandMode = 'agent'
+): CapabilityResolution {
+  const inferred = inferDemandCapabilities(task, mode);
+
+  if (requested) {
+    if (inferred.includes(requested)) {
+      return { ok: true, capability: requested, inferred };
+    }
+
+    if (inferred.length > 0) {
+      return { ok: true, capability: inferred[0], inferred };
+    }
+
+    return {
+      ok: false,
+      error: `The task does not mention ${DEMAND_CAPABILITY_LABEL[requested].toLowerCase()}. Nothing was requested.`,
+      inferred,
+    };
+  }
+
+  if (inferred.length === 0) {
+    return { ok: false, error: 'No capability was detected in the task.', inferred };
+  }
+
+  return { ok: true, capability: inferred[0], inferred };
 }
 
 function manifestHaystack(
@@ -1248,19 +1288,18 @@ export class SmartPluginInstaller {
 
     const mode = request.mode ?? 'agent';
     const task = normalizeText(request.task ?? request.reason ?? '', MAX_TASK_CHARS);
-    const capabilities = request.capability
-      ? [request.capability]
-      : inferDemandCapabilities(task, mode);
+    const resolution = resolveDemandCapability(task, request.capability, mode);
 
-    if (capabilities.length === 0) {
+    if (!resolution.ok) {
       return {
         ok: false,
-        code: 'no-capability',
-        error:
-          'No capability was detected. Ask for a specific capability such as GitHub, documentation, testing, research, build, MCP, DSA or programming practice.',
+        code: request.capability ? 'capability-mismatch' : 'no-capability',
+        error: resolution.error,
         candidates: [],
       };
     }
+
+    const capabilities = [resolution.capability];
 
     const servers = await (this.options.listServers?.() ?? Promise.resolve([]));
     const errors: string[] = [];
@@ -1360,6 +1399,8 @@ export class SmartPluginInstaller {
         requiresUpdate: plan.requiresUpdate,
         steps: plan.steps,
         inspection: plan.inspection,
+        task: request.task ?? task,
+        conversationId: request.conversationId ?? null,
       },
       {
         signal: request.signal,

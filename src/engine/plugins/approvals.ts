@@ -88,6 +88,10 @@ export type PluginInstallApprovalInput = {
   requiresUpdate: boolean;
   steps: string[];
   inspection?: PluginInstallInspection;
+  /** Exact user task that triggered the request. */
+  task?: string;
+  /** Chat conversation that owns the request, when it came from chat. */
+  conversationId?: number | null;
 };
 
 export type PluginApprovalInput =
@@ -278,6 +282,24 @@ export class PluginApprovalService {
 
   expire(id: number, approved = false): void {
     this.settle(id, approved);
+  }
+
+  /** Denies install requests that belong to another conversation. */
+  dismissStaleForConversation(conversationId: number | null): number {
+    const stale = [this.pending, ...this.queue]
+      .filter((request): request is QueuedRequest => Boolean(request))
+      .filter(
+        (request) =>
+          request.kind === 'install' &&
+          (request.conversationId ?? null) !== conversationId
+      )
+      .map((request) => request.id);
+
+    for (const id of stale) {
+      this.settle(id, false);
+    }
+
+    return stale.length;
   }
 
   getPending(): PluginApprovalRequest | null {

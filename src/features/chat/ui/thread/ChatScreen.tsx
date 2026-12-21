@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { KeyboardAvoidingView, View } from 'react-native';
 
 import { pickCamera, pickDocuments, pickImages } from '@/engine/chat/chat-attachments';
+import { pluginApprovalService } from '@/engine/plugins/approvals';
 import { removePluginMentionTokens } from '@/engine/plugins/mentions';
 import { composerBottomPadding } from '@/features/chat/ui/composerSpacing';
 import { AgentChatHeader } from '@/features/chat/ui/thread/AgentChatHeader';
@@ -72,6 +73,10 @@ function ChatScreenReady({
     setWebSearchEnabled: deps.setWebSearchEnabled,
     startNewChatState: deps.startNewChatState,
   });
+  useEffect(() => {
+    pluginApprovalService.dismissStaleForConversation(deps.activeId);
+  }, [deps.activeId]);
+
   const { dismissVoiceHint, voiceHintVisible } = useVoiceHint();
   const pendingApprovals = usePendingApprovals(user.id, deps.activeId);
   const needsInputCount = shouldShowApprovalBanner({

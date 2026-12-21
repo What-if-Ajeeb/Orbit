@@ -196,3 +196,39 @@ describe('plugin approval queue', () => {
     expect(healthy).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('plugin approval origin binding', () => {
+  it('dismisses install requests from another conversation', async () => {
+    const service = new PluginApprovalService();
+    const base = {
+      pluginId: 'test.plugin',
+      pluginName: 'Test Plugin',
+      pluginVersion: '1.0.0',
+      trustLevel: 'verified' as const,
+      capability: 'agent_github',
+      capabilityLabel: 'GitHub and repository work',
+      reason: 'Review a pull request',
+      task: 'Review the GitHub pull request',
+      permissions: [],
+      sensitivePermissions: [],
+      dependencies: [],
+      requiresSandbox: false,
+      requiresUpdate: false,
+      steps: ['Install Test Plugin 1.0.0.'],
+    };
+    const stale = service.requestInstall({ ...base, conversationId: 1 }, 1_000);
+    const current = service.requestInstall({ ...base, conversationId: 2 }, 1_000);
+
+    expect(service.getPending()).toMatchObject({
+      conversationId: 1,
+      task: 'Review the GitHub pull request',
+    });
+
+    expect(service.dismissStaleForConversation(2)).toBe(1);
+    await expect(stale).resolves.toBe(false);
+    expect(service.getPending()).toMatchObject({ conversationId: 2 });
+
+    service.approve(service.getPending()!.id);
+    await expect(current).resolves.toBe(true);
+  });
+});

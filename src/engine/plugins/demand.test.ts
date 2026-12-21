@@ -6,6 +6,7 @@ import {
   DEMAND_STATE_KEY,
   DEMAND_STATE_PLUGIN_ID,
   inferDemandCapabilities,
+  resolveDemandCapability,
   searchDemandRegistry,
   SmartPluginInstaller,
 } from '@/engine/plugins/demand';
@@ -430,5 +431,34 @@ describe('SmartPluginInstaller', () => {
 
     await instance.forget(GITHUB_ID);
     expect((await instance.getState()).autoInstalled[GITHUB_ID]).toBeUndefined();
+  });
+});
+
+
+describe('capability intent integrity', () => {
+  it('accepts a requested capability that the task actually mentions', () => {
+    expect(resolveDemandCapability('Practice DSA linked list problems', 'learn_dsa', 'learn')).toMatchObject({
+      ok: true,
+      capability: 'learn_dsa',
+    });
+  });
+
+  it('re-infers when the model asks for an unrelated capability', () => {
+    expect(
+      resolveDemandCapability('Review the GitHub pull request', 'learn_dsa', 'agent')
+    ).toMatchObject({ ok: true, capability: 'agent_github' });
+  });
+
+  it('rejects when the task mentions no capability at all', () => {
+    expect(
+      resolveDemandCapability('Prepare for the meeting', 'learn_dsa', 'learn')
+    ).toMatchObject({ ok: false });
+  });
+
+  it('uses inference when no capability is supplied', () => {
+    expect(resolveDemandCapability('Debug my Jest tests', null, 'agent')).toMatchObject({
+      ok: true,
+      capability: 'agent_testing',
+    });
   });
 });
