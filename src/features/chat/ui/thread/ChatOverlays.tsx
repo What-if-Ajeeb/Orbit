@@ -63,6 +63,7 @@ type ChatOverlaysProps = {
   setRenameVisible: (visible: boolean) => void;
   setSaveChannelVisible: (visible: boolean) => void;
   startNewChat: () => Promise<void>;
+  storageLabel?: string;
 };
 
 export function ChatOverlays({
@@ -106,6 +107,7 @@ export function ChatOverlays({
   setRenameVisible,
   setSaveChannelVisible,
   startNewChat,
+  storageLabel,
 }: ChatOverlaysProps) {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
@@ -136,6 +138,7 @@ export function ChatOverlays({
           allowCreatorMode={allowCreatorMode}
           creatorMode={creatorMode}
           onClose={closeChatMenu}
+          storageLabel={storageLabel}
           onRename={openRenameDialog}
           onSaveAsChannel={isChannelChat ? undefined : openSaveAsChannel}
           saveAsChannelDisabled={!canSaveAsChannel}

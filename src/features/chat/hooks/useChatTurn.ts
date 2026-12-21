@@ -34,6 +34,9 @@ import {
 import type { AgentTaskStatus, AgentTaskVerification } from '@/engine/agent-runtime/types';
 import { expectsReplyFromReply } from '@/engine/monitoring/expects-reply';
 
+const CONTEXT_MESSAGE_LIMIT = 20;
+const CONTEXT_LOAD_LIMIT = 60;
+
 function historyAttachments(message: ChatMessage): LlmAttachment[] {
   return (message.attachments ?? []).map((attachment) => ({
     name: attachment.name,
@@ -345,7 +348,7 @@ export function useChatTurn({
           activePayloadRef.current = { ...nextPayload, userMessageId };
         }
 
-        const storedMessages = await store.listMessages(user.id, conversationId, 200);
+        const storedMessages = await store.listMessages(user.id, conversationId, CONTEXT_LOAD_LIMIT);
         applyMessages(conversationId, storedMessages);
 
         const history = historySourceMessages(storedMessages, nextPayload, historyMode)
@@ -357,7 +360,7 @@ export function useChatTurn({
           .filter(
             (message) => message.content.trim().length > 0 || (message.attachments?.length ?? 0) > 0
           )
-          .slice(-20)
+          .slice(-CONTEXT_MESSAGE_LIMIT)
           .map((message) => {
             if (message.role !== 'user') {
               return { role: 'assistant' as const, content: message.content };

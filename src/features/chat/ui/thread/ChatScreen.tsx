@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, View } from 'react-native';
 
 import { pickCamera, pickDocuments, pickImages } from '@/engine/chat/chat-attachments';
@@ -31,6 +31,10 @@ export function ChatScreen(props: AgentChatViewProps) {
   }
 
   return <ChatScreenReady deps={deps} hooks={all} user={deps.user} />;
+}
+
+function formatStorage(bytes: number): string {
+  return bytes < 1024 ? `${bytes} B` : `${Math.round(bytes / 1024)} KB`;
 }
 
 type ScreenDeps = ReturnType<typeof useChatScreenDeps>;
@@ -73,6 +77,33 @@ function ChatScreenReady({
     setWebSearchEnabled: deps.setWebSearchEnabled,
     startNewChatState: deps.startNewChatState,
   });
+  const [usage, setUsage] = useState<{ conversationId: number | null; label: string }>({
+    conversationId: null,
+    label: '',
+  });
+  const storageLabel = usage.conversationId === deps.activeId ? usage.label : '';
+
+  useEffect(() => {
+    if (deps.activeId === null) return;
+
+    let active = true;
+    void deps.store
+      .conversationUsage(user.id, deps.activeId)
+      .then((next) => {
+        if (active) {
+          setUsage({
+            conversationId: deps.activeId,
+            label: `${next.messages} messages · ${formatStorage(next.bytes)}`,
+          });
+        }
+      })
+      .catch(() => undefined);
+
+    return () => {
+      active = false;
+    };
+  }, [deps.activeId, deps.store, user.id]);
+
   useEffect(() => {
     pluginApprovalService.dismissStaleForConversation(deps.activeId);
   }, [deps.activeId]);
@@ -139,6 +170,8 @@ function ChatScreenReady({
 
         <View style={deps.styles.listWrap}>
           <ChatList
+            conversationId={deps.activeId}
+            onLoadOlderMessages={deps.loadOlderMessages}
             rows={hooks.rows}
             contextChip={hooks.contextChip}
             failure={hooks.failure}
@@ -284,6 +317,7 @@ function ChatScreenReady({
         saveChannelVisible={hooks.saveChannelVisible}
         saveConversationAsChannel={deps.saveConversationAsChannel}
         saveRename={hooks.saveRename}
+        storageLabel={storageLabel}
         selectConversation={actions.selectConversation}
         setBuddyCardVisible={hooks.setBuddyCardVisible}
         setCreatorMode={deps.setCreatorMode}

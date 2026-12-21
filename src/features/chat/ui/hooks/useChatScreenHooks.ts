@@ -25,7 +25,7 @@ export function useChatScreenHooks(options: Deps) {
     activeId, activeIdRef, agent, allowCreatorMode, attachments, channel,
     channels, creatorMode, db, includeMainChannelIndex, isTaskDetail, messages,
     reducedMotion, refreshList, responsive, scopeAgentId, selectedProject, setAiLabel,
-    setAiReady, setAttachments, setMessages, store, user, adoptConversation,
+    setAiReady, setAttachments, setMessages, mergeMessages, store, user, adoptConversation,
   } = options;
 
   const { draft: input, setDraft: setInput, clearDraft } = useChatDraft(
@@ -121,6 +121,7 @@ export function useChatScreenHooks(options: Deps) {
     handleBuddyCommand,
     runBuddyAsk,
     messages,
+    mergeMessages,
   });
 
   const { contextChip, latestSuggestions, rows } = useChatSuggestions({

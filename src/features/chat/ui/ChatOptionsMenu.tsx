@@ -23,6 +23,7 @@ type ChatOptionsMenuProps = {
   onModelSettings: () => void;
   onTools: () => void;
   onToggleCreatorMode: () => void;
+  storageLabel?: string;
 };
 
 type MenuItemProps = {
@@ -71,6 +72,7 @@ export function ChatOptionsMenu({
   onModelSettings,
   onTools,
   onToggleCreatorMode,
+  storageLabel,
 }: ChatOptionsMenuProps) {
   const styles = useStyles(makeStyles);
 
@@ -88,6 +90,11 @@ export function ChatOptionsMenu({
         style={styles.backdrop}
       >
         <View style={styles.card} accessibilityViewIsModal>
+          {storageLabel ? (
+            <AppText style={styles.storage} variant="caption">
+              This chat · {storageLabel}
+            </AppText>
+          ) : null}
           <MenuItem
             label="Rename chat"
             icon="pencil-outline"
@@ -138,6 +145,11 @@ const makeStyles = ({ colors }: AppTheme) =>
       justifyContent: 'flex-start',
       paddingHorizontal: spacing.md,
       paddingTop: spacing.xl + spacing.lg,
+    },
+    storage: {
+      color: colors.textFaint,
+      paddingHorizontal: spacing.sm,
+      paddingVertical: spacing.xs,
     },
     card: {
       backgroundColor: colors.surface,

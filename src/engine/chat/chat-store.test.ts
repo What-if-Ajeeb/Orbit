@@ -145,6 +145,21 @@ function makeDb() {
           : null;
       }
 
+      if (sql.includes('COUNT(*) AS messages')) {
+        const userId = params[0] as number;
+        const conversationId = params[1] as number;
+        const rows = messages.filter(
+          (message) => message.user_id === userId && message.conversation_id === conversationId
+        );
+        return {
+          messages: rows.length,
+          bytes: rows.reduce(
+            (total, message) => total + message.content.length + (message.meta?.length ?? 0),
+            0
+          ),
+        };
+      }
+
       const id = params[0] as number;
       const userId = params[1] as number;
       const row = conversations.find(
@@ -196,11 +211,16 @@ function makeDb() {
 
       const userId = params[0] as number;
       const conversationId = params[1] as number;
-      const limit = Number(params[2] ?? 100);
+      const paged = sql.includes('id < ?');
+      const beforeId = paged ? (params[2] as number | null) : null;
+      const limit = Number(paged ? params[4] : params[2] ?? 100);
 
       return messages
         .filter(
-          (message) => message.user_id === userId && message.conversation_id === conversationId
+          (message) =>
+            message.user_id === userId &&
+            message.conversation_id === conversationId &&
+            (beforeId === null || message.id < beforeId)
         )
         .sort((a, b) => b.id - a.id)
         .slice(0, limit)
