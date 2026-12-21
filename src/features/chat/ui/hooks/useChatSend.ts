@@ -42,6 +42,7 @@ type UseChatSendOptions = {
   activeIdRef: MutableRefObject<number | null>;
   adoptConversation: (conversation: Conversation) => void;
   setMessages: Dispatch<SetStateAction<ChatMessage[]>>;
+  mergeMessages: (messages: ChatMessage[]) => void;
   refreshConversations: () => Promise<void>;
   setAiReady: Dispatch<SetStateAction<boolean | null>>;
   setAiLabel: Dispatch<SetStateAction<string>>;
@@ -165,6 +166,7 @@ export function useChatSend({
   activeIdRef,
   adoptConversation,
   setMessages,
+  mergeMessages,
   refreshConversations,
   setAiReady,
   setAiLabel,
@@ -196,7 +198,7 @@ export function useChatSend({
     store,
     activeIdRef,
     onConversationCreated: adoptConversation,
-    onMessagesChanged: setMessages,
+    onMessagesChanged: mergeMessages,
     onConversationsRefreshed: refreshConversations,
     onSettingsLoaded: (configured, label) => {
       setAiReady(configured);

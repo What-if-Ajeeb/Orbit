@@ -1,5 +1,6 @@
-import { useCallback, type ReactNode, type RefObject } from 'react';
+import { useCallback, useState, type ReactNode, type RefObject } from 'react';
 import {
+  ActivityIndicator,
   FlatList,
   Platform,
   type ListRenderItemInfo,
@@ -52,6 +53,8 @@ type ChatListProps = {
   scrollToLatest: () => void;
   listStyle: StyleProp<ViewStyle>;
   contentContainerStyle: StyleProp<ViewStyle>;
+  conversationId: number | null;
+  onLoadOlderMessages?: () => Promise<number>;
 };
 
 export function ChatList({
@@ -82,7 +85,29 @@ export function ChatList({
   scrollToLatest,
   listStyle,
   contentContainerStyle,
+  conversationId,
+  onLoadOlderMessages,
 }: ChatListProps) {
+  const [older, setOlder] = useState<{
+    conversationId: number | null;
+    hasMore: boolean;
+    loading: boolean;
+  }>({ conversationId, hasMore: true, loading: false });
+  const hasOlder = older.conversationId === conversationId ? older.hasMore : true;
+  const loadingOlder = older.conversationId === conversationId && older.loading;
+
+  const loadOlder = useCallback(async () => {
+    if (!onLoadOlderMessages || !hasOlder || loadingOlder) return;
+
+    setOlder({ conversationId, hasMore: true, loading: true });
+
+    try {
+      const count = await onLoadOlderMessages();
+      setOlder({ conversationId, hasMore: count > 0, loading: false });
+    } catch {
+      setOlder({ conversationId, hasMore: true, loading: false });
+    }
+  }, [conversationId, hasOlder, loadingOlder, onLoadOlderMessages]);
   const keyExtractor = useCallback(
     (item: ChatRow) => `${item.streaming ? 'stream' : item.message.role}-${item.message.id}`,
     []
@@ -184,7 +209,10 @@ export function ChatList({
         keyExtractor={keyExtractor}
         ListEmptyComponent={renderListEmpty}
         ListHeaderComponent={
-          rows.length > 0 && contextChip ? <ContextChip chip={contextChip} /> : undefined
+          <>
+            {loadingOlder ? <ActivityIndicator testID="chat-loading-older" /> : null}
+            {rows.length > 0 && contextChip ? <ContextChip chip={contextChip} /> : null}
+          </>
         }
         ListFooterComponent={renderListFooter}
         style={listStyle}
@@ -199,6 +227,9 @@ export function ChatList({
         }}
         scrollEventThrottle={16}
         onContentSizeChange={onContentSizeChange}
+        onStartReached={loadOlder}
+        onStartReachedThreshold={0.15}
+        maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
       />
       {showJumpToLatest && rows.length > 0 ? <JumpToLatest onPress={scrollToLatest} /> : null}
     </>

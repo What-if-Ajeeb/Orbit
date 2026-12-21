@@ -43,6 +43,7 @@ const mockStore = {
     updatedAt: 1,
   })),
   listMessages: jest.fn(async () => []),
+  conversationUsage: jest.fn(async () => ({ messages: 0, bytes: 0 })),
   addMessage: jest.fn(async () => ({})),
   updateMessage: jest.fn(async () => null),
   setMessageFeedback: jest.fn(async () => null),
@@ -1064,7 +1065,7 @@ describe('AgentChatView', () => {
     expect(view.getByLabelText('Message')).toBeTruthy();
     expect(view.getByLabelText('Back to tasks')).toBeTruthy();
     expect(view.getByLabelText('Task options')).toBeTruthy();
-    expect(mockStore.listMessages).toHaveBeenCalledWith(1, 7, 200);
+    expect(mockStore.listMessages).toHaveBeenCalledWith(1, 7, 60);
     expect(mockChatBubbleProps.length).toBeGreaterThan(0);
     expect(mockChatBubbleProps.every((props) => props.structured === true)).toBe(true);
   });
@@ -1875,7 +1876,7 @@ describe('AgentChatView', () => {
 
     const view = await render(<AgentChatView agent={AGENT} />);
 
-    await waitFor(() => expect(mockStore.listMessages).toHaveBeenCalledWith(1, 7, 200));
+    await waitFor(() => expect(mockStore.listMessages).toHaveBeenCalledWith(1, 7, 60));
     expect(view.getAllByText('Saved chat').length).toBeGreaterThan(0);
   });
 
@@ -1888,7 +1889,7 @@ describe('AgentChatView', () => {
     await waitFor(() =>
       expect(view.getByText('That chat is not available on this account.')).toBeTruthy()
     );
-    expect(mockStore.listMessages).not.toHaveBeenCalledWith(1, 404, 200);
+    expect(mockStore.listMessages).not.toHaveBeenCalledWith(1, 404, 60);
   });
 
   it('keeps a channel chat on its single thread', async () => {
@@ -1901,7 +1902,7 @@ describe('AgentChatView', () => {
       />
     );
 
-    await waitFor(() => expect(mockStore.listMessages).toHaveBeenCalledWith(1, 42, 200));
+    await waitFor(() => expect(mockStore.listMessages).toHaveBeenCalledWith(1, 42, 60));
     expect(view.queryByLabelText('New chat')).toBeNull();
     expect(view.queryByLabelText('Open chat history')).toBeNull();
     expect(mockStore.createConversation).not.toHaveBeenCalled();
@@ -1922,7 +1923,7 @@ describe('AgentChatView', () => {
       />
     );
 
-    await waitFor(() => expect(mockStore.listMessages).toHaveBeenCalledWith(1, 42, 200));
+    await waitFor(() => expect(mockStore.listMessages).toHaveBeenCalledWith(1, 42, 60));
     const chip = view.getByLabelText('Connected to CI Bot');
     expect(view.getByText('CI Bot')).toBeTruthy();
 
@@ -1947,7 +1948,7 @@ describe('AgentChatView', () => {
       />
     );
 
-    await waitFor(() => expect(mockStore.listMessages).toHaveBeenCalledWith(1, 42, 200));
+    await waitFor(() => expect(mockStore.listMessages).toHaveBeenCalledWith(1, 42, 60));
 
     const chip = view.getByLabelText('Connected to Research Agent');
     expect(view.getByText('Research Agent')).toBeTruthy();

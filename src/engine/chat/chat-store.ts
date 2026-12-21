@@ -142,8 +142,14 @@ export type ChatStore = {
   listMessages(
     userId: number,
     conversationId: number,
-    limit?: number
+    limit?: number,
+    options?: { beforeId?: number }
   ): Promise<ChatMessage[]>;
+  /** Local storage usage for one conversation (content + metadata). */
+  conversationUsage(
+    userId: number,
+    conversationId: number
+  ): Promise<{ messages: number; bytes: number }>;
   /** Bounded, parameterised keyword search scoped to one conversation. */
   searchMessages(
     userId: number,
@@ -784,23 +790,43 @@ export function createSqliteChatStore(db: SQLiteDatabase): ChatStore {
       return updated;
     },
 
-    async listMessages(userId, conversationId, limit = 100) {
+    async listMessages(userId, conversationId, limit = 100, options = {}) {
+      const beforeId =
+        typeof options.beforeId === 'number' && Number.isFinite(options.beforeId)
+          ? Math.trunc(options.beforeId)
+          : null;
       const rows = await db.getAllAsync<MessageRow>(
         `SELECT id, role, content, meta, created_at
          FROM (
            SELECT id, role, content, meta, created_at
            FROM messages
            WHERE user_id = ? AND conversation_id = ?
+             AND (? IS NULL OR id < ?)
            ORDER BY id DESC
            LIMIT ?
          )
          ORDER BY id ASC`,
         userId,
         conversationId,
+        beforeId,
+        beforeId,
         Math.min(Math.max(limit, 1), 300)
       );
 
       return rows.map(toMessage);
+    },
+
+    async conversationUsage(userId, conversationId) {
+      const row = await db.getFirstAsync<{ messages: number; bytes: number }>(
+        `SELECT COUNT(*) AS messages,
+                COALESCE(SUM(LENGTH(content) + LENGTH(COALESCE(meta, ''))), 0) AS bytes
+         FROM messages
+         WHERE user_id = ? AND conversation_id = ?`,
+        userId,
+        conversationId
+      );
+
+      return { messages: row?.messages ?? 0, bytes: row?.bytes ?? 0 };
     },
 
     async searchMessages(userId, conversationId, query, limit = 20) {

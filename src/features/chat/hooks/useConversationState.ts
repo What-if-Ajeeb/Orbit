@@ -10,6 +10,8 @@ import {
 
 import type { ChatMessage, ChatStore, Conversation } from '@/engine/chat/chat';
 
+import { mergeMessagePages } from './chatMessagePages';
+
 /**
  * One controller for the open conversation, its messages and the history list.
  *
@@ -206,7 +208,13 @@ export type ConversationController = {
   clearActive: () => void;
   /** Drops every pending load without starting a new one. */
   invalidate: () => void;
+  /** Loads one older page; returns 0 when the start is reached. */
+  loadOlderMessages: () => Promise<number>;
+  /** Merges turn updates without dropping pages loaded above them. */
+  mergeMessages: (messages: ChatMessage[]) => void;
 };
+
+export const MESSAGE_PAGE_SIZE = 60;
 
 export const INVALID_CHAT_NOTICE = 'That chat is not available on this account.';
 
@@ -222,6 +230,7 @@ export function useConversationState({
   const [state, dispatch] = useReducer(conversationReducer, initialConversationState);
 
   const activeIdRef = useRef<number | null>(null);
+  const loadingOlderRef = useRef(false);
   const conversationsRef = useRef<Conversation[]>([]);
   const initialPickDoneRef = useRef(false);
   const scopeRef = useRef(scopeKey);
@@ -334,7 +343,7 @@ export function useConversationState({
       const token = beginRequest('messages');
 
       try {
-        const messages = await store.listMessages(userId, id, 200);
+        const messages = await store.listMessages(userId, id, MESSAGE_PAGE_SIZE);
 
         if (!isCurrent('messages', token) || activeIdRef.current !== id) {
           return false;
@@ -406,7 +415,7 @@ export function useConversationState({
       const token = beginRequest('messages');
 
       try {
-        const messages = await store.listMessages(userId, target.id, 200);
+        const messages = await store.listMessages(userId, target.id, MESSAGE_PAGE_SIZE);
 
         if (!isCurrent('messages', token)) {
           return;
@@ -486,7 +495,7 @@ export function useConversationState({
         initialPickDoneRef.current = true;
         dispatch({ type: 'activeSet', id, messages: [], initialPickDone: true });
 
-        const messages = await store.listMessages(userId, id, 200);
+        const messages = await store.listMessages(userId, id, MESSAGE_PAGE_SIZE);
 
         if (!isCurrent('messages', token) || activeIdRef.current !== id) {
           return 'ignored';
@@ -598,6 +607,43 @@ export function useConversationState({
     dispatch({ type: 'activeSet', id: null, messages: [], initialPickDone: true });
   }, [supersedeMessages]);
 
+  const mergeMessages = useCallback(
+    (incoming: ChatMessage[]) => {
+      setMessages((current) => mergeMessagePages(current, incoming));
+    },
+    [setMessages]
+  );
+
+  const loadOlderMessages = useCallback(async (): Promise<number> => {
+    if (
+      userId === null ||
+      state.activeId === null ||
+      state.messages.length === 0 ||
+      loadingOlderRef.current
+    ) {
+      return 0;
+    }
+
+    loadingOlderRef.current = true;
+
+    try {
+      const older = await store.listMessages(
+        userId,
+        state.activeId,
+        MESSAGE_PAGE_SIZE,
+        { beforeId: state.messages[0].id }
+      );
+
+      if (older.length > 0) {
+        setMessages((current) => mergeMessagePages(current, older));
+      }
+
+      return older.length;
+    } finally {
+      loadingOlderRef.current = false;
+    }
+  }, [setMessages, state.activeId, state.messages, store, userId]);
+
   return {
     activeId: state.activeId,
     messages: state.messages,
@@ -617,5 +663,7 @@ export function useConversationState({
     pickInitial,
     clearActive,
     invalidate,
+    loadOlderMessages,
+    mergeMessages,
   };
 }
