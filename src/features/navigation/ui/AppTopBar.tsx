@@ -20,7 +20,7 @@ export function appTopBarHeight(insetsTop: number): number {
 }
 
 /** What the current work state is, for the pill's wording and emblem. */
-export type TopBarState = 'idle' | 'working' | 'needs' | 'ready';
+export type TopBarState = 'idle' | 'working' | 'needs' | 'ready' | 'error';
 
 export type TopBarContext = {
   title: string;
@@ -59,7 +59,29 @@ type DetailProps = {
   elevated?: boolean;
 };
 
-export type AppTopBarProps = RootProps | DetailProps;
+type ConversationProps = {
+  variant: 'conversation';
+  leftAction: 'menu' | 'back';
+  onLeftPress: () => void;
+  icon: keyof typeof Ionicons.glyphMap;
+  /** Renders text instead of the icon (for example "#"). */
+  iconText?: string;
+  title: string;
+  subtitle?: string;
+  state?: TopBarState;
+  /** Coral for attention, neutral for background work. */
+  dot?: 'attention' | 'running' | null;
+  onPress: () => void;
+  pillAccessibilityLabel?: string;
+  onMore: () => void;
+  moreLabel?: string;
+  compact?: boolean;
+  /** Tablet/landscape cap; defaults to 420. */
+  pillMaxWidth?: number;
+  elevated?: boolean;
+};
+
+export type AppTopBarProps = RootProps | DetailProps | ConversationProps;
 
 /**
  * The single app top bar. Root screens get menu / dynamic Orbit pill / account;
@@ -73,7 +95,11 @@ export function AppTopBar(props: AppTopBarProps) {
   const elevated = props.elevated === true;
   const busy = props.variant === 'root' && props.context?.busy === true;
   const state: TopBarState =
-    props.variant === 'root' ? props.context?.state ?? (busy ? 'working' : 'idle') : 'idle';
+    props.variant === 'root'
+      ? props.context?.state ?? (busy ? 'working' : 'idle')
+      : props.variant === 'conversation'
+        ? props.state ?? 'idle'
+        : 'idle';
   const contextVisible =
     props.variant === 'root' && state !== 'idle' && Boolean(props.context?.title);
   const onCenterPress =
@@ -90,7 +116,9 @@ export function AppTopBar(props: AppTopBarProps) {
         ? colors.warning
         : state === 'ready'
           ? colors.success
-          : colors.textMuted;
+          : state === 'error'
+            ? colors.danger
+            : colors.textMuted;
   const [spin] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
@@ -202,6 +230,87 @@ export function AppTopBar(props: AppTopBarProps) {
                 {props.initials || 'O'}
               </AppText>
             </View>
+          </Pressable>
+        </>
+      ) : props.variant === 'conversation' ? (
+        <>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={props.leftAction === 'menu' ? 'Open menu' : 'Back'}
+            hitSlop={4}
+            onPress={props.onLeftPress}
+            style={({ pressed }) => [styles.iconButton, styles.glass, pressed && styles.pressed]}
+          >
+            <Ionicons
+              name={props.leftAction === 'menu' ? 'menu' : 'chevron-back'}
+              size={props.leftAction === 'menu' ? 22 : 24}
+              color={colors.text}
+            />
+          </Pressable>
+
+          <View style={styles.centerSlot}>
+            <Pressable
+              accessibilityLabel={
+                props.pillAccessibilityLabel ?? `Switch conversation: ${props.title}`
+              }
+              accessibilityLiveRegion="polite"
+              accessibilityRole="button"
+              onPress={props.onPress}
+              style={({ pressed }) => [
+                styles.conversationPill,
+                { maxWidth: props.pillMaxWidth ?? 420 },
+                pressed && styles.pressed,
+              ]}
+            >
+              <View style={styles.conversationIcon}>
+                {props.iconText ? (
+                  <AppText style={styles.conversationIconText} variant="bodySmall">
+                    {props.iconText}
+                  </AppText>
+                ) : (
+                  <Ionicons name={props.icon} size={18} color={colors.accent} />
+                )}
+              </View>
+              <View style={styles.pillMeta}>
+                <AppText numberOfLines={1} style={styles.pillTitle} variant="bodySmall">
+                  {props.title}
+                </AppText>
+                {!props.compact && props.subtitle ? (
+                  <View style={styles.pillSubRow}>
+                    {state !== 'idle' ? (
+                      <View style={[styles.stateDot, { backgroundColor: stateColor }]} />
+                    ) : null}
+                    <AppText numberOfLines={1} style={styles.pillSub}>
+                      {props.subtitle}
+                    </AppText>
+                  </View>
+                ) : null}
+              </View>
+              <Ionicons name="chevron-down" size={14} color={colors.textFaint} />
+            </Pressable>
+          </View>
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={props.moreLabel ?? 'More chat options'}
+            hitSlop={4}
+            onPress={props.onMore}
+            style={({ pressed }) => [styles.iconButton, styles.glass, pressed && styles.pressed]}
+          >
+            <Ionicons name="ellipsis-horizontal" size={20} color={colors.text} />
+            {props.dot ? (
+              <View
+                style={[
+                  styles.conversationDot,
+                  props.dot === 'attention' ? styles.dotAttention : styles.dotRunning,
+                ]}
+                testID={
+                  props.dot === 'attention'
+                    ? 'conversation-dot-attention'
+                    : 'conversation-dot-running'
+                }
+              />
+            ) : null}
           </Pressable>
         </>
       ) : (
@@ -411,6 +520,45 @@ const makeStyles = ({ colors }: AppTheme) =>
       color: colors.text,
       fontWeight: '700',
       textTransform: 'capitalize',
+    },
+    conversationPill: {
+      alignItems: 'center',
+      backgroundColor: colors.surface,
+      borderColor: colors.border,
+      borderRadius: 26,
+      borderWidth: StyleSheet.hairlineWidth,
+      flexDirection: 'row',
+      flexShrink: 1,
+      gap: 8,
+      minHeight: 52,
+      minWidth: 0,
+      paddingHorizontal: 8,
+    },
+    conversationIcon: {
+      alignItems: 'center',
+      backgroundColor: colors.accentSoft,
+      borderRadius: 18,
+      height: 36,
+      justifyContent: 'center',
+      width: 36,
+    },
+    conversationIconText: {
+      color: colors.accent,
+      fontWeight: '700',
+    },
+    conversationDot: {
+      borderRadius: 4,
+      height: 7,
+      position: 'absolute',
+      right: 9,
+      top: 9,
+      width: 7,
+    },
+    dotAttention: {
+      backgroundColor: colors.accent,
+    },
+    dotRunning: {
+      backgroundColor: colors.textMuted,
     },
     runningDot: {
       position: 'absolute',
