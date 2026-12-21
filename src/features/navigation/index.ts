@@ -20,7 +20,12 @@ export {
 export { ScopeProvider, useScope } from './state/scope-context';
 export { AccountSheet } from './ui/AccountSheet';
 export { AppSidebar, getInitials } from './ui/AppSidebar';
-export { AppTopBar, appTopBarHeight } from './ui/AppTopBar';
+export {
+  AppTopBar,
+  appTopBarHeight,
+  type AppTopBarProps,
+  type TopBarState,
+} from './ui/AppTopBar';
 export { BottomNavigationBar } from './ui/BottomNavigation';
 export { NavigationFooter } from './ui/NavigationFooter';
 export { OrientationController } from './ui/OrientationController';
