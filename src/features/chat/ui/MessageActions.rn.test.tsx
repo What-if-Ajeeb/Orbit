@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 import React from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
-import { Share } from 'react-native';
+import { Share, StyleSheet } from 'react-native';
 import * as Speech from 'expo-speech';
 
 import { MessageActions } from '@/features/chat/ui/MessageActions';
@@ -75,6 +75,14 @@ describe('MessageActions', () => {
     expect(view.getByLabelText('Listen to message')).toBeTruthy();
     expect(view.getByLabelText('Regenerate reply')).toBeTruthy();
     expect(view.queryByLabelText('Edit message')).toBeNull();
+  });
+
+  it('keeps every action at a 44dp touch target', async () => {
+    const view = await render(<MessageActions message={message()} onRegenerate={jest.fn()} />);
+    const style = StyleSheet.flatten(view.getByLabelText('Copy message').props.style);
+
+    expect(style.height).toBeGreaterThanOrEqual(44);
+    expect(style.minWidth).toBeGreaterThanOrEqual(44);
   });
 
   it('offers edit instead of reply actions beneath a user message', async () => {

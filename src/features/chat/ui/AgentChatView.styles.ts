@@ -3,6 +3,8 @@ import { StyleSheet } from 'react-native';
 import type { AppTheme } from '@/shared/theme/context';
 import { fonts, layout, radius, spacing } from '@/shared/theme/theme';
 
+import { column, gap, space } from './thread/layout';
+
 export const makeStyles = ({ colors }: AppTheme) =>
   StyleSheet.create({
     root: {
@@ -178,16 +180,16 @@ export const makeStyles = ({ colors }: AppTheme) =>
     messageContent: {
       width: '100%',
       flexGrow: 1,
-      paddingHorizontal: spacing.lg,
-      paddingTop: spacing.md,
-      paddingBottom: spacing.lg,
-      gap: spacing.md,
+      paddingHorizontal: column.phoneGutter,
+      paddingTop: space.lg,
+      paddingBottom: space.lg,
+      gap: gap.betweenRuns,
     },
     landscapeMessageContent: {
-      paddingHorizontal: spacing.md,
-      paddingTop: spacing.sm,
-      paddingBottom: spacing.md,
-      gap: spacing.sm,
+      paddingHorizontal: column.phoneGutter,
+      paddingTop: space.sm,
+      paddingBottom: space.md,
+      gap: gap.betweenRuns,
     },
     loading: {
       flex: 1,

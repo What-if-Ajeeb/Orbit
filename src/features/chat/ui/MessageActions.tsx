@@ -7,7 +7,7 @@ import { Pressable, Share, StyleSheet, View } from 'react-native';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { announce } from '@/platform/observability/announcements';
 import type { ChatMessage } from '@/engine/chat/chat';
-import { radius, spacing } from '@/shared/theme/theme';
+import { radius } from '@/shared/theme/theme';
 
 type MessageActionsProps = {
   message: ChatMessage;
@@ -43,7 +43,7 @@ function ActionButton({
       onPress={onPress}
       style={({ pressed }) => [styles.button, active && styles.active, pressed && styles.pressed]}
     >
-      <Ionicons name={icon} size={16} color={active ? colors.accent : colors.textMuted} />
+      <Ionicons name={icon} size={18} color={active ? colors.accent : colors.textMuted} />
     </Pressable>
   );
 }
@@ -207,8 +207,8 @@ const makeStyles = ({ colors }: AppTheme) =>
       alignItems: 'center',
       flexDirection: 'row',
       flexWrap: 'wrap',
-      gap: 6,
-      paddingTop: 2,
+      gap: 8,
+      paddingTop: 4,
     },
     button: {
       alignItems: 'center',
@@ -216,10 +216,10 @@ const makeStyles = ({ colors }: AppTheme) =>
       borderColor: colors.border,
       borderRadius: radius.pill,
       borderWidth: StyleSheet.hairlineWidth,
-      height: 30,
+      height: 44,
       justifyContent: 'center',
-      minWidth: 34,
-      paddingHorizontal: spacing.xs,
+      minWidth: 44,
+      paddingHorizontal: 0,
     },
     active: {
       backgroundColor: colors.accentSoft,

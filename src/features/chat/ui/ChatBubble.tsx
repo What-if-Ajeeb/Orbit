@@ -20,7 +20,7 @@ import { MarkdownText } from '@/features/chat/ui/MarkdownText';
 import { presentationFor } from '@/features/chat/ui/messagePresentation';
 import type { RunPosition } from '@/features/chat/ui/messageGrouping';
 import { formatExactTime } from '@/features/chat/ui/messageTime';
-
+import { bubbleWidth, gap } from '@/features/chat/ui/thread/layout';
 import {
   ReportPreviewCard,
   ResearchSummaryCard,
@@ -373,15 +373,15 @@ export const ChatBubble = memo(function ChatBubble({
 const makeStyles = ({ colors }: AppTheme) =>
   StyleSheet.create({
   wrap: {
-    maxWidth: '92%',
+    maxWidth: bubbleWidth.assistant,
     minWidth: 0,
     flexShrink: 1,
-    gap: 5,
+    gap: gap.messageToCard,
   },
   wrapUser: {
     alignSelf: 'flex-end',
     alignItems: 'flex-end',
-    maxWidth: '80%',
+    maxWidth: bubbleWidth.user,
   },
   wrapAssistant: {
     alignSelf: 'flex-start',
@@ -410,7 +410,7 @@ const makeStyles = ({ colors }: AppTheme) =>
     flexShrink: 1,
   },
   bubbleGroup: {
-    gap: spacing.sm,
+    gap: gap.messageToCard,
   },
   userBubble: {
     backgroundColor: colors.accentSoft,
@@ -451,8 +451,8 @@ const makeStyles = ({ colors }: AppTheme) =>
   text: {
     color: colors.text,
     flexShrink: 1,
-    fontSize: 16,
-    lineHeight: 24,
+    fontSize: 15,
+    lineHeight: 22,
     maxWidth: '100%',
     minWidth: 0,
   },
