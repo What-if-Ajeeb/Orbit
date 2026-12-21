@@ -311,7 +311,7 @@ describe('ChatBubble structured output', () => {
 
     expect(wrap?.props.style).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ minWidth: 0, flexShrink: 1, maxWidth: '92%' }),
+        expect.objectContaining({ minWidth: 0, flexShrink: 1, maxWidth: '86%' }),
       ])
     );
   });
