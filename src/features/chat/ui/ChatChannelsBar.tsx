@@ -6,7 +6,7 @@ import { AppText } from '@/shared/ui/AppText';
 
 import { ChannelActionsSheet , ChannelEditorSheet , ChannelGlyph , ChannelPluginSheet , useChannelPlugins , useChannels } from '@/features/channels';
 import { useScope } from '@/features/navigation';
-import { scopeChatHref, scopeKey } from '@/features/scope/ui/scopeNavigation';
+import { useScopeChatRedirect } from '@/features/chat/ui/hooks/useScopeChatRedirect';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { useReducedMotion } from '@/shared/hooks/useReducedMotion';
 import { useEntrance, usePressScale, usePulse } from '@/shared/hooks/useMotion';
@@ -108,7 +108,7 @@ export function ChatChannelsBar({ activeChannelId = null }: ChatChannelsBarProps
     archiveChannel,
     moveChannel,
   } = useChannels();
-  const { scope, setScope } = useScope();
+  const { setScope } = useScope();
   const plugins = useChannelPlugins();
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [actionsChannelId, setActionsChannelId] = useState<string | null>(null);
@@ -130,33 +130,7 @@ export function ChatChannelsBar({ activeChannelId = null }: ChatChannelsBarProps
   const actionsIndex = actionsChannel
     ? channels.findIndex((channel) => channel.id === actionsChannel.id)
     : -1;
-  const handledScope = useRef<string | null>(null);
-  // Scope is app-wide, so opening Chats lands on the thread it points at. The
-  // handled key stops a second jump when a channel route echoes the selection
-  // back into scope, and navigate (never push) keeps the stack flat.
-  useEffect(() => {
-    if (activeChannelId !== null) {
-      return;
-    }
-
-    const key = scopeKey(scope);
-
-    if (handledScope.current === key) {
-      return;
-    }
-
-    handledScope.current = key;
-
-    if (scope.kind === 'everything') {
-      return;
-    }
-
-    const href = scopeChatHref(scope, channels);
-
-    if (href) {
-      router.navigate(href);
-    }
-  }, [activeChannelId, channels, router, scope]);
+  useScopeChatRedirect({ activeChannelId, channels });
 
   const scrollChipIntoView = useCallback((channelId: string, animated: boolean) => {
     const chipLayout = chipLayouts.current.get(channelId);
