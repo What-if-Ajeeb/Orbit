@@ -129,7 +129,11 @@ jest.mock('@expo/ui', () => {
 
   return {
     BottomSheet: (props: any) => {
-      Object.assign(mockBottomSheetProps, props);
+      // The conversation switcher stays mounted while closed; only the add
+      // sheet's props are asserted in this suite.
+      if (props.testID === 'add-to-chat-sheet') {
+        Object.assign(mockBottomSheetProps, props);
+      }
 
       return props.isPresented
         ? ReactModule.createElement(View, { testID: props.testID }, props.children)
@@ -261,12 +265,25 @@ jest.mock('@/platform/auth/context', () => ({
   useSession: () => ({ user: { id: 1, name: 'Tester' } }),
 }));
 
-jest.mock('@/features/channels/state/context', () => ({
+jest.mock('@/features/channels', () => ({
+  ...jest.requireActual('@/features/channels'),
+  useChannelDigests: () => ({}),
   useChannels: () => ({
     channels: [],
     markChannelRead: jest.fn(async () => undefined),
     saveConversationAsChannel: (...args: unknown[]) =>
       (mockSaveConversationAsChannel as (...a: unknown[]) => unknown)(...args),
+  }),
+}));
+
+jest.mock('@/features/navigation', () => ({
+  ...jest.requireActual('@/features/navigation'),
+  useScope: () => ({
+    scope: { kind: 'everything' },
+    setScope: jest.fn(),
+    label: 'Everything',
+    options: [],
+    notice: null,
   }),
 }));
 
@@ -882,7 +899,10 @@ describe('AgentChatView', () => {
     };
 
     expect(hasWideStyle(view.toJSON())).toBe(true);
-    expect(view.getByLabelText('Open chat history')).toBeTruthy();
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Chat options'));
+    });
+    expect(view.getByLabelText('Chat history')).toBeTruthy();
   });
 
   it('opens the add sheet from the composer and closes it with the X control', async () => {
@@ -1236,7 +1256,7 @@ describe('AgentChatView', () => {
 
     await waitFor(() => expect(view.getByLabelText('Message')).toBeTruthy());
     expect(view.queryByLabelText('Ollama · local. Open settings')).toBeNull();
-    expect(view.getByText('Research Agent · Ollama · local')).toBeTruthy();
+    expect(view.getByText('Main thread · Research Agent')).toBeTruthy();
 
     await act(async () => {
       fireEvent.press(view.getByLabelText('Chat options'));
@@ -1742,7 +1762,7 @@ describe('AgentChatView', () => {
     expect(view.queryByText(/task-123/)).toBeNull();
   });
 
-  it('shows the conversation title and provider subtitle in the header', async () => {
+  it('shows the conversation title and agent subtitle in the header', async () => {
     seedConversation([
       { id: 1, role: 'user', content: 'Question', traces: [], artifacts: [], createdAt: 1 },
     ]);
@@ -1750,7 +1770,7 @@ describe('AgentChatView', () => {
     const view = await render(<AgentChatView agent={AGENT} />);
 
     await waitFor(() => expect(view.getAllByText('Saved chat').length).toBeGreaterThan(0));
-    expect(view.getByText('Research Agent · Ollama · local')).toBeTruthy();
+    expect(view.getByText('Main thread · Research Agent')).toBeTruthy();
   });
 
   it('offers starter prompts that can begin a chat', async () => {
@@ -1802,7 +1822,7 @@ describe('AgentChatView', () => {
     await waitFor(() => expect(mockAgent.runAgent).toHaveBeenCalledTimes(1));
   });
 
-  it('starts a new chat from the header', async () => {
+  it('starts a new chat from the chat options', async () => {
     seedConversation([
       { id: 1, role: 'user', content: 'Question', traces: [], artifacts: [], createdAt: 1 },
     ]);
@@ -1811,7 +1831,10 @@ describe('AgentChatView', () => {
 
     await waitFor(() => expect(view.getAllByText('Saved chat').length).toBeGreaterThan(0));
     await act(async () => {
-      fireEvent.press(view.getByLabelText('New chat'));
+      fireEvent.press(view.getByLabelText('Chat options'));
+    });
+    await act(async () => {
+      fireEvent.press(await view.findByLabelText('New chat'));
     });
 
     await waitFor(() =>
@@ -1835,9 +1858,11 @@ describe('AgentChatView', () => {
 
     const view = await render(<AgentChatView agent={AGENT} />);
 
-    await waitFor(() => expect(view.getByLabelText('New chat')).toBeTruthy());
+    await waitFor(() => expect(view.getByLabelText('Message')).toBeTruthy());
     await act(async () => {
       fireEvent.press(view.getByLabelText('Chat options'));
+    });
+    await act(async () => {
       fireEvent.press(await view.findByLabelText('New chat'));
     });
 
@@ -1903,12 +1928,31 @@ describe('AgentChatView', () => {
     );
 
     await waitFor(() => expect(mockStore.listMessages).toHaveBeenCalledWith(1, 42, 60));
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Chat options'));
+    });
     expect(view.queryByLabelText('New chat')).toBeNull();
-    expect(view.queryByLabelText('Open chat history')).toBeNull();
+    expect(view.queryByLabelText('Chat history')).toBeNull();
     expect(mockStore.createConversation).not.toHaveBeenCalled();
   });
 
-  it('shows a tappable plugin chip in a bound channel header', async () => {
+  it('opens the conversation switcher from the thread pill', async () => {
+    seedConversation([
+      { id: 1, role: 'user', content: 'Question', traces: [], artifacts: [], createdAt: 1 },
+    ]);
+
+    const view = await render(<AgentChatView agent={AGENT} />);
+
+    await waitFor(() => expect(view.getAllByText('Saved chat').length).toBeGreaterThan(0));
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Switch conversation: Saved chat'));
+    });
+
+    expect(view.getByText('Conversations')).toBeTruthy();
+    expect(view.getByLabelText('Main thread, one continuous conversation')).toBeTruthy();
+  });
+
+  it('opens the bound plugin from the chat options', async () => {
     const view = await render(
       <AgentChatView
         agent={AGENT}
@@ -1924,17 +1968,19 @@ describe('AgentChatView', () => {
     );
 
     await waitFor(() => expect(mockStore.listMessages).toHaveBeenCalledWith(1, 42, 60));
-    const chip = view.getByLabelText('Connected to CI Bot');
-    expect(view.getByText('CI Bot')).toBeTruthy();
+    expect(view.getByText('Channel · CI Bot')).toBeTruthy();
 
     await act(async () => {
-      fireEvent.press(chip);
+      fireEvent.press(view.getByLabelText('Chat options'));
+    });
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Open CI Bot'));
     });
 
     expect(mockRouter.push).toHaveBeenCalledWith('/plugin/ci.plugin');
   });
 
-  it('shows a read-only agent chip in a channel header owned by an agent', async () => {
+  it('names the agent a channel is bound to in the bar', async () => {
     const view = await render(
       <AgentChatView
         agent={AGENT}
@@ -1950,9 +1996,7 @@ describe('AgentChatView', () => {
 
     await waitFor(() => expect(mockStore.listMessages).toHaveBeenCalledWith(1, 42, 60));
 
-    const chip = view.getByLabelText('Connected to Research Agent');
-    expect(view.getByText('Research Agent')).toBeTruthy();
-    expect(chip.props.accessibilityRole).toBe('text');
+    expect(view.getByText('Channel · Research Agent')).toBeTruthy();
   });
 
   it('saves the active master chat as a channel from the overflow menu', async () => {

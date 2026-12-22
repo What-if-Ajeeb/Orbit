@@ -32,7 +32,9 @@ type ChatOverlaysProps = {
   canSaveAsChannel: boolean;
   chatMenuVisible: boolean;
   closeChatMenu: () => void;
-  closeHistoryPanel: () => void;
+  /** Bound plugin/MCP name shown in the options menu. */
+  bindingLabel?: string | null;
+  onOpenBinding?: () => void;closeHistoryPanel: () => void;
   confirmDeleteConversation: (conversation: Conversation) => void;
   conversations: Conversation[];
   creatorMode: boolean;
@@ -79,6 +81,8 @@ export function ChatOverlays({
   canSaveAsChannel,
   chatMenuVisible,
   closeChatMenu,
+  bindingLabel,
+  onOpenBinding,
   closeHistoryPanel,
   confirmDeleteConversation,
   conversations,
@@ -163,6 +167,15 @@ export function ChatOverlays({
           }}
           onTools={openAgentTools}
           onToggleCreatorMode={() => setCreatorMode((current) => !current)}
+          bindingLabel={bindingLabel}
+          onOpenBinding={
+            onOpenBinding
+              ? () => {
+                  closeChatMenu();
+                  onOpenBinding();
+                }
+              : undefined
+          }
         />
       )}
 

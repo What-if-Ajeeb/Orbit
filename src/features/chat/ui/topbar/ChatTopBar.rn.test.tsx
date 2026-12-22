@@ -105,6 +105,17 @@ describe('ChatTopBar', () => {
     expect(view.getByLabelText(left)).toBeTruthy();
   });
 
+  it('overrides the left and overflow labels for task detail', async () => {
+    const { view } = await renderBar(
+      chatHeaderModel({ context: 'task', title: 'Draft', taskStatus: 'Needs review' }),
+      { leftLabel: 'Back to tasks', moreLabel: 'Task options', pillAccessibilityLabel: 'Task options: Draft' }
+    );
+
+    expect(view.getByLabelText('Back to tasks')).toBeTruthy();
+    expect(view.getByLabelText('Task options')).toBeTruthy();
+    expect(view.getByLabelText('Task options: Draft')).toBeTruthy();
+  });
+
   it('shows the error status text', async () => {
     const { view } = await renderBar(
       chatHeaderModel({ context: 'main', title: 'Hi', status: 'error' })

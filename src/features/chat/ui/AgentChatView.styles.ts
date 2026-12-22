@@ -35,6 +35,10 @@ export const makeStyles = ({ colors }: AppTheme) =>
     },
     headerAccessory: {
       marginTop: 2,
+      paddingHorizontal: spacing.md,
+    },
+    headerBanners: {
+      paddingHorizontal: spacing.md,
     },
     headerTitleWrap: {
       flex: 1,
