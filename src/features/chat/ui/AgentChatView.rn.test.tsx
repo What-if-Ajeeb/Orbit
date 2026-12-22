@@ -315,6 +315,11 @@ jest.mock('@/engine/chat/chat', () => ({
   getChatStore: () => mockStore,
 }));
 
+jest.mock('@/engine/agent-runtime/task-manager', () => ({
+  listAgentTasks: jest.fn(async () => []),
+  listAgentTaskAttemptTaskIds: jest.fn(async () => new Set()),
+}));
+
 jest.mock('@/engine/ai/settings', () => ({
   loadAiSettings: async () => ({ provider: 'ollama', model: 'local', mode: 'local' }),
   isAiConfigured: () => true,

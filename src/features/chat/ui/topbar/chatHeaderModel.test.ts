@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   chatHeaderModel,
+  conversationDot,
   type ChatHeaderContext,
   type ChatHeaderStatus,
 } from './chatHeaderModel';
@@ -19,6 +20,20 @@ const full = {
   friendlyStep: 'Searching your email',
   taskStatus: 'Needs review',
 };
+
+describe('conversationDot', () => {
+  it.each([
+    [{}, null],
+    [{ running: true }, 'running'],
+    [{ needsInput: true }, 'attention'],
+    [{ unread: true }, 'attention'],
+    [{ running: true, unread: true }, 'attention'],
+    [{ running: true, needsInput: true }, 'attention'],
+    [{ needsInput: false, unread: false, running: false }, null],
+  ] as const)('%j -> %s', (input, expected) => {
+    expect(conversationDot(input)).toBe(expected);
+  });
+});
 
 describe('chatHeaderModel', () => {
   it.each(

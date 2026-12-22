@@ -4,6 +4,26 @@ export type ChatHeaderIcon = 'chat' | 'channel' | 'history' | 'task';
 export type ChatHeaderTone = 'muted' | 'working' | 'needs' | 'error';
 export type ChatHeaderDot = 'attention' | 'running' | null;
 
+/**
+ * One dot rule for the bar and every conversation row: anything waiting on the
+ * person (or unread) is attention; only background work is running.
+ */
+export function conversationDot(input: {
+  needsInput?: boolean;
+  running?: boolean;
+  unread?: boolean;
+}): ChatHeaderDot {
+  if (input.needsInput || input.unread) {
+    return 'attention';
+  }
+
+  if (input.running) {
+    return 'running';
+  }
+
+  return null;
+}
+
 export type ChatHeaderModelInput = {
   context: ChatHeaderContext;
   title?: string | null;
@@ -65,12 +85,11 @@ export function chatHeaderModel(input: ChatHeaderModelInput): ChatHeaderModel {
   const title = clean(input.title);
   const channel = clean(input.channelName);
   const who = clean(input.agentName) || clean(input.modelName);
-  const dot: ChatHeaderDot =
-    input.needsInputElsewhere || input.unreadElsewhere
-      ? 'attention'
-      : input.runningElsewhere
-        ? 'running'
-        : null;
+  const dot = conversationDot({
+    needsInput: input.needsInputElsewhere,
+    running: input.runningElsewhere,
+    unread: input.unreadElsewhere,
+  });
   const statusText = statusCopy(status, input.friendlyStep);
   const baseTone = statusTone(status);
 
