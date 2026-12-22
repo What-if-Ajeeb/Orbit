@@ -28,7 +28,13 @@ or task menu.
   conversation, and selecting another would only raise the single-thread error.
 - Task detail keeps its back/title/status/menu header through the `task`
   context; the pill opens the task menu rather than the switcher.
-- Running and needs-input come from state the screen already has
-  (`isGenerating`/`isSending`, pending approvals). No new activity hook.
+- The bar and the switcher dots read background work from the existing
+  agent-task store through `activitySelector.ts` + `useChatActivity.ts`: the
+  open conversation is removed first, so the current chat never dots itself.
+  Attention (coral) means needs input or unread; running (muted) means only
+  background work. Per-channel rows use the same selector.
+- The selector keeps the previous result object when the selected values do not
+  change, and the bar's friendly step is throttled to one update per 1.5 s, so
+  a streaming reply does not repaint the bar or the sheet per token.
 - No schema or dependency changes. `AgentChatView.tsx` stays a 12-line
   composition.

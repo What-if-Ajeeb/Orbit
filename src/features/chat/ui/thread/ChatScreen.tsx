@@ -1,28 +1,35 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, View } from 'react-native';
 
 import { pickCamera, pickDocuments, pickImages } from '@/engine/chat/chat-attachments';
 import { pluginApprovalService } from '@/engine/plugins/approvals';
 import { removePluginMentionTokens } from '@/engine/plugins/mentions';
 import { composerBottomPadding } from '@/features/chat/ui/composerSpacing';
+import { friendlyStepLabel } from '@/features/chat/ui/friendly-step';
 import { ChatComposerArea } from '@/features/chat/ui/thread/ChatComposerArea';
 import { ChatDock } from '@/features/chat/ui/thread/ChatDock';
 import { shouldShowApprovalBanner } from '@/features/chat/ui/thread/chatDockModel';
 import { usePendingApprovals } from '@/features/chat/ui/hooks/usePendingApprovals';
 import { useVoiceHint } from '@/features/chat/ui/hooks/useVoiceHint';
+import { ChatHeader } from '@/features/chat/ui/thread/ChatHeader';
 import { ChatList } from '@/features/chat/ui/thread/ChatList';
 import { ChatLoadingSkeleton } from '@/features/chat/ui/thread/ChatLoadingSkeleton';
 import { ChatModeBanners } from '@/features/chat/ui/thread/ChatModeBanners';
 import { ChatOverlays } from '@/features/chat/ui/thread/ChatOverlays';
-import { chatHeaderFor, chatHeaderStatus } from '@/features/chat/ui/thread/chatHeaderFor';
+import { chatHeaderStatus } from '@/features/chat/ui/thread/chatHeaderFor';
 import { ConversationSwitcherSheet } from '@/features/chat/ui/topbar/ConversationSwitcherSheet';
-import { ChatTopBar } from '@/features/chat/ui/topbar/ChatTopBar';
+import { useChatActivity } from '@/features/chat/ui/hooks/useChatActivity';
 import { useChatScreenActions } from '@/features/chat/ui/hooks/useChatScreenActions';
+import { useChatHeaderControls } from '@/features/chat/ui/hooks/useChatHeaderControls';
 import { useChatScreenDeps } from '@/features/chat/ui/hooks/useChatScreenDeps';
 import { useChatScreenHooks } from '@/features/chat/ui/hooks/useChatScreenHooks';
 import { useChatTaskHooks } from '@/features/chat/ui/hooks/useChatTaskHooks';
 import { useScopeChatRedirect } from '@/features/chat/ui/hooks/useScopeChatRedirect';
+import { useThrottledValue } from '@/shared/hooks/useThrottledValue';
 import type { AgentChatViewProps } from '@/features/chat/ui/AgentChatView.types';
+
+/** The bar's friendly step never changes faster than this. */
+const FRIENDLY_STEP_MS = 1500;
 
 export function ChatScreen(props: AgentChatViewProps) {
   const deps = useChatScreenDeps(props);
@@ -130,25 +137,37 @@ function ChatScreenReady({
   const { rows, scrollToMessage, turnState } = hooks;
   const lastScrolledUser = useRef<number | null>(null);
   const [switcherOpen, setSwitcherOpen] = useState(false);
+  const activity = useChatActivity({ activeConversationId: deps.activeId });
+  const friendlyStep = useThrottledValue(
+    friendlyStepLabel(hooks.liveToolEvents[hooks.liveToolEvents.length - 1]?.toolName),
+    FRIENDLY_STEP_MS
+  );
   const running = hooks.isGenerating || hooks.isSending;
   const headerStatus = chatHeaderStatus({
     failed: hooks.failure !== null,
     needsInput: pendingApprovals.length > 0,
     running,
   });
-  const headerModel = chatHeaderFor({
-    activeTitle: hooks.activeTitle,
-    agentName: deps.agent.name,
-    aiLabel: deps.aiLabel,
-    bindingName: hooks.channelBinding?.name ?? null,
-    channel: deps.channel,
-    detail: deps.detail,
-    needsInputElsewhere: pendingApprovals.length > 0,
-    runningElsewhere: running,
-    status: headerStatus,
-    unreadElsewhere: deps.channels.some((channel) => channel.unread && !channel.muted),
-  });
+  const unreadElsewhere = deps.channels.some(
+    (channel) =>
+      channel.id !== deps.channel?.id && channel.unread && !channel.muted
+  );
   const bindingHref = hooks.channelBindingHref;
+  const openSwitcher = useCallback(() => setSwitcherOpen(true), []);
+  const closeSwitcher = useCallback(() => setSwitcherOpen(false), []);
+  const openModelSettings = useCallback(
+    () => deps.router.navigate('/settings/models'),
+    [deps.router]
+  );
+  const { onLeftPress, onMore, onPress, onSelectConversation } = useChatHeaderControls({
+    detail: deps.detail,
+    openChatMenu: hooks.openChatMenu,
+    openSidebar: deps.openSidebar,
+    openSwitcher,
+    router: deps.router,
+    selectConversation: actions.selectConversation,
+    setDetailMenuVisible: hooks.setDetailMenuVisible,
+  });
 
   useEffect(() => {
     const id = turnState.payload?.userMessageId;
@@ -172,28 +191,25 @@ function ChatScreenReady({
       style={deps.styles.root}
     >
       <View style={deps.styles.flex}>
-        <ChatTopBar
-          model={headerModel}
+        <ChatHeader
+          activeTitle={hooks.activeTitle}
+          activity={activity}
+          agentName={deps.agent.name}
+          aiLabel={deps.aiLabel}
+          bindingName={hooks.channelBinding?.name ?? null}
+          channel={deps.channel}
+          detail={deps.detail}
+          friendlyStep={friendlyStep}
           leftLabel={deps.detail ? 'Back to tasks' : undefined}
           moreLabel={deps.detail ? 'Task options' : undefined}
           pillAccessibilityLabel={
             deps.detail ? `Task options: ${deps.detail.title}` : undefined
           }
-          onLeftPress={
-            deps.detail
-              ? deps.detail.onBack ?? (() => deps.router.back())
-              : deps.openSidebar
-          }
-          onPress={
-            deps.detail
-              ? () => hooks.setDetailMenuVisible(true)
-              : () => setSwitcherOpen(true)
-          }
-          onMore={
-            deps.detail
-              ? () => hooks.setDetailMenuVisible(true)
-              : hooks.openChatMenu
-          }
+          onLeftPress={onLeftPress}
+          onPress={onPress}
+          onMore={onMore}
+          status={headerStatus}
+          unreadElsewhere={unreadElsewhere}
         />
         <ChatModeBanners
           aiReady={deps.aiReady}
@@ -366,16 +382,15 @@ function ChatScreenReady({
       {deps.detail ? null : (
         <ConversationSwitcherSheet
           visible={switcherOpen}
-          onClose={() => setSwitcherOpen(false)}
+          onClose={closeSwitcher}
           conversations={deps.conversations}
           activeId={deps.activeId}
           agentName={deps.agent.name}
           modelName={deps.aiLabel}
+          channelActivity={activity.perChannel}
           historyEnabled={!deps.isChannelChat}
-          onSelectModel={() => deps.router.navigate('/settings/models')}
-          onSelectConversation={(conversation) => {
-            void actions.selectConversation(conversation);
-          }}
+          onSelectModel={openModelSettings}
+          onSelectConversation={onSelectConversation}
         />
       )}
     </KeyboardAvoidingView>

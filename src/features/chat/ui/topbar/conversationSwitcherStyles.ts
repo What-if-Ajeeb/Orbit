@@ -93,6 +93,12 @@ export const makeStyles = ({ colors, glass }: AppTheme) =>
       height: 8,
       width: 8,
     },
+    runningDot: {
+      backgroundColor: colors.textMuted,
+      borderRadius: 4,
+      height: 8,
+      width: 8,
+    },
     accent: {
       color: colors.accent,
     },
