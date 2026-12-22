@@ -8,7 +8,6 @@ export type {
 } from './ui/actions/ApprovalPromptCard';
 export { AgentChatView, TaskDetailAction, TaskDetailHeaderInfo } from './ui/AgentChatView';
 export { AddToChatSheet } from './ui/AddToChatSheet';
-export { ChatChannelsBar } from './ui/ChatChannelsBar';
 export { friendlyStepLabel } from './ui/friendly-step';
 export { useChatTurn } from './hooks/useChatTurn';
 export { useConversationState } from './hooks/useConversationState';

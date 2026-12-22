@@ -1,6 +1,6 @@
 import type { Channel, Scope } from '@/engine/channels';
 import type { Conversation } from '@/engine/chat/chat';
-import { useChannels } from '@/features/channels';
+import { useChannelDigests, useChannels } from '@/features/channels';
 import { useScope } from '@/features/navigation';
 import { formatRelative } from '@/shared/utils/dates';
 
@@ -46,13 +46,18 @@ export function useConversationSwitcherData({
   const { channels } = useChannels();
   const { scope, setScope } = useScope();
   const mainSelected = scope.kind !== 'channel';
+  // Purpose wins over the stored digest; only channels without one pay for a
+  // digest read, which keeps the sheet cheap on a long channel list.
+  const digests = useChannelDigests(
+    channels.filter((channel) => !channel.purpose?.trim())
+  );
   const projected = channels
     .filter((channel) => channel.archivedAt === null)
     .map(
       (channel): SwitcherChannel => ({
         id: channel.id,
         name: channel.name,
-        subtitle: channel.purpose?.trim() || null,
+        subtitle: channel.purpose?.trim() || digests[channel.id] || null,
         unread: channel.unread && !channel.muted,
         selected: scope.kind === 'channel' && scope.channelId === channel.id,
         icon: channel.icon,

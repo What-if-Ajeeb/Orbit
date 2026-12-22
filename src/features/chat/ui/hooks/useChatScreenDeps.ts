@@ -118,7 +118,6 @@ export function useChatScreenDeps(props: AgentChatViewProps) {
     detail,
     error,
     historyParam,
-    headerAccessory: props.headerAccessory ?? null,
     includeMainChannelIndex: props.includeMainChannelIndex ?? false,
     insets,
     invalidateConversation,

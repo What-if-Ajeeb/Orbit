@@ -200,9 +200,6 @@ function ChatScreenReady({
           creatorMode={deps.creatorMode}
           onDisableCreatorMode={() => deps.setCreatorMode(false)}
         />
-        {deps.headerAccessory ? (
-          <View style={deps.styles.headerAccessory}>{deps.headerAccessory}</View>
-        ) : null}
 
         <View style={deps.styles.listWrap}>
           <ChatList
