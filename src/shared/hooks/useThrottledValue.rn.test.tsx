@@ -21,7 +21,7 @@ describe('useThrottledValue', () => {
     jest.useRealTimers();
   });
 
-  it('publishes at most once per interval and keeps the latest value', async () => {
+  it('publishes the first change, then at most once per interval with the latest value', async () => {
     const { result, rerender } = await renderThrottled();
 
     expect(result.current).toBe('a');
@@ -33,7 +33,7 @@ describe('useThrottledValue', () => {
       rerender({ value: 'c' });
     });
 
-    expect(result.current).toBe('a');
+    expect(result.current).toBe('b');
 
     await act(async () => {
       jest.advanceTimersByTime(INTERVAL);
@@ -80,8 +80,9 @@ describe('useThrottledValue', () => {
       }
     }
 
-    // 3 s of stream at one update per 1.5 s, plus the initial value.
-    expect(values.length).toBeLessThanOrEqual(3);
+    // 3 s of stream: initial value, an immediate first change, then one per
+    // 1.5 s window.
+    expect(values.length).toBeLessThanOrEqual(4);
 
     await act(async () => {
       jest.advanceTimersByTime(INTERVAL);

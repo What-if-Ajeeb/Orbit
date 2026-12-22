@@ -10,7 +10,7 @@ export function useThrottledValue<T>(value: T, intervalMs: number): T {
   const [throttled, setThrottled] = useState(value);
   const pending = useRef(value);
   const published = useRef(value);
-  const lastPublishedAt = useRef(Date.now());
+  const lastPublishedAt = useRef<number | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -21,7 +21,9 @@ export function useThrottledValue<T>(value: T, intervalMs: number): T {
     }
 
     const now = Date.now();
-    const elapsed = now - lastPublishedAt.current;
+    // The first change is immediate; after that, one update per interval.
+    const elapsed =
+      lastPublishedAt.current === null ? intervalMs : now - lastPublishedAt.current;
 
     if (elapsed >= intervalMs) {
       published.current = value;
