@@ -68,26 +68,6 @@ export function OrbitHero() {
   );
 }
 
-/** A calmer mark for the final page, sitting inside a warm coral halo. */
-export function OrbitGlow() {
-  const styles = useStyles(makeStyles);
-
-  return (
-    <View
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      style={styles.glowHero}
-    >
-      <View style={styles.glowOuter} />
-      <View style={styles.glowInner} />
-      <Brand size={92} />
-      <View style={[styles.spark, styles.sparkOne]} />
-      <View style={[styles.spark, styles.sparkTwo]} />
-      <View style={[styles.spark, styles.sparkThree]} />
-    </View>
-  );
-}
-
 const makeStyles = ({ colors }: AppTheme) =>
   StyleSheet.create({
     hero: {
@@ -108,53 +88,5 @@ const makeStyles = ({ colors }: AppTheme) =>
     brand: {
       alignItems: 'center',
       justifyContent: 'center',
-    },
-    glowHero: {
-      alignItems: 'center',
-      alignSelf: 'center',
-      height: 220,
-      justifyContent: 'center',
-      width: 220,
-    },
-    glowOuter: {
-      backgroundColor: colors.accentSoft,
-      borderRadius: 110,
-      height: 220,
-      opacity: 0.9,
-      position: 'absolute',
-      width: 220,
-    },
-    glowInner: {
-      backgroundColor: colors.surface,
-      borderColor: colors.border,
-      borderRadius: 80,
-      borderWidth: StyleSheet.hairlineWidth,
-      height: 160,
-      position: 'absolute',
-      width: 160,
-    },
-    spark: {
-      backgroundColor: colors.accent,
-      borderRadius: 3,
-      height: 6,
-      position: 'absolute',
-      width: 6,
-    },
-    sparkOne: {
-      right: 30,
-      top: 46,
-    },
-    sparkTwo: {
-      bottom: 40,
-      left: 28,
-      height: 4,
-      width: 4,
-    },
-    sparkThree: {
-      right: 44,
-      bottom: 34,
-      height: 3,
-      opacity: 0.55,
-      width: 3,
     },
   });

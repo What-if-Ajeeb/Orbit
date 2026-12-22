@@ -1,9 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { AppText } from '@/shared/ui/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AppText } from '@/shared/ui/AppText';
 import { Button } from '@/shared/ui/Button';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import {
@@ -15,7 +15,7 @@ import {
   isSensitivePermission,
 } from '@/engine/plugins/permissions';
 import type { PluginTrustLevel } from '@/engine/plugins/types';
-import { radius, spacing } from '@/shared/theme/theme';
+import { layout, radius, spacing } from '@/shared/theme/theme';
 
 const TRUST_LABEL: Record<PluginTrustLevel, string> = {
   official: 'Official ORBIT plugin',
@@ -67,7 +67,7 @@ export function PluginApprovalHost() {
   );
 }
 
-function PluginApprovalDialog({
+export function PluginApprovalDialog({
   request,
   busy,
   onAllow,
@@ -81,9 +81,39 @@ function PluginApprovalDialog({
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const disabled = busy !== null;
   const install = request.kind === 'install' ? request : null;
   const channel = request.kind === 'channel' ? request : null;
+  const sensitiveCount = request.permissions.filter(isSensitivePermission).length;
+
+  const kindLabel = install
+    ? install.requiresUpdate
+      ? 'Plugin update'
+      : 'Plugin install'
+    : channel
+      ? 'Plugin channel'
+      : request.kind === 'tool'
+        ? 'Plugin tool'
+        : 'Plugin permission';
+
+  const allowLabel = install
+    ? install.requiresUpdate
+      ? 'Update plugin'
+      : 'Install plugin'
+    : channel
+      ? 'Create channel'
+      : request.kind === 'tool'
+        ? 'Run once'
+        : 'Allow access';
+
+  const impact = install
+    ? `${install.requiresUpdate ? 'Updates' : 'Installs'} on this device and grants only the permissions listed below.`
+    : channel
+      ? 'Creates one local channel for this plugin’s posts.'
+      : request.kind === 'tool'
+        ? 'Runs this tool once with the plugin’s existing access.'
+        : 'Grants this plugin the access listed below.';
 
   return (
     <Modal
@@ -128,138 +158,58 @@ function PluginApprovalDialog({
               />
             </View>
             <View style={styles.headerText}>
-              <AppText style={styles.eyebrow}>
-                {install
-                  ? 'PLUGIN INSTALL APPROVAL'
-                  : channel
-                    ? 'PLUGIN CHANNEL REQUEST'
-                    : request.kind === 'tool'
-                      ? 'PLUGIN TOOL APPROVAL'
-                      : 'PLUGIN PERMISSION REQUEST'}
-              </AppText>
+              <AppText style={styles.kindLabel}>{kindLabel}</AppText>
               <AppText style={styles.title}>{request.pluginName}</AppText>
-              <AppText style={styles.subtitle}>
-                {TRUST_LABEL[request.trustLevel]} · {request.pluginId}
-              </AppText>
+              <AppText style={styles.subtitle}>{TRUST_LABEL[request.trustLevel]}</AppText>
             </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Deny and close"
+              disabled={disabled}
+              onPress={onDeny}
+              style={({ pressed }) => [
+                styles.closeButton,
+                pressed && styles.pressed,
+                disabled && styles.disabled,
+              ]}
+            >
+              <Ionicons name="close" size={18} color={colors.textMuted} />
+            </Pressable>
           </View>
 
-          <ScrollView
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={styles.content}
-          >
+          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
             <AppText style={styles.reason}>{request.reason}</AppText>
 
-            {install ? (
-              <View style={styles.installBlock}>
-                <AppText style={styles.sectionLabel}>TASK THAT REQUESTED THIS</AppText>
-                <AppText style={styles.detailText}>
-                  {install.task?.trim() || install.reason}
-                </AppText>
-                <AppText style={styles.sectionLabel}>WHY THIS IS NEEDED</AppText>
-                <AppText style={styles.detailText}>{install.capabilityLabel}</AppText>
-                <AppText style={styles.detailText}>
-                  {install.conversationId != null
-                    ? `Conversation #${install.conversationId} · version ${install.pluginVersion}`
-                    : `Version ${install.pluginVersion}`}
-                </AppText>
-                <AppText style={styles.sectionLabel}>RISK</AppText>
-                <AppText style={styles.detailText}>
-                  {TRUST_LABEL[install.trustLevel]} ·{' '}
-                  {install.sensitivePermissions.length > 0
-                    ? `${install.sensitivePermissions.length} sensitive permission(s) requested`
-                    : 'No sensitive permissions requested'}
-                </AppText>
-                <AppText style={styles.sectionLabel}>INSPECTED PACKAGE</AppText>
-                <AppText style={styles.detailText}>
-                  {install.inspection?.pluginId ?? install.pluginId} · {install.inspection?.registry ?? 'bundled-catalog'} · request #{request.id}
-                </AppText>
-                <AppText style={styles.detailText}>
-                  Publisher: {install.inspection?.publisherName ?? 'Unknown'} (
-                  {install.inspection?.publisherVerified ? 'verified' : 'not verified'})
-                </AppText>
-                <AppText style={styles.detailText}>
-                  Compatibility: {install.inspection?.compatible === false ? 'FAILED' : 'checked'}
-                  {install.inspection?.minimumOrbitVersion
-                    ? ` · ORBIT ${install.inspection.minimumOrbitVersion}+`
-                    : ''}
-                </AppText>
-                {install.inspection?.warnings.map((warning, index) => (
-                  <AppText key={`${warning}-${index}`} style={styles.detailText}>
-                    · {warning}
-                  </AppText>
-                ))}
-                <AppText style={styles.sectionLabel}>WHAT WILL HAPPEN</AppText>
-                {install.steps.map((step, index) => (
-                  <AppText key={`${step}-${index}`} style={styles.detailText}>
-                    · {step}
-                  </AppText>
-                ))}
-                {install.dependencies.length > 0 ? (
-                  <>
-                    <AppText style={styles.sectionLabel}>REQUIRED DEPENDENCIES</AppText>
-                    {install.dependencies.map((dependency) => (
-                      <AppText key={dependency.pluginId} style={styles.detailText}>
-                        · {dependency.name} {dependency.version} (
-                        {dependency.installed ? 'installed' : 'will install'},{' '}
-                        {dependency.running ? 'active' : 'will activate'})
-                      </AppText>
-                    ))}
-                  </>
-                ) : null}
-                {install.sensitivePermissions.length > 0 ? (
-                  <AppText style={styles.warningText}>
-                    Sensitive access is listed below and is granted only if you approve.
-                  </AppText>
-                ) : null}
-                {install.requiresSandbox ? (
-                  <AppText style={styles.warningText}>
-                    This plugin requests mediated sandbox access. Rust checks every operation and
-                    the Android boundary enforces it; sensitive operations still need fresh
-                    approval.
-                  </AppText>
-                ) : null}
-              </View>
-            ) : null}
-
-            {channel ? (
-              <View style={styles.installBlock}>
-                <AppText style={styles.sectionLabel}>NEW CHANNEL</AppText>
-                <AppText style={styles.detailText}>
-                  “{channel.channelName}” will be created for this plugin’s posts.
-                </AppText>
-                <AppText style={styles.detailText}>
-                  Posts appear as assistant messages in that channel. You can mute
-                  or archive it like any other channel, and creating it grants no
-                  tools or permissions.
-                </AppText>
-              </View>
-            ) : null}
+            <View style={styles.impactRow}>
+              <Ionicons
+                name={install ? 'download-outline' : channel ? 'add-circle-outline' : 'flash-outline'}
+                size={15}
+                color={colors.textMuted}
+              />
+              <AppText style={styles.impactText}>{impact}</AppText>
+            </View>
 
             {request.permissions.length > 0 ? (
               <View style={styles.permissionList}>
-                <AppText style={styles.sectionLabel}>REQUESTED ACCESS</AppText>
+                <AppText style={styles.sectionTitle}>Access requested</AppText>
                 {request.permissions.map((permission) => {
                   const meta = PLUGIN_PERMISSION_META[permission];
+                  const sensitive = isSensitivePermission(permission);
 
                   return (
                     <View key={permission} style={styles.permissionRow}>
                       <Ionicons
-                        name={
-                          isSensitivePermission(permission)
-                            ? 'warning-outline'
-                            : 'checkmark-circle-outline'
-                        }
+                        name={sensitive ? 'warning-outline' : 'checkmark-circle-outline'}
                         size={16}
-                        color={
-                          isSensitivePermission(permission)
-                            ? colors.warning
-                            : colors.accent
-                        }
+                        color={sensitive ? colors.warning : colors.accent}
                       />
                       <View style={styles.permissionText}>
-                        <AppText style={styles.permissionLabel}>{meta.label}</AppText>
-                        <AppText style={styles.permissionDetail}>{meta.description}</AppText>
+                        <AppText style={styles.permissionLabel}>
+                          {meta?.label ?? permission}
+                        </AppText>
+                        {meta?.description ? (
+                          <AppText style={styles.permissionDetail}>{meta.description}</AppText>
+                        ) : null}
                       </View>
                     </View>
                   );
@@ -267,36 +217,131 @@ function PluginApprovalDialog({
               </View>
             ) : null}
 
-            <View style={styles.note}>
-              <Ionicons name="shield-outline" size={15} color={colors.textMuted} />
-              <AppText style={styles.noteText}>
-                {install
-                  ? install.requiresUpdate
-                    ? 'Approving updates only this reviewed plugin and grants only the listed permissions to it. Nothing is downloaded or installed for other plugins.'
-                    : 'Approving installs only this reviewed plugin and grants only the listed permissions to it. Nothing is downloaded or installed for other plugins.'
-                  : channel
-                    ? 'Approving creates one local channel for this plugin. It does not grant agent tool permissions or access to other plugins’ data.'
-                    : "Approving grants only the listed permissions to this plugin. It never grants agent tool permissions or access to other plugins' data."}
+            {sensitiveCount > 0 ? (
+              <View style={styles.warningRow}>
+                <Ionicons name="alert-circle-outline" size={15} color={colors.warning} />
+                <AppText style={styles.warningText}>
+                  Sensitive access is granted only if you allow it now.
+                </AppText>
+              </View>
+            ) : null}
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={detailsOpen ? 'Hide details' : 'Show details'}
+              accessibilityState={{ expanded: detailsOpen }}
+              onPress={() => setDetailsOpen((open) => !open)}
+              style={({ pressed }) => [styles.detailsToggle, pressed && styles.pressed]}
+            >
+              <AppText style={styles.detailsToggleText}>
+                {detailsOpen ? 'Hide details' : 'Details'}
               </AppText>
-            </View>
+              <Ionicons
+                name={detailsOpen ? 'chevron-up' : 'chevron-down'}
+                size={16}
+                color={colors.textMuted}
+              />
+            </Pressable>
+
+            {detailsOpen ? (
+              <View style={styles.details}>
+                {install ? (
+                  <>
+                    <DetailRow label="Needed for" value={install.capabilityLabel} />
+                    <DetailRow
+                      label="Version"
+                      value={`${install.pluginVersion}${install.requiresUpdate ? ' (update)' : ''}`}
+                    />
+                    <DetailRow
+                      label="Publisher"
+                      value={`${install.inspection?.publisherName ?? 'Unknown'} (${
+                        install.inspection?.publisherVerified ? 'verified' : 'not verified'
+                      })`}
+                    />
+                    <DetailRow
+                      label="Checks"
+                      value={`${install.inspection?.registry ?? 'bundled catalog'} · compatibility ${
+                        install.inspection?.compatible === false ? 'failed' : 'checked'
+                      }${
+                        install.inspection?.minimumOrbitVersion
+                          ? ` · needs ORBIT ${install.inspection.minimumOrbitVersion}+`
+                          : ''
+                      }`}
+                    />
+                    {install.inspection?.warnings.length ? (
+                      <View style={styles.detailList}>
+                        <AppText style={styles.detailLabel}>Review notes</AppText>
+                        {install.inspection.warnings.map((warning, index) => (
+                          <AppText key={`${warning}-${index}`} style={styles.detailItem}>
+                            · {warning}
+                          </AppText>
+                        ))}
+                      </View>
+                    ) : null}
+                    <View style={styles.detailList}>
+                      <AppText style={styles.detailLabel}>What will happen</AppText>
+                      {install.steps.map((step, index) => (
+                        <AppText key={`${step}-${index}`} style={styles.detailItem}>
+                          · {step}
+                        </AppText>
+                      ))}
+                    </View>
+                    {install.dependencies.length > 0 ? (
+                      <View style={styles.detailList}>
+                        <AppText style={styles.detailLabel}>Dependencies</AppText>
+                        {install.dependencies.map((dependency) => (
+                          <AppText key={dependency.pluginId} style={styles.detailItem}>
+                            · {dependency.name} {dependency.version} (
+                            {dependency.installed ? 'installed' : 'will install'},{' '}
+                            {dependency.running ? 'active' : 'will activate'})
+                          </AppText>
+                        ))}
+                      </View>
+                    ) : null}
+                    {install.requiresSandbox ? (
+                      <AppText style={styles.detailNote}>
+                        Requests mediated sandbox access. Rust checks every operation and
+                        sensitive operations still need fresh approval.
+                      </AppText>
+                    ) : null}
+                  </>
+                ) : null}
+
+                {channel ? (
+                  <AppText style={styles.detailNote}>
+                    “{channel.channelName}” will be created for this plugin’s posts. Posts appear
+                    as assistant messages there, and the channel grants no tools or permissions.
+                  </AppText>
+                ) : null}
+
+                {install?.task?.trim() ? (
+                  <DetailRow label="Task" value={install.task.trim()} />
+                ) : null}
+                <DetailRow
+                  label="Request"
+                  value={`#${request.id}${
+                    install?.conversationId != null ? ` · conversation ${install.conversationId}` : ''
+                  }`}
+                  mono
+                />
+                <AppText style={styles.detailNote}>
+                  {install
+                    ? 'Approving affects only this reviewed plugin. Nothing is downloaded or installed for other plugins.'
+                    : channel
+                      ? 'Approving creates one local channel. It does not grant agent tool permissions or access to other plugins’ data.'
+                      : "Approving grants only the listed permissions to this plugin. It never grants agent tool permissions or access to other plugins' data."}
+                </AppText>
+              </View>
+            ) : null}
           </ScrollView>
 
           <View style={styles.actions}>
             <Button
-              label={
-                install
-                  ? install.requiresUpdate
-                    ? 'Update & grant'
-                    : 'Install & grant'
-                  : channel
-                    ? 'Create channel'
-                    : request.kind === 'tool'
-                      ? 'Run once'
-                      : 'Allow'
-              }
+              label={allowLabel}
               onPress={onAllow}
               loading={busy === 'allow'}
               disabled={disabled}
+              style={styles.action}
             />
             <Button
               label="Deny"
@@ -304,6 +349,7 @@ function PluginApprovalDialog({
               onPress={onDeny}
               loading={busy === 'deny'}
               disabled={disabled}
+              style={styles.action}
             />
           </View>
         </View>
@@ -312,110 +358,124 @@ function PluginApprovalDialog({
   );
 }
 
-const makeStyles = ({ colors, glass }: AppTheme) =>
+function DetailRow({
+  label,
+  value,
+  mono = false,
+}: {
+  label: string;
+  value: string;
+  mono?: boolean;
+}) {
+  const styles = useStyles(makeStyles);
+
+  return (
+    <View style={styles.detailRow}>
+      <AppText style={styles.detailLabel}>{label}</AppText>
+      <AppText style={[styles.detailValue, mono && styles.mono]} selectable={mono}>
+        {value}
+      </AppText>
+    </View>
+  );
+}
+
+const makeStyles = ({ colors }: AppTheme) =>
   StyleSheet.create({
     overlay: {
-      flex: 1,
       alignItems: 'center',
+      backgroundColor: 'rgba(3, 6, 12, 0.6)',
+      flex: 1,
       justifyContent: 'center',
       paddingHorizontal: spacing.lg,
-      backgroundColor: 'rgba(3, 6, 12, 0.58)',
     },
     card: {
-      width: '100%',
-      maxWidth: 460,
-      maxHeight: '86%',
-      borderRadius: radius.xl,
+      backgroundColor: colors.surface,
+      borderColor: colors.border,
+      borderRadius: radius.lg,
       borderWidth: 1,
-      borderColor: glass.border,
-      borderTopColor: glass.borderBright,
-      backgroundColor: glass.fillStrong,
+      maxHeight: '86%',
+      maxWidth: 440,
       overflow: 'hidden',
+      width: '100%',
     },
     header: {
-      flexDirection: 'row',
       alignItems: 'center',
+      flexDirection: 'row',
       gap: spacing.sm,
       padding: spacing.md,
-      borderBottomWidth: 1,
-      borderBottomColor: glass.border,
     },
     iconBubble: {
-      width: 44,
-      height: 44,
-      borderRadius: 15,
-      backgroundColor: colors.accentSoft,
       alignItems: 'center',
+      backgroundColor: colors.accentSoft,
+      borderRadius: radius.sm,
+      height: 42,
       justifyContent: 'center',
+      width: 42,
     },
     headerText: {
       flex: 1,
       gap: 1,
+      minWidth: 0,
     },
-    eyebrow: {
+    kindLabel: {
       color: colors.accent,
-      fontSize: 9,
-      fontWeight: '800',
-      letterSpacing: 1.4,
+      fontSize: 11,
+      fontWeight: '700',
     },
     title: {
       color: colors.text,
       fontSize: 18,
       fontWeight: '700',
+      lineHeight: 23,
     },
     subtitle: {
       color: colors.textMuted,
-      fontSize: 11,
+      fontSize: 12,
+      lineHeight: 16,
+    },
+    closeButton: {
+      alignItems: 'center',
+      height: layout.iconButton,
+      justifyContent: 'center',
+      width: layout.iconButton,
     },
     content: {
-      padding: spacing.md,
-      gap: spacing.md,
+      gap: spacing.sm + 2,
+      paddingBottom: spacing.sm,
+      paddingHorizontal: spacing.md,
     },
     reason: {
       color: colors.text,
-      fontSize: 13,
-      lineHeight: 19,
+      fontSize: 14,
+      lineHeight: 20,
     },
-    installBlock: {
-      gap: spacing.xs,
-      borderRadius: radius.md,
-      borderWidth: 1,
-      borderColor: glass.border,
-      backgroundColor: glass.fillSoft,
-      padding: spacing.sm,
+    impactRow: {
+      alignItems: 'flex-start',
+      flexDirection: 'row',
+      gap: spacing.xs + 1,
     },
-    detailText: {
+    impactText: {
       color: colors.textMuted,
-      fontSize: 11,
-      lineHeight: 16,
-    },
-    warningText: {
-      color: colors.warning,
-      fontSize: 11,
-      lineHeight: 16,
+      flex: 1,
+      fontSize: 12,
+      lineHeight: 17,
     },
     permissionList: {
       gap: spacing.sm,
     },
-    sectionLabel: {
+    sectionTitle: {
       color: colors.textFaint,
-      fontSize: 9,
+      fontSize: 12,
       fontWeight: '700',
-      letterSpacing: 1.4,
     },
     permissionRow: {
-      flexDirection: 'row',
       alignItems: 'flex-start',
+      flexDirection: 'row',
       gap: spacing.sm,
-      borderRadius: radius.md,
-      borderWidth: 1,
-      borderColor: glass.border,
-      backgroundColor: glass.fillSoft,
-      padding: spacing.sm,
     },
     permissionText: {
       flex: 1,
-      gap: 2,
+      gap: 1,
     },
     permissionLabel: {
       color: colors.text,
@@ -424,25 +484,88 @@ const makeStyles = ({ colors, glass }: AppTheme) =>
     },
     permissionDetail: {
       color: colors.textMuted,
-      fontSize: 11,
-      lineHeight: 16,
+      fontSize: 12,
+      lineHeight: 17,
     },
-    note: {
-      flexDirection: 'row',
+    warningRow: {
       alignItems: 'flex-start',
+      backgroundColor: colors.warningSoft,
+      borderRadius: radius.sm,
+      flexDirection: 'row',
+      gap: spacing.sm,
+      padding: spacing.sm,
+    },
+    warningText: {
+      color: colors.warning,
+      flex: 1,
+      fontSize: 12,
+      lineHeight: 17,
+    },
+    detailsToggle: {
+      alignItems: 'center',
+      borderTopColor: colors.border,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      minHeight: layout.touchTarget,
+    },
+    detailsToggleText: {
+      color: colors.textMuted,
+      fontSize: 13,
+      fontWeight: '600',
+    },
+    details: {
       gap: spacing.sm,
     },
-    noteText: {
-      flex: 1,
+    detailRow: {
+      alignItems: 'flex-start',
+      flexDirection: 'row',
+      gap: spacing.sm,
+    },
+    detailLabel: {
+      color: colors.textFaint,
+      fontSize: 12,
+      fontWeight: '600',
+      lineHeight: 18,
+      width: 78,
+    },
+    detailValue: {
       color: colors.textMuted,
+      flex: 1,
+      fontSize: 12,
+      lineHeight: 18,
+    },
+    detailList: {
+      gap: 2,
+    },
+    detailItem: {
+      color: colors.textMuted,
+      fontSize: 12,
+      lineHeight: 18,
+    },
+    detailNote: {
+      color: colors.textFaint,
       fontSize: 11,
       lineHeight: 16,
     },
+    mono: {
+      fontFamily: 'monospace',
+    },
     actions: {
+      borderTopColor: colors.border,
+      borderTopWidth: StyleSheet.hairlineWidth,
       flexDirection: 'row',
       gap: spacing.sm,
       padding: spacing.md,
-      borderTopWidth: 1,
-      borderTopColor: glass.border,
+    },
+    action: {
+      flex: 1,
+      minHeight: layout.touchTarget,
+    },
+    pressed: {
+      opacity: 0.75,
+    },
+    disabled: {
+      opacity: 0.5,
     },
   });

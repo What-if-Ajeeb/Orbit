@@ -1,29 +1,26 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
-import { AppText } from '@/shared/ui/AppText';
 
+import { AppText } from '@/shared/ui/AppText';
 import { useStyles, type AppTheme } from '@/shared/theme/context';
-import { fonts, spacing, typography } from '@/shared/theme/theme';
+import { fonts, spacing } from '@/shared/theme/theme';
 
 type OnboardingPageProps = {
-  eyebrow?: string;
   title: string;
   description: string;
   visual?: ReactNode;
   children?: ReactNode;
-  /** Center the copy for the welcome and ready pages. */
+  /** Center the copy for the welcome page. */
   centered?: boolean;
   /** Use a two-column layout on landscape tablets. */
   wide?: boolean;
 };
 
 /**
- * Shared page rhythm: illustration, eyebrow, serif headline, body copy, then
- * any page-specific preview. Content stays in one scroll area above the fixed
- * navigation.
+ * Shared page rhythm: an optional visual, one headline, one short paragraph,
+ * then the page-specific content. No labels above the headline.
  */
 export function OnboardingPage({
-  eyebrow,
   title,
   description,
   visual,
@@ -35,16 +32,15 @@ export function OnboardingPage({
   const { width, height } = useWindowDimensions();
   const compact = height < 720;
   const isWide = wide && width >= 760 && width > height;
-  const titleSize = isWide ? 40 : compact ? 30 : 34;
+  const titleSize = isWide ? 36 : compact ? 26 : 30;
 
   const copy = (
     <View style={[styles.copy, isWide && styles.copyWide, centered && styles.copyCentered]}>
-      {eyebrow ? <AppText style={styles.eyebrow}>{eyebrow}</AppText> : null}
       <AppText
         accessibilityRole="header"
         style={[
           styles.title,
-          { fontSize: titleSize, lineHeight: titleSize + 6 },
+          { fontSize: titleSize, lineHeight: titleSize + 7 },
           centered && styles.centeredText,
         ]}
       >
@@ -97,7 +93,7 @@ const makeStyles = ({ colors }: AppTheme) =>
     },
     copy: {
       gap: spacing.sm,
-      maxWidth: 480,
+      maxWidth: 460,
       width: '100%',
     },
     copyWide: {
@@ -106,29 +102,24 @@ const makeStyles = ({ colors }: AppTheme) =>
     copyCentered: {
       alignItems: 'center',
     },
-    eyebrow: {
-      color: colors.accent,
-      ...typography.overline,
-      textTransform: 'uppercase',
-    },
     title: {
       color: colors.text,
       fontFamily: fonts.serif,
       fontWeight: '600',
-      letterSpacing: -0.8,
+      letterSpacing: -0.6,
     },
     description: {
       color: colors.textMuted,
       fontFamily: fonts.sans,
       fontSize: 15,
       lineHeight: 23,
-      maxWidth: 460,
+      maxWidth: 440,
     },
     centeredText: {
       textAlign: 'center',
     },
     extra: {
-      marginTop: spacing.md,
+      marginTop: spacing.sm,
       width: '100%',
     },
   });

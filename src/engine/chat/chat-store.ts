@@ -20,6 +20,14 @@ export type ChatAttachment = {
 
 export type ToolExecutionStatus = 'running' | 'success' | 'error' | 'denied';
 
+/** Plain-language identity of a declarative skill run, safe to show in chat. */
+export type ToolSkillMeta = {
+  id: string;
+  name: string;
+  description: string;
+  capability: string;
+};
+
 export type ToolExecutionEvent = {
   id: string;
   toolName: string;
@@ -30,6 +38,8 @@ export type ToolExecutionEvent = {
   summary: string;
   detail?: string;
   policyDecision?: 'allow' | 'deny' | 'ask';
+  /** Present when this event is a skill run rather than a single tool call. */
+  skill?: ToolSkillMeta;
 };
 
 /**
@@ -475,7 +485,7 @@ function parseToolEvents(meta: string | null): ToolExecutionEvent[] {
       continue;
     }
 
-    const { id, toolName, status, startedAt, endedAt, durationMs, summary, detail, policyDecision } =
+    const { id, toolName, status, startedAt, endedAt, durationMs, summary, detail, policyDecision, skill } =
       item;
 
     if (
@@ -487,6 +497,20 @@ function parseToolEvents(meta: string | null): ToolExecutionEvent[] {
     ) {
       continue;
     }
+
+    const parsedSkill =
+      isRecord(skill) &&
+      typeof skill.id === 'string' &&
+      typeof skill.name === 'string' &&
+      typeof skill.description === 'string' &&
+      typeof skill.capability === 'string'
+        ? {
+            id: skill.id.slice(0, 120),
+            name: skill.name.slice(0, 120),
+            description: skill.description.slice(0, 240),
+            capability: skill.capability.slice(0, 120),
+          }
+        : undefined;
 
     events.push({
       id,
@@ -500,6 +524,7 @@ function parseToolEvents(meta: string | null): ToolExecutionEvent[] {
       ...(policyDecision === 'allow' || policyDecision === 'deny' || policyDecision === 'ask'
         ? { policyDecision }
         : {}),
+      ...(parsedSkill ? { skill: parsedSkill } : {}),
     });
   }
 

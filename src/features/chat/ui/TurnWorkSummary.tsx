@@ -15,7 +15,17 @@ import { ToolStatusList } from './ToolStatusList';
  * Recomputed from the event list, never persisted.
  */
 export function summarizeWork(events: readonly ToolExecutionEvent[]): string {
-  const steps = `${events.length} step${events.length === 1 ? '' : 's'}`;
+  const skills = events.filter((event) => event.skill).length;
+  const tools = events.length - skills;
+  const steps =
+    skills > 0
+      ? [
+          `${skills} skill${skills === 1 ? '' : 's'}`,
+          tools > 0 ? `${tools} tool${tools === 1 ? '' : 's'}` : null,
+        ]
+          .filter(Boolean)
+          .join(', ')
+      : `${events.length} step${events.length === 1 ? '' : 's'}`;
   const timed = events.every(
     (event) =>
       typeof event.startedAt === 'number' &&

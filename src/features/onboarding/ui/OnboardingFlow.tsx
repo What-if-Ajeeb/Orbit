@@ -1,5 +1,5 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
+import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
 import { Animated, BackHandler, Easing } from 'react-native';
 
 import { useSession } from '@/platform/auth/context';
@@ -9,34 +9,22 @@ import { ONBOARDING_STEP_COUNT } from '@/features/onboarding/state/onboarding';
 
 import { OnboardingContainer } from '@/features/onboarding/ui/OnboardingContainer';
 import {
-  ActionPage,
+  CapabilitiesPage,
   ControlPage,
-  ProactivePage,
-  ReadyPage,
-  UnderstandPage,
   WelcomePage,
+  type OnboardingPageProps,
 } from '@/features/onboarding/ui/OnboardingPages';
 
-const PAGES = [
+const PAGES: ((props: OnboardingPageProps) => ReactElement)[] = [
   WelcomePage,
-  UnderstandPage,
-  ProactivePage,
-  ActionPage,
+  CapabilitiesPage,
   ControlPage,
-  ReadyPage,
-];
-
-const PRIMARY_LABELS = [
-  'Get Started',
-  'Next',
-  'Next',
-  'Next',
-  'Next',
-  'Enter ORBIT',
 ];
 
 /**
- * Six-page first-run story. The route is also reachable from Settings with
+ * Three-page first-run story: what ORBIT is, what it can do, and how approvals
+ * work. Permissions are never requested here; they appear only when a task
+ * actually needs them. The route is also reachable from Settings with
  * `?replay=1`; in replay mode the final action returns instead of changing the
  * authenticated destination.
  */
@@ -82,6 +70,45 @@ export function OnboardingFlow() {
     }
   }, [exitReplay, index, isReplay]);
 
+  const skipToEnd = useCallback(() => {
+    if (busyRef.current || navigatingRef.current || isLastPage) {
+      return;
+    }
+
+    navigatingRef.current = true;
+    setDirection(1);
+    setIndex(PAGES.length - 1);
+  }, [isLastPage]);
+
+  const finishTo = useCallback(
+    (destination: Href) => {
+      if (busyRef.current) {
+        return;
+      }
+
+      busyRef.current = true;
+      setBusy(true);
+
+      void (async () => {
+        try {
+          await complete();
+
+          if (isReplay) {
+            exitReplay();
+            return;
+          }
+
+          router.replace(destination);
+        } catch (error) {
+          console.warn('Could not finish onboarding.', error);
+          busyRef.current = false;
+          setBusy(false);
+        }
+      })();
+    },
+    [complete, exitReplay, isReplay, router]
+  );
+
   const goNext = useCallback(() => {
     if (busyRef.current || navigatingRef.current) {
       return;
@@ -94,26 +121,8 @@ export function OnboardingFlow() {
       return;
     }
 
-    busyRef.current = true;
-    setBusy(true);
-
-    void (async () => {
-      try {
-        await complete();
-
-        if (isReplay) {
-          exitReplay();
-          return;
-        }
-
-        router.replace(user ? '/' : '/sign-up');
-      } catch (error) {
-        console.warn('Could not finish onboarding.', error);
-        busyRef.current = false;
-        setBusy(false);
-      }
-    })();
-  }, [complete, exitReplay, isLastPage, isReplay, router, user]);
+    finishTo(user ? '/' : '/sign-up');
+  }, [finishTo, isLastPage, user]);
 
   useEffect(() => {
     if (reducedMotion) {
@@ -168,6 +177,15 @@ export function OnboardingFlow() {
     inputRange: [0, 1],
     outputRange: [direction * 18, 0],
   });
+  const primaryLabel = isReplay && isLastPage
+    ? 'Done'
+    : index === 0
+      ? 'Get started'
+      : index === PAGES.length - 1
+        ? user
+          ? 'Open ORBIT'
+          : 'Create account'
+        : 'Continue';
 
   return (
     <OnboardingContainer
@@ -175,7 +193,8 @@ export function OnboardingFlow() {
       onBack={goBack}
       onClose={exitReplay}
       onPrimary={goNext}
-      primaryLabel={isReplay && isLastPage ? 'Done' : (PRIMARY_LABELS[index] ?? 'Next')}
+      onSkip={!isReplay && !isLastPage ? skipToEnd : undefined}
+      primaryLabel={primaryLabel}
       replay={isReplay}
       showBack={index > 0}
       step={index + 1}
@@ -187,7 +206,10 @@ export function OnboardingFlow() {
           transform: [{ translateX }],
         }}
       >
-        <Page />
+        <Page
+          onSignIn={() => finishTo('/sign-in')}
+          showSignIn={!isReplay && !user}
+        />
       </Animated.View>
     </OnboardingContainer>
   );

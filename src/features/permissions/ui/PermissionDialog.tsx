@@ -1,10 +1,19 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState } from 'react';
-import { Animated, Easing, Modal, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { AppText } from '@/shared/ui/AppText';
+import {
+  Animated,
+  Easing,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Brand } from '@/shared/ui/Brand';
+import { AppText } from '@/shared/ui/AppText';
 import { Button } from '@/shared/ui/Button';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { formatRelative } from '@/shared/utils/dates';
@@ -12,11 +21,12 @@ import {
   CATEGORY_META,
   RISK_META,
   categoryLabel,
+  isReadOnlyCategory,
   type PermissionDecisionOption,
   type PermissionRequestRecord,
   type RiskLevel,
 } from '@/engine/permissions/index';
-import { radius, spacing } from '@/shared/theme/theme';
+import { layout, radius, spacing } from '@/shared/theme/theme';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -40,7 +50,7 @@ function iconOrFallback(name: string): IconName {
 }
 
 function riskColor(risk: RiskLevel, colors: AppTheme['colors']): string {
-  if (risk === 'high') {
+  if (risk === 'high' || risk === 'critical') {
     return colors.danger;
   }
 
@@ -52,7 +62,7 @@ function riskColor(risk: RiskLevel, colors: AppTheme['colors']): string {
 }
 
 function riskSoftColor(risk: RiskLevel, colors: AppTheme['colors']): string {
-  if (risk === 'high') {
+  if (risk === 'high' || risk === 'critical') {
     return colors.dangerSoft;
   }
 
@@ -61,6 +71,36 @@ function riskSoftColor(risk: RiskLevel, colors: AppTheme['colors']): string {
   }
 
   return colors.successSoft;
+}
+
+type Impact = {
+  icon: IconName;
+  label: string;
+  tone: 'read' | 'change' | 'external';
+};
+
+/** What this request would do, in one line per consequence. */
+function impactsFor(request: PermissionRequestRecord): Impact[] {
+  const readOnly = isReadOnlyCategory(request.category);
+  const impacts: Impact[] = [
+    request.external
+      ? { icon: 'cloud-upload-outline', label: 'Sends data to an outside service', tone: 'external' }
+      : readOnly
+        ? { icon: 'eye-outline', label: 'Reads information only', tone: 'read' }
+        : { icon: 'create-outline', label: 'Changes data on this device', tone: 'change' },
+  ];
+
+  if (!readOnly || request.external) {
+    impacts.push(
+      request.reversible
+        ? { icon: 'refresh-outline', label: 'Can be undone', tone: 'change' }
+        : request.external
+          ? { icon: 'alert-circle-outline', label: 'Outside ORBIT: may not be undoable', tone: 'external' }
+          : { icon: 'alert-circle-outline', label: 'Cannot be undone', tone: 'change' }
+    );
+  }
+
+  return impacts;
 }
 
 export function PermissionDialog({
@@ -76,6 +116,7 @@ export function PermissionDialog({
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const progress = useState(() => new Animated.Value(0))[0];
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const canSave =
     request.allowAlways &&
     request.risk !== 'high' &&
@@ -89,6 +130,9 @@ export function PermissionDialog({
       ? request.metadata.consequences.split(' | ').filter(Boolean)
       : [];
   const disabled = busy !== null;
+  const impacts = impactsFor(request);
+  const risk = riskColor(request.risk, colors);
+  const riskSoft = riskSoftColor(request.risk, colors);
 
   useEffect(() => {
     Animated.timing(progress, {
@@ -122,8 +166,7 @@ export function PermissionDialog({
         <Animated.View
           pointerEvents="none"
           style={[StyleSheet.absoluteFill, styles.backdrop, { opacity: progress }]}
-        >
-        </Animated.View>
+        />
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Cancel permission request"
@@ -135,7 +178,7 @@ export function PermissionDialog({
           style={[
             styles.card,
             {
-              width: Math.min(width - spacing.lg * 2, 460),
+              width: Math.min(width - spacing.lg * 2, 440),
               maxHeight: height - insets.top - insets.bottom - spacing.xl,
               marginTop: insets.top + spacing.md,
               marginBottom: insets.bottom + spacing.md,
@@ -144,14 +187,20 @@ export function PermissionDialog({
             },
           ]}
         >
-          <View pointerEvents="none" style={styles.topGlow} />
-          <View pointerEvents="none" style={styles.highlight} />
+          <View style={styles.header}>
+            <View style={styles.headerIcon}>
+              <Ionicons
+                name={iconOrFallback(CATEGORY_META[request.category].icon)}
+                size={20}
+                color={colors.accent}
+              />
+            </View>
 
-          <View style={styles.brandRow}>
-            <Brand size={36} />
-            <View style={styles.brandText}>
-              <AppText style={styles.wordmark}>ORBIT</AppText>
-              <AppText style={styles.eyebrow}>PERMISSION REQUEST</AppText>
+            <View style={styles.headerCopy}>
+              <AppText style={styles.title}>{request.title}</AppText>
+              <AppText style={styles.meta} numberOfLines={1}>
+                {request.agentName} · {categoryLabel(request.category)}
+              </AppText>
             </View>
 
             {queued > 1 ? (
@@ -164,7 +213,6 @@ export function PermissionDialog({
               accessibilityRole="button"
               accessibilityLabel="Cancel permission request"
               disabled={disabled}
-              hitSlop={10}
               onPress={onCancel}
               style={({ pressed }) => [
                 styles.closeButton,
@@ -177,139 +225,185 @@ export function PermissionDialog({
           </View>
 
           <ScrollView
-            showsVerticalScrollIndicator={false}
             bounces={false}
             contentContainerStyle={styles.scrollContent}
+            showsVerticalScrollIndicator={false}
           >
-            <View style={styles.agentRow}>
-              <View style={styles.agentIcon}>
-                <Ionicons
-                  name={iconOrFallback(request.agentRole === 'master' ? 'planet' : 'sparkles')}
-                  size={21}
-                  color={colors.accent}
-                />
-              </View>
-              <View style={styles.agentText}>
-                <AppText style={styles.agentName}>{request.agentName}</AppText>
-                <AppText style={styles.agentMeta}>
-                  {ROLE_LABELS[request.agentRole]} · wants to act
+            <View style={styles.riskRow}>
+              <View style={[styles.riskPill, { backgroundColor: riskSoft }]}>
+                <View style={[styles.riskDot, { backgroundColor: risk }]} />
+                <AppText style={[styles.riskText, { color: risk }]}>
+                  {RISK_META[request.risk].label}
                 </AppText>
-              </View>
-              <View
-                style={[
-                  styles.riskBadge,
-                  { backgroundColor: riskSoftColor(request.risk, colors) },
-                ]}
-              >
-                <View
-                  style={[
-                    styles.riskDot,
-                    { backgroundColor: riskColor(request.risk, colors) },
-                  ]}
-                />
-                <AppText
-                  style={[
-                    styles.riskText,
-                    { color: riskColor(request.risk, colors) },
-                  ]}
-                >
-                  {RISK_META[request.risk].shortLabel}
-                </AppText>
-              </View>
-            </View>
-
-            <AppText style={styles.title}>{request.title}</AppText>
-            <AppText style={styles.summary}>{request.summary}</AppText>
-
-            <View style={styles.metaRow}>
-              <View style={styles.categoryChip}>
-                <Ionicons
-                  name={iconOrFallback(CATEGORY_META[request.category].icon)}
-                  size={13}
-                  color={colors.accent}
-                />
-                <AppText style={styles.categoryText}>{categoryLabel(request.category)}</AppText>
               </View>
               <AppText style={styles.expiryText}>Expires {formatRelative(request.expiresAt)}</AppText>
             </View>
 
-            <View style={styles.previewCard}>
-              <AppText style={styles.sectionLabel}>WHAT WILL HAPPEN</AppText>
-              {request.actions.map((action, index) => (
-                <View key={`${request.id}-action-${index}`} style={styles.actionRow}>
-                  <View style={styles.bullet} />
-                  <AppText style={styles.actionText}>{action}</AppText>
-                </View>
-              ))}
+            <AppText style={styles.summary}>{request.summary}</AppText>
 
-              {request.commandPreview ? (
-                <View style={styles.commandBox}>
-                  <View style={styles.commandHeader}>
-                    <Ionicons name="terminal-outline" size={13} color={colors.warning} />
-                    <AppText style={styles.commandLabel}>COMMAND PREVIEW</AppText>
-                  </View>
-                  <AppText selectable style={styles.commandText}>
-                    {request.commandPreview}
+            {request.reason ? (
+              <View style={styles.whyRow}>
+                <Ionicons name="help-circle-outline" size={15} color={colors.textMuted} />
+                <AppText style={styles.whyText}>{request.reason}</AppText>
+              </View>
+            ) : null}
+
+            <View style={styles.impactList}>
+              {impacts.map((impact) => (
+                <View key={impact.label} style={styles.impactRow}>
+                  <Ionicons
+                    name={impact.icon}
+                    size={15}
+                    color={
+                      impact.tone === 'external'
+                        ? colors.warning
+                        : impact.tone === 'read'
+                          ? colors.textMuted
+                          : colors.text
+                    }
+                  />
+                  <AppText
+                    style={[
+                      styles.impactText,
+                      impact.tone === 'external' && styles.impactTextExternal,
+                    ]}
+                  >
+                    {impact.label}
                   </AppText>
                 </View>
-              ) : null}
+              ))}
+            </View>
+
+            <View style={styles.section}>
+              <AppText style={styles.sectionTitle}>What will happen</AppText>
+              {request.actions.map((action, index) => (
+                <View key={`${request.id}-action-${index}`} style={styles.bulletRow}>
+                  <View style={styles.bullet} />
+                  <AppText style={styles.bulletText}>{action}</AppText>
+                </View>
+              ))}
             </View>
 
             {consequences.length ? (
-              <View style={styles.previewCard}>
-                <AppText style={styles.sectionLabel}>CONSEQUENCES</AppText>
+              <View style={styles.section}>
+                <AppText style={styles.sectionTitle}>If you allow it</AppText>
                 {consequences.map((consequence, index) => (
-                  <View key={`${request.id}-consequence-${index}`} style={styles.actionRow}>
-                    <View style={styles.bullet} />
-                    <AppText style={styles.actionText}>{consequence}</AppText>
+                  <View key={`${request.id}-consequence-${index}`} style={styles.bulletRow}>
+                    <View style={[styles.bullet, styles.bulletWarning]} />
+                    <AppText style={styles.bulletText}>{consequence}</AppText>
                   </View>
                 ))}
               </View>
             ) : null}
 
-            <View style={styles.detailGrid}>
-              <View style={styles.detailRow}>
-                <AppText style={styles.detailLabel}>Target</AppText>
-                <AppText style={styles.detailValue}>
-                  {request.target.label}
-                  {request.target.detail ? ` · ${request.target.detail}` : ''}
+            {request.commandPreview ? (
+              <View style={styles.commandBox}>
+                <View style={styles.commandHeader}>
+                  <Ionicons name="terminal-outline" size={13} color={colors.warning} />
+                  <AppText style={styles.commandLabel}>Exact command</AppText>
+                </View>
+                <AppText selectable style={styles.commandText}>
+                  {request.commandPreview}
                 </AppText>
               </View>
-              <View style={styles.detailRow}>
-                <AppText style={styles.detailLabel}>Project</AppText>
-                <AppText style={styles.detailValue}>{request.projectLabel}</AppText>
-              </View>
-              <View style={styles.detailRow}>
-                <AppText style={styles.detailLabel}>Scope</AppText>
-                <AppText style={styles.detailValue}>
-                  This agent only · {request.toolName} · {categoryLabel(request.category)}
-                  {`\nExact resource: ${request.resourceKey}`}
-                </AppText>
-              </View>
-              <View style={styles.detailRow}>
-                <AppText style={styles.detailLabel}>Undo</AppText>
-                <AppText style={styles.detailValue}>
-                  {request.reversible
-                    ? 'ORBIT keeps a recoverable copy in Agent activity. Use Restore there or ask the agent.'
-                    : request.external
-                      ? 'External service: ORBIT cannot guarantee this can be undone.'
-                      : 'ORBIT cannot undo this action.'}
-                </AppText>
-              </View>
-              <View style={styles.detailRow}>
-                <AppText style={styles.detailLabel}>Why</AppText>
-                <AppText style={styles.detailValue}>{request.reason}</AppText>
-              </View>
-            </View>
+            ) : null}
 
             {requiresFresh ? (
               <View style={styles.warningRow}>
                 <Ionicons name="shield-half-outline" size={15} color={colors.danger} />
                 <AppText style={styles.warningText}>
                   {request.risk === 'critical'
-                    ? 'Critical action: payments, external sending, permanent deletion, and security changes always need fresh confirmation.'
-                    : 'High-risk actions ask every time. “Always allow” can never be saved for this request.'}
+                    ? 'Payments, external sending, permanent deletion and security changes always need a fresh decision.'
+                    : 'High-risk actions ask every time. A saved choice cannot skip this.'}
                 </AppText>
+              </View>
+            ) : null}
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={detailsOpen ? 'Hide details' : 'Show details'}
+              accessibilityState={{ expanded: detailsOpen }}
+              onPress={() => setDetailsOpen((open) => !open)}
+              style={({ pressed }) => [styles.detailsToggle, pressed && styles.pressed]}
+            >
+              <AppText style={styles.detailsToggleText}>
+                {detailsOpen ? 'Hide details' : 'Details'}
+              </AppText>
+              <Ionicons
+                name={detailsOpen ? 'chevron-up' : 'chevron-down'}
+                size={16}
+                color={colors.textMuted}
+              />
+            </Pressable>
+
+            {detailsOpen ? (
+              <View style={styles.details}>
+                <DetailRow label="Agent" value={`${request.agentName} · ${ROLE_LABELS[request.agentRole]}`} />
+                <DetailRow label="Tool" value={request.toolName} mono />
+                <DetailRow
+                  label="Target"
+                  value={`${request.target.label}${request.target.detail ? ` · ${request.target.detail}` : ''}`}
+                />
+                <DetailRow label="Project" value={request.projectLabel} />
+                <DetailRow label="Scope" value={request.scopeKey} mono />
+                <DetailRow label="Resource" value={request.resourceKey} mono />
+                {request.conversationId != null ? (
+                  <DetailRow label="Chat" value={`Conversation ${request.conversationId}`} />
+                ) : null}
+                <DetailRow
+                  label="Undo"
+                  value={
+                    request.reversible
+                      ? 'ORBIT keeps a recoverable copy in Agent activity.'
+                      : request.external
+                        ? 'External service: ORBIT cannot guarantee this can be undone.'
+                        : 'ORBIT cannot undo this action.'
+                  }
+                />
+
+                <View style={styles.moreChoices}>
+                  <AppText style={styles.sectionTitle}>More choices</AppText>
+                  {canSave ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={disabled}
+                      onPress={() => onResolve('allow_session')}
+                      style={({ pressed }) => [
+                        styles.choiceButton,
+                        pressed && styles.pressed,
+                        disabled && styles.disabled,
+                      ]}
+                    >
+                      <AppText style={styles.choiceText}>Allow for this session</AppText>
+                    </Pressable>
+                  ) : null}
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={disabled}
+                    onPress={() => onResolve('ask_every_time')}
+                    style={({ pressed }) => [
+                      styles.choiceButton,
+                      pressed && styles.pressed,
+                      disabled && styles.disabled,
+                    ]}
+                  >
+                    <AppText style={styles.choiceText}>Keep asking every time</AppText>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={disabled}
+                    onPress={() => onResolve('never_allow')}
+                    style={({ pressed }) => [
+                      styles.choiceButton,
+                      pressed && styles.pressed,
+                      disabled && styles.disabled,
+                    ]}
+                  >
+                    <AppText style={[styles.choiceText, styles.choiceDanger]}>
+                      Never allow this again
+                    </AppText>
+                  </Pressable>
+                </View>
               </View>
             ) : null}
 
@@ -324,61 +418,45 @@ export function PermissionDialog({
           <View style={styles.actions}>
             <View style={styles.buttonRow}>
               <Button
+                label="Deny"
+                variant="secondary"
+                style={styles.actionButton}
+                onPress={() => onResolve('deny')}
+                loading={busy === 'deny'}
+                disabled={disabled}
+              />
+              <Button
                 label="Allow once"
                 style={styles.actionButton}
                 onPress={() => onResolve('allow_once')}
                 loading={busy === 'allow_once'}
                 disabled={disabled}
               />
-              <Button
-                label={canSave ? 'Allow for session' : 'Session · locked'}
-                style={styles.actionButton}
-                variant="secondary"
-                onPress={() => onResolve('allow_session')}
-                loading={busy === 'allow_session'}
-                disabled={disabled || !canSave}
-              />
             </View>
-            <View style={styles.buttonRow}>
-              <Button
-                label={canSave ? 'Always allow' : 'Always · locked'}
-                style={styles.actionButton}
-                variant="secondary"
+
+            {canSave ? (
+              <Pressable
+                accessibilityRole="button"
+                disabled={disabled}
                 onPress={() => onResolve('always_allow')}
-                loading={busy === 'always_allow'}
-                disabled={disabled || !canSave}
-              />
-              <Button
-                label="Ask every time"
-                style={styles.actionButton}
-                variant="secondary"
-                onPress={() => onResolve('ask_every_time')}
-                loading={busy === 'ask_every_time'}
-                disabled={disabled}
-              />
-            </View>
-            <View style={styles.buttonRow}>
-              <Button
-                label="Never allow"
-                style={styles.actionButton}
-                variant="danger"
-                onPress={() => onResolve('never_allow')}
-                loading={busy === 'never_allow'}
-                disabled={disabled}
-              />
-              <Button
-                label="Deny"
-                style={styles.actionButton}
-                variant="danger"
-                onPress={() => onResolve('deny')}
-                loading={busy === 'deny'}
-                disabled={disabled}
-              />
-            </View>
+                style={({ pressed }) => [
+                  styles.alwaysButton,
+                  pressed && styles.pressed,
+                  disabled && styles.disabled,
+                ]}
+              >
+                <AppText style={styles.alwaysText}>
+                  {busy === 'always_allow' ? 'Saving…' : 'Always allow for this exact action'}
+                </AppText>
+              </Pressable>
+            ) : (
+              <AppText style={styles.footnote}>
+                Always allow is not available here. This request asks every time.
+              </AppText>
+            )}
+
             <AppText style={styles.footnote}>
-              {canSave
-                ? 'Saved choices are limited to this exact agent, tool, action, resource, and project. Revoke them any time in Tool Permissions.'
-                : 'Only this one run is authorized. ORBIT never executes before your decision.'}
+              ORBIT waits for your decision and never runs this action first.
             </AppText>
           </View>
         </Animated.View>
@@ -387,74 +465,80 @@ export function PermissionDialog({
   );
 }
 
-const makeStyles = ({ colors, glass }: AppTheme) =>
+function DetailRow({
+  label,
+  value,
+  mono = false,
+}: {
+  label: string;
+  value: string;
+  mono?: boolean;
+}) {
+  const styles = useStyles(makeStyles);
+
+  return (
+    <View style={styles.detailRow}>
+      <AppText style={styles.detailLabel}>{label}</AppText>
+      <AppText style={[styles.detailValue, mono && styles.mono]} selectable={mono}>
+        {value}
+      </AppText>
+    </View>
+  );
+}
+
+const makeStyles = ({ colors }: AppTheme) =>
   StyleSheet.create({
     overlay: {
-      flex: 1,
       alignItems: 'center',
+      flex: 1,
       justifyContent: 'center',
       paddingHorizontal: spacing.lg,
     },
     backdrop: {
-      backgroundColor: 'rgba(3, 6, 12, 0.58)',
+      backgroundColor: 'rgba(3, 6, 12, 0.6)',
     },
     card: {
-      overflow: 'hidden',
-      borderRadius: radius.xl,
+      backgroundColor: colors.surface,
+      borderColor: colors.border,
+      borderRadius: radius.lg,
       borderWidth: 1,
-      borderColor: glass.border,
-      borderTopColor: glass.borderBright,
-      backgroundColor: glass.fillStrong,
-      shadowColor: '#000000',
-      shadowOpacity: 0.52,
-      shadowRadius: 30,
-      shadowOffset: { width: 0, height: 18 },
-      elevation: 30,
+      overflow: 'hidden',
     },
-    topGlow: {
-      position: 'absolute',
-      top: -120,
-      right: -80,
-      width: 240,
-      height: 240,
-      borderRadius: 120,
-      backgroundColor: colors.accentSoft,
-    },
-    highlight: {
-      position: 'absolute',
-      top: 0,
-      left: '10%',
-      right: '10%',
-      height: 1,
-      backgroundColor: glass.highlight,
-    },
-    brandRow: {
-      flexDirection: 'row',
+    header: {
       alignItems: 'center',
+      flexDirection: 'row',
       gap: spacing.sm,
-      paddingHorizontal: spacing.md + 2,
-      paddingTop: spacing.md + 2,
       paddingBottom: spacing.sm,
+      paddingHorizontal: spacing.md,
+      paddingTop: spacing.md,
     },
-    brandText: {
+    headerIcon: {
+      alignItems: 'center',
+      backgroundColor: colors.accentSoft,
+      borderRadius: radius.sm,
+      height: 40,
+      justifyContent: 'center',
+      width: 40,
+    },
+    headerCopy: {
       flex: 1,
-      gap: 1,
+      gap: 2,
+      minWidth: 0,
     },
-    wordmark: {
+    title: {
       color: colors.text,
-      fontSize: 15,
+      fontSize: 17,
       fontWeight: '700',
-      letterSpacing: 4,
+      lineHeight: 22,
     },
-    eyebrow: {
-      color: colors.accent,
-      fontSize: 9,
-      fontWeight: '700',
-      letterSpacing: 1.7,
+    meta: {
+      color: colors.textMuted,
+      fontSize: 12,
+      lineHeight: 16,
     },
     queuePill: {
-      borderRadius: radius.pill,
       backgroundColor: colors.accentSoft,
+      borderRadius: radius.pill,
       paddingHorizontal: spacing.sm,
       paddingVertical: 4,
     },
@@ -464,244 +548,252 @@ const makeStyles = ({ colors, glass }: AppTheme) =>
       fontWeight: '700',
     },
     closeButton: {
-      width: 32,
-      height: 32,
-      borderRadius: 11,
-      backgroundColor: glass.fillSoft,
-      borderWidth: 1,
-      borderColor: glass.border,
       alignItems: 'center',
+      borderRadius: radius.sm,
+      height: layout.iconButton,
       justifyContent: 'center',
+      width: layout.iconButton,
     },
     scrollContent: {
-      paddingHorizontal: spacing.md + 2,
-      paddingBottom: spacing.sm,
       gap: spacing.sm + 2,
+      paddingBottom: spacing.sm,
+      paddingHorizontal: spacing.md,
     },
-    agentRow: {
+    riskRow: {
+      alignItems: 'center',
       flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
-      borderRadius: radius.md,
-      borderWidth: 1,
-      borderColor: glass.border,
-      borderTopColor: glass.borderBright,
-      backgroundColor: glass.fillSoft,
-      padding: spacing.sm,
-    },
-    agentIcon: {
-      width: 42,
-      height: 42,
-      borderRadius: 14,
-      backgroundColor: colors.accentSoft,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    agentText: {
-      flex: 1,
-      gap: 2,
-    },
-    agentName: {
-      color: colors.text,
-      fontSize: 15,
-      fontWeight: '600',
-    },
-    agentMeta: {
-      color: colors.textMuted,
-      fontSize: 11,
-    },
-    riskBadge: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 5,
-      borderRadius: radius.pill,
-      paddingHorizontal: spacing.sm,
-      paddingVertical: 5,
-    },
-    riskDot: {
-      width: 6,
-      height: 6,
-      borderRadius: 3,
-    },
-    riskText: {
-      fontSize: 9,
-      fontWeight: '800',
-      letterSpacing: 0.9,
-    },
-    title: {
-      color: colors.text,
-      fontSize: 21,
-      fontWeight: '700',
-      letterSpacing: -0.3,
-      lineHeight: 27,
-    },
-    summary: {
-      color: colors.textMuted,
-      fontSize: 13,
-      lineHeight: 19,
-    },
-    metaRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
       justifyContent: 'space-between',
       gap: spacing.sm,
     },
-    categoryChip: {
-      flexDirection: 'row',
+    riskPill: {
       alignItems: 'center',
-      gap: 5,
       borderRadius: radius.pill,
-      borderWidth: 1,
-      borderColor: glass.border,
-      backgroundColor: glass.fillSoft,
+      flexDirection: 'row',
+      gap: 5,
       paddingHorizontal: spacing.sm,
-      paddingVertical: 5,
+      paddingVertical: 4,
     },
-    categoryText: {
-      color: colors.accent,
-      fontSize: 10,
+    riskDot: {
+      borderRadius: 3,
+      height: 6,
+      width: 6,
+    },
+    riskText: {
+      fontSize: 11,
       fontWeight: '700',
     },
     expiryText: {
       color: colors.textFaint,
-      fontSize: 10,
+      fontSize: 11,
     },
-    previewCard: {
-      gap: spacing.sm,
-      borderRadius: radius.md,
-      borderWidth: 1,
-      borderColor: glass.border,
-      backgroundColor: glass.fillSoft,
-      padding: spacing.sm + 2,
+    summary: {
+      color: colors.textMuted,
+      fontSize: 14,
+      lineHeight: 20,
     },
-    sectionLabel: {
-      color: colors.textFaint,
-      fontSize: 9,
-      fontWeight: '700',
-      letterSpacing: 1.5,
-    },
-    actionRow: {
-      flexDirection: 'row',
+    whyRow: {
       alignItems: 'flex-start',
+      flexDirection: 'row',
+      gap: spacing.xs + 1,
+    },
+    whyText: {
+      color: colors.textMuted,
+      flex: 1,
+      fontSize: 12,
+      lineHeight: 17,
+    },
+    impactList: {
+      gap: 5,
+    },
+    impactRow: {
+      alignItems: 'center',
+      flexDirection: 'row',
+      gap: spacing.xs + 1,
+    },
+    impactText: {
+      color: colors.text,
+      flex: 1,
+      fontSize: 13,
+      lineHeight: 18,
+    },
+    impactTextExternal: {
+      color: colors.warning,
+      fontWeight: '600',
+    },
+    section: {
+      gap: 5,
+    },
+    sectionTitle: {
+      color: colors.textFaint,
+      fontSize: 12,
+      fontWeight: '700',
+      letterSpacing: 0.2,
+    },
+    bulletRow: {
+      alignItems: 'flex-start',
+      flexDirection: 'row',
       gap: spacing.sm,
     },
     bullet: {
-      width: 5,
-      height: 5,
-      borderRadius: 3,
-      marginTop: 7,
       backgroundColor: colors.accent,
+      borderRadius: 3,
+      height: 5,
+      marginTop: 7,
+      width: 5,
     },
-    actionText: {
-      flex: 1,
+    bulletWarning: {
+      backgroundColor: colors.warning,
+    },
+    bulletText: {
       color: colors.text,
+      flex: 1,
       fontSize: 13,
       lineHeight: 19,
     },
     commandBox: {
-      gap: spacing.xs,
+      backgroundColor: colors.surfaceAlt,
+      borderColor: colors.warning,
       borderRadius: radius.sm,
       borderWidth: 1,
-      borderColor: colors.warning,
-      backgroundColor: colors.warningSoft,
+      gap: spacing.xs,
       padding: spacing.sm,
     },
     commandHeader: {
-      flexDirection: 'row',
       alignItems: 'center',
+      flexDirection: 'row',
       gap: 5,
     },
     commandLabel: {
       color: colors.warning,
-      fontSize: 8,
-      fontWeight: '800',
-      letterSpacing: 1.2,
+      fontSize: 11,
+      fontWeight: '700',
     },
     commandText: {
       color: colors.text,
-      fontSize: 12,
-      lineHeight: 17,
-      fontFamily: Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' }),
-    },
-    detailGrid: {
-      gap: spacing.xs + 1,
-    },
-    detailRow: {
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      gap: spacing.sm,
-    },
-    detailLabel: {
-      width: 62,
-      color: colors.textFaint,
-      fontSize: 11,
-      fontWeight: '600',
-      paddingTop: 1,
-    },
-    detailValue: {
-      flex: 1,
-      color: colors.textMuted,
+      fontFamily: Platform.select({ android: 'monospace', default: 'monospace' }),
       fontSize: 12,
       lineHeight: 17,
     },
     warningRow: {
-      flexDirection: 'row',
       alignItems: 'flex-start',
-      gap: spacing.sm,
-      borderRadius: radius.md,
-      borderWidth: 1,
-      borderColor: colors.danger,
       backgroundColor: colors.dangerSoft,
+      borderRadius: radius.sm,
+      flexDirection: 'row',
+      gap: spacing.sm,
       padding: spacing.sm,
     },
     warningText: {
-      flex: 1,
       color: colors.danger,
-      fontSize: 11,
-      lineHeight: 16,
+      flex: 1,
+      fontSize: 12,
+      lineHeight: 17,
+    },
+    detailsToggle: {
+      alignItems: 'center',
+      borderTopColor: colors.border,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      minHeight: layout.touchTarget,
+    },
+    detailsToggleText: {
+      color: colors.textMuted,
+      fontSize: 13,
+      fontWeight: '600',
+    },
+    details: {
+      gap: spacing.sm,
+      paddingBottom: spacing.xs,
+    },
+    detailRow: {
+      alignItems: 'flex-start',
+      flexDirection: 'row',
+      gap: spacing.sm,
+    },
+    detailLabel: {
+      color: colors.textFaint,
+      fontSize: 12,
+      fontWeight: '600',
+      lineHeight: 18,
+      width: 70,
+    },
+    detailValue: {
+      color: colors.textMuted,
+      flex: 1,
+      fontSize: 12,
+      lineHeight: 18,
+    },
+    mono: {
+      fontFamily: Platform.select({ android: 'monospace', default: 'monospace' }),
+    },
+    moreChoices: {
+      borderTopColor: colors.border,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      gap: 2,
+      paddingTop: spacing.sm,
+    },
+    choiceButton: {
+      justifyContent: 'center',
+      minHeight: layout.touchTarget,
+      paddingHorizontal: 2,
+    },
+    choiceText: {
+      color: colors.text,
+      fontSize: 13,
+      fontWeight: '500',
+    },
+    choiceDanger: {
+      color: colors.danger,
     },
     errorRow: {
-      flexDirection: 'row',
       alignItems: 'flex-start',
-      gap: spacing.sm,
-      borderRadius: radius.md,
-      borderWidth: 1,
-      borderColor: colors.danger,
       backgroundColor: colors.dangerSoft,
+      borderRadius: radius.sm,
+      flexDirection: 'row',
+      gap: spacing.sm,
       padding: spacing.sm,
     },
     errorText: {
-      flex: 1,
       color: colors.danger,
+      flex: 1,
       fontSize: 12,
       lineHeight: 17,
     },
     actions: {
+      borderTopColor: colors.border,
+      borderTopWidth: StyleSheet.hairlineWidth,
       gap: spacing.xs + 2,
-      padding: spacing.md + 2,
+      padding: spacing.md,
       paddingTop: spacing.sm,
-      borderTopWidth: 1,
-      borderTopColor: glass.border,
     },
     buttonRow: {
       flexDirection: 'row',
-      alignItems: 'stretch',
       gap: spacing.xs + 2,
     },
     actionButton: {
       flex: 1,
-      minHeight: 46,
+      minHeight: layout.touchTarget,
       paddingHorizontal: spacing.sm,
+    },
+    alwaysButton: {
+      alignItems: 'center',
+      justifyContent: 'center',
+      minHeight: layout.touchTarget,
+      paddingHorizontal: spacing.sm,
+    },
+    alwaysText: {
+      color: colors.accent,
+      fontSize: 13,
+      fontWeight: '600',
     },
     footnote: {
       color: colors.textFaint,
-      fontSize: 10,
-      lineHeight: 14,
+      fontSize: 11,
+      lineHeight: 15,
       textAlign: 'center',
-      paddingTop: 2,
     },
     pressed: {
-      opacity: 0.78,
+      opacity: 0.75,
     },
     disabled: {
       opacity: 0.5,

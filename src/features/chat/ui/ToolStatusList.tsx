@@ -7,6 +7,8 @@ import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import type { ToolExecutionEvent } from '@/engine/chat/chat';
 import { layout, radius, spacing } from '@/shared/theme/theme';
 
+import { SkillRunRow } from './SkillRunRow';
+
 type ToolStatusListProps = {
   events: ToolExecutionEvent[];
 };
@@ -28,7 +30,13 @@ export function ToolStatusList({ events }: ToolStatusListProps) {
     return null;
   }
 
-  const label = `Used ${events.length} ${events.length === 1 ? 'tool' : 'tools'}`;
+  const skills = events.filter((event) => event.skill);
+  const tools = events.filter((event) => !event.skill);
+  const parts = [
+    skills.length ? `${skills.length} skill${skills.length === 1 ? '' : 's'}` : null,
+    tools.length ? `${tools.length} tool${tools.length === 1 ? '' : 's'}` : null,
+  ].filter(Boolean);
+  const label = `Used ${parts.join(' and ')}`;
 
   return (
     <View style={styles.container}>
@@ -39,7 +47,11 @@ export function ToolStatusList({ events }: ToolStatusListProps) {
         onPress={() => setExpanded((current) => !current)}
         style={({ pressed }) => [styles.summary, pressed && styles.pressed]}
       >
-        <Ionicons name="construct-outline" size={15} color={colors.textMuted} />
+        <Ionicons
+          name={skills.length > 0 && tools.length === 0 ? 'sparkles-outline' : 'construct-outline'}
+          size={15}
+          color={colors.textMuted}
+        />
         <AppText style={styles.summaryText}>{label}</AppText>
         <Ionicons
           name={expanded ? 'chevron-up' : 'chevron-down'}
@@ -50,7 +62,11 @@ export function ToolStatusList({ events }: ToolStatusListProps) {
 
       {expanded ? (
         <View style={styles.list} accessibilityLiveRegion="polite">
-          {events.map((event) => {
+          {skills.map((event) => (
+            <SkillRunRow event={event} key={event.id} />
+          ))}
+
+          {tools.map((event) => {
             const iconColor =
               event.status === 'success'
                 ? colors.success

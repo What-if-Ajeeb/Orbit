@@ -19,6 +19,7 @@ import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import {
   CATEGORY_META,
   RISK_META,
+  isReadOnlyCategory,
   permissionManager,
   type PermissionDecisionOption,
   type PermissionRequestRecord,
@@ -111,6 +112,9 @@ export default function ApprovalsScreen() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [busyOption, setBusyOption] = useState<PermissionDecisionOption | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [detailsId, setDetailsId] = useState<string | null>(null);
+  const [moreId, setMoreId] = useState<string | null>(null);
+  const [pluginDetailsOpen, setPluginDetailsOpen] = useState(false);
   const pluginInstall = pluginRequest?.kind === 'install' ? pluginRequest : null;
 
   const pending: PermissionRequestRecord[] = user
@@ -209,148 +213,209 @@ export default function ApprovalsScreen() {
               const consequences = consequencesFor(request);
               const busy = busyId === request.id;
               const expiry = timeLeft(request.expiresAt);
+              const expanded = detailsId === request.id;
+              const moreOpen = moreId === request.id;
+              const savable = canSaveChoice(request);
+              const fresh =
+                request.freshConfirmation ||
+                request.risk === 'high' ||
+                request.risk === 'critical';
+              const impact = request.external
+                ? 'Sends data outside this device'
+                : isReadOnlyCategory(request.category)
+                  ? 'Reads information only'
+                  : 'Changes data on this device';
 
               return (
                 <GlassView key={request.id} style={styles.card}>
                   <View style={styles.cardHeader}>
                     <View style={styles.iconWrap}>
-                      <Ionicons name="shield-outline" size={21} color={colors.warning} />
+                      <Ionicons
+                        name={request.external ? 'cloud-upload-outline' : 'shield-outline'}
+                        size={20}
+                        color={request.external ? colors.warning : colors.accent}
+                      />
                     </View>
                     <View style={styles.cardCopy}>
                       <AppText style={styles.cardTitle}>{request.title}</AppText>
                       <AppText style={styles.meta}>
-                        {request.agentName} · {request.toolName}
+                        {request.agentName} · {CATEGORY_META[request.category].shortLabel} · {expiry}
                       </AppText>
                     </View>
                     <StatusPill
-                      label={expiry}
-                      tone={expiry === 'Expired' ? 'danger' : 'warning'}
-                      icon="time-outline"
-                    />
-                  </View>
-
-                  <View style={styles.pillRow}>
-                    <StatusPill
-                      label={RISK_META[request.risk].label}
+                      label={RISK_META[request.risk].shortLabel}
                       tone={riskTone(request.risk)}
                       icon="shield-outline"
                     />
-                    <StatusPill label="Approval required" tone="accent" icon="help-circle-outline" />
-                    <StatusPill
-                      label={request.reversible ? 'Reversible' : request.external ? 'External' : 'Not reversible'}
-                      tone={request.reversible ? 'success' : request.external ? 'warning' : 'neutral'}
-                    />
-                    {request.freshConfirmation ? (
-                      <StatusPill label="Fresh confirmation" tone="warning" />
-                    ) : null}
                   </View>
 
                   <AppText style={styles.summary}>{request.summary}</AppText>
 
-                  <View style={styles.details}>
-                    <Detail label="Agent" value={`${request.agentName} · ${request.agentRole}`} />
-                    <Detail label="Capability" value={CATEGORY_META[request.category].label} />
-                    <Detail label="Reason" value={request.reason} />
-                    <View style={styles.detailRow}>
-                      <AppText style={styles.detailLabel}>Action</AppText>
-                      <View style={styles.detailValue}>
-                        {request.actions.map((action, index) => (
-                          <AppText key={`${action}-${index}`} style={styles.actionItem}>
-                            · {action}
-                          </AppText>
-                        ))}
-                      </View>
-                    </View>
-                    {request.target.label ? (
-                      <Detail label="Target" value={request.target.label} />
-                    ) : null}
-                    {request.target.detail ? (
-                      <Detail label="Target detail" value={request.target.detail} />
-                    ) : null}
-                    {request.commandPreview ? (
-                      <Detail label="Command" value={request.commandPreview} mono />
-                    ) : null}
-                    <Detail label="Scope" value={request.scopeKey} mono />
-                    <Detail label="Resource" value={request.resourceKey} mono />
-                    {consequences.map((consequence, index) => (
-                      <Detail
-                        key={`${consequence}-${index}`}
-                        label={index === 0 ? 'Consequences' : ''}
-                        value={consequence}
-                        warning
-                      />
-                    ))}
-                  </View>
-
-                  <View style={styles.noteBlock}>
+                  <View style={styles.impactRow}>
                     <Ionicons
-                      name={request.reversible ? 'refresh-outline' : 'information-circle-outline'}
+                      name={
+                        request.external
+                          ? 'cloud-upload-outline'
+                          : isReadOnlyCategory(request.category)
+                            ? 'eye-outline'
+                            : 'create-outline'
+                      }
                       size={15}
-                      color={request.reversible ? colors.success : colors.textMuted}
+                      color={request.external ? colors.warning : colors.textMuted}
                     />
-                    <AppText style={styles.noteText}>
+                    <AppText
+                      style={[styles.impactText, request.external && styles.impactExternal]}
+                    >
+                      {impact} ·{' '}
                       {request.reversible
-                        ? 'Reversible from Agent activity.'
+                        ? 'Can be undone'
                         : request.external
-                          ? 'External service: ORBIT cannot guarantee this can be undone.'
-                          : 'ORBIT cannot undo this action.'}
+                          ? 'May not be undoable'
+                          : 'Cannot be undone'}
                     </AppText>
                   </View>
 
-                  {request.freshConfirmation || request.risk === 'high' || request.risk === 'critical' ? (
+                  {fresh ? (
                     <View style={styles.noteBlock}>
                       <Ionicons name="alert-circle-outline" size={15} color={colors.danger} />
                       <AppText style={styles.dangerText}>
                         {request.risk === 'critical'
-                          ? 'Critical action: payments, external sending, permanent deletion, and security changes always need fresh confirmation.'
-                          : 'High-risk actions ask every time. A saved grant can never skip this prompt.'}
+                          ? 'Payments, external sending, permanent deletion and security changes always need a fresh decision.'
+                          : 'High-risk actions ask every time. Always allow is not offered.'}
+                      </AppText>
+                    </View>
+                  ) : null}
+
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded }}
+                    onPress={() => setDetailsId(expanded ? null : request.id)}
+                    style={({ pressed }) => [styles.detailsToggle, pressed && styles.pressed]}
+                  >
+                    <AppText style={styles.detailsToggleText}>
+                      {expanded ? 'Hide details' : 'Details'}
+                    </AppText>
+                    <Ionicons
+                      name={expanded ? 'chevron-up' : 'chevron-down'}
+                      size={16}
+                      color={colors.textMuted}
+                    />
+                  </Pressable>
+
+                  {expanded ? (
+                    <View style={styles.details}>
+                      <Detail
+                        label="Agent"
+                        value={`${request.agentName} · ${request.agentRole}`}
+                      />
+                      <Detail label="Tool" value={request.toolName} mono />
+                      <Detail label="Reason" value={request.reason} />
+                      <View style={styles.detailRow}>
+                        <AppText style={styles.detailLabel}>Action</AppText>
+                        <View style={styles.detailValue}>
+                          {request.actions.map((action, index) => (
+                            <AppText key={`${action}-${index}`} style={styles.actionItem}>
+                              · {action}
+                            </AppText>
+                          ))}
+                        </View>
+                      </View>
+                      {request.target.label ? (
+                        <Detail label="Target" value={request.target.label} />
+                      ) : null}
+                      {request.target.detail ? (
+                        <Detail label="Target detail" value={request.target.detail} />
+                      ) : null}
+                      {request.commandPreview ? (
+                        <Detail label="Command" value={request.commandPreview} mono />
+                      ) : null}
+                      <Detail label="Scope" value={request.scopeKey} mono />
+                      <Detail label="Resource" value={request.resourceKey} mono />
+                      {consequences.map((consequence, index) => (
+                        <Detail
+                          key={`${consequence}-${index}`}
+                          label={index === 0 ? 'Consequences' : ''}
+                          value={consequence}
+                          warning
+                        />
+                      ))}
+                      <AppText style={styles.detailFootnote}>
+                        {request.reversible
+                          ? 'Reversible from Agent activity.'
+                          : request.external
+                            ? 'External service: ORBIT cannot guarantee this can be undone.'
+                            : 'ORBIT cannot undo this action.'}
                       </AppText>
                     </View>
                   ) : null}
 
                   <View style={styles.buttons}>
                     <Button
-                      label="Allow once"
-                      onPress={() => void resolve(request, 'allow_once')}
-                      disabled={busy}
-                      loading={busy && busyOption === 'allow_once'}
-                    />
-                    <Button
-                      label="Allow for session"
-                      variant="secondary"
-                      onPress={() => void resolve(request, 'allow_session')}
-                      disabled={busy || !canSaveChoice(request)}
-                      loading={busy && busyOption === 'allow_session'}
-                    />
-                    <Button
-                      label="Always allow"
-                      variant="secondary"
-                      onPress={() => void resolve(request, 'always_allow')}
-                      disabled={busy || !canSaveChoice(request)}
-                      loading={busy && busyOption === 'always_allow'}
-                    />
-                    <Button
-                      label="Ask every time"
-                      variant="secondary"
-                      onPress={() => void resolve(request, 'ask_every_time')}
-                      disabled={busy}
-                      loading={busy && busyOption === 'ask_every_time'}
-                    />
-                    <Button
-                      label="Never allow"
-                      variant="danger"
-                      onPress={() => void resolve(request, 'never_allow')}
-                      disabled={busy}
-                      loading={busy && busyOption === 'never_allow'}
-                    />
-                    <Button
                       label="Deny"
-                      variant="danger"
+                      variant="secondary"
+                      style={styles.actionButton}
                       onPress={() => void resolve(request, 'deny')}
                       disabled={busy}
                       loading={busy && busyOption === 'deny'}
                     />
+                    <Button
+                      label="Allow once"
+                      style={styles.actionButton}
+                      onPress={() => void resolve(request, 'allow_once')}
+                      disabled={busy}
+                      loading={busy && busyOption === 'allow_once'}
+                    />
                   </View>
+
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: moreOpen }}
+                    onPress={() => setMoreId(moreOpen ? null : request.id)}
+                    style={({ pressed }) => [styles.moreToggle, pressed && styles.pressed]}
+                  >
+                    <AppText style={styles.moreToggleText}>
+                      {moreOpen ? 'Fewer options' : 'More options'}
+                    </AppText>
+                  </Pressable>
+
+                  {moreOpen ? (
+                    <View style={styles.moreChoices}>
+                      <Button
+                        label="Allow for this session"
+                        variant="secondary"
+                        onPress={() => void resolve(request, 'allow_session')}
+                        disabled={busy || !savable}
+                        loading={busy && busyOption === 'allow_session'}
+                      />
+                      <Button
+                        label="Always allow"
+                        variant="secondary"
+                        onPress={() => void resolve(request, 'always_allow')}
+                        disabled={busy || !savable}
+                        loading={busy && busyOption === 'always_allow'}
+                      />
+                      {!savable ? (
+                        <AppText style={styles.moreFootnote}>
+                          Saved choices are not available for this request.
+                        </AppText>
+                      ) : null}
+                      <Button
+                        label="Keep asking every time"
+                        variant="secondary"
+                        onPress={() => void resolve(request, 'ask_every_time')}
+                        disabled={busy}
+                        loading={busy && busyOption === 'ask_every_time'}
+                      />
+                      <Button
+                        label="Never allow this again"
+                        variant="danger"
+                        onPress={() => void resolve(request, 'never_allow')}
+                        disabled={busy}
+                        loading={busy && busyOption === 'never_allow'}
+                      />
+                    </View>
+                  ) : null}
+
                   <Pressable
                     accessibilityRole="button"
                     onPress={() => void cancel(request)}
@@ -404,24 +469,6 @@ export default function ApprovalsScreen() {
                 {pluginInstall ? (
                   <View style={styles.details}>
                     <Detail label="Needed for" value={pluginInstall.capabilityLabel} />
-                    <View style={styles.detailRow}>
-                      <AppText style={styles.detailLabel}>Steps</AppText>
-                      <View style={styles.detailValue}>
-                        {pluginInstall.steps.map((step, index) => (
-                          <AppText key={`${step}-${index}`} style={styles.actionItem}>
-                            · {step}
-                          </AppText>
-                        ))}
-                      </View>
-                    </View>
-                    {pluginInstall.dependencies.length > 0 ? (
-                      <Detail
-                        label="Dependencies"
-                        value={pluginInstall.dependencies
-                          .map((dependency) => `${dependency.name} ${dependency.version}`)
-                          .join(', ')}
-                      />
-                    ) : null}
                   </View>
                 ) : null}
 
@@ -447,22 +494,67 @@ export default function ApprovalsScreen() {
                   </View>
                 ) : null}
 
+                {pluginInstall ? (
+                  <>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityState={{ expanded: pluginDetailsOpen }}
+                      onPress={() => setPluginDetailsOpen((open) => !open)}
+                      style={({ pressed }) => [styles.detailsToggle, pressed && styles.pressed]}
+                    >
+                      <AppText style={styles.detailsToggleText}>
+                        {pluginDetailsOpen ? 'Hide details' : 'Details'}
+                      </AppText>
+                      <Ionicons
+                        name={pluginDetailsOpen ? 'chevron-up' : 'chevron-down'}
+                        size={16}
+                        color={colors.textMuted}
+                      />
+                    </Pressable>
+
+                    {pluginDetailsOpen ? (
+                      <View style={styles.details}>
+                        <View style={styles.detailRow}>
+                          <AppText style={styles.detailLabel}>Steps</AppText>
+                          <View style={styles.detailValue}>
+                            {pluginInstall.steps.map((step, index) => (
+                              <AppText key={`${step}-${index}`} style={styles.actionItem}>
+                                · {step}
+                              </AppText>
+                            ))}
+                          </View>
+                        </View>
+                        {pluginInstall.dependencies.length > 0 ? (
+                          <Detail
+                            label="Dependencies"
+                            value={pluginInstall.dependencies
+                              .map((dependency) => `${dependency.name} ${dependency.version}`)
+                              .join(', ')}
+                          />
+                        ) : null}
+                      </View>
+                    ) : null}
+                  </>
+                ) : null}
+
                 <View style={styles.buttons}>
+                  <Button
+                    label="Deny"
+                    variant="secondary"
+                    style={styles.actionButton}
+                    onPress={() => pluginDecision(pluginRequest, false)}
+                    disabled={busyId === String(pluginRequest.id)}
+                  />
                   <Button
                     label={
                       pluginInstall
                         ? pluginInstall.requiresUpdate
-                          ? 'Update & grant'
-                          : 'Install & grant'
-                        : 'Approve'
+                          ? 'Update plugin'
+                          : 'Install plugin'
+                        : 'Allow'
                     }
+                    style={styles.actionButton}
                     onPress={() => pluginDecision(pluginRequest, true)}
-                    disabled={busyId === String(pluginRequest.id)}
-                  />
-                  <Button
-                    label="Deny"
-                    variant="danger"
-                    onPress={() => pluginDecision(pluginRequest, false)}
                     disabled={busyId === String(pluginRequest.id)}
                   />
                 </View>
@@ -539,6 +631,40 @@ const makeStyles = ({ colors }: AppTheme) =>
       ...typography.bodySmall,
       lineHeight: 19,
     },
+    impactRow: {
+      alignItems: 'flex-start',
+      flexDirection: 'row',
+      gap: spacing.xs + 1,
+    },
+    impactText: {
+      color: colors.textMuted,
+      flex: 1,
+      fontSize: 12,
+      lineHeight: 17,
+    },
+    impactExternal: {
+      color: colors.warning,
+      fontWeight: '600',
+    },
+    detailsToggle: {
+      alignItems: 'center',
+      borderTopColor: colors.border,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      minHeight: 44,
+    },
+    detailsToggleText: {
+      color: colors.textMuted,
+      fontSize: 13,
+      fontWeight: '600',
+    },
+    detailFootnote: {
+      color: colors.textFaint,
+      fontSize: 11,
+      lineHeight: 16,
+      paddingTop: 2,
+    },
     details: {
       gap: 6,
       paddingVertical: spacing.xs,
@@ -598,6 +724,30 @@ const makeStyles = ({ colors }: AppTheme) =>
       flexWrap: 'wrap',
       gap: spacing.sm,
       marginTop: spacing.xs,
+    },
+    actionButton: {
+      flex: 1,
+    },
+    moreToggle: {
+      alignItems: 'flex-start',
+      justifyContent: 'center',
+      minHeight: 44,
+    },
+    moreToggleText: {
+      color: colors.accent,
+      fontSize: 13,
+      fontWeight: '600',
+    },
+    moreChoices: {
+      gap: spacing.sm,
+    },
+    moreFootnote: {
+      color: colors.textFaint,
+      fontSize: 11,
+      lineHeight: 16,
+    },
+    pressed: {
+      opacity: 0.72,
     },
     cancelLink: {
       alignSelf: 'flex-start',

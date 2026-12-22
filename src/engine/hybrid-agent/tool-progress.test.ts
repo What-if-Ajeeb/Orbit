@@ -46,4 +46,10 @@ describe('artifact tool progress', () => {
       summary: 'Running search_web',
     });
   });
+
+  it('describes a skill proposal without exposing the tool id', () => {
+    expect(describeToolProgress('skill_propose', {})).toEqual({
+      summary: 'Preparing a skill for your approval',
+    });
+  });
 });

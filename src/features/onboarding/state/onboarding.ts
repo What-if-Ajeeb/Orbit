@@ -7,7 +7,7 @@ import { getSessionValue, removeSessionValue, setSessionValue } from '@/platform
  */
 export const ONBOARDING_VERSION = 1;
 export const ONBOARDING_STORAGE_KEY = `orbit.onboarding.v${ONBOARDING_VERSION}`;
-export const ONBOARDING_STEP_COUNT = 6;
+export const ONBOARDING_STEP_COUNT = 3;
 
 export type OnboardingResolution = {
   completed: boolean;

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ToolExecutionEvent } from '@/engine/chat/chat-store';
 import type { AgentIdentity } from '@/engine/permissions/types';
 import { secureExecuteTool } from '@/engine/permissions/executor';
+import { executeDeclarativeSkill } from '@/engine/skills/executor';
 import { findSkillTool } from '@/engine/skills/manifest';
 import { createTestDatabase, type TestDatabase } from '@/testing/node-sqlite';
 
@@ -111,6 +112,64 @@ describe('hybrid dispatch boundary', () => {
     expect(result.success).toBe(false);
     expect(result.error).toMatch(/direct, exact approval/);
     expect(result.verification.verified).toBe(false);
+  });
+
+  it('names a skill run and keeps its internal tool id out of the event', async () => {
+    vi.mocked(findSkillTool).mockReturnValueOnce({
+      manifest: {
+        id: 'skill_web_research',
+        name: 'Web Research',
+        capabilities: [
+          {
+            name: 'research_topic',
+            description: 'Research a topic using web sources.',
+            steps: [],
+          },
+        ],
+      },
+      capability: {
+        name: 'research_topic',
+        description: 'Research a topic using web sources.',
+        steps: [],
+      },
+    } as never);
+    vi.mocked(executeDeclarativeSkill).mockResolvedValueOnce({
+      skillId: 'skill_web_research',
+      capability: 'research_topic',
+      input: {},
+      output: { summary: 'Sources checked' },
+      durationMs: 4,
+      success: true,
+      timestamp: 1,
+    });
+    const events: ToolExecutionEvent[] = [];
+
+    const result = await dispatchCapabilityCall(
+      { toolName: 'skill_web_research_research_topic', args: { topic: 'orbit' } },
+      context({
+        onToolEvent: (event) => {
+          events.push({ ...event });
+        },
+      })
+    );
+
+    const running = events.find((event) => event.status === 'running');
+    expect(running).toMatchObject({
+      summary: 'Using “Web Research”',
+      skill: {
+        id: 'skill_web_research',
+        name: 'Web Research',
+        description: 'Research a topic using web sources.',
+        capability: 'research_topic',
+      },
+    });
+    expect(running?.summary).not.toContain('skill_web_research_research_topic');
+    expect(running?.detail).not.toContain('skill_web_research_research_topic');
+    expect(JSON.stringify(running?.skill)).not.toContain('skill_web_research_research_topic');
+    expect(result.toolEvents[0]).toMatchObject({
+      status: 'success',
+      summary: '“Web Research” finished',
+    });
   });
 
   it('emits artifact-specific progress without persisting artifact content', async () => {

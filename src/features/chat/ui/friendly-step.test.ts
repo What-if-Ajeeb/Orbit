@@ -18,6 +18,7 @@ describe('friendlyStepLabel', () => {
     expect(friendlyStepLabel('table_summarize')).toBe('Working through your data');
     expect(friendlyStepLabel('dedupe_compare')).toBe('Working through your data');
     expect(friendlyStepLabel('date_time_math')).toBe('Working through your data');
+    expect(friendlyStepLabel('skill_propose')).toBe('Preparing a skill for your approval');
   });
 
   it('falls back to a calm generic label', () => {

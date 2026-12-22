@@ -22,6 +22,8 @@ type OnboardingContainerProps = PropsWithChildren<{
   onBack: () => void;
   onPrimary: () => void;
   onClose?: () => void;
+  /** Jumps to the last page. Hidden on the last page and in replay mode. */
+  onSkip?: () => void;
 }>;
 
 /**
@@ -38,6 +40,7 @@ export function OnboardingContainer({
   onBack,
   onPrimary,
   onClose,
+  onSkip,
   children,
 }: OnboardingContainerProps) {
   const { colors } = useAppTheme();
@@ -74,8 +77,19 @@ export function OnboardingContainer({
 
           <View style={styles.headerRight}>
             <AppText style={styles.stepLabel}>
-              {String(step).padStart(2, '0')} / {String(total).padStart(2, '0')}
+              {step} of {total}
             </AppText>
+            {onSkip ? (
+              <Pressable
+                accessibilityLabel="Skip to the last step"
+                accessibilityRole="button"
+                hitSlop={8}
+                onPress={onSkip}
+                style={({ pressed }) => [styles.skip, pressed && styles.pressed]}
+              >
+                <AppText style={styles.skipText}>Skip</AppText>
+              </Pressable>
+            ) : null}
             {replay && onClose ? (
               <Pressable
                 accessibilityLabel="Close product tour"
@@ -154,7 +168,19 @@ const makeStyles = ({ colors }: AppTheme) =>
     stepLabel: {
       color: colors.textFaint,
       ...typography.overline,
-      letterSpacing: 1.2,
+      letterSpacing: 0.4,
+      textTransform: 'none',
+    },
+    skip: {
+      alignItems: 'center',
+      justifyContent: 'center',
+      minHeight: 44,
+      paddingHorizontal: spacing.xs,
+    },
+    skipText: {
+      color: colors.accent,
+      fontSize: 13,
+      fontWeight: '600',
     },
     close: {
       alignItems: 'center',

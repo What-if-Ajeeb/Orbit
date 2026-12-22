@@ -19,7 +19,7 @@ import {
   requestActionApproval,
 } from '@/engine/agent-actions/service';
 import type { AgentActionRecord, AgentActionStatus } from '@/engine/agent-actions/types';
-import { radius, spacing } from '@/shared/theme/theme';
+import { layout, radius, spacing } from '@/shared/theme/theme';
 
 import { ApprovalCardFrame, ApprovalError } from './ApprovalCardFrame';
 import { EmailCard } from '@/features/chat/ui/actions/EmailCard';
@@ -62,6 +62,17 @@ function toneColor(colors: AppTheme['colors'], tone: Tone): string {
     default:
       return colors.textMuted;
   }
+}
+
+const KIND_LABELS: Record<string, string> = {
+  calendar: 'Calendar action',
+  email: 'Email action',
+  file: 'File action',
+  task: 'Task action',
+};
+
+function kindLabel(kind: string): string {
+  return KIND_LABELS[kind] ?? 'Action';
 }
 
 export function AgentActionCard({ actionId }: Props) {
@@ -217,7 +228,7 @@ export function AgentActionCard({ actionId }: Props) {
     <>
     <ApprovalCardFrame
       accessibilityLabel={`Agent action: ${action.title}`}
-      typeLabel={action.kind}
+      typeLabel={kindLabel(action.kind)}
       typeIcon={meta.icon}
       title={action.title}
       headerActions={
@@ -262,18 +273,31 @@ export function AgentActionCard({ actionId }: Props) {
           <AppText style={styles.metaText}>
             {action.kind} · {action.toolName} · risk {action.risk} · {action.category}
           </AppText>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() =>
-              router.push({
-                pathname: '/agent-action',
-                params: { id: action.id },
-              })
-            }
-            style={styles.linkButton}
-          >
-            <AppText style={styles.linkText}>Open full action details</AppText>
-          </Pressable>
+          <View style={styles.detailsActions}>
+            {canEdit ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Edit payload"
+                disabled={busy !== null}
+                onPress={openEditor}
+                style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
+              >
+                <AppText style={styles.secondaryText}>Edit payload</AppText>
+              </Pressable>
+            ) : null}
+            <Pressable
+              accessibilityRole="button"
+              onPress={() =>
+                router.push({
+                  pathname: '/agent-action',
+                  params: { id: action.id },
+                })
+              }
+              style={styles.linkButton}
+            >
+              <AppText style={styles.linkText}>Open full action details</AppText>
+            </Pressable>
+          </View>
         </View>
       ) : null}
 
@@ -323,7 +347,7 @@ export function AgentActionCard({ actionId }: Props) {
               {busy === 'approving' ? (
                 <ActivityIndicator color={colors.onInverse} size="small" />
               ) : (
-                <AppText style={styles.primaryText}>Approve exact payload</AppText>
+                <AppText style={styles.primaryText}>Approve</AppText>
               )}
             </Pressable>
             <Pressable
@@ -350,7 +374,7 @@ export function AgentActionCard({ actionId }: Props) {
               {busy === 'executing' ? (
                 <ActivityIndicator color={colors.onInverse} size="small" />
               ) : (
-                <AppText style={styles.primaryText}>Execute confirmed action</AppText>
+                <AppText style={styles.primaryText}>Execute</AppText>
               )}
             </Pressable>
             <Pressable
@@ -374,18 +398,6 @@ export function AgentActionCard({ actionId }: Props) {
             style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
           >
             <AppText style={styles.secondaryText}>Request stop</AppText>
-          </Pressable>
-        ) : null}
-
-        {canEdit ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Edit payload"
-            disabled={busy !== null}
-            onPress={openEditor}
-            style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
-          >
-            <AppText style={styles.secondaryText}>Edit payload</AppText>
           </Pressable>
         ) : null}
       </View>
@@ -434,38 +446,6 @@ export function AgentActionCard({ actionId }: Props) {
 
 const makeStyles = ({ colors }: AppTheme) =>
   StyleSheet.create({
-    card: {
-      alignSelf: 'stretch',
-      gap: spacing.xs,
-      marginTop: spacing.xs,
-      maxWidth: 420,
-      borderWidth: 1,
-      borderColor: colors.border,
-      borderRadius: radius.md,
-      backgroundColor: colors.surface,
-      padding: spacing.sm,
-    },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
-    },
-    icon: {
-      width: 32,
-      height: 32,
-      borderRadius: radius.sm,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    headerCopy: {
-      flex: 1,
-      gap: 2,
-    },
-    title: {
-      color: colors.text,
-      fontSize: 14,
-      fontWeight: '700',
-    },
     status: {
       fontSize: 11,
       fontWeight: '700',
@@ -473,21 +453,6 @@ const makeStyles = ({ colors }: AppTheme) =>
     },
     expandButton: {
       padding: 4,
-    },
-    targetRow: {
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      gap: 6,
-    },
-    target: {
-      flex: 1,
-      color: colors.textMuted,
-      fontSize: 12,
-    },
-    detailLine: {
-      color: colors.textMuted,
-      fontSize: 11,
-      lineHeight: 15,
     },
     expanded: {
       gap: 4,
@@ -525,20 +490,6 @@ const makeStyles = ({ colors }: AppTheme) =>
       fontSize: 11,
       fontWeight: '600',
     },
-    errorBox: {
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      gap: 6,
-      borderRadius: radius.sm,
-      backgroundColor: colors.dangerSoft,
-      padding: spacing.sm,
-    },
-    errorText: {
-      flex: 1,
-      color: colors.danger,
-      fontSize: 11,
-      lineHeight: 15,
-    },
     resultBox: {
       flexDirection: 'row',
       alignItems: 'flex-start',
@@ -559,10 +510,15 @@ const makeStyles = ({ colors }: AppTheme) =>
       gap: spacing.xs,
       paddingTop: 2,
     },
+    detailsActions: {
+      alignItems: 'flex-start',
+      gap: 2,
+      paddingTop: spacing.xs,
+    },
     primaryButton: {
-      minHeight: 34,
       alignItems: 'center',
       justifyContent: 'center',
+      minHeight: layout.touchTarget,
       borderRadius: radius.sm,
       backgroundColor: colors.inverse,
       paddingHorizontal: spacing.md,
@@ -573,9 +529,9 @@ const makeStyles = ({ colors }: AppTheme) =>
       fontWeight: '700',
     },
     secondaryButton: {
-      minHeight: 34,
       alignItems: 'center',
       justifyContent: 'center',
+      minHeight: layout.touchTarget,
       borderRadius: radius.sm,
       borderWidth: 1,
       borderColor: colors.border,
