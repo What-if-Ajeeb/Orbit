@@ -16,7 +16,6 @@ import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { resolveAgentIdentity } from '@/engine/permissions/agents';
 import type { AgentIdentity } from '@/engine/permissions/index';
 import { spacing } from '@/shared/theme/theme';
-import { AgentChannelsSection } from './AgentChannelsSection';
 
 export default function AgentChatScreen() {
   const { colors } = useAppTheme();
@@ -90,7 +89,6 @@ export default function AgentChatScreen() {
     <AgentChatView
       agent={agent}
       agentId={agent.id}
-      headerAccessory={<AgentChannelsSection agentId={agent.id} />}
     />
   );
 }

@@ -30,6 +30,8 @@ type ConversationSwitcherSheetProps = {
   activeId: number | null;
   agentName: string;
   modelName?: string | null;
+  /** Channel chats keep one thread, so recent history is read-only noise. */
+  historyEnabled?: boolean;
   onSelectModel: () => void;
   onSelectConversation: (conversation: Conversation) => void;
 };
@@ -45,6 +47,7 @@ export function ConversationSwitcherSheet({
   activeId,
   agentName,
   modelName,
+  historyEnabled = true,
   onSelectModel,
   onSelectConversation,
 }: ConversationSwitcherSheetProps) {
@@ -237,38 +240,42 @@ export function ConversationSwitcherSheet({
                 <AppText style={[styles.rowTitle, styles.accent]}>New channel</AppText>
               </Pressable>
 
-              <AppText style={styles.section}>Chat history</AppText>
-              {data.history.map((entry) => (
-                <Pressable
-                  key={entry.id}
-                  accessibilityLabel={`Open chat ${entry.title}, ${entry.dateLabel}`}
-                  accessibilityRole="button"
-                  onPress={() => selectHistory(entry.id)}
-                  style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-                >
-                  <View style={styles.rowIcon}>
-                    <Ionicons name="time-outline" size={18} color={colors.textMuted} />
-                  </View>
-                  <View style={styles.rowText}>
-                    <AppText numberOfLines={1} style={styles.rowTitle}>
-                      {entry.title}
-                    </AppText>
-                    <AppText style={styles.rowSubtitle}>{entry.dateLabel}</AppText>
-                  </View>
-                </Pressable>
-              ))}
-              <Pressable
-                accessibilityLabel="See all conversations"
-                accessibilityRole="button"
-                onPress={() => {
-                  router.push('/conversations' as Href);
-                  onClose();
-                }}
-                style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-              >
-                <AppText style={[styles.rowTitle, styles.accent]}>See all conversations</AppText>
-                <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
-              </Pressable>
+              {historyEnabled ? (
+                <>
+                  <AppText style={styles.section}>Chat history</AppText>
+                  {data.history.map((entry) => (
+                    <Pressable
+                      key={entry.id}
+                      accessibilityLabel={`Open chat ${entry.title}, ${entry.dateLabel}`}
+                      accessibilityRole="button"
+                      onPress={() => selectHistory(entry.id)}
+                      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+                    >
+                      <View style={styles.rowIcon}>
+                        <Ionicons name="time-outline" size={18} color={colors.textMuted} />
+                      </View>
+                      <View style={styles.rowText}>
+                        <AppText numberOfLines={1} style={styles.rowTitle}>
+                          {entry.title}
+                        </AppText>
+                        <AppText style={styles.rowSubtitle}>{entry.dateLabel}</AppText>
+                      </View>
+                    </Pressable>
+                  ))}
+                  <Pressable
+                    accessibilityLabel="See all conversations"
+                    accessibilityRole="button"
+                    onPress={() => {
+                      router.push('/conversations' as Href);
+                      onClose();
+                    }}
+                    style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+                  >
+                    <AppText style={[styles.rowTitle, styles.accent]}>See all conversations</AppText>
+                    <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
+                  </Pressable>
+                </>
+              ) : null}
             </ScrollView>
 
             <Pressable

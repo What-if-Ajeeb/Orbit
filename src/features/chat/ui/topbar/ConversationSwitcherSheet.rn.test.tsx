@@ -181,6 +181,14 @@ describe('ConversationSwitcherSheet', () => {
     expect(view.getByLabelText('Main thread, one continuous conversation').props.accessibilityState).toMatchObject({ selected: false });
   });
 
+  it('hides recent history when the chat keeps one thread', async () => {
+    const { view } = await renderSheet({ historyEnabled: false });
+
+    expect(view.queryByText('Chat history')).toBeNull();
+    expect(view.queryByText('Older chat')).toBeNull();
+    expect(view.queryByLabelText('See all conversations')).toBeNull();
+  });
+
   it('opens the channel form directly', async () => {
     const { view } = await renderSheet();
     await act(async () => {

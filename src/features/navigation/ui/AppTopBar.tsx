@@ -75,6 +75,8 @@ type ConversationProps = {
   pillAccessibilityLabel?: string;
   onMore: () => void;
   moreLabel?: string;
+  /** Overrides the left control's label; defaults to Open menu / Back. */
+  leftLabel?: string;
   compact?: boolean;
   /** Tablet/landscape cap; defaults to 420. */
   pillMaxWidth?: number;
@@ -236,7 +238,9 @@ export function AppTopBar(props: AppTopBarProps) {
         <>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={props.leftAction === 'menu' ? 'Open menu' : 'Back'}
+            accessibilityLabel={
+              props.leftLabel ?? (props.leftAction === 'menu' ? 'Open menu' : 'Back')
+            }
             hitSlop={4}
             onPress={props.onLeftPress}
             style={({ pressed }) => [styles.iconButton, styles.glass, pressed && styles.pressed]}

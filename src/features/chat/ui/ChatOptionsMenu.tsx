@@ -23,6 +23,9 @@ type ChatOptionsMenuProps = {
   onModelSettings: () => void;
   onTools: () => void;
   onToggleCreatorMode: () => void;
+  /** Bound plugin/MCP name; renders an open item when a handler exists. */
+  bindingLabel?: string | null;
+  onOpenBinding?: () => void;
   storageLabel?: string;
 };
 
@@ -72,6 +75,8 @@ export function ChatOptionsMenu({
   onModelSettings,
   onTools,
   onToggleCreatorMode,
+  bindingLabel,
+  onOpenBinding,
   storageLabel,
 }: ChatOptionsMenuProps) {
   const styles = useStyles(makeStyles);
@@ -122,6 +127,13 @@ export function ChatOptionsMenu({
             </>
           ) : null}
           <MenuItem label="AI model" icon="hardware-chip-outline" onPress={onModelSettings} />
+          {bindingLabel && onOpenBinding ? (
+            <MenuItem
+              label={`Open ${bindingLabel}`}
+              icon="extension-puzzle-outline"
+              onPress={onOpenBinding}
+            />
+          ) : null}
           <MenuItem label="Agent tools and memory" icon="options-outline" onPress={onTools} />
           {allowCreatorMode ? (
             <MenuItem

@@ -5,7 +5,7 @@ import { ActivityIndicator, AppState, StyleSheet, View } from 'react-native';
 import { AppText } from '@/shared/ui/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AgentChatView , ChatChannelsBar , ensureWelcomeMessage } from '@/features/chat';
+import { AgentChatView , ensureWelcomeMessage } from '@/features/chat';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
 import { SidebarButton, useScope } from '@/features/navigation';
@@ -171,7 +171,6 @@ export default function ChannelScreen() {
           conversationId: state.conversationId,
           pluginName,
         }}
-        headerAccessory={<ChatChannelsBar activeChannelId={state.channel.id} />}
       />
     );
   }

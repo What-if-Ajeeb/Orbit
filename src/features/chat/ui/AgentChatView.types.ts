@@ -1,5 +1,4 @@
 import type Ionicons from '@expo/vector-icons/Ionicons';
-import type { ReactNode } from 'react';
 
 import type { AgentTask } from '@/engine/agent-runtime/types';
 import type { BuddySoul } from '@/engine/buddy/soul';
@@ -56,8 +55,6 @@ export type AgentChatViewProps = {
   channel?: ChannelChatHeader | null;
   /** Main chat only: include the compact named-channel index in prompt context. */
   includeMainChannelIndex?: boolean;
-  /** Chats and channels render the topic switcher under the header row. */
-  headerAccessory?: ReactNode;
 };
 
 export type ChatRow = {

@@ -27,9 +27,14 @@ type ChatTopBarProps = {
   onMore: () => void;
   pillMaxWidth?: number;
   elevated?: boolean;
+  /** Overrides the left control's label; defaults to Open menu / Back. */
+  leftLabel?: string;
+  /** Overrides the overflow label; the attention dot still gets its own label. */
+  moreLabel?: string;
+  pillAccessibilityLabel?: string;
 };
 
-/** Conversation Manager bar. Standalone in PR-1; ChatScreen wiring follows. */
+/** Conversation Manager bar: scope on the left, thread pill, actions on the right. */
 export const ChatTopBar = memo(function ChatTopBar({
   model,
   compact = false,
@@ -38,15 +43,19 @@ export const ChatTopBar = memo(function ChatTopBar({
   onMore,
   pillMaxWidth = 420,
   elevated = false,
+  leftLabel,
+  moreLabel,
+  pillAccessibilityLabel,
 }: ChatTopBarProps) {
-  const moreLabel =
-    model.dot === 'attention' ? 'Chat options, attention needed' : 'Chat options';
+  const resolvedMoreLabel =
+    moreLabel ?? (model.dot === 'attention' ? 'Chat options, attention needed' : 'Chat options');
 
   return (
     <AppTopBar
       variant="conversation"
       leftAction={model.leftAction}
       onLeftPress={onLeftPress}
+      leftLabel={leftLabel}
       icon={ICONS[model.icon]}
       iconText={model.icon === 'channel' ? '#' : undefined}
       title={model.title}
@@ -54,8 +63,9 @@ export const ChatTopBar = memo(function ChatTopBar({
       state={stateFor(model.subtitleTone)}
       dot={model.dot}
       onPress={onPress}
+      pillAccessibilityLabel={pillAccessibilityLabel}
       onMore={onMore}
-      moreLabel={moreLabel}
+      moreLabel={resolvedMoreLabel}
       compact={compact}
       pillMaxWidth={pillMaxWidth}
       elevated={elevated}

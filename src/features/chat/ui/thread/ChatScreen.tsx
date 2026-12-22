@@ -5,7 +5,6 @@ import { pickCamera, pickDocuments, pickImages } from '@/engine/chat/chat-attach
 import { pluginApprovalService } from '@/engine/plugins/approvals';
 import { removePluginMentionTokens } from '@/engine/plugins/mentions';
 import { composerBottomPadding } from '@/features/chat/ui/composerSpacing';
-import { AgentChatHeader } from '@/features/chat/ui/thread/AgentChatHeader';
 import { ChatComposerArea } from '@/features/chat/ui/thread/ChatComposerArea';
 import { ChatDock } from '@/features/chat/ui/thread/ChatDock';
 import { shouldShowApprovalBanner } from '@/features/chat/ui/thread/chatDockModel';
@@ -13,11 +12,16 @@ import { usePendingApprovals } from '@/features/chat/ui/hooks/usePendingApproval
 import { useVoiceHint } from '@/features/chat/ui/hooks/useVoiceHint';
 import { ChatList } from '@/features/chat/ui/thread/ChatList';
 import { ChatLoadingSkeleton } from '@/features/chat/ui/thread/ChatLoadingSkeleton';
+import { ChatModeBanners } from '@/features/chat/ui/thread/ChatModeBanners';
 import { ChatOverlays } from '@/features/chat/ui/thread/ChatOverlays';
+import { chatHeaderFor, chatHeaderStatus } from '@/features/chat/ui/thread/chatHeaderFor';
+import { ConversationSwitcherSheet } from '@/features/chat/ui/topbar/ConversationSwitcherSheet';
+import { ChatTopBar } from '@/features/chat/ui/topbar/ChatTopBar';
 import { useChatScreenActions } from '@/features/chat/ui/hooks/useChatScreenActions';
 import { useChatScreenDeps } from '@/features/chat/ui/hooks/useChatScreenDeps';
 import { useChatScreenHooks } from '@/features/chat/ui/hooks/useChatScreenHooks';
 import { useChatTaskHooks } from '@/features/chat/ui/hooks/useChatTaskHooks';
+import { useScopeChatRedirect } from '@/features/chat/ui/hooks/useScopeChatRedirect';
 import type { AgentChatViewProps } from '@/features/chat/ui/AgentChatView.types';
 
 export function ChatScreen(props: AgentChatViewProps) {
@@ -108,6 +112,11 @@ function ChatScreenReady({
     pluginApprovalService.dismissStaleForConversation(deps.activeId);
   }, [deps.activeId]);
 
+  useScopeChatRedirect({
+    activeChannelId: deps.channel?.id ?? null,
+    channels: deps.channels,
+  });
+
   const { dismissVoiceHint, voiceHintVisible } = useVoiceHint();
   const pendingApprovals = usePendingApprovals(user.id, deps.activeId);
   const needsInputCount = shouldShowApprovalBanner({
@@ -120,6 +129,26 @@ function ChatScreenReady({
     deps.responsive.keyboardVisible || hooks.input.trim().length > 0;
   const { rows, scrollToMessage, turnState } = hooks;
   const lastScrolledUser = useRef<number | null>(null);
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const running = hooks.isGenerating || hooks.isSending;
+  const headerStatus = chatHeaderStatus({
+    failed: hooks.failure !== null,
+    needsInput: pendingApprovals.length > 0,
+    running,
+  });
+  const headerModel = chatHeaderFor({
+    activeTitle: hooks.activeTitle,
+    agentName: deps.agent.name,
+    aiLabel: deps.aiLabel,
+    bindingName: hooks.channelBinding?.name ?? null,
+    channel: deps.channel,
+    detail: deps.detail,
+    needsInputElsewhere: pendingApprovals.length > 0,
+    runningElsewhere: running,
+    status: headerStatus,
+    unreadElsewhere: deps.channels.some((channel) => channel.unread && !channel.muted),
+  });
+  const bindingHref = hooks.channelBindingHref;
 
   useEffect(() => {
     const id = turnState.payload?.userMessageId;
@@ -143,29 +172,33 @@ function ChatScreenReady({
       style={deps.styles.root}
     >
       <View style={deps.styles.flex}>
-        <AgentChatHeader
-          agent={deps.agent}
-          aiLabel={deps.aiLabel}
+        <ChatTopBar
+          model={headerModel}
+          leftLabel={deps.detail ? 'Back to tasks' : undefined}
+          moreLabel={deps.detail ? 'Task options' : undefined}
+          pillAccessibilityLabel={
+            deps.detail ? `Task options: ${deps.detail.title}` : undefined
+          }
+          onLeftPress={
+            deps.detail
+              ? deps.detail.onBack ?? (() => deps.router.back())
+              : deps.openSidebar
+          }
+          onPress={
+            deps.detail
+              ? () => hooks.setDetailMenuVisible(true)
+              : () => setSwitcherOpen(true)
+          }
+          onMore={
+            deps.detail
+              ? () => hooks.setDetailMenuVisible(true)
+              : hooks.openChatMenu
+          }
+        />
+        <ChatModeBanners
           aiReady={deps.aiReady}
-          activeTitle={hooks.activeTitle}
-          channel={deps.channel}
-          channelBinding={hooks.channelBinding}
-          channelBindingHref={hooks.channelBindingHref}
           creatorMode={deps.creatorMode}
-          detail={deps.detail}
-          headerAccessory={deps.headerAccessory}
-          isGenerating={hooks.isGenerating}
-          isLandscape={deps.isLandscape}
-          isSending={hooks.isSending}
-          isTablet={deps.responsive.isTablet}
-          onChatMenu={hooks.openChatMenu}
-          onDetailMenu={() => hooks.setDetailMenuVisible(true)}
-          onHistory={hooks.openHistory}
-          onNewChat={() => void actions.startNewChat()}
-          onOpenSidebar={deps.openSidebar}
-          onSelectModel={() => deps.router.navigate('/settings/models')}
-          onToggleCreatorMode={deps.setCreatorMode}
-          startNewChat={actions.startNewChat}
+          onDisableCreatorMode={() => deps.setCreatorMode(false)}
         />
 
         <View style={deps.styles.listWrap}>
@@ -326,7 +359,25 @@ function ChatScreenReady({
         setRenameVisible={hooks.setRenameVisible}
         setSaveChannelVisible={hooks.setSaveChannelVisible}
         startNewChat={actions.startNewChat}
+        bindingLabel={hooks.channelBinding?.name ?? null}
+        onOpenBinding={bindingHref ? () => deps.router.push(bindingHref) : undefined}
       />
+
+      {deps.detail ? null : (
+        <ConversationSwitcherSheet
+          visible={switcherOpen}
+          onClose={() => setSwitcherOpen(false)}
+          conversations={deps.conversations}
+          activeId={deps.activeId}
+          agentName={deps.agent.name}
+          modelName={deps.aiLabel}
+          historyEnabled={!deps.isChannelChat}
+          onSelectModel={() => deps.router.navigate('/settings/models')}
+          onSelectConversation={(conversation) => {
+            void actions.selectConversation(conversation);
+          }}
+        />
+      )}
     </KeyboardAvoidingView>
   );
 }

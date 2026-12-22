@@ -49,8 +49,11 @@ const conversations = [
   { id: 7, title: 'Empty', channelId: null, messageCount: 0, updatedAt: 60 },
 ] as unknown as Conversation[];
 
+let mockDigests: Record<string, string> = {};
+
 jest.mock('@/features/channels', () => ({
   useChannels: () => ({ channels: mockChannels, sets: [] }),
+  useChannelDigests: () => mockDigests,
 }));
 
 jest.mock('@/features/navigation', () => ({
@@ -66,6 +69,7 @@ jest.mock('@/features/navigation', () => ({
 describe('useConversationSwitcherData', () => {
   it('projects channels, selected state, unread dots and three history rows', async () => {
     mockScope = { kind: 'channel', channelId: 'ch_1' };
+    mockDigests = { ch_1: 'ignored digest', ch_2: '1 approval waiting' };
     const { result } = await renderHook(() =>
       useConversationSwitcherData({
         conversations,
@@ -77,8 +81,16 @@ describe('useConversationSwitcherData', () => {
 
     expect(result.current.mainSelected).toBe(false);
     expect(result.current.channels.map((channel) => channel.id)).toEqual(['ch_1', 'ch_2']);
-    expect(result.current.channels[0]).toMatchObject({ selected: true, unread: true });
-    expect(result.current.channels[1]).toMatchObject({ selected: false, unread: false });
+    expect(result.current.channels[0]).toMatchObject({
+      selected: true,
+      unread: true,
+      subtitle: 'Trips and bookings',
+    });
+    expect(result.current.channels[1]).toMatchObject({
+      selected: false,
+      unread: false,
+      subtitle: '1 approval waiting',
+    });
     expect(result.current.history.map((row) => row.id)).toEqual([3, 4, 1]);
     expect(result.current.agentModelLabel).toBe('Master Agent · Ollama');
   });
