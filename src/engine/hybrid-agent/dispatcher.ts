@@ -93,7 +93,13 @@ export async function dispatchCapabilityCall(
   let permissionRequestId: string | null = null;
   let permissionAllowed: boolean | null = null;
 
-  const progress = describeToolProgress(call.toolName, args);
+  const skillTool = findSkillTool(call.toolName, context.manifests);
+  const progress = skillTool
+    ? {
+        summary: `Using “${skillTool.manifest.name}”`,
+        detail: skillTool.capability.description,
+      }
+    : describeToolProgress(call.toolName, args);
   const running: ToolExecutionEvent = {
     id: newToolEventId(),
     toolName: call.toolName,
@@ -102,6 +108,16 @@ export async function dispatchCapabilityCall(
     summary: redactSecrets(progress.summary).slice(0, 200),
     ...(progress.detail
       ? { detail: redactSecrets(progress.detail).slice(0, 200) }
+      : {}),
+    ...(skillTool
+      ? {
+          skill: {
+            id: skillTool.manifest.id,
+            name: skillTool.manifest.name,
+            description: skillTool.capability.description,
+            capability: skillTool.capability.name,
+          },
+        }
       : {}),
   };
   toolEvents.push(running);
@@ -123,8 +139,10 @@ export async function dispatchCapabilityCall(
       status: 'denied',
       endedAt: Date.now(),
       durationMs: 0,
-      summary: `${call.toolName} was blocked.`,
-      detail: error,
+      summary: skillTool
+        ? `“${skillTool.manifest.name}” was blocked.`
+        : `${call.toolName} was blocked.`,
+      detail: skillTool ? 'This skill is not available to this agent.' : error,
     };
     toolEvents[0] = denied;
     context.onToolEvent?.(denied);
@@ -182,7 +200,6 @@ export async function dispatchCapabilityCall(
       stepId,
     });
 
-    const skillTool = findSkillTool(call.toolName, context.manifests);
     if (skillTool && context.forceApproval) {
       // A skill is a data-only workflow; sensitive work must be approved at the
       // direct capability boundary instead of being inferred from skill steps.
@@ -270,8 +287,20 @@ export async function dispatchCapabilityCall(
       status: success ? 'success' : 'error',
       endedAt: Date.now(),
       durationMs,
-      summary: success ? `${call.toolName} completed.` : `${call.toolName} failed.`,
-      ...(error || trace ? { detail: redactSecrets(error || trace).slice(0, 800) } : {}),
+      summary: skillTool
+        ? success
+          ? `“${skillTool.manifest.name}” finished`
+          : `“${skillTool.manifest.name}” did not finish`
+        : success
+          ? `${call.toolName} completed.`
+          : `${call.toolName} failed.`,
+      ...(skillTool
+        ? error
+          ? { detail: redactSecrets(error).slice(0, 800) }
+          : {}
+        : error || trace
+          ? { detail: redactSecrets(error || trace).slice(0, 800) }
+          : {}),
     };
     toolEvents[toolEvents.length - 1] = finished;
     context.onToolEvent?.(finished);

@@ -26,7 +26,7 @@ import {
 } from '@/platform/connections/slack';
 import { listConnectionActions } from '@/platform/connections/api';
 import type { ConnectionId, ConnectionState } from '@/platform/connections/types';
-import { fonts, layout, radius, spacing, typography } from '@/shared/theme/theme';
+import { layout, radius, spacing } from '@/shared/theme/theme';
 
 type AppCard = {
   id: ConnectionId;
@@ -181,8 +181,8 @@ export default function ConnectYourAppsScreen() {
         <View style={styles.inner}>
           <ScreenHeader
             eyebrow="OPTIONAL SETUP"
-            title="Connect your apps."
-            subtitle="Bring your favorite tools into ORBIT and let your personal agent help you get things done."
+            title="Connect your apps"
+            subtitle="Only if you want ORBIT to work inside them. Nothing is shared until you connect an app, and you can disconnect later."
             left={<SidebarButton onPress={openSidebar} />}
             right={
               <Pressable
@@ -191,26 +191,10 @@ export default function ConnectYourAppsScreen() {
                 onPress={() => router.back()}
                 style={({ pressed }) => [styles.skipButton, pressed && styles.pressed]}
               >
-                <AppText style={styles.skipText}>Skip</AppText>
+                <AppText style={styles.skipText}>Skip for now</AppText>
               </Pressable>
             }
           />
-
-          <GlassView style={styles.intro}>
-            <View style={styles.introIcon}>
-              <Ionicons name="sparkles-outline" size={22} color={colors.accent} />
-            </View>
-            <View style={styles.introCopy}>
-              <AppText style={styles.introTitle}>Start with what you use every day</AppText>
-              <AppText style={styles.introText}>
-                Sign in now or later from Settings. Tokens stay in this device&apos;s secure storage, and
-                nothing shows as connected until the provider confirms it.
-              </AppText>
-            </View>
-            <View style={styles.countPill}>
-              <AppText style={styles.countText}>{connectedCount}/4</AppText>
-            </View>
-          </GlassView>
 
           <FormError
             message={error}
@@ -243,7 +227,7 @@ export default function ConnectYourAppsScreen() {
             </View>
           ) : (
             <View style={styles.list}>
-              {APPS.map((app, index) => {
+              {APPS.map((app) => {
                 const state = states.find((item) => item.id === app.id);
                 const connected = state?.status === 'connected';
                 const configured = state?.configured ?? false;
@@ -257,7 +241,6 @@ export default function ConnectYourAppsScreen() {
                         <Ionicons name={app.icon} size={22} color={colors.accent} />
                       </View>
                       <View style={styles.cardCopy}>
-                        <AppText style={styles.step}>0{index + 1}</AppText>
                         <AppText style={styles.cardTitle}>{app.title}</AppText>
                         <AppText style={styles.cardDescription}>{app.description}</AppText>
                         {identity ? <AppText style={styles.identity}>{identity}</AppText> : null}
@@ -270,11 +253,13 @@ export default function ConnectYourAppsScreen() {
                     </View>
 
                     <View style={styles.permissionSummary}>
-                      <AppText style={styles.permissionHeading}>Available to agents</AppText>
+                      <AppText style={styles.permissionHeading}>
+                        {connected ? 'What ORBIT can do' : 'What you would enable'}
+                      </AppText>
                       <AppText style={styles.permissionText}>
                         {connected || state?.status === 'refreshing'
                           ? listConnectionActions(app.id).join(' · ')
-                          : 'Connect to enable these actions.'}
+                          : 'Connect to enable these actions. ORBIT still asks before sending anything.'}
                       </AppText>
                     </View>
 
@@ -297,7 +282,7 @@ export default function ConnectYourAppsScreen() {
                             ? `Connected${state.unverified ? ' (unverified)' : ''}`
                             : configured
                               ? 'Not connected'
-                              : 'Setup needed'}
+                              : 'Not available on this build'}
                       </AppText>
                       <Button
                         label={actionLabel(state)}
@@ -332,12 +317,15 @@ export default function ConnectYourAppsScreen() {
           </Pressable>
 
           <View style={styles.footer}>
+            <AppText style={styles.footerCount}>
+              {connectedCount} of {APPS.length} connected
+            </AppText>
             <Button
               label="Manage connections"
               variant="secondary"
               onPress={() => router.push('/connections' as Href)}
             />
-            <Button label="Continue to ORBIT" onPress={() => router.navigate('/chat' as Href)} />
+            <Button label="Start chatting" onPress={() => router.navigate('/chat' as Href)} />
           </View>
         </View>
       </ScrollView>
@@ -361,10 +349,9 @@ const makeStyles = ({ colors }: AppTheme) =>
       gap: spacing.md,
     },
     skipButton: {
-      minHeight: layout.touchTarget,
-      minWidth: 72,
       alignItems: 'center',
       justifyContent: 'center',
+      minHeight: layout.touchTarget,
       borderRadius: radius.pill,
       backgroundColor: colors.surfaceAlt,
       paddingHorizontal: spacing.md,
@@ -385,46 +372,6 @@ const makeStyles = ({ colors }: AppTheme) =>
     retryText: {
       color: colors.danger,
       fontSize: 13,
-      fontWeight: '700',
-    },
-    intro: {
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      gap: spacing.md,
-      padding: spacing.md,
-    },
-    introIcon: {
-      width: 44,
-      height: 44,
-      borderRadius: radius.md,
-      backgroundColor: colors.accentSoft,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    introCopy: {
-      flex: 1,
-      gap: 4,
-    },
-    introTitle: {
-      color: colors.text,
-      fontFamily: fonts.serif,
-      fontSize: 17,
-      fontWeight: '700',
-    },
-    introText: {
-      color: colors.textMuted,
-      fontSize: 13,
-      lineHeight: 19,
-    },
-    countPill: {
-      borderRadius: radius.pill,
-      backgroundColor: colors.successSoft,
-      paddingHorizontal: spacing.sm,
-      paddingVertical: 6,
-    },
-    countText: {
-      color: colors.success,
-      fontSize: 12,
       fontWeight: '700',
     },
     list: {
@@ -450,10 +397,6 @@ const makeStyles = ({ colors }: AppTheme) =>
     cardCopy: {
       flex: 1,
       gap: 3,
-    },
-    step: {
-      color: colors.accent,
-      ...typography.overline,
     },
     cardTitle: {
       color: colors.text,
@@ -541,5 +484,10 @@ const makeStyles = ({ colors }: AppTheme) =>
     footer: {
       gap: spacing.sm,
       paddingTop: spacing.sm,
+    },
+    footerCount: {
+      color: colors.textFaint,
+      fontSize: 12,
+      textAlign: 'center',
     },
   });

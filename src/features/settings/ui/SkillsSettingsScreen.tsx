@@ -76,9 +76,7 @@ function ProposalCard({
       <View style={styles.cardHeader}>
         <View style={styles.cardTitleWrap}>
           <AppText style={styles.cardTitle}>{proposal.name}</AppText>
-          <AppText style={styles.cardMeta}>
-            {proposal.skillId} · v{proposal.version}
-          </AppText>
+          <AppText style={styles.cardMeta}>Version {proposal.version}</AppText>
         </View>
         <View
           style={[
@@ -100,12 +98,23 @@ function ProposalCard({
                   : styles.badgeTextDisabled,
             ]}
           >
-            {pending ? 'Pending' : active ? 'Active' : 'Paused'}
+            {pending ? 'Needs approval' : active ? 'Active' : 'Paused'}
           </AppText>
         </View>
       </View>
 
       <AppText style={styles.cardDescription}>{proposal.description}</AppText>
+
+      {pending && proposal.manifest.capabilities.length > 0 ? (
+        <View style={styles.capabilities}>
+          <AppText style={styles.capabilityHeading}>When ORBIT uses it</AppText>
+          {proposal.manifest.capabilities.slice(0, 3).map((capability) => (
+            <AppText key={capability.name} style={styles.capabilityText}>
+              · {capability.description}
+            </AppText>
+          ))}
+        </View>
+      ) : null}
 
       {proposal.warnings.length > 0 ? (
         <View style={styles.warnings}>
@@ -325,7 +334,7 @@ export default function SkillsSettingsScreen() {
   return (
     <SettingsScreen
       title="Skills"
-      subtitle="The agent can propose a skill from work that succeeded. A proposal stays disabled until you approve it here."
+      subtitle="Skills are saved workflows ORBIT can reuse. You approve each one before it runs, and you can pause it any time."
       fallback="/settings"
     >
       <SettingsFeedback error={error} notice={notice} onDismissError={() => setError(null)} />
@@ -336,8 +345,8 @@ export default function SkillsSettingsScreen() {
             <Sparkles size={20} color={colors.accent} strokeWidth={2} />
             <AppText style={styles.emptyTitle}>No proposals yet</AppText>
             <AppText style={styles.emptyText}>
-              When the agent notices a repeatable workflow, it can stage a data-only skill here.
-              Proposals never contain code and never run before approval.
+              When ORBIT finds a workflow worth repeating, it proposes a skill here. Nothing runs
+              until you approve it.
             </AppText>
           </View>
         </SettingsGroup>
@@ -439,6 +448,18 @@ const makeStyles = ({ colors }: AppTheme) =>
     cardDescription: {
       color: colors.textMuted,
       ...typography.bodySmall,
+    },
+    capabilities: {
+      gap: 2,
+    },
+    capabilityHeading: {
+      color: colors.textFaint,
+      ...typography.caption,
+      fontWeight: '700',
+    },
+    capabilityText: {
+      color: colors.textMuted,
+      ...typography.caption,
     },
     badge: {
       borderRadius: radius.pill,

@@ -7,7 +7,7 @@ type OnboardingProgressProps = {
   total: number;
 };
 
-/** Six equal segments: past steps are muted, the current one is full coral. */
+/** One equal segment per step: past steps are muted, the current one is full coral. */
 export function OnboardingProgress({ current, total }: OnboardingProgressProps) {
   const styles = useStyles(makeStyles);
 

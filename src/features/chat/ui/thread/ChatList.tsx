@@ -155,7 +155,7 @@ export function ChatList({
         failure={failure}
         isGenerating={isGenerating}
         streamedText={streamedText}
-        toolName={liveToolEvents[liveToolEvents.length - 1]?.toolName}
+        toolEvent={liveToolEvents[liveToolEvents.length - 1]}
         onRetry={retryMessage}
       />
     ),

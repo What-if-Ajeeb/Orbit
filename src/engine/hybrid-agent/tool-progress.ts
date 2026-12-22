@@ -33,6 +33,10 @@ export function describeToolProgress(
 ): { summary: string; detail?: string } {
   const label = ARTIFACT_LABELS[toolName];
 
+  if (toolName === 'skill_propose') {
+    return { summary: 'Preparing a skill for your approval' };
+  }
+
   if (!label) {
     return { summary: `Running ${toolName}` };
   }

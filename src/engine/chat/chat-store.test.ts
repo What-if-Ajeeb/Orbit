@@ -494,6 +494,42 @@ describe('SQLite chat store', () => {
     });
   });
 
+  it('round-trips skill metadata on tool events', async () => {
+    const db = makeDb();
+    const store = createSqliteChatStore(db);
+    const conversation = await store.createConversation(1, 'New chat', 'research');
+
+    await store.addMessage(1, conversation.id, 'assistant', 'Done', [], [], {
+      toolEvents: [
+        {
+          id: 'skill_1',
+          toolName: 'skill_web_research_research_topic',
+          status: 'success',
+          startedAt: 10,
+          endedAt: 30,
+          durationMs: 20,
+          summary: '“Web Research” finished',
+          skill: {
+            id: 'skill_web_research',
+            name: 'Web Research',
+            description: 'Research a topic using web sources.',
+            capability: 'research_topic',
+          },
+        },
+      ],
+    });
+
+    const messages = await store.listMessages(1, conversation.id);
+
+    expect(messages[0].toolEvents?.[0].skill).toEqual({
+      id: 'skill_web_research',
+      name: 'Web Research',
+      description: 'Research a topic using web sources.',
+      capability: 'research_topic',
+    });
+    expect(messages[0].toolEvents?.[0].summary).toBe('“Web Research” finished');
+  });
+
   it('round-trips the interrupted flag in message meta', async () => {
     const db = makeDb();
     const store = createSqliteChatStore(db);

@@ -16,6 +16,7 @@ const STEPS: readonly [RegExp, string][] = [
   [/^memory_/, 'Noting that for later'],
   [/^(channels_|channel_)/, 'Checking your channels'],
   [/^(file_|read_file|search_files|fs__|sandbox_)/, 'Reading your files'],
+  [/^skill_propose/, 'Preparing a skill for your approval'],
   [/^(delegate_task|skill_)/, 'Working through the steps'],
 ];
 

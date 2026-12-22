@@ -176,3 +176,14 @@ export const RISK_META: Record<RiskLevel, RiskMeta> = {
 export function categoryLabel(category: PermissionCategory): string {
   return CATEGORY_META[category]?.label ?? category;
 }
+
+/** Categories that only look at information; everything else can change it. */
+const READ_ONLY_CATEGORIES: ReadonlySet<PermissionCategory> = new Set([
+  'file_read',
+  'website_access',
+  'network_access',
+]);
+
+export function isReadOnlyCategory(category: PermissionCategory): boolean {
+  return READ_ONLY_CATEGORIES.has(category);
+}
