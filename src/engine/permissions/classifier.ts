@@ -575,6 +575,67 @@ export function classifyToolAction(input: ClassifyInput): ClassifiedPermissionAc
   const display = prettyToolName(rawName);
   const critical = criticalMatch(args, rawName);
 
+  // Installed-app tools are handled before the generic critical/command
+  // patterns: a message recipient is not a payment, and "execute" here means
+  // opening an approved app hand-off, not a shell command.
+  if (name === 'app_resolve') {
+    return makeAction(input, {
+      category: 'database_operations',
+      risk: 'low',
+      title: 'Search connected apps',
+      summary:
+        'This reads the local app registry only. It cannot enable an app, grant an action or open anything.',
+      actions: ['Read app names, aliases and supported actions', ...summarizeArguments(args, 2)],
+      target: { kind: 'application', label: 'ORBIT app registry', detail: 'On this device' },
+      reason: 'The agent is looking for the right app before preparing a hand-off.',
+      scopeKey: `app-resolve:${input.projectId}`,
+      metadata: { appRegistry: true, tool: rawName },
+    });
+  }
+
+  if (name === 'app_action' || name === 'app_action_execute') {
+    const executing = name === 'app_action_execute';
+    const appName =
+      firstString(args, ['appName']) || firstString(args, ['packageName']) || 'an installed app';
+    const packageName = firstString(args, ['packageName']);
+    const requestedAction = firstString(args, ['action']) || 'app action';
+    const recipient = firstString(args, ['recipient', 'to']);
+
+    return makeAction(input, {
+      category: executing ? 'external_api' : 'background_automation',
+      risk: executing ? 'high' : 'low',
+      title: executing
+        ? `Allow ${input.agent.name} to hand this to ${appName}?`
+        : `Prepare an app hand-off for ${input.agent.name}?`,
+      summary: executing
+        ? 'This opens another app with the exact content shown on the approved card. You still finish the action there.'
+        : 'This only writes a local approval card. Nothing is opened or sent.',
+      actions: [
+        executing ? `Open ${appName}` : `Prepare a card for ${appName}`,
+        `Action: ${requestedAction}`,
+        ...(recipient ? [`To: ${recipient}`] : []),
+        ...(packageName ? [`Package: ${packageName}`] : []),
+        ...summarizeArguments(args, 2),
+      ],
+      target: {
+        kind: 'application',
+        label: appName,
+        detail: packageName || input.projectLabel,
+      },
+      reason: 'The task needs to hand work to another app on this phone.',
+      scopeKey: `app:${input.projectId}:${packageName}:${requestedAction}`,
+      external: executing,
+      reversible: false,
+      consequences: executing
+        ? [
+            'The other app decides what happens next.',
+            'ORBIT cannot undo an action taken inside another app.',
+          ]
+        : undefined,
+      metadata: { appAction: true, tool: rawName },
+    });
+  }
+
   if (critical) {
     const external =
       critical.kind === 'payment' ||

@@ -63,6 +63,10 @@ export const DEFAULT_ALLOWED_TOOLS = [
   // Preparing an approval card has no external effect. The card cannot execute
   // anything until the user explicitly confirms its exact payload.
   'agent_action_propose',
+  // Installed apps: read-only lookup and the card draft itself. The card, not
+  // the tool, is what can open another app, and only after explicit approval.
+  'app_resolve',
+  'app_action',
   // Read-only discovery and an approval-gated request. Neither can install or
   // grant access without the native plugin approval dialog.
   'orbit_plugin_discover',
@@ -312,9 +316,14 @@ export function isToolAllowedForAgent(config: AgentConfig, toolName: string): bo
     return true;
   }
 
-  // Always available: it only creates a local draft and can never execute the
-  // proposed action without a separate explicit confirmation on the card.
-  if (toolName === 'agent_action_propose') {
+  // Always available: these only read the local app registry or create a
+  // local draft. They can never execute the proposed action without a
+  // separate explicit confirmation on the card.
+  if (
+    toolName === 'agent_action_propose' ||
+    toolName === 'app_resolve' ||
+    toolName === 'app_action'
+  ) {
     return true;
   }
 

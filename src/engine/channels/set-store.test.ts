@@ -46,7 +46,7 @@ describe('SQLite channel sets', () => {
   });
 
   it('migrates a fresh database to v30 with the channel set schema', async () => {
-    expect(await readVersion(db)).toBe(30);
+    expect(await readVersion(db)).toBe(31);
 
     const setColumns = (
       await db.getAllAsync<{ name: string }>('PRAGMA table_info(channel_sets)')
@@ -101,7 +101,7 @@ describe('SQLite channel sets', () => {
 
     await migrate(db);
 
-    expect(await readVersion(db)).toBe(30);
+    expect(await readVersion(db)).toBe(31);
     expect(
       await db.getFirstAsync('SELECT id, name, set_id FROM channels WHERE id = ?', channel.id)
     ).toEqual({ id: channel.id, name: 'Design', set_id: null });

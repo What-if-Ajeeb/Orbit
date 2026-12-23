@@ -148,6 +148,7 @@ function AppLayoutContent() {
           />
           <Stack.Screen name="connections" />
           <Stack.Screen name="onboarding/connect-your-apps" />
+          <Stack.Screen name="app-connections" />
           <Stack.Screen name="marketplace" />
           <Stack.Screen name="tool-permissions" />
           <Stack.Screen name="approvals" />

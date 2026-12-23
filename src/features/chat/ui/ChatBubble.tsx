@@ -27,6 +27,8 @@ import {
   TaskResultCard,
 } from '@/features/tasks';
 
+const PREPARED_ACTION_TOOLS = new Set(['agent_action_propose', 'app_action']);
+
 type ChatBubbleProps = {
   message: ChatMessage;
   /** Task detail renders agent output as structured cards. */
@@ -136,8 +138,8 @@ export const ChatBubble = memo(function ChatBubble({
   const toolEvents = message.toolEvents ?? [];
   const hasActionEvidence = toolEvents.some(
     (event) =>
-      event.toolName !== 'agent_action_propose' &&
-      (event.status === 'success' || event.status === 'error' || event.status === 'denied')
+      !PREPARED_ACTION_TOOLS.has(event.toolName) &&
+      event.status !== 'running'
   );
   const taskStatus = message.agentTaskId
     ? message.agentVerified === true
@@ -148,11 +150,9 @@ export const ChatBubble = memo(function ChatBubble({
     new Set(
       [
         ...toolEvents
-          .filter((event) => event.toolName === 'agent_action_propose')
+          .filter((event) => PREPARED_ACTION_TOOLS.has(event.toolName))
           .map((event) => parseAgentActionRef(event.detail ?? '')),
-        // Older saved replies may have the trace without the structured tool
-        // event. The trace still carries the exact card id, so keep the card
-        // reachable after an upgrade.
+        // Older replies only carry the trace; it still has the exact card id.
         ...(message.traces ?? []).map((trace) => parseAgentActionRef(trace)),
       ].filter((value): value is string => value !== null)
     )

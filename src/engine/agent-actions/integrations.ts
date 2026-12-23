@@ -1,4 +1,5 @@
 import { blockedCommandReason, validatePath } from '@/engine/permissions/command-policy';
+import { APP_ACTION_INTEGRATION } from '@/engine/app-connector/action-integration';
 
 import type {
   AgentActionDisplay,
@@ -311,3 +312,7 @@ registerAgentActionIntegration<AnyPayload>({
     return args;
   },
 });
+
+// Installed-app hand-offs reuse the same card, permission dialog, exact
+// payload binding and activity journal as email, files, git and calendar.
+registerAgentActionIntegration(APP_ACTION_INTEGRATION);

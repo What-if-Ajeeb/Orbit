@@ -65,15 +65,14 @@ function toneColor(colors: AppTheme['colors'], tone: Tone): string {
 }
 
 const KIND_LABELS: Record<string, string> = {
+  app: 'App action',
   calendar: 'Calendar action',
   email: 'Email action',
   file: 'File action',
   task: 'Task action',
 };
 
-function kindLabel(kind: string): string {
-  return KIND_LABELS[kind] ?? 'Action';
-}
+const kindLabel = (kind: string): string => KIND_LABELS[kind] ?? 'Action';
 
 export function AgentActionCard({ actionId }: Props) {
   const { colors } = useAppTheme();

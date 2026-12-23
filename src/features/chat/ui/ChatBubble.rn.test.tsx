@@ -403,4 +403,24 @@ describe('ChatBubble structured output', () => {
     expect(getByText('Approval request — exact payload')).toBeTruthy();
     expect(mockActionIds).toEqual(['action_1764900000000_abcd1234']);
   });
+
+  it('renders the same approval card for an app hand-off', async () => {
+    const proposed = message({
+      toolEvents: [
+        {
+          id: 'event-app',
+          toolName: 'app_action',
+          status: 'success',
+          startedAt: 1,
+          summary: 'Using “WhatsApp”',
+          detail: 'App action card ready · action_1764900000000_efgh5678',
+        },
+      ],
+    });
+
+    const { getByText } = await render(<ChatBubble message={proposed} structured task={task} />);
+
+    expect(getByText('Approval request — exact payload')).toBeTruthy();
+    expect(mockActionIds).toEqual(['action_1764900000000_efgh5678']);
+  });
 });

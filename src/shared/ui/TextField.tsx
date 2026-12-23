@@ -7,8 +7,10 @@ import {
   Text,
   TextInput,
   View,
+  type StyleProp,
   type TextInputInstance,
   type TextInputProps,
+  type TextStyle,
 } from 'react-native';
 
 import { layout, radius, spacing, typography } from '@/shared/theme/theme';
@@ -18,6 +20,8 @@ type TextFieldProps = Omit<TextInputProps, 'style'> & {
   label: string;
   hint?: string;
   inputRef?: Ref<TextInputInstance | null>;
+  /** Extra style for the inner TextInput (for example a multiline height). */
+  inputStyle?: StyleProp<TextStyle>;
 };
 
 export function TextField({
@@ -27,6 +31,7 @@ export function TextField({
   onFocus,
   onBlur,
   inputRef,
+  inputStyle,
   ...props
 }: TextFieldProps) {
   const { colors, isLight } = useAppTheme();
@@ -47,7 +52,7 @@ export function TextField({
           secureTextEntry={isPassword && !isPasswordVisible}
           placeholderTextColor={colors.textFaint}
           selectionColor={colors.accent}
-          style={styles.input}
+          style={[styles.input, inputStyle]}
           onFocus={(event) => {
             setIsFocused(true);
             onFocus?.(event);

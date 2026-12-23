@@ -104,6 +104,9 @@ const INTENTIONALLY_NOT_DEFAULT = new Set([
   // Escalation primitives the model reaches for last, never by default.
   'skill_propose',
   'delegate_task',
+  // Only the approved app card may run this. It is bound to the exact intent
+  // and refuses unless the card is in the executing state.
+  'app_action_execute',
   // Writes local data (a held message or a scheduled wait) even though it has
   // no external effect: opt-in, and the policy asks before each call.
   'outbound_hold',

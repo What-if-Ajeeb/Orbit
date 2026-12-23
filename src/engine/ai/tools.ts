@@ -16,6 +16,7 @@ import { CHANNELS_STATUS_TOOLS } from '@/engine/channels/status-tools';
 import { CHANNEL_PEEK_TOOLS } from '@/engine/channels/peek-tools';
 import { SKILL_PROPOSE_TOOL } from '@/engine/skills/propose-tool';
 import { DELEGATE_TASK_TOOL } from '@/engine/subagents/delegate-tool';
+import { APP_CONNECTOR_TOOLS } from '@/engine/app-connector/tools';
 import '@/engine/ai/connections-tools';
 import { buildDemandTools } from '@/engine/plugins/demand-tools';
 
@@ -34,6 +35,7 @@ for (const tool of [
   ...MEMORY_TOOLS,
   ...CHANNELS_STATUS_TOOLS,
   ...CHANNEL_PEEK_TOOLS,
+  ...APP_CONNECTOR_TOOLS,
   ...buildDemandTools(),
 ]) {
   if (!agentToolRegistry.get(tool.definition.name)) {
