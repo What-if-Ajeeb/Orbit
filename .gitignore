@@ -70,6 +70,9 @@ __pycache__/
 /sandbox-core/target/
 /modules/orbit-mobile-sandbox/android/src/main/jniLibs/
 
+# Expo module Gradle outputs
+/modules/*/android/build/
+
 # Android signing
 *.keystore
 *.jks

@@ -279,6 +279,38 @@ function defaultRules(): ToolPolicyRule[] {
       sandbox: {},
     },
     {
+      id: 'policy.apps.resolve',
+      name: 'Find a connected app',
+      description: 'Reads the local app registry. It enables nothing and grants nothing.',
+      match: 'exact',
+      pattern: 'app_resolve',
+      decision: 'allow',
+      enabled: true,
+      sandbox: {},
+    },
+    {
+      id: 'policy.apps.prepare',
+      name: 'Prepare an app hand-off',
+      description:
+        'Writes an approval card only. The target app is not opened until the person approves the exact card.',
+      match: 'exact',
+      pattern: 'app_action',
+      decision: 'allow',
+      enabled: true,
+      sandbox: {},
+    },
+    {
+      id: 'policy.apps.execute',
+      name: 'Open another app',
+      description:
+        'Handing content to another app is an external action. It always requires the approved exact intent.',
+      match: 'exact',
+      pattern: 'app_action_execute',
+      decision: 'ask',
+      enabled: true,
+      sandbox: {},
+    },
+    {
       id: 'policy.foundation.untrusted-content',
       name: 'Scan untrusted content',
       description:

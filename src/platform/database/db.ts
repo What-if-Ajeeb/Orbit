@@ -32,7 +32,7 @@ export async function migrateDbIfNeeded(
   db: SQLiteDatabase,
   options: DbMigrationOptions = {}
 ): Promise<void> {
-  const DATABASE_VERSION = 30;
+  const DATABASE_VERSION = 31;
 
   const result = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
   let currentDbVersion = result?.user_version ?? 0;
@@ -1827,6 +1827,76 @@ export async function migrateDbIfNeeded(
     }
 
     currentDbVersion = 30;
+  }
+
+  if (currentDbVersion === 30) {
+    // Installed-app connector: a user-controlled allowlist and capability map
+    // for apps discovered on this device, app-specific deep-link templates and
+    // an append-only record of every routed attempt. Discovery never enables
+    // an app: a new row is disabled until the person turns it on.
+    await db.execAsync(`
+      CREATE TABLE IF NOT EXISTS app_registry (
+        user_id INTEGER NOT NULL,
+        package_name TEXT NOT NULL,
+        app_name TEXT NOT NULL,
+        category TEXT NOT NULL DEFAULT 'app',
+        supported_actions TEXT NOT NULL DEFAULT '[]',
+        granted_actions TEXT NOT NULL DEFAULT '[]',
+        aliases TEXT NOT NULL DEFAULT '[]',
+        icon_uri TEXT,
+        enabled INTEGER NOT NULL DEFAULT 0,
+        available INTEGER NOT NULL DEFAULT 1,
+        system_app INTEGER NOT NULL DEFAULT 0,
+        last_seen_at INTEGER NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (user_id, package_name),
+        FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_app_registry_user_enabled
+        ON app_registry (user_id, enabled, available);
+
+      CREATE TABLE IF NOT EXISTS app_deep_links (
+        id TEXT PRIMARY KEY,
+        user_id INTEGER NOT NULL,
+        package_name TEXT NOT NULL,
+        action TEXT NOT NULL,
+        template TEXT NOT NULL,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        UNIQUE (user_id, package_name, action),
+        FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_app_deep_links_user_app
+        ON app_deep_links (user_id, package_name, enabled);
+
+      CREATE TABLE IF NOT EXISTS app_action_audit (
+        id TEXT PRIMARY KEY,
+        user_id INTEGER NOT NULL,
+        conversation_id INTEGER,
+        agent_id TEXT,
+        action_id TEXT,
+        package_name TEXT,
+        app_name TEXT,
+        action TEXT NOT NULL,
+        recipient TEXT,
+        status TEXT NOT NULL,
+        detail TEXT NOT NULL DEFAULT '',
+        intent_json TEXT NOT NULL DEFAULT '{}',
+        created_at INTEGER NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_app_action_audit_user_created
+        ON app_action_audit (user_id, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_app_action_audit_action
+        ON app_action_audit (action_id);
+    `);
+
+    currentDbVersion = 31;
   }
 
   if (currentDbVersion !== DATABASE_VERSION) {

@@ -196,6 +196,24 @@ export default function ConnectYourAppsScreen() {
             }
           />
 
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Manage apps installed on this phone"
+            onPress={() => router.push('/app-connections' as Href)}
+            style={({ pressed }) => [styles.deviceAppsCard, pressed && styles.pressed]}
+          >
+            <View style={styles.deviceAppsIcon}>
+              <Ionicons name="phone-portrait-outline" size={22} color={colors.accent} />
+            </View>
+            <View style={styles.deviceAppsCopy}>
+              <AppText style={styles.deviceAppsTitle}>Apps on this phone</AppText>
+              <AppText style={styles.deviceAppsText}>
+                Connect WhatsApp, Telegram, Gmail or any installed app. You approve every action.
+              </AppText>
+            </View>
+            <Ionicons name="chevron-forward" size={19} color={colors.accent} />
+          </Pressable>
+
           <FormError
             message={error}
             action={
@@ -376,6 +394,39 @@ const makeStyles = ({ colors }: AppTheme) =>
     },
     list: {
       gap: spacing.sm,
+    },
+    deviceAppsCard: {
+      alignItems: 'center',
+      backgroundColor: colors.surface,
+      borderColor: colors.border,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      flexDirection: 'row',
+      gap: spacing.md,
+      minHeight: layout.touchTarget,
+      padding: spacing.md,
+    },
+    deviceAppsIcon: {
+      alignItems: 'center',
+      backgroundColor: colors.accentSoft,
+      borderRadius: radius.md,
+      height: 44,
+      justifyContent: 'center',
+      width: 44,
+    },
+    deviceAppsCopy: {
+      flex: 1,
+      gap: 3,
+    },
+    deviceAppsTitle: {
+      color: colors.text,
+      fontSize: 15,
+      fontWeight: '700',
+    },
+    deviceAppsText: {
+      color: colors.textMuted,
+      fontSize: 12,
+      lineHeight: 17,
     },
     card: {
       padding: spacing.md,
