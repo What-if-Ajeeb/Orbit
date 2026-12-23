@@ -4,20 +4,22 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { spacing, typography } from '@/shared/theme/theme';
 
-
 type ScreenHeaderProps = {
   eyebrow?: string;
   title: string;
   subtitle?: string;
-  left?: ReactNode;
   right?: ReactNode;
 };
 
-export function ScreenHeader({ eyebrow, title, subtitle, left, right }: ScreenHeaderProps) {
+/**
+ * In-content page title for root screens. The floating app top bar owns the
+ * menu/account controls; this block sits inside the scroll content like the
+ * Claude Duet screen title.
+ */
+export function ScreenHeader({ eyebrow, title, subtitle, right }: ScreenHeaderProps) {
   const styles = useStyles(makeStyles);
   return (
     <View style={styles.row}>
-      {left ? <View style={styles.left}>{left}</View> : null}
       <View style={styles.textBlock}>
         {eyebrow ? <Text style={styles.eyebrow}>{eyebrow}</Text> : null}
         <Text accessibilityRole="header" style={styles.title}>
@@ -32,31 +34,30 @@ export function ScreenHeader({ eyebrow, title, subtitle, left, right }: ScreenHe
 
 const makeStyles = ({ colors }: AppTheme) =>
   StyleSheet.create({
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.md,
-    minHeight: 52,
-  },
-  left: {},
-  right: {
-    flexShrink: 0,
-  },
-  textBlock: {
-    flex: 1,
-    gap: 4,
-  },
-  eyebrow: {
-    color: colors.accent,
-    ...typography.overline,
-  },
-  title: {
-    color: colors.text,
-    ...typography.title,
-  },
-  subtitle: {
-    color: colors.textMuted,
-    ...typography.bodySmall,
-  },
+    row: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      justifyContent: 'space-between',
+      gap: spacing.md,
+    },
+    right: {
+      flexShrink: 0,
+      paddingTop: spacing.xs,
+    },
+    textBlock: {
+      flex: 1,
+      gap: 4,
+    },
+    eyebrow: {
+      color: colors.accent,
+      ...typography.overline,
+    },
+    title: {
+      color: colors.text,
+      ...typography.title,
+    },
+    subtitle: {
+      color: colors.textMuted,
+      ...typography.bodySmall,
+    },
   });

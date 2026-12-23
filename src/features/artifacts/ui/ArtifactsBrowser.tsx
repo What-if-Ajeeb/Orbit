@@ -9,11 +9,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { FormError } from '@/shared/ui/FormError';
 import { ScreenHeader } from '@/shared/ui/ScreenHeader';
-import { SidebarButton , useBottomContentInset } from '@/features/navigation';
+import { appTopBarHeight, RootTopBar, useBottomContentInset } from '@/features/navigation';
 import { Skeleton } from '@/shared/ui/Skeleton';
 import { TextField } from '@/shared/ui/TextField';
 import { useSession } from '@/platform/auth/context';
-import { useSidebar } from '@/shared/shell/sidebar-context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { useEntrance, usePressScale } from '@/shared/hooks/useMotion';
 import { useReducedMotion } from '@/shared/hooks/useReducedMotion';
@@ -174,7 +173,6 @@ export function ArtifactsBrowser({
   const insets = useSafeAreaInsets();
   const bottomInset = useBottomContentInset();
   const { user } = useSession();
-  const { open: openSidebar } = useSidebar();
   const store = useMemo(() => new ArtifactStore(db), [db]);
   const reducedMotion = useReducedMotion();
 
@@ -282,6 +280,7 @@ export function ArtifactsBrowser({
 
   return (
     <View style={styles.root}>
+      <RootTopBar floating />
       <FlatList
         data={visibleItems}
         keyExtractor={(item) => item.id}
@@ -298,7 +297,6 @@ export function ArtifactsBrowser({
             <ScreenHeader
               title={title}
               subtitle={subtitle}
-              left={<SidebarButton onPress={openSidebar} />}
             />
 
             <View style={styles.searchWrap}>
@@ -359,7 +357,7 @@ export function ArtifactsBrowser({
         }
         contentContainerStyle={[
           styles.content,
-          { paddingTop: insets.top + spacing.md, paddingBottom: bottomInset },
+          { paddingTop: appTopBarHeight(insets.top) + spacing.md, paddingBottom: bottomInset },
         ]}
         refreshControl={
           <RefreshControl

@@ -12,7 +12,7 @@ import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
 import { GlassView } from '@/shared/ui/GlassView';
 import { ScreenHeader } from '@/shared/ui/ScreenHeader';
 import { SettingsSection } from '@/features/settings';
-import { SidebarButton } from '@/features/navigation';
+import { appTopBarHeight, RootTopBar } from '@/features/navigation';
 import { TextField } from '@/shared/ui/TextField';
 import {
   BuilderChipGroup,
@@ -22,7 +22,6 @@ import {
   BuilderStepper,
   BuilderToggleRow,
  usePluginPlatform, usePluginSnapshot } from '@/features/plugins';
-import { useSidebar } from '@/shared/shell/sidebar-context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import {
   BUILDER_ICON_CHOICES,
@@ -96,7 +95,6 @@ export default function PluginBuilderScreen() {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
-  const { open: openSidebar } = useSidebar();
   const platform = usePluginPlatform();
   const snapshot = usePluginSnapshot();
 
@@ -279,11 +277,12 @@ export default function PluginBuilderScreen() {
   return (
     <KeyboardAvoidingView behavior="padding" style={styles.root}>
       <GlassBackdrop />
+      <RootTopBar floating />
       <ScrollView
         contentContainerStyle={[
           styles.content,
           {
-            paddingTop: insets.top + spacing.md,
+            paddingTop: appTopBarHeight(insets.top) + spacing.md,
             paddingBottom: insets.bottom + spacing.xl,
           },
         ]}
@@ -293,7 +292,6 @@ export default function PluginBuilderScreen() {
         <ScreenHeader
           title={editingId ? 'Edit Plugin' : 'Create Plugin'}
           subtitle="Build a safe, declarative plugin in four guided steps."
-          left={<SidebarButton onPress={openSidebar} />}
         />
 
         <BuilderStepper steps={STEPS} active={step} onSelect={setStep} />

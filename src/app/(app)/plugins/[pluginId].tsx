@@ -11,9 +11,8 @@ import { GlassView } from '@/shared/ui/GlassView';
 import { PluginSettingsForm , usePluginActions , usePluginSnapshot } from '@/features/plugins';
 import { ScreenHeader } from '@/shared/ui/ScreenHeader';
 import { SettingsSection } from '@/features/settings';
-import { SidebarButton } from '@/features/navigation';
+import { appTopBarHeight, RootTopBar } from '@/features/navigation';
 import { StatusPill, type StatusTone } from '@/shared/ui/StatusPill';
-import { useSidebar } from '@/shared/shell/sidebar-context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { formatRelative } from '@/shared/utils/dates';
 import {
@@ -145,7 +144,6 @@ export default function PluginDetailScreen() {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
-  const { open: openSidebar } = useSidebar();
   const snapshot = usePluginSnapshot();
   const actions = usePluginActions();
   const [history, setHistory] = useState<InstallHistoryRecord[]>([]);
@@ -204,11 +202,12 @@ export default function PluginDetailScreen() {
     return (
       <View style={styles.root}>
         <GlassBackdrop />
+        <RootTopBar floating />
         <ScrollView
           contentContainerStyle={[
             styles.content,
             {
-              paddingTop: insets.top + spacing.md,
+              paddingTop: appTopBarHeight(insets.top) + spacing.md,
               paddingBottom: insets.bottom + spacing.xl,
             },
           ]}
@@ -216,7 +215,6 @@ export default function PluginDetailScreen() {
           <ScreenHeader
             title="Plugin not found"
             subtitle={pluginId || 'Missing plugin id'}
-            left={<SidebarButton onPress={openSidebar} />}
           />
           <GlassView style={styles.section}>
             <EmptyState
@@ -263,11 +261,12 @@ export default function PluginDetailScreen() {
   return (
     <View style={styles.root}>
       <GlassBackdrop />
+      <RootTopBar floating />
       <ScrollView
         contentContainerStyle={[
           styles.content,
           {
-            paddingTop: insets.top + spacing.md,
+            paddingTop: appTopBarHeight(insets.top) + spacing.md,
             paddingBottom: insets.bottom + spacing.xl,
           },
         ]}
@@ -276,7 +275,6 @@ export default function PluginDetailScreen() {
         <ScreenHeader
           title={manifest.name}
           subtitle={manifest.description}
-          left={<SidebarButton onPress={openSidebar} />}
         />
 
         <Pressable

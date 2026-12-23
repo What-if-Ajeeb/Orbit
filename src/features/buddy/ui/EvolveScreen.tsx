@@ -1,11 +1,10 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { AppText } from '@/shared/ui/AppText';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { DetailTopBar } from '@/features/navigation';
 import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
 import { GlassView } from '@/shared/ui/GlassView';
 import { useSession } from '@/platform/auth/context';
@@ -25,8 +24,6 @@ export default function EvolveScreen() {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
   const db = useSQLiteContext();
-  const router = useRouter();
-  const insets = useSafeAreaInsets();
   const { user } = useSession();
   const { id } = useLocalSearchParams<{ id: string }>();
 
@@ -108,13 +105,7 @@ export default function EvolveScreen() {
     <View style={styles.root}>
       <GlassBackdrop />
 
-      <View style={[styles.header, { paddingTop: insets.top + spacing.sm }]}>
-        <Pressable onPress={() => router.back()} hitSlop={12} style={styles.backBtn}>
-          <Ionicons name="arrow-back" size={22} color={colors.text} />
-        </Pressable>
-        <AppText style={styles.title}>Evolution</AppText>
-        <View style={{ width: 40 }} />
-      </View>
+      <DetailTopBar title="Evolution" fallback={"/buddy" as never} />
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <GlassView style={styles.currentCard}>

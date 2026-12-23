@@ -16,12 +16,11 @@ import { CompanionPairingModal } from '@/features/permissions';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
 import { GlassView } from '@/shared/ui/GlassView';
-import { ScreenHeader } from '@/shared/ui/ScreenHeader';
+import { DetailTopBar } from '@/features/navigation';
 import { SettingsNavRow , SettingsSection } from '@/features/settings';
 import { StatusPill, type StatusTone } from '@/shared/ui/StatusPill';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { useSession } from '@/platform/auth/context';
-import { useSidebar } from '@/shared/shell/sidebar-context';
 import { formatDateTime, formatRelative } from '@/shared/utils/dates';
 import {
   CATEGORY_META,
@@ -798,7 +797,6 @@ export default function PermissionsScreen() {
   const db = useSQLiteContext();
   const insets = useSafeAreaInsets();
   const { user } = useSession();
-  const { open: openSidebar } = useSidebar();
   const params = useLocalSearchParams<{ tab?: string }>();
   const [data, setData] = useState<PermissionDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -1149,12 +1147,13 @@ export default function PermissionsScreen() {
   return (
     <View style={styles.root}>
       <GlassBackdrop />
+      <DetailTopBar title="Agent permissions" fallback={'/settings' as Href} />
 
       <ScrollView
         contentContainerStyle={[
           styles.content,
           {
-            paddingTop: insets.top + spacing.md,
+            paddingTop: spacing.md,
             paddingBottom: insets.bottom + spacing.xl,
           },
         ]}
@@ -1171,39 +1170,6 @@ export default function PermissionsScreen() {
           />
         }
       >
-        <ScreenHeader
-          eyebrow="AGENT PERMISSIONS"
-          title="Agent permissions"
-          subtitle="Who can act, on what, and for how long."
-          left={
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Back"
-              hitSlop={8}
-              onPress={() => {
-                if (router.canGoBack()) {
-                  router.back();
-                } else {
-                  router.navigate('/settings' as Href);
-                }
-              }}
-              style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}
-            >
-              <Ionicons name="arrow-back" size={20} color={colors.textMuted} />
-            </Pressable>
-          }
-          right={
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Open menu"
-              hitSlop={8}
-              onPress={openSidebar}
-              style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}
-            >
-              <Ionicons name="menu" size={20} color={colors.textMuted} />
-            </Pressable>
-          }
-        />
 
         {error ? (
           <View style={styles.banner}>

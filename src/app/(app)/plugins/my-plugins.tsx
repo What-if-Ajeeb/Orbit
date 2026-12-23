@@ -12,10 +12,9 @@ import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
 import { GlassView } from '@/shared/ui/GlassView';
 import { ScreenHeader } from '@/shared/ui/ScreenHeader';
 import { SettingsSection } from '@/features/settings';
-import { SidebarButton } from '@/features/navigation';
+import { appTopBarHeight, RootTopBar } from '@/features/navigation';
 import { StatusPill, type StatusTone } from '@/shared/ui/StatusPill';
 import { usePluginPlatform, usePluginSnapshot , useBuilderDrafts , useBuilderLogs } from '@/features/plugins';
-import { useSidebar } from '@/shared/shell/sidebar-context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import {
   disableBuilderPlugin,
@@ -65,7 +64,6 @@ export default function MyPluginsScreen() {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
-  const { open: openSidebar } = useSidebar();
   const snapshot = usePluginSnapshot();
   const platform = usePluginPlatform();
   const drafts = useBuilderDrafts();
@@ -281,11 +279,12 @@ export default function MyPluginsScreen() {
   return (
     <View style={styles.root}>
       <GlassBackdrop />
+      <RootTopBar floating />
       <ScrollView
         contentContainerStyle={[
           styles.content,
           {
-            paddingTop: insets.top + spacing.md,
+            paddingTop: appTopBarHeight(insets.top) + spacing.md,
             paddingBottom: insets.bottom + spacing.xl,
           },
         ]}
@@ -294,7 +293,6 @@ export default function MyPluginsScreen() {
         <ScreenHeader
           title="My Plugins"
           subtitle="Locally built plugins, drafts and their lifecycle."
-          left={<SidebarButton onPress={openSidebar} />}
         />
 
         <View style={styles.ctaRow}>

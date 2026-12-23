@@ -3,8 +3,7 @@ import { router, type Href } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { SidebarButton } from '@/features/navigation';
-import { useSidebar } from '@/shared/shell/sidebar-context';
+import { appTopBarHeight, RootTopBar } from '@/features/navigation';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { layout, radius, spacing } from '@/shared/theme/theme';
 import { AppText } from '@/shared/ui/AppText';
@@ -84,16 +83,16 @@ export default function ConnectYourAppsScreen() {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
-  const { open: openSidebar } = useSidebar();
 
   return (
     <View style={styles.root}>
       <GlassBackdrop />
+      <RootTopBar floating />
       <ScrollView
         contentContainerStyle={[
           styles.content,
           {
-            paddingTop: insets.top + spacing.md,
+            paddingTop: appTopBarHeight(insets.top) + spacing.md,
             paddingBottom: insets.bottom + spacing.xl,
             paddingLeft: Math.max(insets.left, 0) + spacing.lg,
             paddingRight: Math.max(insets.right, 0) + spacing.lg,
@@ -106,7 +105,6 @@ export default function ConnectYourAppsScreen() {
             eyebrow="APP CONNECTIONS"
             title="App connections"
             subtitle="Choose what ORBIT can work with, then review what it is allowed to do."
-            left={<SidebarButton onPress={openSidebar} />}
           />
 
           {SECTIONS.map((section) => (

@@ -10,9 +10,8 @@ import * as Speech from 'expo-speech';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
 import { GlassView } from '@/shared/ui/GlassView';
-import { SidebarButton , useBottomContentInset } from '@/features/navigation';
+import { appTopBarHeight, RootTopBar, useBottomContentInset } from '@/features/navigation';
 import { useSession } from '@/platform/auth/context';
-import { useSidebar } from '@/shared/shell/sidebar-context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { useEntrance } from '@/shared/hooks/useMotion';
 import { announce } from '@/platform/observability/announcements';
@@ -49,7 +48,6 @@ export default function BuddyScreen() {
   const bottomInset = useBottomContentInset();
   const { width } = useWindowDimensions();
   const { user } = useSession();
-  const { open } = useSidebar();
   const heroEntrance = useEntrance({ offsetY: 8, duration: 240 });
   const cardEntrance = useEntrance({ delay: 90, offsetY: 8, duration: 240 });
 
@@ -204,9 +202,9 @@ export default function BuddyScreen() {
   return (
     <View style={styles.screen}>
       <GlassBackdrop />
-      <ScrollView contentContainerStyle={{ paddingTop: insets.top + spacing.md, paddingBottom: bottomInset, paddingHorizontal: spacing.lg }} showsVerticalScrollIndicator={false}>
+      <RootTopBar floating onLogoPress={() => undefined} />
+      <ScrollView contentContainerStyle={{ paddingTop: appTopBarHeight(insets.top) + spacing.md, paddingBottom: bottomInset, paddingHorizontal: spacing.lg }} showsVerticalScrollIndicator={false}>
         <View style={styles.headerRow}>
-          <SidebarButton onPress={open} />
           <AppText accessibilityRole="header" style={styles.title}>Orbit Buddy</AppText>
           <Pressable
             accessibilityRole="button"

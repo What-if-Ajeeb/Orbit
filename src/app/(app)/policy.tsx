@@ -6,8 +6,7 @@ import { AppText } from '@/shared/ui/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ScreenHeader } from '@/shared/ui/ScreenHeader';
-import { SidebarButton } from '@/features/navigation';
-import { useSidebar } from '@/shared/shell/sidebar-context';
+import { appTopBarHeight, RootTopBar } from '@/features/navigation';
 import {
   policyEngine,
   waitForPolicyHydration,
@@ -39,7 +38,6 @@ export default function PolicyScreen() {
     accent: colors.accentSoft,
   };
   const insets = useSafeAreaInsets();
-  const { open: openSidebar } = useSidebar();
   const [rules, setRules] = useState<ToolPolicyRule[]>([]);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
@@ -101,11 +99,12 @@ export default function PolicyScreen() {
   return (
     <View style={styles.root}>
       <View pointerEvents="none" style={styles.glow} />
+      <RootTopBar floating />
 
       <ScrollView
         contentContainerStyle={[
           styles.content,
-          { paddingTop: insets.top + spacing.md, paddingBottom: spacing.xl },
+          { paddingTop: appTopBarHeight(insets.top) + spacing.md, paddingBottom: spacing.xl },
         ]}
         showsVerticalScrollIndicator={false}
       >
@@ -113,7 +112,6 @@ export default function PolicyScreen() {
           eyebrow="POLICY"
           title="Approval gates"
           subtitle="Every tool call passes through configurable gates before executing."
-          left={<SidebarButton onPress={openSidebar} />}
         />
 
         {notice ? (

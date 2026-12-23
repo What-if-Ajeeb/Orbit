@@ -5,6 +5,7 @@ import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AddToChatSheet } from '@/features/chat';
+import { DetailTopBar } from '@/features/navigation';
 import { useChannels } from '@/features/channels';
 import {
   pickCamera,
@@ -27,7 +28,6 @@ import { VoiceWaveform } from '@/features/voice/ui/VoiceWaveform';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { radius, spacing } from '@/shared/theme/theme';
 import { AppText } from '@/shared/ui/AppText';
-import { Brand } from '@/shared/ui/Brand';
 import { ChoiceSheet } from '@/shared/ui/ChoiceSheet';
 
 const KEEP_AWAKE_TAG = 'orbit-voice-mode';
@@ -145,23 +145,18 @@ export function VoiceScreen({ conversationId, agentId, channelId }: VoiceScreenP
     <View
       style={[
         styles.root,
-        { paddingTop: insets.top + spacing.sm, paddingBottom: Math.max(insets.bottom, spacing.sm) },
+        { paddingBottom: Math.max(insets.bottom, spacing.sm) },
       ]}
       testID="voice-screen"
     >
+      <DetailTopBar
+        title="Voice"
+        statusLabel={agent.name}
+        leftIcon="close"
+        leftLabel="Close voice mode"
+        onBack={endVoice}
+      />
       <View style={styles.main}>
-        {started ? (
-          <Pressable
-            accessibilityHint="Long press for voice diagnostics"
-            accessibilityLabel="Orbit mark"
-            accessibilityRole="button"
-            delayLongPress={3_000}
-            onLongPress={() => setDiagnosticsOpen(true)}
-            style={styles.topMark}
-          >
-            <Brand size={24} />
-          </Pressable>
-        ) : null}
         {started ? (
           <VoiceTranscript
             interim={interim}
@@ -372,11 +367,6 @@ const makeStyles = ({ colors }: AppTheme) =>
       gap: spacing.md,
       justifyContent: 'center',
       paddingHorizontal: spacing.lg,
-    },
-    topMark: {
-      alignItems: 'center',
-      minHeight: 44,
-      justifyContent: 'center',
     },
     startText: {
       color: colors.text,

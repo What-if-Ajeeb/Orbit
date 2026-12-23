@@ -13,11 +13,10 @@ import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
 import { GlassView } from '@/shared/ui/GlassView';
 import { ScreenHeader } from '@/shared/ui/ScreenHeader';
 import { SettingsNavRow , SettingsSection } from '@/features/settings';
-import { SidebarButton } from '@/features/navigation';
+import { appTopBarHeight, RootTopBar } from '@/features/navigation';
 import { StatusPill, type StatusTone } from '@/shared/ui/StatusPill';
 import { usePluginActions , usePluginSnapshot } from '@/features/plugins';
 import { useSession } from '@/platform/auth/context';
-import { useSidebar } from '@/shared/shell/sidebar-context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { listAgentConfigs } from '@/engine/agent-runtime/agent-settings';
 import { connectionLabel, connectionScopes, listGoogleConnectionStates } from '@/platform/connections/google';
@@ -90,7 +89,6 @@ export default function ToolPermissionsScreen() {
   const insets = useSafeAreaInsets();
   const db = useSQLiteContext();
   const { user } = useSession();
-  const { open: openSidebar } = useSidebar();
   const snapshot = usePluginSnapshot();
   const pluginActions = usePluginActions();
   const [grants, setGrants] = useState<PermissionGrantRecord[]>([]);
@@ -212,10 +210,11 @@ export default function ToolPermissionsScreen() {
   return (
     <View style={styles.root}>
       <GlassBackdrop />
+      <RootTopBar floating />
       <ScrollView
         contentContainerStyle={[
           styles.content,
-          { paddingTop: insets.top + spacing.md, paddingBottom: insets.bottom + spacing.xl },
+          { paddingTop: appTopBarHeight(insets.top) + spacing.md, paddingBottom: insets.bottom + spacing.xl },
         ]}
         showsVerticalScrollIndicator={false}
       >
@@ -223,7 +222,6 @@ export default function ToolPermissionsScreen() {
           eyebrow="LEAST PRIVILEGE"
           title="Tool permissions"
           subtitle="Review what agents may use, revoke saved grants, and check which accounts are authorized."
-          left={<SidebarButton onPress={openSidebar} />}
         />
 
         <FormError message={error} onDismiss={() => setError(null)} />

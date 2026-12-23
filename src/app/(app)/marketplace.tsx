@@ -13,11 +13,10 @@ import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
 import { GlassView } from '@/shared/ui/GlassView';
 import { ScreenHeader } from '@/shared/ui/ScreenHeader';
 import { SettingsSection } from '@/features/settings';
-import { SidebarButton } from '@/features/navigation';
+import { appTopBarHeight, RootTopBar } from '@/features/navigation';
 import { StatusPill, type StatusTone } from '@/shared/ui/StatusPill';
 import { usePluginActions , usePluginSnapshot } from '@/features/plugins';
 import { useSession } from '@/platform/auth/context';
-import { useSidebar } from '@/shared/shell/sidebar-context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import '@/engine/ai/tools';
 import { agentToolRegistry, type AgentToolDescriptor } from '@/engine/ai/tool-registry';
@@ -94,7 +93,6 @@ export default function MarketplaceScreen() {
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const { user } = useSession();
-  const { open: openSidebar } = useSidebar();
   const snapshot = usePluginSnapshot();
   const actions = usePluginActions();
   const params = useLocalSearchParams<{ q?: string }>();
@@ -198,11 +196,12 @@ export default function MarketplaceScreen() {
   return (
     <View style={styles.root}>
       <GlassBackdrop />
+      <RootTopBar floating />
       <ScrollView
         contentContainerStyle={[
           styles.content,
           {
-            paddingTop: insets.top + spacing.md,
+            paddingTop: appTopBarHeight(insets.top) + spacing.md,
             paddingBottom: insets.bottom + spacing.xl,
           },
         ]}
@@ -213,7 +212,6 @@ export default function MarketplaceScreen() {
           eyebrow="Tool marketplace"
           title="Discover tools"
           subtitle="Browse bundled plugins, MCP servers and connected account actions. No code is downloaded from a remote store."
-          left={<SidebarButton onPress={openSidebar} />}
         />
 
         <FormError message={actions.error} onDismiss={actions.clear} />

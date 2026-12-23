@@ -12,9 +12,8 @@ import { FormError } from '@/shared/ui/FormError';
 import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
 import { GlassView } from '@/shared/ui/GlassView';
 import { ScreenHeader } from '@/shared/ui/ScreenHeader';
-import { SidebarButton } from '@/features/navigation';
+import { appTopBarHeight, RootTopBar } from '@/features/navigation';
 import { useSession } from '@/platform/auth/context';
-import { useSidebar } from '@/shared/shell/sidebar-context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import '@/engine/ai/tools';
 import {
@@ -86,7 +85,6 @@ export default function AgentToolsScreen() {
   const insets = useSafeAreaInsets();
   const db = useSQLiteContext();
   const { user } = useSession();
-  const { open: openSidebar } = useSidebar();
   const params = useLocalSearchParams<Params>();
   const rawId = params.agentId;
   const agentId = typeof rawId === 'string' ? decodeURIComponent(rawId) : '';
@@ -229,10 +227,11 @@ export default function AgentToolsScreen() {
   return (
     <KeyboardAvoidingView behavior="padding" style={styles.root}>
       <GlassBackdrop />
+      <RootTopBar floating />
       <ScrollView
         contentContainerStyle={[
           styles.content,
-          { paddingTop: insets.top + spacing.md, paddingBottom: insets.bottom + spacing.xl },
+          { paddingTop: appTopBarHeight(insets.top) + spacing.md, paddingBottom: insets.bottom + spacing.xl },
         ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
@@ -241,7 +240,6 @@ export default function AgentToolsScreen() {
           eyebrow="Agent settings"
           title={agent ? `${agent.name} tools` : 'Agent tools'}
           subtitle="Instructions and memory are private to this agent. Tools stay off until they appear in the allowlist."
-          left={<SidebarButton onPress={openSidebar} />}
         />
 
         <FormError message={error} onDismiss={() => setError(null)} />

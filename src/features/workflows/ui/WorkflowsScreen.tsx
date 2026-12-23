@@ -11,11 +11,10 @@ import { EmptyState } from '@/shared/ui/EmptyState';
 import { FormError } from '@/shared/ui/FormError';
 import { GlassView } from '@/shared/ui/GlassView';
 import { ScreenHeader } from '@/shared/ui/ScreenHeader';
-import { SidebarButton , useBottomContentInset } from '@/features/navigation';
+import { appTopBarHeight, RootTopBar, useBottomContentInset } from '@/features/navigation';
 import { Skeleton } from '@/shared/ui/Skeleton';
 import { TextField } from '@/shared/ui/TextField';
 import { useSession } from '@/platform/auth/context';
-import { useSidebar } from '@/shared/shell/sidebar-context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { useReducedMotion } from '@/shared/hooks/useReducedMotion';
 import { isAiConfigured, loadAiSettings } from '@/engine/ai/settings';
@@ -72,7 +71,6 @@ export default function WorkflowsScreen() {
   const insets = useSafeAreaInsets();
   const bottomInset = useBottomContentInset();
   const { user } = useSession();
-  const { open: openSidebar } = useSidebar();
   const reducedMotion = useReducedMotion();
 
   const [tab, setTab] = useState<Tab>('workflows');
@@ -366,10 +364,11 @@ export default function WorkflowsScreen() {
 
   return (
     <View style={styles.root}>
+      <RootTopBar floating />
       <ScrollView
         contentContainerStyle={[
           styles.content,
-          { paddingTop: insets.top + spacing.md, paddingBottom: bottomInset },
+          { paddingTop: appTopBarHeight(insets.top) + spacing.md, paddingBottom: bottomInset },
         ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
@@ -388,7 +387,6 @@ export default function WorkflowsScreen() {
         <ScreenHeader
           title="Workflows"
           subtitle="Save an instruction once, run it whenever you need."
-          left={<SidebarButton onPress={openSidebar} />}
         />
 
         {aiReady === false ? (

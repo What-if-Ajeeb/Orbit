@@ -11,11 +11,10 @@ import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
 import { GlassView } from '@/shared/ui/GlassView';
 import { ScreenHeader } from '@/shared/ui/ScreenHeader';
 import { SettingsSection } from '@/features/settings';
-import { SidebarButton } from '@/features/navigation';
+import { appTopBarHeight, RootTopBar } from '@/features/navigation';
 import { StatusPill, type StatusTone } from '@/shared/ui/StatusPill';
 import { AddChannelButton } from '@/features/channels';
 import { usePluginPlatform, usePluginPlatformError, usePluginSnapshot , SmartPluginActivity , usePluginActions } from '@/features/plugins';
-import { useSidebar } from '@/shared/shell/sidebar-context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { PLUGIN_PERMISSION_META } from '@/engine/plugins/permissions';
 import type {
@@ -125,7 +124,6 @@ export default function PluginsScreen() {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
-  const { open: openSidebar } = useSidebar();
   const snapshot = usePluginSnapshot();
   const bootError = usePluginPlatformError();
   const actions = usePluginActions();
@@ -239,11 +237,12 @@ export default function PluginsScreen() {
   return (
     <View style={styles.root}>
       <GlassBackdrop />
+      <RootTopBar floating />
       <ScrollView
         contentContainerStyle={[
           styles.content,
           {
-            paddingTop: insets.top + spacing.md,
+            paddingTop: appTopBarHeight(insets.top) + spacing.md,
             paddingBottom: insets.bottom + spacing.xl,
           },
         ]}
@@ -252,7 +251,6 @@ export default function PluginsScreen() {
         <ScreenHeader
           title="Plugins"
           subtitle="Install, approve and control every extension in one place."
-          left={<SidebarButton onPress={openSidebar} />}
         />
 
         <GlassView style={styles.stats}>

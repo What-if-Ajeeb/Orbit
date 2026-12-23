@@ -4,8 +4,8 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { AppText } from '@/shared/ui/AppText';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { DetailTopBar } from '@/features/navigation';
 import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
 import { useSession } from '@/platform/auth/context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
@@ -31,7 +31,6 @@ export default function BuddyCollectionScreen() {
   const styles = useStyles(makeStyles);
   const db = useSQLiteContext();
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const { user } = useSession();
 
   const [owned, setOwned] = useState<UserBuddy[]>([]);
@@ -106,13 +105,7 @@ export default function BuddyCollectionScreen() {
   return (
     <View style={styles.root}>
       <GlassBackdrop />
-      <View style={[styles.header, { paddingTop: insets.top + spacing.sm }]}>
-        <Pressable onPress={() => router.back()} hitSlop={12} style={styles.backBtn}>
-          <Ionicons name="arrow-back" size={22} color={colors.text} />
-        </Pressable>
-        <AppText style={styles.title}>Buddy Collection</AppText>
-        <View style={{ width: 40 }} />
-      </View>
+      <DetailTopBar title="Buddy Collection" fallback={"/buddy" as never} />
 
       <View style={styles.filters}>
         {(['all', 'owned', 'unlocked', 'shiny', 'mythical'] as Filter[]).map((f) => (

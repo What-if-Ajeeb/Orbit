@@ -11,10 +11,9 @@ import { FormError } from '@/shared/ui/FormError';
 import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
 import { GlassView } from '@/shared/ui/GlassView';
 import { ScreenHeader } from '@/shared/ui/ScreenHeader';
-import { SidebarButton } from '@/features/navigation';
+import { appTopBarHeight, RootTopBar } from '@/features/navigation';
 import { StatusPill, type StatusTone } from '@/shared/ui/StatusPill';
 import { useSession } from '@/platform/auth/context';
-import { useSidebar } from '@/shared/shell/sidebar-context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import {
   CATEGORY_META,
@@ -93,7 +92,6 @@ export default function ApprovalsScreen() {
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const { user } = useSession();
-  const { open: openSidebar } = useSidebar();
   const state = useSyncExternalStore(
     subscribePermissions,
     getPermissionSnapshot,
@@ -185,10 +183,11 @@ export default function ApprovalsScreen() {
   return (
     <View style={styles.root}>
       <GlassBackdrop />
+      <RootTopBar floating />
       <ScrollView
         contentContainerStyle={[
           styles.content,
-          { paddingTop: insets.top + spacing.md, paddingBottom: insets.bottom + spacing.xl },
+          { paddingTop: appTopBarHeight(insets.top) + spacing.md, paddingBottom: insets.bottom + spacing.xl },
         ]}
         showsVerticalScrollIndicator={false}
       >
@@ -196,7 +195,6 @@ export default function ApprovalsScreen() {
           eyebrow="CONSENT QUEUE"
           title="Tool approvals"
           subtitle="Sensitive calls wait here. Denying or ignoring a request never grants access."
-          left={<SidebarButton onPress={openSidebar} />}
         />
 
         <FormError message={error} onDismiss={() => setError(null)} />

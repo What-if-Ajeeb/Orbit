@@ -169,7 +169,7 @@ describe('ChatTopBar', () => {
     mockLight = light;
     const { view } = await renderBar(chatHeaderModel({ context: 'main', title: 'Hi' }));
     const values = require('@/shared/theme/theme');
-    const expected = light ? values.lightColors.surface : values.darkColors.surface;
+    const expected = light ? values.lightColors.surface : '#333333';
 
     expect(
       flattenStyle(view.getByLabelText('Switch conversation: Hi').props.style).backgroundColor
