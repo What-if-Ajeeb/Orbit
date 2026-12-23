@@ -235,30 +235,60 @@ describe('ChatBubble structured output', () => {
     expect(view.getByText('<script>alert(1)</script>')).toBeTruthy();
   });
 
-  it('does not show a verified task badge for a prepared approval card', async () => {
-    const view = await render(
+  it.each(['agent_action_propose', 'app_action'])(
+    'does not show a verified task badge for %s',
+    async (toolName) => {
+      const view = await render(
+        <ChatBubble
+          message={message({
+            artifacts: [],
+            traces: [],
+            agentTaskId: 'task-2',
+            agentStatus: 'completed',
+            agentVerified: true,
+            toolEvents: [
+              {
+                id: 'tool-1',
+                toolName,
+                status: 'success',
+                startedAt: 1,
+                endedAt: 2,
+                summary: 'Action card ready',
+              },
+            ],
+          })}
+        />
+      );
+
+      expect(view.queryByText('Task verified')).toBeNull();
+    }
+  );
+
+  it('scopes the task badge to the final bubble of a run', async () => {
+    const first = await render(
       <ChatBubble
         message={message({
           artifacts: [],
           traces: [],
-          agentTaskId: 'task-2',
+          agentTaskId: 'task-4',
           agentStatus: 'completed',
           agentVerified: true,
           toolEvents: [
             {
-              id: 'tool-1',
-              toolName: 'agent_action_propose',
+              id: 'tool-4',
+              toolName: 'calendar_create',
               status: 'success',
               startedAt: 1,
               endedAt: 2,
-              summary: 'Action card ready',
+              summary: 'Event created',
             },
           ],
         })}
+        runPosition="first"
       />
     );
 
-    expect(view.queryByText('Task verified')).toBeNull();
+    expect(first.queryByText('Task verified')).toBeNull();
   });
 
   it('shows a verified task badge after a real tool action', async () => {

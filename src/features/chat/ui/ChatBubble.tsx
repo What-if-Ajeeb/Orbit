@@ -28,7 +28,6 @@ import {
 } from '@/features/tasks';
 
 const PREPARED_ACTION_TOOLS = new Set(['agent_action_propose', 'app_action']);
-
 type ChatBubbleProps = {
   message: ChatMessage;
   /** Task detail renders agent output as structured cards. */
@@ -137,9 +136,7 @@ export const ChatBubble = memo(function ChatBubble({
   const hasAttachments = attachments.length > 0;
   const toolEvents = message.toolEvents ?? [];
   const hasActionEvidence = toolEvents.some(
-    (event) =>
-      !PREPARED_ACTION_TOOLS.has(event.toolName) &&
-      event.status !== 'running'
+    (event) => !PREPARED_ACTION_TOOLS.has(event.toolName) && event.status !== 'running'
   );
   const taskStatus = message.agentTaskId
     ? message.agentVerified === true
@@ -312,7 +309,10 @@ export const ChatBubble = memo(function ChatBubble({
 
       {structured && task ? (
         <TaskResultCard task={task} />
-      ) : message.agentTaskId && taskStatus && hasActionEvidence ? (
+      ) : message.agentTaskId &&
+        taskStatus &&
+        hasActionEvidence &&
+        (runPosition === 'last' || runPosition === 'single') ? (
         <View style={styles.taskRow}>
           <Ionicons
             name={message.agentVerified === true ? 'checkmark-circle-outline' : 'alert-circle-outline'}

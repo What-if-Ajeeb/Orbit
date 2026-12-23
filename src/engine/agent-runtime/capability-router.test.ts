@@ -24,7 +24,7 @@ vi.mock('@/shared/utils/dates', () => ({
   parseTaskText: (text: string) => ({ title: text.trim(), hasTime: false, dueAt: null }),
 }));
 vi.mock('@/engine/ai/tool-registry', () => {
-  const names = new Set(['list_tasks', 'create_task', 'complete_task', 'channels_status']);
+  const names = new Set(['list_tasks', 'create_task', 'complete_task', 'channels_status', 'app_resolve']);
   return {
     agentToolRegistry: {
       get: (name: string) => (names.has(name) ? { definition: { name } } : null),
@@ -85,6 +85,19 @@ describe('status intent detection', () => {
     expect(routeDeterministically({ text: 'what are my pending tasks' })).toMatchObject({
       kind: 'handled',
       calls: [{ toolName: 'list_tasks' }],
+    });
+  });
+
+  it('resolves an installed app before any capability or learning route', () => {
+    expect(routeDeterministically({ text: 'Open WhatsApp and find bhai' })).toMatchObject({
+      kind: 'partial',
+      calls: [{ toolName: 'app_resolve', args: { query: 'WhatsApp' } }],
+    });
+    expect(
+      routeDeterministically({ text: 'Send a message to bhai on Telegram' })
+    ).toMatchObject({
+      kind: 'partial',
+      calls: [{ toolName: 'app_resolve', args: { query: 'Telegram' } }],
     });
   });
 });

@@ -33,6 +33,7 @@ import type {
   PluginTrustLevel,
 } from '@/engine/plugins/types';
 import { isVersionGreater, isValidSemver, satisfiesRange } from '@/engine/plugins/semver';
+import { isAppDirectedPrompt } from '@/engine/app-connector/prompt-routing';
 
 export const DEMAND_CAPABILITIES = [
   'learn_dsa',
@@ -352,6 +353,13 @@ export function inferDemandCapabilities(
   mode: DemandMode = 'agent'
 ): DemandCapability[] {
   const text = normalizeText(task, MAX_TASK_CHARS);
+
+  // A request to open or message through an installed app is an app hand-off,
+  // not a learning or plugin capability. The app router owns it.
+  if (isAppDirectedPrompt(text)) {
+    return [];
+  }
+
   const found: DemandCapability[] = [];
 
   for (const capability of capabilitiesForMode(mode)) {

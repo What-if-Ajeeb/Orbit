@@ -157,7 +157,7 @@ export function AppConnectionsScreen() {
                 </Pressable>
               }
               subtitle="Let ORBIT hand work to apps on this phone. Nothing is sent without your approval."
-              title="Connect your apps"
+              title="Apps on this phone"
             />
 
             <View style={styles.infoRow}>
