@@ -205,6 +205,24 @@ describe('verification envelope', () => {
     expect(verifyToolCall({ ...call, content: 'done!' }).status).toBe('unverified');
   });
 
+  it('never marks an app lookup or a prepared app card as verified', () => {
+    const base = {
+      args: {},
+      rawArguments: '{}',
+      content: '{"ok":true}',
+      success: true,
+      durationMs: 1,
+      trace: '',
+      verification: unverified('Pending verification.'),
+    };
+
+    for (const toolName of ['app_resolve', 'app_action']) {
+      const result = verifyToolCall({ ...base, toolName });
+      expect(result.verified).toBe(false);
+      expect(result.status).toBe('conversational');
+    }
+  });
+
   it('keeps timeouts uncertain and never completes on weak evidence', () => {
     const timeout = verifyToolCall({
       toolName: 'mcp__files_write',

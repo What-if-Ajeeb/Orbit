@@ -9,7 +9,7 @@ import {
 } from '@/engine/memory/tools';
 import { WEB_SEARCH_TOOL_NAME } from '@/engine/skills/skills';
 import { inferDemandCapabilities } from '@/engine/plugins/demand';
-import { appQueryFromPrompt } from '@/engine/app-connector/prompt-routing';
+import { appActionHintFromPrompt, appQueryFromPrompt } from '@/engine/app-connector/prompt-routing';
 
 import { hashChain } from '@/engine/agent-runtime/hash';
 import type { CapabilityPlanCall, CapabilityRouteResult } from '@/engine/agent-runtime/types';
@@ -164,6 +164,26 @@ export function routeDeterministically(input: {
       ],
       reply: '',
       traces: [],
+    };
+  }
+
+  const appHint = appActionHintFromPrompt(text);
+  if (appHint && canUse('app_action', input.agentConfig)) {
+    return {
+      kind: 'partial',
+      calls: [
+        plan('app_action', {
+          targetAppQuery: appHint.query,
+          action: appHint.action,
+          ...(appHint.recipient ? { recipient: appHint.recipient } : {}),
+          ...(appHint.body ? { body: appHint.body } : {}),
+          ...(appHint.url ? { url: appHint.url } : {}),
+        }),
+      ],
+      notes: [
+        ...notes,
+        'App-directed request: prepare the app approval card before plugin or learning capabilities.',
+      ],
     };
   }
 

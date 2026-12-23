@@ -4,6 +4,8 @@
  * capability router and the plugin demand classifier can use it.
  */
 
+import type { AppActionKind } from './types';
+
 const KNOWN_APPS: readonly [RegExp, string][] = [
   [/\bwhats\s*app\s+business\b/i, 'WhatsApp Business'],
   [/\bwhats\s*app\b/i, 'WhatsApp'],
@@ -123,4 +125,102 @@ export function appQueryFromPrompt(text: string): string | null {
   }
 
   return launchTarget(value) ?? routedAppTarget(value) ?? known;
+}
+
+export type AppActionHint = {
+  query: string;
+  action: AppActionKind;
+  recipient?: string;
+  body?: string;
+  url?: string;
+};
+
+function messageParts(text: string): { recipient?: string; body?: string } {
+  // English: "send good morning to bhai on WhatsApp"
+  let match = text.match(
+    /\b(?:send|message|text|msg|dm)\s+(.+?)\s+(?:to|ko)\s+([^,.]+?)(?:\s+(?:on|via|through|using|pe|par|in)\s+|$)/i
+  );
+  if (match) {
+    return { body: match[1].trim(), recipient: match[2].trim() };
+  }
+
+  // Hinglish: "bhai ko good morning message karo"
+  match = text.match(/([^,.]+?)\s+ko\s+(.+?)\s+(?:message|msg|text|bhej\w*|karo|kar\s*do)/i);
+  if (match) {
+    return { recipient: match[1].trim(), body: match[2].trim() };
+  }
+
+  // Hinglish: "good morning bhejo bhai ko"
+  match = text.match(
+    /\b(?:bhej\w*)\s+(.+?)\s+(?:to|ko)\s+([^,.]+?)(?:\s+(?:on|via|pe|par)\s+|$)/i
+  );
+  if (match) {
+    return { body: match[1].trim(), recipient: match[2].trim() };
+  }
+
+  return {};
+}
+
+function actionForPrompt(text: string): AppActionKind {
+  if (/\bhttps?:\/\//i.test(text)) return 'open_url';
+  if (/\b(?:call|dial)\b/i.test(text)) return 'call';
+  if (/\b(?:e-?mail|mail)\b/i.test(text) && !/\b(?:message|text|dm)\b/i.test(text)) {
+    return 'compose_email';
+  }
+  if (/\b(?:share|post)\b/i.test(text) && !/\b(?:message|text|dm)\b/i.test(text)) {
+    return 'share';
+  }
+  if (/\bnote\b/i.test(text) && /\b(?:create|save|write|add)\b/i.test(text)) {
+    return 'create_note';
+  }
+  if (/\b(?:send|message|text|msg|dm|bhej\w*)\b/i.test(text)) return 'send_message';
+  return 'launch';
+}
+
+function stripAppMention(text: string, query: string): string {
+  const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return text
+    .replace(
+      new RegExp(`(?:^|\\b)${escaped}\\b\\s*(?:pe|par|on|via|through|using|in|se)?\\s*`, 'i'),
+      ' '
+    )
+    .replace(/\s+/g, ' ')
+    .replace(/\b(?:on|via|through|using|pe|par|in)\s*$/i, '')
+    .trim();
+}
+
+/**
+ * The exact app_action arguments we can safely infer from a prompt, or null
+ * when a field is missing. The approval card still shows every value, so a
+ * wrong guess is reviewable before anything runs.
+ */
+export function appActionHintFromPrompt(text: string): AppActionHint | null {
+  const value = normalize(text);
+  const query = appQueryFromPrompt(value);
+
+  if (!query) {
+    return null;
+  }
+
+  const action = actionForPrompt(value);
+  const parts = action === 'send_message' ? messageParts(stripAppMention(value, query)) : {};
+  const url = value.match(/\bhttps?:\/\/[^\s]+/i)?.[0];
+
+  if (action === 'send_message' && !parts.body) {
+    return null;
+  }
+  if (action === 'call' && !parts.recipient) {
+    return null;
+  }
+  if (action === 'open_url' && !url) {
+    return null;
+  }
+
+  return {
+    query,
+    action,
+    ...(parts.recipient ? { recipient: parts.recipient } : {}),
+    ...(parts.body ? { body: parts.body } : {}),
+    ...(action === 'open_url' && url ? { url } : {}),
+  };
 }
