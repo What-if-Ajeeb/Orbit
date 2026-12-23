@@ -79,15 +79,24 @@ export function useChatSuggestions({
 
     const result: Omit<ChatRow, keyof ThreadMeta>[] = visibleMessages.map((message, index) => {
       const welcome = message.kind === 'welcome' ? message.welcome : undefined;
+      // An approval card already carries its own action row; a second copy of
+      // the message toolbar under it is noise (and a second Retry when the
+      // failure card is the one that owns the retry).
+      const hasInlineApproval = (message.toolEvents ?? []).some(
+        (event) => event.toolName === 'agent_action_propose' || event.toolName === 'app_action'
+      );
+      const ownsFailure = failure?.userMessageId === message.id;
 
       return {
         message,
-        failure: failure?.userMessageId === message.id ? failure : null,
+        failure: ownsFailure ? failure : null,
         showActions:
           !welcome &&
           message.kind !== 'plugin_post' &&
           !isSending &&
           !message.buddy &&
+          !hasInlineApproval &&
+          !ownsFailure &&
           (index === lastUserIndex || index === lastAssistantIndex),
         streaming: false,
         suggestions:

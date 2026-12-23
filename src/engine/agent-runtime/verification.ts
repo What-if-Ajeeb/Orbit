@@ -94,13 +94,21 @@ export function verifyToolCall(call: RuntimeToolCall): AgentTaskVerification {
       : verificationFailed(call.error || `${call.toolName} failed.`, evidence);
   }
 
-  // Preparing a card is deliberately side-effect free. The turn completes with
-  // the card visible, but nothing was executed, so it must never look verified.
-  if (call.toolName === 'agent_action_propose') {
+  // Preparing a card or looking up an app is deliberately side-effect free.
+  // The turn completes with the card visible, but nothing was executed, so it
+  // must never look verified.
+  if (
+    call.toolName === 'agent_action_propose' ||
+    call.toolName === 'app_action' ||
+    call.toolName === 'app_resolve'
+  ) {
     return {
       verified: false,
       status: 'conversational',
-      reason: 'Prepared an approval card; nothing executed until the user confirms it.',
+      reason:
+        call.toolName === 'app_resolve'
+          ? 'Read-only app lookup; it does not complete a task.'
+          : 'Prepared an approval card; nothing executed until the user confirms it.',
       evidence,
     };
   }

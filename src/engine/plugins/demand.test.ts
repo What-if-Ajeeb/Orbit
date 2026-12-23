@@ -76,6 +76,13 @@ describe('demand capability inference', () => {
   it('does not infer a capability from a substring', () => {
     expect(inferDemandCapabilities('This is the latest update.', 'agent')).toEqual([]);
   });
+
+  it('never infers a learning or plugin capability from an app hand-off', () => {
+    expect(inferDemandCapabilities('Open WhatsApp and find bhai', 'auto')).toEqual([]);
+    expect(inferDemandCapabilities('Send a message to bhai on Telegram', 'agent')).toEqual([]);
+    // The app route wins even when the sentence also contains a study word.
+    expect(inferDemandCapabilities('Open WhatsApp and study DSA', 'learn')).toEqual([]);
+  });
 });
 
 describe('trusted demand registry search', () => {

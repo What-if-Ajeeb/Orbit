@@ -1173,7 +1173,7 @@ export default function PermissionsScreen() {
       >
         <ScreenHeader
           eyebrow="AGENT PERMISSIONS"
-          title="Safety dashboard"
+          title="Agent permissions"
           subtitle="Who can act, on what, and for how long."
           left={
             <Pressable

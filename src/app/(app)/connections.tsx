@@ -272,9 +272,9 @@ export default function ConnectionsScreen() {
       >
         <View style={styles.inner}>
           <ScreenHeader
-            eyebrow="Tool connections"
-            title="Connected accounts"
-            subtitle="Google and Slack use real OAuth with device-secure token storage. Nothing shows as connected until the provider confirms it."
+            eyebrow="ACCOUNT SIGN-INS"
+            title="Google, Slack & MCP"
+            subtitle="Sign-ins for services ORBIT can use. Tokens stay in this device’s secure storage, and nothing shows as connected until the provider confirms it."
             left={<SidebarButton onPress={openSidebar} />}
           />
 
@@ -418,6 +418,20 @@ export default function ConnectionsScreen() {
           <McpServersCard onNotice={setNotice} onError={setError} />
 
           <View style={styles.links}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => router.push('/app-connections' as Href)}
+              style={({ pressed }) => [styles.linkCard, pressed && styles.pressed]}
+            >
+              <Ionicons name="phone-portrait-outline" size={20} color={colors.accent} />
+              <View style={styles.linkCopy}>
+                <AppText style={styles.linkTitle}>Apps on this phone</AppText>
+                <AppText style={styles.linkText}>
+                  Connect installed apps and allow individual actions.
+                </AppText>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.textFaint} />
+            </Pressable>
             <Pressable
               accessibilityRole="button"
               onPress={() => router.push('/marketplace' as Href)}

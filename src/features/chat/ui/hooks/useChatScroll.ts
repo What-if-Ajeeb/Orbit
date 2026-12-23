@@ -14,6 +14,7 @@ export function useChatScroll({ keyboardVisible, reducedMotion, rows }: UseChatS
   const scrollRef = useRef<FlatList<ChatRow>>(null);
   const atBottomRef = useRef(true);
   const scrollFrameRef = useRef<ReturnType<typeof requestAnimationFrame> | null>(null);
+  const scrollRetryRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [atBottom, setAtBottom] = useState(true);
   const [userScrolledAway, setUserScrolledAway] = useState(false);
 
@@ -22,6 +23,19 @@ export function useChatScroll({ keyboardVisible, reducedMotion, rows }: UseChatS
     setAtBottom(true);
     setUserScrolledAway(false);
     scrollRef.current?.scrollToEnd({ animated: !reducedMotion });
+
+    // In a long, variable-height list the rows near the end can still be
+    // measuring when the animated scroll starts, so the first scrollToEnd may
+    // land past the last rendered row in the empty over-scroll region. One
+    // non-animated correction after layout settles keeps the viewport on the
+    // final message.
+    if (scrollRetryRef.current !== null) {
+      clearTimeout(scrollRetryRef.current);
+    }
+    scrollRetryRef.current = setTimeout(() => {
+      scrollRetryRef.current = null;
+      scrollRef.current?.scrollToEnd({ animated: false });
+    }, 250);
   }, [reducedMotion]);
 
   const scrollToMessage = useCallback(
@@ -76,6 +90,9 @@ export function useChatScroll({ keyboardVisible, reducedMotion, rows }: UseChatS
     () => () => {
       if (scrollFrameRef.current !== null) {
         cancelAnimationFrame(scrollFrameRef.current);
+      }
+      if (scrollRetryRef.current !== null) {
+        clearTimeout(scrollRetryRef.current);
       }
     },
     []

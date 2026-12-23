@@ -241,8 +241,8 @@ export default function ToolPermissionsScreen() {
         ) : (
           <>
             <SettingsSection
-              title="Connected account access"
-              description="Only accounts explicitly connected here can be used by agents. Each connection is scoped to this app."
+              title="Accounts available to tools"
+              description="Only accounts connected in Account sign-ins can be used by agents. Each connection is scoped to this app."
             >
               <GlassView style={styles.card}>
                 {CONNECTION_IDS.map((id, index) => {
@@ -281,7 +281,7 @@ export default function ToolPermissionsScreen() {
                 onPress={() => router.push('/connections' as Href)}
                 style={styles.link}
               >
-                <AppText style={styles.linkText}>Manage connections</AppText>
+                <AppText style={styles.linkText}>Manage account sign-ins</AppText>
                 <Ionicons name="chevron-forward" size={16} color={colors.accent} />
               </Pressable>
             </SettingsSection>

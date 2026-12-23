@@ -24,7 +24,7 @@ vi.mock('@/shared/utils/dates', () => ({
   parseTaskText: (text: string) => ({ title: text.trim(), hasTime: false, dueAt: null }),
 }));
 vi.mock('@/engine/ai/tool-registry', () => {
-  const names = new Set(['list_tasks', 'create_task', 'complete_task', 'channels_status']);
+  const names = new Set(['list_tasks', 'create_task', 'complete_task', 'channels_status', 'app_resolve', 'app_action']);
   return {
     agentToolRegistry: {
       get: (name: string) => (names.has(name) ? { definition: { name } } : null),
@@ -85,6 +85,53 @@ describe('status intent detection', () => {
     expect(routeDeterministically({ text: 'what are my pending tasks' })).toMatchObject({
       kind: 'handled',
       calls: [{ toolName: 'list_tasks' }],
+    });
+  });
+
+  it('routes an app hand-off straight to app_action before any capability route', () => {
+    expect(routeDeterministically({ text: 'Open WhatsApp and find bhai' })).toMatchObject({
+      kind: 'partial',
+      calls: [
+        {
+          toolName: 'app_action',
+          args: { targetAppQuery: 'WhatsApp', action: 'launch' },
+        },
+      ],
+    });
+  });
+
+  it('parses an exact message and recipient for app_action', () => {
+    expect(
+      routeDeterministically({ text: 'Send good morning to bhai on WhatsApp' })
+    ).toMatchObject({
+      kind: 'partial',
+      calls: [
+        {
+          toolName: 'app_action',
+          args: {
+            targetAppQuery: 'WhatsApp',
+            action: 'send_message',
+            recipient: 'bhai',
+            body: 'good morning',
+          },
+        },
+      ],
+    });
+
+    expect(routeDeterministically({ text: 'bhai ko good morning message karo' })).toMatchObject({
+      calls: [
+        {
+          toolName: 'app_action',
+          args: { action: 'send_message', recipient: 'bhai', body: 'good morning' },
+        },
+      ],
+    });
+  });
+
+  it('falls back to app_resolve when the action is incomplete', () => {
+    expect(routeDeterministically({ text: 'WhatsApp pe message bhejo' })).toMatchObject({
+      kind: 'partial',
+      calls: [{ toolName: 'app_resolve', args: { query: 'WhatsApp' } }],
     });
   });
 });
