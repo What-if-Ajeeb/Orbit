@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { BottomSheet, RNHostView } from '@expo/ui';
 import { useRouter, type Href } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { Alert, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -19,6 +19,8 @@ import { spacing } from '@/shared/theme/theme';
 import { AppText } from '@/shared/ui/AppText';
 
 import { makeStyles } from './conversationSwitcherStyles';
+import { conversationDot } from './chatHeaderModel';
+import type { ChannelActivity } from './activitySelector';
 import { useConversationSwitcherData } from './useConversationSwitcherData';
 
 type EditorState = { mode: 'create' } | { mode: 'edit'; channel: Channel };
@@ -30,6 +32,8 @@ type ConversationSwitcherSheetProps = {
   activeId: number | null;
   agentName: string;
   modelName?: string | null;
+  /** Running / needs-input work per channel for the row dots. */
+  channelActivity?: Record<string, ChannelActivity>;
   /** Channel chats keep one thread, so recent history is read-only noise. */
   historyEnabled?: boolean;
   onSelectModel: () => void;
@@ -40,13 +44,14 @@ function channelHref(id: string): Href {
   return `/channels/${encodeURIComponent(id)}` as Href;
 }
 
-export function ConversationSwitcherSheet({
+export const ConversationSwitcherSheet = memo(function ConversationSwitcherSheet({
   visible,
   onClose,
   conversations,
   activeId,
   agentName,
   modelName,
+  channelActivity,
   historyEnabled = true,
   onSelectModel,
   onSelectConversation,
@@ -185,48 +190,67 @@ export function ConversationSwitcherSheet({
               </Pressable>
 
               <AppText style={styles.section}>Channels</AppText>
-              {data.channels.map((channel) => (
-                <Pressable
-                  key={channel.id}
-                  accessibilityLabel={`${channel.name} channel${
-                    channel.unread ? ', unread' : ''
-                  }`}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: channel.selected }}
-                  onPress={() => selectChannel(channel.id)}
-                  onLongPress={() => {
-                    const real = channels.find((entry) => entry.id === channel.id);
-                    if (real) openActions(real);
-                  }}
-                  style={({ pressed }) => [
-                    styles.row,
-                    channel.selected && styles.rowSelected,
-                    pressed && styles.pressed,
-                  ]}
-                >
-                  <View style={styles.rowIcon}>
-                    <Ionicons
-                      name={channel.icon ?? 'chatbubbles-outline'}
-                      size={18}
-                      color={channel.selected ? colors.accent : colors.textMuted}
-                    />
-                  </View>
-                  <View style={styles.rowText}>
-                    <AppText style={styles.rowTitle}>{channel.name}</AppText>
-                    {channel.subtitle ? (
-                      <AppText numberOfLines={1} style={styles.rowSubtitle}>
-                        {channel.subtitle}
-                      </AppText>
+              {data.channels.map((channel) => {
+                const working = channelActivity?.[channel.id];
+                const dot = conversationDot({
+                  needsInput: working?.needsInput,
+                  running: working?.running,
+                  unread: channel.unread,
+                });
+                const stateLabel =
+                  dot === 'attention'
+                    ? channel.unread
+                      ? ', unread'
+                      : ', needs attention'
+                    : dot === 'running'
+                      ? ', running'
+                      : '';
+
+                return (
+                  <Pressable
+                    key={channel.id}
+                    accessibilityLabel={`${channel.name} channel${stateLabel}`}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: channel.selected }}
+                    onPress={() => selectChannel(channel.id)}
+                    onLongPress={() => {
+                      const real = channels.find((entry) => entry.id === channel.id);
+                      if (real) openActions(real);
+                    }}
+                    style={({ pressed }) => [
+                      styles.row,
+                      channel.selected && styles.rowSelected,
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    <View style={styles.rowIcon}>
+                      <Ionicons
+                        name={channel.icon ?? 'chatbubbles-outline'}
+                        size={18}
+                        color={channel.selected ? colors.accent : colors.textMuted}
+                      />
+                    </View>
+                    <View style={styles.rowText}>
+                      <AppText style={styles.rowTitle}>{channel.name}</AppText>
+                      {channel.subtitle ? (
+                        <AppText numberOfLines={1} style={styles.rowSubtitle}>
+                          {channel.subtitle}
+                        </AppText>
+                      ) : null}
+                    </View>
+                    {dot ? (
+                      <View
+                        accessibilityElementsHidden
+                        testID={`channel-dot-${dot}-${channel.id}`}
+                        style={dot === 'attention' ? styles.unreadDot : styles.runningDot}
+                      />
                     ) : null}
-                  </View>
-                  {channel.unread ? (
-                    <View accessibilityElementsHidden style={styles.unreadDot} />
-                  ) : null}
-                  {channel.selected ? (
-                    <Ionicons name="checkmark" size={18} color={colors.accent} />
-                  ) : null}
-                </Pressable>
-              ))}
+                    {channel.selected ? (
+                      <Ionicons name="checkmark" size={18} color={colors.accent} />
+                    ) : null}
+                  </Pressable>
+                );
+              })}
 
               <Pressable
                 accessibilityLabel="New channel"
@@ -366,4 +390,4 @@ export function ConversationSwitcherSheet({
       ) : null}
     </>
   );
-}
+});

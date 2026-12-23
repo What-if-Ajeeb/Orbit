@@ -118,8 +118,10 @@ jest.mock('@/features/channels', () => {
   };
 });
 
+const mockUseSwitcherData = jest.fn(() => mockSwitcherData);
+
 jest.mock('./useConversationSwitcherData', () => ({
-  useConversationSwitcherData: () => mockSwitcherData,
+  useConversationSwitcherData: () => mockUseSwitcherData(),
 }));
 
 jest.mock('@expo/vector-icons/Ionicons', () => {
@@ -134,7 +136,7 @@ async function renderSheet(
   const onClose = jest.fn();
   const onSelectModel = jest.fn();
   const onSelectConversation = jest.fn();
-  const view = await render(
+  const element = (
     <ConversationSwitcherSheet
       visible
       onClose={onClose}
@@ -155,8 +157,9 @@ async function renderSheet(
       {...overrides}
     />
   );
+  const view = await render(element);
 
-  return { view, onClose, onSelectModel, onSelectConversation };
+  return { view, element, onClose, onSelectModel, onSelectConversation };
 }
 
 describe('ConversationSwitcherSheet', () => {
@@ -165,6 +168,7 @@ describe('ConversationSwitcherSheet', () => {
     mockTablet = false;
     mockSwitcherData.mainSelected = false;
     mockSwitcherData.channels[0].selected = true;
+    mockSwitcherData.channels[0].unread = true;
   });
 
   it('renders the sections, selected state, unread dot and model row', async () => {
@@ -243,5 +247,44 @@ describe('ConversationSwitcherSheet', () => {
     const content = view.getByTestId('conversation-switcher-content');
     expect(content.props.accessibilityViewIsModal).toBe(true);
     expect(flattenStyle(content.props.style)).toMatchObject({ maxWidth: 520 });
+  });
+
+  it('does not repaint when the parent rerenders with the same props', async () => {
+    const { view, element } = await renderSheet();
+    expect(mockUseSwitcherData).toHaveBeenCalledTimes(1);
+
+    for (let tick = 0; tick < 20; tick += 1) {
+      await act(async () => {
+        view.rerender(element);
+      });
+    }
+
+    expect(mockUseSwitcherData).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a running channel with the muted dot', async () => {
+    mockSwitcherData.channels[0].unread = false;
+    const { view } = await renderSheet({
+      channelActivity: { ch_1: { needsInput: false, running: true } },
+    });
+
+    expect(view.getByLabelText('travel channel, running')).toBeTruthy();
+  });
+
+  it('raises a running channel to attention when it needs input', async () => {
+    mockSwitcherData.channels[0].unread = false;
+    const { view } = await renderSheet({
+      channelActivity: { ch_1: { needsInput: true, running: true } },
+    });
+
+    expect(view.getByLabelText('travel channel, needs attention')).toBeTruthy();
+  });
+
+  it('keeps unread above running for a channel dot', async () => {
+    const { view } = await renderSheet({
+      channelActivity: { ch_1: { needsInput: false, running: true } },
+    });
+
+    expect(view.getByLabelText('travel channel, unread')).toBeTruthy();
   });
 });
