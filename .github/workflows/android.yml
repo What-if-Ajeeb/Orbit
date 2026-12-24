@@ -306,7 +306,7 @@ jobs:
           restore-keys: |
             gradle-${{ runner.os }}-
 
-      - name: Build release APK + AAB
+      - name: Build debug APK
         run: |
           set -euo pipefail
           cd android
@@ -317,7 +317,7 @@ jobs:
           while true; do
             echo "Gradle attempt ${attempt}/${max_attempts}"
             set +e
-            ./gradlew assembleRelease bundleRelease --no-daemon 2>&1 | tee "$log"
+            ./gradlew assembleDebug --no-daemon 2>&1 | tee "$log"
             code=${PIPESTATUS[0]}
             set -e
             if [ "$code" -eq 0 ]; then
@@ -343,26 +343,21 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p artifacts
-          cp android/app/build/outputs/apk/release/app-release.apk artifacts/ORBIT-release.apk
-          cp android/app/build/outputs/bundle/release/app-release.aab artifacts/ORBIT-release.aab
+          cp android/app/build/outputs/apk/debug/app-debug.apk artifacts/ORBIT-debug.apk
 
-          for f in ORBIT-release.apk ORBIT-release.aab; do
-            if [ ! -s "artifacts/$f" ]; then
-              echo "::error::Missing or empty: $f"
-              exit 1
-            fi
-            unzip -tq "artifacts/$f" >/dev/null
-          done
+          if [ ! -s "artifacts/ORBIT-debug.apk" ]; then
+            echo "::error::Missing or empty: ORBIT-debug.apk"
+            exit 1
+          fi
+          unzip -tq "artifacts/ORBIT-debug.apk" >/dev/null
 
           # The sandbox native core must ship in every Android artifact.
-          for f in ORBIT-release.apk ORBIT-release.aab; do
-            if ! unzip -l "artifacts/$f" | grep -q 'liborbit_sandbox_core.so'; then
-              echo "::error::$f is missing liborbit_sandbox_core.so"
-              exit 1
-            fi
-          done
+          if ! unzip -l "artifacts/ORBIT-debug.apk" | grep -q 'liborbit_sandbox_core.so'; then
+            echo "::error::ORBIT-debug.apk is missing liborbit_sandbox_core.so"
+            exit 1
+          fi
 
-          (cd artifacts && sha256sum ORBIT-release.apk ORBIT-release.aab > SHA256SUMS.txt)
+          (cd artifacts && sha256sum ORBIT-debug.apk > SHA256SUMS.txt)
 
           {
             echo "commit=$GITHUB_SHA"
@@ -371,7 +366,7 @@ jobs:
             echo "run_id=$GITHUB_RUN_ID"
             echo "app_version=${{ steps.ver.outputs.version }}"
             echo "package=com.orbit.app"
-            echo "signed=${{ steps.signing.outputs.signed }}"
+            echo "variant=debug"
             echo "oauth_configured=${{ steps.oauth.outputs.configured }}"
             echo "built_at_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           } > artifacts/build-info.txt
@@ -383,7 +378,7 @@ jobs:
       - name: Upload artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ORBIT-android
+          name: ORBIT-android-debug
           path: artifacts/*
           if-no-files-found: error
           overwrite: true
