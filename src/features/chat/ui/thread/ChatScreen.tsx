@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, View } from 'react-native';
 
 import { pickCamera, pickDocuments, pickImages } from '@/engine/chat/chat-attachments';
+import { BuddyChatSurface } from '@/features/buddy';
 import { pluginApprovalService } from '@/engine/plugins/approvals';
 import { removePluginMentionTokens } from '@/engine/plugins/mentions';
 import { composerBottomPadding } from '@/features/chat/ui/composerSpacing';
@@ -266,6 +267,25 @@ function ChatScreenReady({
         hidden={dockHidden}
       />
 
+      <BuddyChatSurface
+        buddy={hooks.activeBuddy}
+        mode={hooks.buddyChatMode}
+        onBuddyChanged={hooks.setActiveBuddy}
+        onCommand={hooks.handleBuddyCommand}
+        onGenerateSoul={hooks.handleGenerateBuddySoul}
+        onModeChange={hooks.setBuddyChatMode}
+        onNotice={hooks.handleBuddyCardNotice}
+        onSelectPanel={hooks.handleBuddyPanelSelect}
+        panel={hooks.buddyPanel}
+        petPulse={hooks.buddyPetPulse}
+        soul={
+          hooks.activeBuddy && hooks.buddySoul?.buddyId === hooks.activeBuddy.id
+            ? hooks.buddySoul
+            : null
+        }
+        soulPending={hooks.buddySoulPending}
+      />
+
       <ChatComposerArea
         agent={deps.agent}
         actionableTaskNotice={hooks.actionableTaskNotice}
@@ -273,6 +293,7 @@ function ChatScreenReady({
         addSheetOpen={deps.addSheetOpen}
         agentStopped={hooks.agentStopped}
         attachments={deps.attachments}
+        buddyModeOn={hooks.buddyChatMode === 'on'}
         buddyNotice={hooks.buddyNotice}
         canSend={actions.canSend}
         conversationNotice={deps.conversationNotice}

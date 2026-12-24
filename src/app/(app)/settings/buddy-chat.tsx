@@ -1,3 +1,6 @@
-import { BuddyChatSettingsScreen } from '@/features/settings';
+import { Redirect } from 'expo-router';
 
-export default BuddyChatSettingsScreen;
+/** Buddy chat context now toggles with #buddy-context inside the chat area. */
+export default function BuddyChatSettingsRedirect() {
+  return <Redirect href="/chat" />;
+}

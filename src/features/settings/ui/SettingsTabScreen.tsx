@@ -38,10 +38,6 @@ import { useSession } from '@/platform/auth/context';
 import { usePluginSnapshot } from '@/features/plugins';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { isAiConfigured, loadAiSettings, type AiSettings } from '@/engine/ai/settings';
-import {
-  loadBuddyReactionMode,
-  type BuddyReactionMode,
-} from '@/engine/buddy/reaction-settings';
 import { loadMonitorSettings } from '@/engine/monitoring/settings';
 import {
   getNotificationPermission,
@@ -93,7 +89,6 @@ export default function SettingsTabScreen() {
   const { user, signOut } = useSession();
   const snapshot = usePluginSnapshot();
   const [aiSettings, setAiSettings] = useState<AiSettings | null>(null);
-  const [buddyReactionMode, setBuddyReactionMode] = useState<BuddyReactionMode>('full');
   const [permission, setPermission] = useState<NotificationPermissionState>('undetermined');
   const [monitoringEnabled, setMonitoringEnabled] = useState(false);
   const [query, setQuery] = useState('');
@@ -162,25 +157,6 @@ export default function SettingsTabScreen() {
             icon: Sparkles,
             href: '/settings/skills' as Href,
             keywords: ['skill', 'proposal', 'workflow', 'approval', 'agent'],
-          },
-          {
-            id: 'buddy-reactions',
-            group: 'General',
-            title: 'Buddy Reactions',
-            description: 'How much Buddy reacts to agent activity.',
-            icon: Sparkles,
-            href: '/settings/buddy-reactions' as Href,
-            value: buddyReactionMode === 'full' ? 'Full' : buddyReactionMode === 'minimal' ? 'Minimal' : 'Off',
-            keywords: ['buddy', 'reactions', 'companion', 'agent', 'activity'],
-          },
-          {
-            id: 'buddy-chat',
-            group: 'General',
-            title: 'Buddy Chat Context',
-            description: 'Whether Buddy may read a redacted chat excerpt when you ask by name.',
-            icon: MessagesSquare,
-            href: '/settings/buddy-chat' as Href,
-            keywords: ['buddy', 'chat', 'context', 'privacy', 'ask'],
           },
           {
             id: 'navigation',
@@ -382,7 +358,6 @@ export default function SettingsTabScreen() {
       aiConfigured,
       aiSettings?.artifactCdnjsAllowed,
       aiSettings?.model,
-      buddyReactionMode,
       monitoringEnabled,
       permission,
       snapshot.stats.installed,
@@ -394,17 +369,15 @@ export default function SettingsTabScreen() {
       let active = true;
 
       void (async () => {
-        const [nextSettings, nextPermission, nextReactionMode, monitorSettings] = await Promise.all([
+        const [nextSettings, nextPermission, monitorSettings] = await Promise.all([
           loadAiSettings(),
           getNotificationPermission(),
-          loadBuddyReactionMode(),
           loadMonitorSettings(),
         ]);
 
         if (active) {
           setAiSettings(nextSettings);
           setPermission(nextPermission);
-          setBuddyReactionMode(nextReactionMode);
           setMonitoringEnabled(monitorSettings.enabled);
         }
       })();

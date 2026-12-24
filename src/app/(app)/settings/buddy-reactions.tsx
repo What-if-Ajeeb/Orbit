@@ -1,3 +1,6 @@
-import { BuddyReactionsSettingsScreen } from '@/features/settings';
+import { Redirect } from 'expo-router';
 
-export default BuddyReactionsSettingsScreen;
+/** Buddy reaction mode now toggles with #buddy-mute / #buddy-minimal / #buddy-full. */
+export default function BuddyReactionsSettingsRedirect() {
+  return <Redirect href="/chat" />;
+}

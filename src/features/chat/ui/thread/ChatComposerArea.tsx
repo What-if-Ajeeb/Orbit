@@ -25,6 +25,7 @@ type ChatComposerAreaProps = {
   addSheetOpen: boolean;
   agentStopped: boolean;
   attachments: PickedAttachment[];
+  buddyModeOn: boolean;
   buddyNotice: string | null;
   canSend: boolean;
   conversationNotice: string | null;
@@ -67,6 +68,7 @@ export function ChatComposerArea({
   addSheetOpen,
   agentStopped,
   attachments,
+  buddyModeOn,
   buddyNotice,
   canSend,
   conversationNotice,
@@ -115,7 +117,7 @@ export function ChatComposerArea({
           { paddingBottom },
         ]}
       >
-        <DockedBuddyCompanion />
+        {buddyModeOn ? <DockedBuddyCompanion /> : null}
 
         {buddyNotice ? (
           <View

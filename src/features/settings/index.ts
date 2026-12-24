@@ -3,8 +3,6 @@ export { default as AccountSettingsScreen } from './ui/AccountSettingsScreen';
 export { default as AiConnectionSettingsScreen } from './ui/AiConnectionSettingsScreen';
 export { default as AppearanceSettingsScreen } from './ui/AppearanceSettingsScreen';
 export { default as ArtifactSettingsScreen } from './ui/ArtifactsSettingsScreen';
-export { default as BuddyChatSettingsScreen } from './ui/BuddyChatSettingsScreen';
-export { default as BuddyReactionsSettingsScreen } from './ui/BuddyReactionsSettingsScreen';
 export { default as DataSettingsScreen } from './ui/DataSettingsScreen';
 export { McpServersCard } from './ui/McpServersCard';
 export { default as MemorySettingsScreen } from './ui/MemorySettingsScreen';

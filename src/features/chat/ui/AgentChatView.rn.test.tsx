@@ -106,6 +106,11 @@ const mockAnnounce = jest.fn();
 const mockBuddyStore = {
   getActiveBuddy: jest.fn(async () => null as any),
 };
+const mockDb = {
+  getFirstAsync: jest.fn(async () => null),
+  getAllAsync: jest.fn(async () => []),
+  runAsync: jest.fn(async () => ({ changes: 0, lastInsertRowId: 0 })),
+};
 
 const mockAttachments = {
   pickImages: jest.fn(async () => [
@@ -261,8 +266,9 @@ jest.mock('@/features/buddy/ui/BuddyAvatar', () => {
   };
 });
 
+const mockSession = { user: { id: 1, name: 'Tester' } };
 jest.mock('@/platform/auth/context', () => ({
-  useSession: () => ({ user: { id: 1, name: 'Tester' } }),
+  useSession: () => mockSession,
 }));
 
 jest.mock('@/features/channels', () => ({
@@ -296,7 +302,7 @@ jest.mock('@/platform/layout/tablet-layout-context', () => ({
 }));
 
 jest.mock('expo-sqlite', () => ({
-  useSQLiteContext: () => ({}),
+  useSQLiteContext: () => mockDb,
 }));
 
 jest.mock('expo-router', () => ({
@@ -652,6 +658,99 @@ describe('AgentChatView', () => {
     expect(view.getByTestId('buddy-reply-header')).toBeTruthy();
     expect(view.getByTestId('buddy-reply-sprite')).toBeTruthy();
     expect(view.getByText('AI reply')).toBeTruthy();
+  });
+
+  it('opens Buddy mode in chat with #buddy-on, switches panels, and hides with #buddy-off', async () => {
+    mockBuddyStore.getActiveBuddy.mockResolvedValue(ACTIVE_BUDDY);
+    seedConversation([]);
+
+    const view = await render(<AgentChatView agent={AGENT} />);
+    await waitFor(() => expect(view.getByLabelText('Message')).toBeTruthy());
+
+    mockAgent.runAgent.mockClear();
+    mockStore.addMessage.mockClear();
+    mockAnnounce.mockClear();
+
+    await act(async () => {
+      fireEvent.changeText(view.getByLabelText('Message'), '#buddy-on');
+    });
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Send message'));
+    });
+
+    await waitFor(() => expect(view.getByTestId('buddy-chat-surface')).toBeTruthy());
+    expect(view.getByTestId('buddy-chat-panel-home')).toBeTruthy();
+    expect(mockAgent.runAgent).not.toHaveBeenCalled();
+    expect(mockStore.addMessage).not.toHaveBeenCalled();
+    expect(mockAnnounce).toHaveBeenCalledWith('Kiko is in chat.');
+
+    await act(async () => {
+      fireEvent.changeText(view.getByLabelText('Message'), '#buddy-profile');
+    });
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Send message'));
+    });
+    await waitFor(() => expect(view.getByTestId('buddy-chat-panel-profile')).toBeTruthy());
+
+    await act(async () => {
+      fireEvent.changeText(view.getByLabelText('Message'), '#buddy-off');
+    });
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Send message'));
+    });
+    await waitFor(() => expect(view.queryByTestId('buddy-chat-surface')).toBeNull());
+    expect(mockAnnounce).toHaveBeenCalledWith('Buddy mode is off.');
+  });
+
+  it('opens every inline Buddy panel from its hashtag keyword', async () => {
+    mockBuddyStore.getActiveBuddy.mockResolvedValue(ACTIVE_BUDDY);
+    seedConversation([]);
+
+    const view = await render(<AgentChatView agent={AGENT} />);
+    await waitFor(() => expect(view.getByLabelText('Message')).toBeTruthy());
+
+    const panels: [string, string][] = [
+      ['#buddy-on', 'buddy-chat-panel-home'],
+      ['#buddy-profile', 'buddy-chat-panel-profile'],
+      ['#buddy-collection', 'buddy-chat-panel-collection'],
+      ['#buddy-customize', 'buddy-chat-panel-customize'],
+      ['#buddy-evolve', 'buddy-chat-panel-evolve'],
+      ['#buddy-progress', 'buddy-chat-panel-progress'],
+      ['#buddy-reactions', 'buddy-chat-panel-reactions'],
+      ['#buddy-tree', 'buddy-chat-panel-tree'],
+    ];
+
+    for (const [keyword, testID] of panels) {
+      await act(async () => {
+        fireEvent.changeText(view.getByLabelText('Message'), keyword);
+      });
+      await act(async () => {
+        fireEvent.press(view.getByLabelText('Send message'));
+      });
+      await waitFor(() => expect(view.getByTestId(testID)).toBeTruthy());
+    }
+
+    await act(async () => {
+      fireEvent.changeText(view.getByLabelText('Message'), '#buddy-off');
+    });
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Send message'));
+    });
+    await waitFor(() => expect(view.queryByTestId('buddy-chat-surface')).toBeNull());
+  });
+
+  it('shows hashtag Buddy keyword hints in the composer', async () => {
+    seedConversation([]);
+    const view = await render(<AgentChatView agent={AGENT} />);
+    await waitFor(() => expect(view.getByLabelText('Message')).toBeTruthy());
+
+    await act(async () => {
+      fireEvent.changeText(view.getByLabelText('Message'), '#buddy-o');
+    });
+
+    expect(view.getByLabelText('#buddy-on: Show Buddy in chat')).toBeTruthy();
+    expect(view.getByLabelText('#buddy-off: Hide Buddy in chat')).toBeTruthy();
+    expect(view.queryByLabelText('#buddy-pet: Pet Buddy')).toBeNull();
   });
 
   it('handles /buddy pet locally without calling the agent or storing chat', async () => {
