@@ -4,6 +4,7 @@ import {
   COMPOSER_BOTTOM_GAP,
   capComposerInputHeight,
   composerBottomPadding,
+  composerInputHeight,
   shouldShowFollowUps,
 } from './composerSpacing';
 
@@ -51,6 +52,30 @@ describe('capComposerInputHeight', () => {
 
   it('never goes below the one-line minimum', () => {
     expect(capComposerInputHeight({ ...base, windowHeight: 100, keyboardVisible: true })).toBe(48);
+  });
+});
+
+describe('composerInputHeight', () => {
+  const base = {
+    verticalPadding: 12,
+    minHeight: 46,
+    maxHeight: 134,
+  };
+
+  it('does not double-count Android input padding', () => {
+    // Android contentSize already includes the 12dp top and bottom padding.
+    expect(composerInputHeight({ ...base, platform: 'android', contentHeight: 47 })).toBe(47);
+  });
+
+  it('adds input padding on iOS where contentSize is text-only', () => {
+    expect(composerInputHeight({ ...base, platform: 'ios', contentHeight: 22 })).toBe(46);
+  });
+
+  it('clamps to the single-line minimum and the scroll cap', () => {
+    expect(composerInputHeight({ ...base, platform: 'android', contentHeight: 18 })).toBe(46);
+    expect(composerInputHeight({ ...base, platform: 'android', contentHeight: 240 })).toBe(134);
+    expect(composerInputHeight({ ...base, platform: 'ios', contentHeight: 240 })).toBe(134);
+    expect(composerInputHeight({ ...base, platform: 'ios', contentHeight: Number.NaN })).toBe(46);
   });
 });
 

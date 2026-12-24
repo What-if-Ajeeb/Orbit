@@ -1,11 +1,11 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Animated, Image, Platform, Pressable, ScrollView, View } from 'react-native';
 import { AppText } from '@/shared/ui/AppText';
 import { AppTextInput } from '@/shared/ui/AppTextInput';
 
 import { useTabletLayout } from '@/platform/layout/tablet-layout-context';
-import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
+import { useAppTheme, useStyles } from '@/shared/theme/context';
 import { pluginIcon } from '@/features/channels';
 import { usePressScale, usePulse } from '@/shared/hooks/useMotion';
 import { useReducedMotion } from '@/shared/hooks/useReducedMotion';
@@ -15,7 +15,10 @@ import { CHAT_DRAFT_MAX_CHARS } from '@/features/chat/hooks/useChatDraft';
 import { haptic } from '@/platform/haptics/haptics';
 import { composerButtonState } from '@/features/chat/ui/composerButtonState';
 import { WaveformIcon } from '@/features/chat/ui/WaveformIcon';
-import { capComposerInputHeight } from '@/features/chat/ui/composerSpacing';
+import {
+  capComposerInputHeight,
+  composerInputHeight,
+} from '@/features/chat/ui/composerSpacing';
 import {
   activePluginMentionQuery,
   insertPluginMentionToken,
@@ -23,12 +26,16 @@ import {
   type ResolvedPluginMention,
 } from '@/engine/plugins/mentions';
 import type { VoiceInput } from '@/platform/voice/voice-input';
-import { layout, radius, spacing } from '@/shared/theme/theme';
+import { spacing } from '@/shared/theme/theme';
+
+import {
+  COMPOSER_INPUT_VERTICAL_PADDING,
+  COMPOSER_LINE_HEIGHT,
+  COMPOSER_MIN_INPUT_HEIGHT,
+  makeStyles,
+} from './Composer.styles';
 
 const NEAR_LIMIT_CHARS = 18_000;
-const MIN_INPUT_HEIGHT = layout.touchTarget;
-const LINE_HEIGHT = 22;
-const INPUT_VERTICAL_PADDING = 12;
 
 export type ComposerProps = {
   value: string;
@@ -84,13 +91,14 @@ export function Composer({
   const styles = useStyles(makeStyles);
   const { layout: windowLayout } = useTabletLayout();
   const maxInputHeight = capComposerInputHeight({
-    baseMax: LINE_HEIGHT * (compact ? 3 : 5) + INPUT_VERTICAL_PADDING * 2,
+    baseMax:
+      COMPOSER_LINE_HEIGHT * (compact ? 3 : 5) + COMPOSER_INPUT_VERTICAL_PADDING * 2,
     windowHeight: windowLayout.height,
     keyboardVisible: windowLayout.keyboardVisible,
-    minHeight: MIN_INPUT_HEIGHT,
+    minHeight: COMPOSER_MIN_INPUT_HEIGHT,
     reservedChrome: spacing.xs * 2,
   });
-  const [inputHeight, setInputHeight] = useState<number>(MIN_INPUT_HEIGHT);
+  const [inputHeight, setInputHeight] = useState<number>(COMPOSER_MIN_INPUT_HEIGHT);
   const [focused, setFocused] = useState(false);
   const [selection, setSelection] = useState({ start: value.length, end: value.length });
   // One-shot caret placement after a programmatic mention insertion. Passing
@@ -169,7 +177,7 @@ export function Composer({
     if (canSend) {
       haptic('light');
       onSend();
-      setInputHeight(MIN_INPUT_HEIGHT);
+      setInputHeight(COMPOSER_MIN_INPUT_HEIGHT);
     }
   }
 
@@ -209,7 +217,7 @@ export function Composer({
     onChangeText(next);
     setPendingSelection(null);
     if (next.length === 0) {
-      setInputHeight(MIN_INPUT_HEIGHT);
+      setInputHeight(COMPOSER_MIN_INPUT_HEIGHT);
     }
   }
 
@@ -403,8 +411,9 @@ export function Composer({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Add"
+            hitSlop={8}
             onPress={onAdd}
-            style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
+            style={({ pressed }) => [styles.addButton, pressed && styles.pressed]}
           >
             <Ionicons name="add" size={24} color={styles.iconMuted.color} />
           </Pressable>
@@ -427,7 +436,7 @@ export function Composer({
           enterKeyHint="enter"
           submitBehavior="newline"
           scrollEnabled={inputHeight >= maxInputHeight}
-          textAlignVertical={inputHeight <= MIN_INPUT_HEIGHT ? 'center' : 'top'}
+          textAlignVertical="center"
           underlineColorAndroid="transparent"
           onFocus={() => setFocused(true)}
           onBlur={() => {
@@ -449,9 +458,15 @@ export function Composer({
           onKeyPress={handleKeyPress}
           onSubmitEditing={handleSubmit}
           onContentSizeChange={(event) => {
-            const height =
-              event.nativeEvent.contentSize.height + INPUT_VERTICAL_PADDING * 2;
-            setInputHeight(Math.min(Math.max(height, MIN_INPUT_HEIGHT), maxInputHeight));
+            setInputHeight(
+              composerInputHeight({
+                contentHeight: event.nativeEvent.contentSize.height,
+                platform: Platform.OS,
+                verticalPadding: COMPOSER_INPUT_VERTICAL_PADDING,
+                minHeight: COMPOSER_MIN_INPUT_HEIGHT,
+                maxHeight: maxInputHeight,
+              })
+            );
           }}
         />
 
@@ -505,38 +520,41 @@ export function Composer({
               onPress={pressAction}
               onPressIn={actionPress.onPressIn}
               onPressOut={actionPress.onPressOut}
-              style={[
-                styles.iconButton,
-                primary === 'send'
-                  ? canSend
-                    ? styles.sendEnabled
-                    : styles.sendDisabled
-                  : primary === 'stop'
-                    ? styles.stopButton
-                    : styles.voiceModeButton,
-                actionDisabled && styles.disabled,
-              ]}
+              style={[styles.iconButton, actionDisabled && styles.disabled]}
               testID="composer-primary"
             >
-              <Animated.View
-                style={{
-                  opacity: buttonMorph.interpolate({
-                    inputRange: [0.82, 1],
-                    outputRange: [0.7, 1],
-                  }),
-                  transform: [{ scale: buttonMorph }],
-                }}
+              <View
+                style={[
+                  styles.actionFace,
+                  primary === 'send'
+                    ? canSend
+                      ? styles.sendEnabled
+                      : styles.sendDisabled
+                    : primary === 'stop'
+                      ? styles.stopButton
+                      : styles.voiceModeButton,
+                ]}
               >
-                {primary === 'voice' ? (
-                  <WaveformIcon color={actionColor} />
-                ) : (
-                  <Ionicons
-                    name={actionIcon}
-                    size={primary === 'stop' ? 14 : 20}
-                    color={actionColor}
-                  />
-                )}
-              </Animated.View>
+                <Animated.View
+                  style={{
+                    opacity: buttonMorph.interpolate({
+                      inputRange: [0.82, 1],
+                      outputRange: [0.7, 1],
+                    }),
+                    transform: [{ scale: buttonMorph }],
+                  }}
+                >
+                  {primary === 'voice' ? (
+                    <WaveformIcon color={actionColor} />
+                  ) : (
+                    <Ionicons
+                      name={actionIcon}
+                      size={primary === 'stop' ? 14 : 20}
+                      color={actionColor}
+                    />
+                  )}
+                </Animated.View>
+              </View>
             </Pressable>
           </Animated.View>
         ) : null}
@@ -556,226 +574,3 @@ export function Composer({
   );
 }
 
-const makeStyles = ({ colors }: AppTheme) =>
-  StyleSheet.create({
-    container: {
-      backgroundColor: colors.surface,
-      borderColor: colors.border,
-      borderRadius: radius.lg,
-      borderWidth: 1.5,
-      paddingHorizontal: spacing.xs,
-      paddingVertical: spacing.xs,
-    },
-    containerFocused: {
-      borderColor: colors.accent,
-    },
-    attachmentStrip: {
-      maxHeight: layout.iconButton,
-      marginBottom: spacing.xs,
-      maxWidth: '100%',
-      minWidth: 0,
-    },
-    attachmentChip: {
-      alignItems: 'center',
-      backgroundColor: colors.surfaceAlt,
-      borderColor: colors.border,
-      borderRadius: radius.pill,
-      borderWidth: 1,
-      flexDirection: 'row',
-      gap: spacing.xs,
-      marginRight: spacing.xs,
-      maxWidth: '100%',
-      minWidth: 0,
-      paddingHorizontal: spacing.sm,
-      paddingVertical: 4,
-    },
-    attachmentThumb: {
-      backgroundColor: colors.surface,
-      borderRadius: radius.sm,
-      flexShrink: 0,
-      height: 28,
-      width: 28,
-    },
-    attachmentChipText: {
-      color: colors.text,
-      flexShrink: 1,
-      fontSize: 13,
-      maxWidth: '100%',
-      minWidth: 0,
-    },
-    mentionStrip: {
-      maxHeight: layout.iconButton,
-      marginBottom: spacing.xs,
-      maxWidth: '100%',
-      minWidth: 0,
-    },
-    mentionChip: {
-      alignItems: 'center',
-      backgroundColor: colors.accentSoft,
-      borderRadius: radius.pill,
-      flexDirection: 'row',
-      gap: spacing.xs,
-      marginRight: spacing.xs,
-      maxWidth: '100%',
-      minWidth: 0,
-      paddingHorizontal: spacing.sm,
-      paddingVertical: 4,
-    },
-    mentionChipText: {
-      color: colors.accent,
-      flexShrink: 1,
-      fontSize: 12,
-      fontWeight: '600',
-      maxWidth: '100%',
-      minWidth: 0,
-    },
-    mentionRemove: {
-      alignItems: 'center',
-      height: 32,
-      justifyContent: 'center',
-      width: 32,
-    },
-    mentionPicker: {
-      flexGrow: 0,
-      marginBottom: spacing.xs,
-      maxHeight: layout.touchTarget,
-      minHeight: layout.touchTarget,
-    },
-    mentionOption: {
-      alignItems: 'center',
-      backgroundColor: colors.surfaceAlt,
-      borderColor: colors.border,
-      borderRadius: radius.pill,
-      borderWidth: 1,
-      flexDirection: 'row',
-      gap: spacing.xs,
-      height: layout.touchTarget,
-      marginRight: spacing.xs,
-      paddingHorizontal: spacing.sm,
-    },
-    mentionOptionText: {
-      color: colors.text,
-      flexShrink: 1,
-      fontSize: 13,
-      fontWeight: '600',
-    },
-    mentionNotice: {
-      color: colors.warning,
-      fontSize: 12,
-      paddingHorizontal: spacing.xs,
-      paddingBottom: spacing.xs,
-    },
-    voiceError: {
-      color: colors.danger,
-      fontSize: 12,
-      paddingBottom: spacing.xs,
-      paddingHorizontal: spacing.xs,
-    },
-    commandHints: {
-      flexGrow: 0,
-      marginBottom: spacing.xs,
-      minHeight: layout.touchTarget,
-    },
-    commandHint: {
-      backgroundColor: colors.surfaceAlt,
-      borderRadius: radius.pill,
-      height: layout.touchTarget,
-      justifyContent: 'center',
-      marginRight: spacing.xs,
-      paddingHorizontal: spacing.sm,
-    },
-    commandText: {
-      color: colors.accent,
-      fontSize: 12,
-      fontWeight: '700',
-    },
-    commandDescription: {
-      color: colors.textFaint,
-      fontSize: 10,
-    },
-    inputRow: {
-      alignItems: 'flex-end',
-      flexDirection: 'row',
-      gap: 4,
-      minHeight: layout.touchTarget,
-    },
-    input: {
-      color: colors.text,
-      flex: 1,
-      fontSize: 16,
-      lineHeight: LINE_HEIGHT,
-      minHeight: MIN_INPUT_HEIGHT,
-      minWidth: 0,
-      paddingHorizontal: spacing.xs,
-      paddingVertical: INPUT_VERTICAL_PADDING,
-    },
-    counter: {
-      color: colors.textMuted,
-      fontSize: 11,
-      paddingHorizontal: spacing.xs,
-      paddingTop: 2,
-      textAlign: 'right',
-    },
-    counterFull: {
-      color: colors.danger,
-    },
-    iconButton: {
-      alignItems: 'center',
-      borderRadius: radius.pill,
-      flexShrink: 0,
-      height: 44,
-      justifyContent: 'center',
-      width: 44,
-    },
-    listeningButton: {
-      backgroundColor: colors.accentSoft,
-    },
-    listeningHalo: {
-      position: 'absolute',
-      top: 4,
-      right: 4,
-      bottom: 4,
-      left: 4,
-      borderRadius: radius.pill,
-      backgroundColor: colors.accentSoft,
-    },
-    stopButton: {
-      backgroundColor: colors.surfaceAlt,
-    },
-    voiceModeButton: {
-      backgroundColor: colors.inverse,
-    },
-    sendEnabled: {
-      backgroundColor: colors.accent,
-    },
-    sendDisabled: {
-      backgroundColor: colors.surfaceAlt,
-    },
-    disabled: {
-      opacity: 0.5,
-    },
-    pressed: {
-      opacity: 0.8,
-    },
-    placeholder: {
-      color: colors.textFaint,
-    },
-    selection: {
-      color: colors.accent,
-    },
-    icon: {
-      color: colors.accent,
-    },
-    iconMuted: {
-      color: colors.textMuted,
-    },
-    iconAccent: {
-      color: colors.accent,
-    },
-    iconOnInverse: {
-      color: colors.onInverse,
-    },
-    iconFaint: {
-      color: colors.textFaint,
-    },
-  });

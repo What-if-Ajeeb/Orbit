@@ -207,6 +207,18 @@ describe('Composer action button', () => {
     expect(focused.borderColor).toBe('#c65f2e');
   });
 
+  it('starts as a single compact line with fixed 12dp side padding', async () => {
+    const view = await renderComposer({ showAddMenu: true });
+    const container = StyleSheet.flatten(view.getByTestId('composer-container').props.style);
+    const input = StyleSheet.flatten(view.getByTestId('composer-input').props.style);
+
+    expect(container.paddingHorizontal).toBe(12);
+    expect(input.paddingHorizontal).toBe(0);
+    expect(input.paddingVertical).toBe(12);
+    expect(input.height).toBe(46);
+    expect(input.minHeight).toBe(46);
+  });
+
   it('centers one line and grows to five lines before scrolling', async () => {
     const view = await renderComposer();
 

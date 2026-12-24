@@ -20,6 +20,33 @@ export function shouldShowFollowUps(keyboardVisible: boolean, draft: string): bo
   return !keyboardVisible && draft.trim().length === 0;
 }
 
+/**
+ * Converts the native TextInput content height into the rendered input height.
+ * Android's `contentSize.height` already includes the input's vertical padding,
+ * while iOS reports only the text height, so only iOS needs the padding added.
+ */
+export function composerInputHeight({
+  contentHeight,
+  platform,
+  verticalPadding,
+  minHeight,
+  maxHeight,
+}: {
+  contentHeight: number;
+  platform: string;
+  verticalPadding: number;
+  minHeight: number;
+  maxHeight: number;
+}): number {
+  if (!Number.isFinite(contentHeight)) {
+    return minHeight;
+  }
+
+  const measured =
+    platform === 'android' ? contentHeight : contentHeight + verticalPadding * 2;
+  return Math.min(Math.max(measured, minHeight), maxHeight);
+}
+
 /** Keeps the whole composer near 40% of the window when the keyboard is open. */
 export function capComposerInputHeight({
   baseMax,
