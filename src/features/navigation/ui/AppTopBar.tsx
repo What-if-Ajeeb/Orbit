@@ -238,7 +238,7 @@ export function AppTopBar(props: AppTopBarProps) {
                   ]}
                 >
                   <Animated.View style={{ transform: [{ rotate: rotation }] }}>
-                    <Brand size={38} />
+                    <Brand size={40} variant="robot" />
                   </Animated.View>
                   {contextVisible && state === 'ready' ? (
                     <View style={styles.emblemCheck}>
