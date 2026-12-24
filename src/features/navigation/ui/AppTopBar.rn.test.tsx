@@ -35,7 +35,7 @@ jest.mock('@/shared/theme/context', () => {
   };
 });
 
-jest.mock('@/shared/ui/Brand', () => ({ Brand: () => null }));
+jest.mock('@/shared/ui/RobotMark', () => ({ RobotMark: () => null }));
 
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 24, bottom: 0, left: 0, right: 0 }),

@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from '@/shared/ui/AppText';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
-import { Brand } from '@/shared/ui/Brand';
+import { RobotMark } from '@/shared/ui/RobotMark';
 import { usePressScale, usePulse } from '@/shared/hooks/useMotion';
 import { useReducedMotion } from '@/shared/hooks/useReducedMotion';
 import { withAlpha } from '@/shared/utils/color';
@@ -238,7 +238,7 @@ export function AppTopBar(props: AppTopBarProps) {
                   ]}
                 >
                   <Animated.View style={{ transform: [{ rotate: rotation }] }}>
-                    <Brand size={40} variant="robot" />
+                    <RobotMark active={busy} size={44} />
                   </Animated.View>
                   {contextVisible && state === 'ready' ? (
                     <View style={styles.emblemCheck}>
@@ -517,9 +517,9 @@ const makeStyles = ({ colors, isLight }: AppTheme) => {
     },
     logoMark: {
       alignItems: 'center',
-      height: 42,
+      height: 46,
       justifyContent: 'center',
-      width: 42,
+      width: 46,
     },
     glass: {
       backgroundColor: glassBackground,
