@@ -9,9 +9,8 @@ import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
 import { GlassView } from '@/shared/ui/GlassView';
 import { PluginSettingsForm , usePluginPlatform, usePluginSnapshot } from '@/features/plugins';
 import { ScreenHeader } from '@/shared/ui/ScreenHeader';
-import { SidebarButton } from '@/features/navigation';
+import { appTopBarHeight, RootTopBar } from '@/features/navigation';
 import { useChannels } from '@/features/channels';
-import { useSidebar } from '@/shared/shell/sidebar-context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { DIAGNOSTICS_PLUGIN_ID } from '@/engine/plugins/builtins';
 import { PLUGIN_PERMISSION_META } from '@/engine/plugins/permissions';
@@ -25,7 +24,6 @@ export default function PluginHomeScreen() {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
-  const { open: openSidebar } = useSidebar();
   const snapshot = usePluginSnapshot();
   const platform = usePluginPlatform();
 
@@ -37,7 +35,8 @@ export default function PluginHomeScreen() {
     return (
       <View style={styles.root}>
         <GlassBackdrop />
-        <View style={[styles.content, { paddingTop: insets.top + spacing.md }]}>
+        <RootTopBar floating />
+        <View style={[styles.content, { paddingTop: appTopBarHeight(insets.top) + spacing.md }]}>
           <ScreenHeader title="Plugin unavailable" subtitle={pluginId} />
           <Pressable
             accessibilityRole="button"
@@ -81,11 +80,12 @@ export default function PluginHomeScreen() {
   return (
     <KeyboardAvoidingView behavior="padding" style={styles.root}>
       <GlassBackdrop />
+      <RootTopBar floating />
       <ScrollView
         contentContainerStyle={[
           styles.content,
           {
-            paddingTop: insets.top + spacing.md,
+            paddingTop: appTopBarHeight(insets.top) + spacing.md,
             paddingBottom: insets.bottom + spacing.xl,
           },
         ]}
@@ -94,7 +94,6 @@ export default function PluginHomeScreen() {
         <ScreenHeader
           title={route?.title ?? manifest.name}
           subtitle={navEntry?.label ?? manifest.description}
-          left={<SidebarButton onPress={openSidebar} />}
         />
 
         <Pressable

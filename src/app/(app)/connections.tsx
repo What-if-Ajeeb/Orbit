@@ -11,10 +11,9 @@ import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
 import { GlassView } from '@/shared/ui/GlassView';
 import { McpServersCard } from '@/features/settings';
 import { ScreenHeader } from '@/shared/ui/ScreenHeader';
-import { SidebarButton } from '@/features/navigation';
+import { appTopBarHeight, RootTopBar } from '@/features/navigation';
 import { Skeleton } from '@/shared/ui/Skeleton';
 import { useSession } from '@/platform/auth/context';
-import { useSidebar } from '@/shared/shell/sidebar-context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { listConnectionActions } from '@/platform/connections/api';
 import {
@@ -103,7 +102,6 @@ export default function ConnectionsScreen() {
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const { user } = useSession();
-  const { open: openSidebar } = useSidebar();
   const [states, setStates] = useState<ConnectionState[]>([]);
   const [busy, setBusy] = useState<ConnectionId | null>(null);
   const [loading, setLoading] = useState(true);
@@ -258,11 +256,12 @@ export default function ConnectionsScreen() {
   return (
     <KeyboardAvoidingView behavior="padding" style={styles.root}>
       <GlassBackdrop />
+      <RootTopBar floating />
       <ScrollView
         contentContainerStyle={[
           styles.content,
           {
-            paddingTop: insets.top + spacing.md,
+            paddingTop: appTopBarHeight(insets.top) + spacing.md,
             paddingBottom: insets.bottom + spacing.xl,
             paddingLeft: Math.max(insets.left, 0) + spacing.lg,
             paddingRight: Math.max(insets.right, 0) + spacing.lg,
@@ -275,7 +274,6 @@ export default function ConnectionsScreen() {
             eyebrow="ACCOUNT SIGN-INS"
             title="Google, Slack & MCP"
             subtitle="Sign-ins for services ORBIT can use. Tokens stay in this device’s secure storage, and nothing shows as connected until the provider confirms it."
-            left={<SidebarButton onPress={openSidebar} />}
           />
 
           <FormError

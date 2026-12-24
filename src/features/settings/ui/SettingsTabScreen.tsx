@@ -30,6 +30,8 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, BackHandler, Keyboard, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View, type TextInputInstance } from 'react-native';
 import { AppText } from '@/shared/ui/AppText';
+import { ScreenHeader } from '@/shared/ui/ScreenHeader';
+import { appTopBarHeight, RootTopBar } from '@/features/navigation';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useSession } from '@/platform/auth/context';
@@ -47,7 +49,6 @@ import {
 } from '@/lib/notifications';
 import { fonts, layout, radius, spacing, typography } from '@/shared/theme/theme';
 import { SettingsGroup } from './SettingsGroup';
-import { SettingsHeader } from './SettingsHeader';
 import { SettingsRow } from './SettingsRow';
 import { SettingsSearch } from './SettingsSearch';
 
@@ -504,32 +505,36 @@ export default function SettingsTabScreen() {
 
   return (
     <View style={styles.root}>
-      <SettingsHeader
-        title="Settings"
-        fallback={'/' as Href}
-        right={
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="About ORBIT"
-            hitSlop={8}
-            onPress={showAbout}
-            style={({ pressed }) => [styles.headerButton, pressed && styles.pressed]}
-          >
-            <CircleHelp size={21} color={colors.text} strokeWidth={2} />
-          </Pressable>
-        }
-      />
+      <RootTopBar floating />
 
       <KeyboardAvoidingView
         behavior="padding"
         style={styles.flex}
       >
         <ScrollView
-          contentContainerStyle={styles.content}
+          contentContainerStyle={[
+            styles.content,
+            { paddingTop: appTopBarHeight(insets.top) + spacing.sm },
+          ]}
           keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
+          <ScreenHeader
+            title="Settings"
+            subtitle="Account, agent, appearance and device controls."
+            right={
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="About ORBIT"
+                hitSlop={8}
+                onPress={showAbout}
+                style={({ pressed }) => [styles.headerButton, pressed && styles.pressed]}
+              >
+                <CircleHelp size={21} color={colors.text} strokeWidth={2} />
+              </Pressable>
+            }
+          />
           {!trimmedQuery ? (
             <>
               <Pressable

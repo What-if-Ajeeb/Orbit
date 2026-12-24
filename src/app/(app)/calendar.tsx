@@ -7,9 +7,8 @@ import { AppText } from '@/shared/ui/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ScreenHeader } from '@/shared/ui/ScreenHeader';
-import { SidebarButton } from '@/features/navigation';
+import { appTopBarHeight, RootTopBar } from '@/features/navigation';
 import { useSession } from '@/platform/auth/context';
-import { useSidebar } from '@/shared/shell/sidebar-context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import {
   CALENDAR_DAY_MS,
@@ -59,7 +58,6 @@ export default function CalendarScreen() {
   const db = useSQLiteContext();
   const insets = useSafeAreaInsets();
   const { user } = useSession();
-  const { open: openSidebar } = useSidebar();
   const params = useLocalSearchParams<{ eventId?: string }>();
   const highlightId = typeof params.eventId === 'string' ? params.eventId : null;
   const [events, setEvents] = useState<CalendarEvent[]>([]);
@@ -108,10 +106,11 @@ export default function CalendarScreen() {
 
   return (
     <View style={styles.root}>
+      <RootTopBar floating />
       <ScrollView
         contentContainerStyle={[
           styles.content,
-          { paddingTop: insets.top + spacing.md, paddingBottom: spacing.xl },
+          { paddingTop: appTopBarHeight(insets.top) + spacing.md, paddingBottom: spacing.xl },
         ]}
         refreshControl={
           <RefreshControl
@@ -125,7 +124,6 @@ export default function CalendarScreen() {
       >
         <ScreenHeader
           eyebrow="CALENDAR"
-          left={<SidebarButton onPress={openSidebar} />}
           subtitle="Meetings and events created with Orbit."
           title="Your calendar"
         />

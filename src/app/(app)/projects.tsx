@@ -9,10 +9,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '@/shared/ui/Button';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { ScreenHeader } from '@/shared/ui/ScreenHeader';
-import { SidebarButton , useBottomContentInset } from '@/features/navigation';
+import { appTopBarHeight, RootTopBar, useBottomContentInset } from '@/features/navigation';
 import { StatusPill } from '@/shared/ui/StatusPill';
 import { useSession } from '@/platform/auth/context';
-import { useSidebar } from '@/shared/shell/sidebar-context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { artifactTypeLabel, ArtifactStore, type ArtifactSummary } from '@/engine/artifacts/index';
 import { getChatStore, type Conversation } from '@/engine/chat/chat';
@@ -86,7 +85,6 @@ function WorkspaceRow({ icon, title, detail, badge, onPress }: WorkspaceRowProps
 export default function ProjectsScreen() {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
-  const { open } = useSidebar();
   const { user } = useSession();
   const db = useSQLiteContext();
   const insets = useSafeAreaInsets();
@@ -194,10 +192,11 @@ export default function ProjectsScreen() {
 
   return (
     <View style={styles.screen}>
+      <RootTopBar floating />
       <ScrollView
         contentContainerStyle={[
           styles.content,
-          { paddingTop: insets.top + spacing.md, paddingBottom: bottomInset },
+          { paddingTop: appTopBarHeight(insets.top) + spacing.md, paddingBottom: bottomInset },
         ]}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={() => void load()} tintColor={colors.accent} />
@@ -208,7 +207,6 @@ export default function ProjectsScreen() {
           eyebrow="WORKSPACE"
           title="Projects"
           subtitle="Chats, files, tasks and research results in one place."
-          left={<SidebarButton onPress={open} />}
         />
 
         <View style={styles.projectCard}>

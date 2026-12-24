@@ -3,15 +3,13 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, AppState, StyleSheet, View } from 'react-native';
 import { AppText } from '@/shared/ui/AppText';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AgentChatView , ensureWelcomeMessage } from '@/features/chat';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
-import { SidebarButton, useScope } from '@/features/navigation';
+import { RootTopBar, useScope } from '@/features/navigation';
 import { useChannelPlugins , useChannels } from '@/features/channels';
 import { useSession } from '@/platform/auth/context';
-import { useSidebar } from '@/shared/shell/sidebar-context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { loadAiSettings, isAiConfigured } from '@/engine/ai/settings';
 import { ChannelError, getChannelStore, type Channel } from '@/engine/channels/index';
@@ -39,11 +37,9 @@ function paramValue(value: string | string[] | undefined): string | null {
 export default function ChannelScreen() {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
-  const insets = useSafeAreaInsets();
   const db = useSQLiteContext();
   const router = useRouter();
   const { user } = useSession();
-  const { open: openSidebar } = useSidebar();
   const { markChannelRead } = useChannels();
   const { setScope } = useScope();
   const plugins = useChannelPlugins();
@@ -176,11 +172,9 @@ export default function ChannelScreen() {
   }
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top + spacing.sm }]}>
+    <View style={styles.root}>
       <GlassBackdrop />
-      <View style={styles.topBar}>
-        <SidebarButton onPress={openSidebar} />
-      </View>
+      <RootTopBar floating={false} />
 
       {state.status === 'loading' ? (
         <View style={styles.centered}>

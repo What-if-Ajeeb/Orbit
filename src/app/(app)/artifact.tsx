@@ -19,6 +19,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FormError } from '@/shared/ui/FormError';
 import { Skeleton } from '@/shared/ui/Skeleton';
 import { useSession } from '@/platform/auth/context';
+import { DetailTopBar } from '@/features/navigation';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import {
   ArtifactStore,
@@ -623,49 +624,15 @@ export default function ArtifactScreen() {
 
   return (
     <View style={styles.root}>
-      <View style={[styles.header, { paddingTop: insets.top + spacing.sm }]}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          hitSlop={12}
-          onPress={() => router.back()}
-          style={styles.iconButton}
-        >
-          <Ionicons name="arrow-back" size={22} color={colors.text} />
-        </Pressable>
-
-        <View style={styles.headerText}>
-          {loading ? (
-            <Skeleton width={160} height={22} />
-          ) : (
-            <AppText numberOfLines={1} style={styles.title}>
-              {detail?.title ?? 'Artifact'}
-            </AppText>
-          )}
-        </View>
-
-        {!loading && detail ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Version ${version ?? detail.currentVersion}, show history`}
-            onPress={() => setVersionsOpen(true)}
-            style={styles.versionChip}
-          >
-            <AppText style={styles.versionChipText}>v{version ?? detail.currentVersion}</AppText>
-          </Pressable>
-        ) : null}
-
-        {!loading && detail ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="More options"
-            onPress={() => setMenuOpen(true)}
-            style={styles.iconButton}
-          >
-            <Ionicons name="ellipsis-vertical" size={20} color={colors.textMuted} />
-          </Pressable>
-        ) : null}
-      </View>
+      <DetailTopBar
+        title={loading ? 'Artifact' : detail?.title ?? 'Artifact'}
+        statusLabel={
+          !loading && detail ? `v${version ?? detail.currentVersion}` : undefined
+        }
+        statusColor={colors.accent}
+        fallback={"/artifacts" as never}
+        onMore={!loading && detail ? () => setMenuOpen(true) : undefined}
+      />
 
       {loading ? (
         <View style={styles.skeletonBody}>
@@ -1056,47 +1023,11 @@ const makeStyles = ({ colors }: AppTheme) =>
       flex: 1,
       backgroundColor: colors.background,
     },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.xs,
-      minHeight: 56,
-      paddingHorizontal: spacing.sm,
-      paddingBottom: spacing.sm,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: colors.border,
-    },
     iconButton: {
       width: 48,
       height: 48,
       alignItems: 'center',
       justifyContent: 'center',
-    },
-    headerText: {
-      flex: 1,
-      justifyContent: 'center',
-    },
-    title: {
-      color: colors.text,
-      fontFamily: fonts.serif,
-      fontSize: 20,
-      fontWeight: '600',
-    },
-    versionChip: {
-      minHeight: 48,
-      minWidth: 48,
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderRadius: radius.pill,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.border,
-      backgroundColor: colors.surfaceAlt,
-      paddingHorizontal: spacing.sm,
-    },
-    versionChipText: {
-      color: colors.accent,
-      fontSize: 13,
-      fontWeight: '700',
     },
     skeletonBody: {
       gap: spacing.md,

@@ -13,8 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { normalizeAppQuery } from '@/engine/app-connector/matching';
 import { openAccessibilitySettings } from '@/engine/app-connector/service';
 import type { RegisteredApp } from '@/engine/app-connector/types';
-import { SidebarButton } from '@/features/navigation';
-import { useSidebar } from '@/shared/shell/sidebar-context';
+import { appTopBarHeight, RootTopBar } from '@/features/navigation';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { layout, radius, spacing } from '@/shared/theme/theme';
 import { AppText } from '@/shared/ui/AppText';
@@ -39,7 +38,6 @@ export function AppConnectionsScreen() {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
-  const { open: openSidebar } = useSidebar();
   const registry = useAppRegistry();
   const [query, setQuery] = useState('');
   const [testApp, setTestApp] = useState<RegisteredApp | null>(null);
@@ -64,11 +62,12 @@ export function AppConnectionsScreen() {
   return (
     <View style={styles.root}>
       <GlassBackdrop />
+      <RootTopBar floating />
       <FlatList
         contentContainerStyle={[
           styles.content,
           {
-            paddingTop: insets.top + spacing.md,
+            paddingTop: appTopBarHeight(insets.top) + spacing.md,
             paddingBottom: insets.bottom + spacing.xl,
             paddingLeft: Math.max(insets.left, 0) + spacing.lg,
             paddingRight: Math.max(insets.right, 0) + spacing.lg,
@@ -140,7 +139,6 @@ export function AppConnectionsScreen() {
         ListHeaderComponent={
           <View style={styles.header}>
             <ScreenHeader
-              left={<SidebarButton onPress={openSidebar} />}
               right={
                 <Pressable
                   accessibilityLabel="Refresh installed apps"

@@ -23,9 +23,12 @@ export { AppSidebar, getInitials } from './ui/AppSidebar';
 export {
   AppTopBar,
   appTopBarHeight,
+  APP_TOP_BAR_BASE_HEIGHT,
   type AppTopBarProps,
+  type TopBarContext,
   type TopBarState,
 } from './ui/AppTopBar';
+export { DetailTopBar, RootTopBar } from './ui/AppTopBars';
 export { BottomNavigationBar } from './ui/BottomNavigation';
 export { NavigationFooter } from './ui/NavigationFooter';
 export { OrientationController } from './ui/OrientationController';

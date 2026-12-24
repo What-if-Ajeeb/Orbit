@@ -1,9 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { ScrollView, StyleSheet, View, Pressable } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { AppText } from '@/shared/ui/AppText';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { DetailTopBar } from '@/features/navigation';
 import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
 import { GlassView } from '@/shared/ui/GlassView';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
@@ -40,8 +40,6 @@ function FormNode({ form, isRoot }: { form: BuddyForm; isRoot?: boolean }) {
 export default function EvolutionTreeScreen() {
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
-  const router = useRouter();
-  const insets = useSafeAreaInsets();
   const { speciesId } = useLocalSearchParams<{ speciesId: string }>();
 
   const species = getSpecies(speciesId || 'fox');
@@ -61,13 +59,7 @@ export default function EvolutionTreeScreen() {
     <View style={styles.root}>
       <GlassBackdrop />
 
-      <View style={[styles.header, { paddingTop: insets.top + spacing.sm }]}>
-        <Pressable onPress={() => router.back()} hitSlop={12} style={styles.backBtn}>
-          <Ionicons name="arrow-back" size={22} color={colors.text} />
-        </Pressable>
-        <AppText style={styles.title}>{species.name} Tree</AppText>
-        <View style={{ width: 40 }} />
-      </View>
+      <DetailTopBar title={`${species.name} Tree`} fallback={'/buddy' as never} />
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <AppText style={styles.subtitle}>{species.description}</AppText>

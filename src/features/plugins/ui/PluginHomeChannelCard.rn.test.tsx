@@ -42,6 +42,9 @@ jest.mock('expo-router', () => ({
 }));
 
 jest.mock('@/shared/shell/sidebar-context', () => ({ useSidebar: () => ({ open: jest.fn() }) }));
+jest.mock('@/platform/auth/context', () => ({
+  useSession: () => ({ user: { id: 'u1', name: 'Test User' } }),
+}));
 jest.mock('@/features/navigation/ui/SidebarButton', () => ({ SidebarButton: () => null }));
 jest.mock('@/features/plugins/ui/PluginSettingsForm', () => ({
   PluginSettingsForm: () => null,

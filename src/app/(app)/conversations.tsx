@@ -12,9 +12,8 @@ import { FormError } from '@/shared/ui/FormError';
 import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
 import { GlassView } from '@/shared/ui/GlassView';
 import { ScreenHeader } from '@/shared/ui/ScreenHeader';
-import { SidebarButton } from '@/features/navigation';
+import { appTopBarHeight, RootTopBar } from '@/features/navigation';
 import { useSession } from '@/platform/auth/context';
-import { useSidebar } from '@/shared/shell/sidebar-context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { getChatStore, type Conversation } from '@/engine/chat/chat';
 import { resolveAgentIdentity } from '@/engine/permissions/agents';
@@ -50,7 +49,6 @@ export default function ConversationsScreen() {
   const insets = useSafeAreaInsets();
   const db = useSQLiteContext();
   const { user } = useSession();
-  const { open: openSidebar } = useSidebar();
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [agents, setAgents] = useState<Record<string, AgentIdentity>>({});
   const [query, setQuery] = useState('');
@@ -161,10 +159,11 @@ export default function ConversationsScreen() {
   return (
     <View style={styles.root}>
       <GlassBackdrop />
+      <RootTopBar floating />
       <ScrollView
         contentContainerStyle={[
           styles.content,
-          { paddingTop: insets.top + spacing.md, paddingBottom: insets.bottom + spacing.xl },
+          { paddingTop: appTopBarHeight(insets.top) + spacing.md, paddingBottom: insets.bottom + spacing.xl },
         ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
@@ -173,7 +172,6 @@ export default function ConversationsScreen() {
           eyebrow="Conversation history"
           title="All chats"
           subtitle="Every conversation stays in local SQLite. Search across agents and open any thread."
-          left={<SidebarButton onPress={openSidebar} />}
         />
 
         <FormError message={error} onDismiss={() => setError(null)} />

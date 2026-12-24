@@ -121,7 +121,7 @@ describe('AppTopBar', () => {
     });
   });
 
-  it('shows a 52dp glass logo when idle and no ready title', async () => {
+  it('always shows the 64dp glass Orbit mark and hides the status pill when idle', async () => {
     const view = await render(
       <AppTopBar
         variant="root"
@@ -134,13 +134,13 @@ describe('AppTopBar', () => {
 
     const center = view.getByLabelText('Orbit home');
     expect(flattenStyle(center.props.style)).toMatchObject({
-      width: 52,
-      height: 52,
-      borderRadius: 26,
+      width: 64,
+      height: 64,
+      borderRadius: 32,
       borderWidth: StyleSheet.hairlineWidth,
     });
     expect(center.props.accessibilityLiveRegion).toBe('polite');
-    expect(view.queryByText('Orbit - Ready')).toBeNull();
+    expect(view.queryByLabelText('Orbit - Ready')).toBeNull();
   });
 
   it.each([

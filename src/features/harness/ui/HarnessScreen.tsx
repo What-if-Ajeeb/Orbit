@@ -11,8 +11,7 @@ import { FormError } from '@/shared/ui/FormError';
 import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
 import { GlassView } from '@/shared/ui/GlassView';
 import { ScreenHeader } from '@/shared/ui/ScreenHeader';
-import { SidebarButton } from '@/features/navigation';
-import { useSidebar } from '@/shared/shell/sidebar-context';
+import { appTopBarHeight, RootTopBar } from '@/features/navigation';
 import {
   loadHarnessSnapshot,
   refreshMcpTools,
@@ -249,7 +248,6 @@ export default function HarnessScreen() {
   const styles = useStyles(makeStyles);
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { open: openSidebar } = useSidebar();
   const [snapshot, setSnapshot] = useState<HarnessSnapshot | null>(null);
   const [nativeSections, setNativeSections] = useState<NativePluginSection[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -324,11 +322,12 @@ export default function HarnessScreen() {
   return (
     <View style={styles.root}>
       <GlassBackdrop />
+      <RootTopBar floating />
 
       <ScrollView
         contentContainerStyle={[
           styles.content,
-          { paddingTop: insets.top + spacing.md, paddingBottom: spacing.xl },
+          { paddingTop: appTopBarHeight(insets.top) + spacing.md, paddingBottom: spacing.xl },
         ]}
         showsVerticalScrollIndicator={false}
       >
@@ -336,7 +335,6 @@ export default function HarnessScreen() {
           eyebrow="ORBIT HARNESS"
           title="Plugins"
           subtitle="Providers, tools, storage and MCP — all from one registry."
-          left={<SidebarButton onPress={openSidebar} />}
         />
 
         {error ? (

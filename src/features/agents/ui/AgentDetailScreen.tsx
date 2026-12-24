@@ -9,9 +9,8 @@ import { AgentChatView } from '@/features/chat';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
 import { ScreenHeader } from '@/shared/ui/ScreenHeader';
-import { SidebarButton } from '@/features/navigation';
+import { appTopBarHeight, RootTopBar } from '@/features/navigation';
 import { useSession } from '@/platform/auth/context';
-import { useSidebar } from '@/shared/shell/sidebar-context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { resolveAgentIdentity } from '@/engine/permissions/agents';
 import type { AgentIdentity } from '@/engine/permissions/index';
@@ -22,7 +21,6 @@ export default function AgentChatScreen() {
   const styles = useStyles(makeStyles);
   const db = useSQLiteContext();
   const { user } = useSession();
-  const { open: openSidebar } = useSidebar();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ agentId?: string }>();
   const rawId = params.agentId;
@@ -73,8 +71,9 @@ export default function AgentChatScreen() {
     return (
       <View style={styles.root}>
         <GlassBackdrop />
-        <View style={[styles.header, { paddingTop: insets.top + spacing.md }]}>
-          <ScreenHeader title="Agent not found" left={<SidebarButton onPress={openSidebar} />} />
+        <RootTopBar floating />
+        <View style={[styles.header, { paddingTop: appTopBarHeight(insets.top) + spacing.md }]}>
+          <ScreenHeader title="Agent not found" />
         </View>
         <EmptyState
           icon="alert-circle-outline"

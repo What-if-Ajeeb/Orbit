@@ -7,9 +7,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSQLiteContext } from 'expo-sqlite';
 
 import { ScreenHeader } from '@/shared/ui/ScreenHeader';
-import { SidebarButton } from '@/features/navigation';
+import { appTopBarHeight, RootTopBar } from '@/features/navigation';
 import { useSession } from '@/platform/auth/context';
-import { useSidebar } from '@/shared/shell/sidebar-context';
 import { EventStore, type StoredEvent } from '@/engine/agent-runtime/events';
 import { radius, spacing } from '@/shared/theme/theme';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
@@ -77,7 +76,6 @@ export default function EventsScreen() {
   const db = useSQLiteContext();
   const insets = useSafeAreaInsets();
   const { user } = useSession();
-  const { open: openSidebar } = useSidebar();
   const [events, setEvents] = useState<StoredEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [forkNotice, setForkNotice] = useState<string | null>(null);
@@ -178,11 +176,12 @@ export default function EventsScreen() {
   return (
     <View style={styles.root}>
       <View pointerEvents="none" style={styles.glow} />
+      <RootTopBar floating />
 
       <ScrollView
         contentContainerStyle={[
           styles.content,
-          { paddingTop: insets.top + spacing.md, paddingBottom: spacing.xl },
+          { paddingTop: appTopBarHeight(insets.top) + spacing.md, paddingBottom: spacing.xl },
         ]}
         showsVerticalScrollIndicator={false}
       >
@@ -190,7 +189,6 @@ export default function EventsScreen() {
           eyebrow="OBSERVABILITY"
           title="Event log"
           subtitle="Every turn, tool call and response is saved as an event."
-          left={<SidebarButton onPress={openSidebar} />}
         />
 
         {forkNotice ? (
