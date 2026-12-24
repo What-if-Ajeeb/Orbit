@@ -29,4 +29,6 @@ export {
 } from '@/engine/buddy/event-sources';
 export * from '@/engine/buddy/reward-ledger';
 export * from '@/engine/buddy/progression';
+export * from '@/engine/buddy/interactions';
+export * from '@/engine/buddy/chat-mode';
 export type { PriorityBucket, RewardReason } from '@/engine/buddy/reward-policy';

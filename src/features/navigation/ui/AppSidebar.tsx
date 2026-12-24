@@ -52,7 +52,6 @@ export const PRIMARY_NAV_ITEMS: NavItem[] = [
     icon: 'storefront-outline',
     activeIcon: 'storefront',
   },
-  { label: 'Buddy', href: '/buddy', icon: 'paw-outline', activeIcon: 'paw' },
   { label: 'Settings', href: '/settings', icon: 'settings-outline', activeIcon: 'settings' },
 ];
 

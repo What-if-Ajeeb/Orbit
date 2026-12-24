@@ -9,7 +9,7 @@ import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { pluginIcon } from '@/features/channels';
 import { usePressScale, usePulse } from '@/shared/hooks/useMotion';
 import { useReducedMotion } from '@/shared/hooks/useReducedMotion';
-import { BUDDY_COMMAND_HINTS } from '@/engine/buddy/commands';
+import { buddyCommandHintsFor } from '@/features/chat/ui/buddyCommandHints';
 import type { PickedAttachment } from '@/engine/chat/chat-attachments';
 import { CHAT_DRAFT_MAX_CHARS } from '@/features/chat/hooks/useChatDraft';
 import { haptic } from '@/platform/haptics/haptics';
@@ -45,7 +45,7 @@ export type ComposerProps = {
   /** Opens the full-screen voice conversation. */
   onOpenVoiceMode?: () => void;
   voice: VoiceInput;
-  /** Renders the small `/buddy` hint list and fills the tapped command. */
+  /** Renders the small `#buddy-*` hint list and fills the tapped command. */
   onBuddyCommandHint?: (command: string) => void;
   /** Plugins offered by the `@` picker; only running plugins are selectable. */
   mentionOptions?: PluginMentionCandidate[];
@@ -136,7 +136,7 @@ export function Composer({
         ? colors.text
         : styles.iconOnInverse.color;
   const nearLimit = value.length >= NEAR_LIMIT_CHARS;
-  const showCommandHints = value.trimStart().startsWith('/') && Boolean(onBuddyCommandHint);
+  const { show: showCommandHints, hints: visibleCommandHints } = buddyCommandHintsFor(value, Boolean(onBuddyCommandHint));
   const mentionQuery = activePluginMentionQuery(value, selection.start);
   const visibleMentionOptions = mentionQuery
     ? mentionOptions
@@ -375,7 +375,7 @@ export function Composer({
           showsHorizontalScrollIndicator={false}
           style={styles.commandHints}
         >
-          {BUDDY_COMMAND_HINTS.map((hint) => (
+          {visibleCommandHints.map((hint) => (
             <Pressable
               accessibilityLabel={`${hint.command}: ${hint.description}`}
               accessibilityRole="button"

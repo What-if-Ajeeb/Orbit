@@ -12,10 +12,17 @@ import {
 
 import { requestBuddyCompletion } from '@/engine/ai/buddy-chat';
 import { loadBuddyChatContextEnabled } from '@/engine/buddy/chat-settings';
-import { BUDDY_COMMAND_LIST, type BuddyCommand } from '@/engine/buddy/commands';
-import type { BuddyReactionMode } from '@/engine/buddy/reaction-settings';
+import {
+  loadBuddyChatMode,
+  saveBuddyChatMode,
+  type BuddyChatMode,
+  type BuddyChatPanel,
+} from '@/engine/buddy/chat-mode';
+import type { BuddyCommand } from '@/engine/buddy/commands';
+import { evaluateBuddyProgress } from '@/engine/buddy/progression';
+import { rewardDailyLogin } from '@/engine/buddy/rewards';
 import { requestBuddySoul } from '@/engine/buddy/soul';
-import { getActiveBuddy } from '@/engine/buddy/store';
+import { ensureStarterBuddy, getActiveBuddy } from '@/engine/buddy/store';
 import type { PickedAttachment } from '@/engine/chat/chat-attachments';
 import type { ChatMessage, ChatStore, Conversation } from '@/engine/chat/chat';
 import { useBuddyReactions } from '@/features/buddy';
@@ -23,6 +30,7 @@ import { announce } from '@/platform/observability/announcements';
 
 import type { BuddySoulState } from '../AgentChatView.types';
 import { buddyDisplayName } from '../chatViewHelpers';
+import { applyBuddyCommand } from './chatBuddyCommands';
 
 type UseChatBuddyOptions = {
   user: { id: number; name: string } | null;
@@ -38,103 +46,6 @@ type UseChatBuddyOptions = {
   refreshList: () => Promise<Conversation[] | null>;
   messages: ChatMessage[];
 };
-
-type BuddyCommandContext = {
-  activeBuddy: Awaited<ReturnType<typeof getActiveBuddy>>;
-  setActiveBuddy: (buddy: Awaited<ReturnType<typeof getActiveBuddy>>) => void;
-  setBuddyCardVisible: (visible: boolean) => void;
-  setBuddyPetPulse: Dispatch<SetStateAction<number>>;
-  buddyReactionMode: BuddyReactionMode;
-  setBuddyReactionMode: (mode: BuddyReactionMode) => Promise<unknown> | void;
-  previousReactionModeRef: MutableRefObject<'minimal' | 'full'>;
-  generateBuddySoul: (
-    buddy: NonNullable<Awaited<ReturnType<typeof getActiveBuddy>>>
-  ) => Promise<{ source: string }>;
-  user: { id: number; name: string } | null;
-  db: SQLiteDatabase;
-};
-
-async function applyBuddyCommand(
-  command: BuddyCommand,
-  context: BuddyCommandContext
-): Promise<string | null> {
-  let notice: string | null = null;
-
-  try {
-    switch (command.kind) {
-      case 'open':
-      case 'card':
-      case 'pet': {
-        const buddy =
-          context.activeBuddy ??
-          (context.user ? await getActiveBuddy(context.db, context.user.id) : null);
-        if (!buddy) {
-          notice = 'No Buddy is active yet.';
-          break;
-        }
-        context.setActiveBuddy(buddy);
-        context.setBuddyCardVisible(true);
-        if (command.kind === 'pet') {
-          context.setBuddyPetPulse((current) => current + 1);
-          notice = `${buddyDisplayName(buddy)} loved that. Hearts are local only.`;
-        } else {
-          notice = `${buddyDisplayName(buddy)} profile opened.`;
-        }
-        break;
-      }
-      case 'off':
-      case 'mute': {
-        if (context.buddyReactionMode !== 'off') {
-          context.previousReactionModeRef.current = context.buddyReactionMode;
-        }
-        await context.setBuddyReactionMode('off');
-        notice =
-          command.kind === 'mute'
-            ? 'Buddy is muted. Reactions use no AI.'
-            : 'Buddy reactions are off. Reactions use no AI.';
-        break;
-      }
-      case 'on':
-      case 'unmute': {
-        const next =
-          context.buddyReactionMode === 'off'
-            ? context.previousReactionModeRef.current
-            : context.buddyReactionMode;
-        await context.setBuddyReactionMode(next);
-        notice =
-          command.kind === 'unmute'
-            ? 'Buddy is unmuted. Reactions are on.'
-            : 'Buddy reactions are on.';
-        break;
-      }
-      case 'soul': {
-        const buddy =
-          context.activeBuddy ??
-          (context.user ? await getActiveBuddy(context.db, context.user.id) : null);
-        if (!buddy) {
-          notice = 'No Buddy is active yet.';
-          break;
-        }
-        context.setActiveBuddy(buddy);
-        context.setBuddyCardVisible(true);
-        const soul = await context.generateBuddySoul(buddy);
-        notice =
-          soul.source === 'ai'
-            ? `${buddyDisplayName(buddy)} has a new AI soul.`
-            : `${buddyDisplayName(buddy)} kept its local quirk. AI is unavailable.`;
-        break;
-      }
-      case 'unsupported': {
-        notice = `Buddy commands: ${BUDDY_COMMAND_LIST.join(', ')}.`;
-        break;
-      }
-    }
-  } catch {
-    notice = 'Could not update Buddy. Please try again.';
-  }
-
-  return notice;
-}
 
 export function useChatBuddy({
   user,
@@ -159,6 +70,8 @@ export function useChatBuddy({
   const [activeBuddy, setActiveBuddy] = useState<
     Awaited<ReturnType<typeof getActiveBuddy>>
   >(null);
+  const [buddyChatMode, setBuddyChatModeState] = useState<BuddyChatMode>('off');
+  const [buddyPanel, setBuddyPanel] = useState<BuddyChatPanel>('home');
   const [buddyCardVisible, setBuddyCardVisible] = useState(false);
   const [buddyNotice, setBuddyNotice] = useState<string | null>(null);
   const [buddyPetPulse, setBuddyPetPulse] = useState(0);
@@ -166,6 +79,61 @@ export function useChatBuddy({
   const [buddySoulPending, setBuddySoulPending] = useState(false);
   const previousReactionModeRef = useRef<'minimal' | 'full'>('full');
   const buddyAskRef = useRef(false);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    void loadBuddyChatMode()
+      .then((saved) => {
+        if (!cancelled) setBuddyChatModeState(saved);
+      })
+      .catch(() => {
+        if (!cancelled) setBuddyChatModeState('off');
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const updateBuddyChatMode = useCallback(async (mode: BuddyChatMode) => {
+    setBuddyChatModeState(mode);
+    try {
+      return await saveBuddyChatMode(mode);
+    } catch (error) {
+      console.warn('Could not save Buddy chat mode.', error);
+      return mode;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (buddyChatMode !== 'on' || !user || activeBuddy) return;
+
+    let cancelled = false;
+    void (async () => {
+      try {
+        const starter = await ensureStarterBuddy(db, user.id);
+        const daily = await rewardDailyLogin(db, user.id);
+        const current = daily.buddy ?? starter;
+        await evaluateBuddyProgress(db, user.id, current);
+        if (!cancelled) setActiveBuddy(current);
+      } catch (error) {
+        console.warn('Could not load Buddy for chat mode.', error);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeBuddy, buddyChatMode, db, user]);
+
+  const handleBuddyPanelSelect = useCallback(
+    (panel: BuddyChatPanel) => {
+      setBuddyPanel(panel);
+      void updateBuddyChatMode('on');
+    },
+    [updateBuddyChatMode]
+  );
 
   useEffect(() => {
     if (!buddyNotice) {
@@ -219,6 +187,10 @@ export function useChatBuddy({
         setActiveBuddy,
         setBuddyCardVisible,
         setBuddyPetPulse,
+        buddyChatMode,
+        buddyPanel,
+        setBuddyChatMode: updateBuddyChatMode,
+        setBuddyPanel,
         buddyReactionMode,
         setBuddyReactionMode,
         previousReactionModeRef,
@@ -232,6 +204,8 @@ export function useChatBuddy({
     },
     [
       activeBuddy,
+      buddyChatMode,
+      buddyPanel,
       buddyReactionMode,
       cancelVoice,
       clearDraft,
@@ -239,6 +213,7 @@ export function useChatBuddy({
       generateBuddySoul,
       setAttachments,
       setBuddyReactionMode,
+      updateBuddyChatMode,
       user,
     ]
   );
@@ -346,7 +321,11 @@ export function useChatBuddy({
   return {
     activeBuddy,
     buddyCardVisible,
+    buddyChatMode,
     buddyNotice,
+    buddyPanel,
+    handleBuddyPanelSelect,
+    setBuddyChatMode: updateBuddyChatMode,
     buddyPetPulse,
     buddySoul,
     buddySoulPending,

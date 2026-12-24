@@ -67,14 +67,6 @@ export const BUILT_IN_NAV_DESTINATIONS: BottomNavDestination[] = [
     source: 'builtin',
   },
   {
-    id: 'buddy',
-    label: 'Buddy',
-    icon: 'paw-outline',
-    href: '/buddy',
-    description: 'Your companion',
-    source: 'builtin',
-  },
-  {
     id: 'projects',
     label: 'Projects',
     icon: 'briefcase-outline',
@@ -497,7 +489,6 @@ export const BOTTOM_NAV_VISIBLE_ROUTES: ReadonlySet<string> = new Set([
   '/agents',
   '/plugins',
   '/artifacts',
-  '/buddy',
 ]);
 
 /** Expo Router pathnames are already normalized, but deep links can still vary. */

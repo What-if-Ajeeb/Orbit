@@ -175,13 +175,8 @@ function AppLayoutContent() {
           <Stack.Screen name="settings/notifications" />
           <Stack.Screen name="settings/data" />
           <Stack.Screen name="settings/account" />
-          <Stack.Screen name="buddy/tree" />
-          <Stack.Screen name="buddy/evolve" />
-          <Stack.Screen name="buddy/collection" />
-          <Stack.Screen name="buddy/profile" />
-          <Stack.Screen name="buddy/progress" />
-          <Stack.Screen name="buddy/reactions" />
-          <Stack.Screen name="buddy/customize" />
+          <Stack.Screen name="buddy/index" />
+          <Stack.Screen name="buddy/[...rest]" />
         </Stack>
       </TabletShell>
 

@@ -40,10 +40,6 @@ function routeLabel(pathname: string): string {
     return 'Marketplace';
   }
 
-  if (pathname.startsWith('/buddy')) {
-    return 'Buddy';
-  }
-
   if (pathname.startsWith('/settings')) {
     return 'Settings';
   }

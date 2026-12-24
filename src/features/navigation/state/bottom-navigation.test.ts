@@ -247,7 +247,6 @@ describe('bottom navigation footer visibility', () => {
     '/agents',
     '/plugins',
     '/artifacts',
-    '/buddy',
   ])('shows the footer on the main screen %s', (pathname) => {
     expect(isBottomNavRoute(pathname)).toBe(true);
   });
@@ -264,6 +263,7 @@ describe('bottom navigation footer visibility', () => {
     '/projects/project-1',
     '/plugins/plugin-1',
     '/plugin/plugin-1',
+    '/buddy',
     '/buddy/tree',
     '/permissions',
     '/approvals',
