@@ -35,6 +35,11 @@ jest.mock('@/shared/hooks/useReducedMotion', () => ({ useReducedMotion: () => fa
 
 jest.mock('@/shared/hooks/useMotion', () => ({
   usePulse: () => new (require('react-native').Animated.Value)(1),
+  usePressScale: () => ({
+    animatedStyle: { transform: [{ scale: new (require('react-native').Animated.Value)(1) }] },
+    onPressIn: () => {},
+    onPressOut: () => {},
+  }),
 }));
 
 jest.mock('react-native-safe-area-context', () => ({

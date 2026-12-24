@@ -5,8 +5,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from '@/shared/ui/AppText';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
-import { Brand } from '@/shared/ui/Brand';
-import { usePulse } from '@/shared/hooks/useMotion';
+import { RobotMark } from '@/shared/ui/RobotMark';
+import { usePressScale, usePulse } from '@/shared/hooks/useMotion';
 import { useReducedMotion } from '@/shared/hooks/useReducedMotion';
 import { withAlpha } from '@/shared/utils/color';
 import { spacing } from '@/shared/theme/theme';
@@ -104,8 +104,10 @@ export function AppTopBar(props: AppTopBarProps) {
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const reducedMotion = useReducedMotion();
+  const isRoot = props.variant === 'root';
   const elevated = props.elevated === true;
   const busy = props.variant === 'root' && props.context?.busy === true;
+  const logoPress = usePressScale(0.92);
   const state: TopBarState =
     props.variant === 'root'
       ? props.context?.state ?? (busy ? 'working' : 'idle')
@@ -126,6 +128,7 @@ export function AppTopBar(props: AppTopBarProps) {
             ? colors.danger
             : colors.textMuted;
   const [spin] = useState(() => new Animated.Value(0));
+  const [breathe] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
     if (state !== 'working' || reducedMotion) {
@@ -147,7 +150,37 @@ export function AppTopBar(props: AppTopBarProps) {
     return () => loop.stop();
   }, [reducedMotion, spin, state]);
 
+  useEffect(() => {
+    if (!isRoot || state !== 'idle' || reducedMotion) {
+      breathe.setValue(0);
+      return;
+    }
+
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(breathe, {
+          toValue: 1,
+          duration: 1800,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+        Animated.timing(breathe, {
+          toValue: 0,
+          duration: 1800,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+      ])
+    );
+
+    loop.start();
+
+    return () => loop.stop();
+  }, [breathe, isRoot, reducedMotion, state]);
+
   const rotation = spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
+  const breatheScale = breathe.interpolate({ inputRange: [0, 1], outputRange: [1, 1.035] });
+  const breatheOpacity = breathe.interpolate({ inputRange: [0, 1], outputRange: [1, 0.94] });
 
   return (
     <View
@@ -185,28 +218,34 @@ export function AppTopBar(props: AppTopBarProps) {
               disabled={!props.onLogoPress}
               hitSlop={4}
               onPress={props.onLogoPress}
+              onPressIn={logoPress.onPressIn}
+              onPressOut={logoPress.onPressOut}
               style={({ pressed }) => [
                 styles.centerControl,
-                styles.logoCircle,
-                styles.glass,
+                styles.logoButton,
                 pressed && styles.pressed,
               ]}
             >
-              <Animated.View
-                style={[
-                  styles.logoMark,
-                  state === 'needs' && { opacity: needsPulse },
-                  contextVisible && state === 'ready' && styles.emblemReady,
-                ]}
-              >
-                <Animated.View style={{ transform: [{ rotate: rotation }] }}>
-                  <Brand size={34} />
+              <Animated.View style={logoPress.animatedStyle}>
+                <Animated.View
+                  style={[
+                    styles.logoMark,
+                    state === 'idle' && {
+                      opacity: breatheOpacity,
+                      transform: [{ scale: breatheScale }],
+                    },
+                    state === 'needs' && { opacity: needsPulse },
+                  ]}
+                >
+                  <Animated.View style={{ transform: [{ rotate: rotation }] }}>
+                    <RobotMark active={busy} size={44} />
+                  </Animated.View>
+                  {contextVisible && state === 'ready' ? (
+                    <View style={styles.emblemCheck}>
+                      <Ionicons name="checkmark" size={11} color={colors.success} />
+                    </View>
+                  ) : null}
                 </Animated.View>
-                {contextVisible && state === 'ready' ? (
-                  <View style={styles.emblemCheck}>
-                    <Ionicons name="checkmark" size={11} color={colors.success} />
-                  </View>
-                ) : null}
               </Animated.View>
             </Pressable>
 
@@ -470,16 +509,17 @@ const makeStyles = ({ colors, isLight }: AppTheme) => {
       maxWidth: 220,
       minWidth: 0,
     },
-    logoCircle: {
-      borderRadius: 32,
+    logoButton: {
+      alignItems: 'center',
       height: 64,
+      justifyContent: 'center',
       width: 64,
     },
     logoMark: {
       alignItems: 'center',
-      height: 38,
+      height: 46,
       justifyContent: 'center',
-      width: 38,
+      width: 46,
     },
     glass: {
       backgroundColor: glassBackground,
@@ -494,10 +534,6 @@ const makeStyles = ({ colors, isLight }: AppTheme) => {
             elevation: 2,
           }
         : { elevation: 0 }),
-    },
-    emblemReady: {
-      borderRadius: 19,
-      backgroundColor: colors.successSoft,
     },
     emblemCheck: {
       position: 'absolute',
