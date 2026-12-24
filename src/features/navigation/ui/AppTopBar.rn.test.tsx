@@ -121,7 +121,7 @@ describe('AppTopBar', () => {
     });
   });
 
-  it('always shows the 64dp glass Orbit mark and hides the status pill when idle', async () => {
+  it('always shows the bare Orbit mark with a 64dp touch target and hides the status pill when idle', async () => {
     const view = await render(
       <AppTopBar
         variant="root"
@@ -136,9 +136,9 @@ describe('AppTopBar', () => {
     expect(flattenStyle(center.props.style)).toMatchObject({
       width: 64,
       height: 64,
-      borderRadius: 32,
-      borderWidth: StyleSheet.hairlineWidth,
     });
+    expect(flattenStyle(center.props.style).backgroundColor).toBeUndefined();
+    expect(flattenStyle(center.props.style).borderWidth).toBeUndefined();
     expect(center.props.accessibilityLiveRegion).toBe('polite');
     expect(view.queryByLabelText('Orbit - Ready')).toBeNull();
   });
@@ -182,13 +182,16 @@ describe('AppTopBar', () => {
 
     for (const element of [
       view.getByLabelText('Open menu'),
-      view.getByLabelText('Orbit home'),
       view.getByTestId('app-top-bar-avatar'),
     ]) {
       const style = flattenStyle(element.props.style);
       expect(style).toMatchObject({ borderWidth: StyleSheet.hairlineWidth });
       expect(style.backgroundColor).toEqual(expect.any(String));
     }
+
+    const mark = flattenStyle(view.getByLabelText('Orbit home').props.style);
+    expect(mark.backgroundColor).toBeUndefined();
+    expect(mark.borderWidth).toBeUndefined();
 
     expect(flattenStyle(view.getByText('ak').props.style).textTransform).toBe('capitalize');
   });
