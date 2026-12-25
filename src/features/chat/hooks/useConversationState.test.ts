@@ -337,6 +337,62 @@ describe('useConversationState', () => {
     harness.unmount();
   });
 
+  it('returns null for skipped older-page requests and 0 at the start', async () => {
+    const listMessages = vi.fn(async (_userId: number, _id: number, limit = 60, options?: { beforeId?: number }) => {
+      expect(limit).toBe(60);
+      return options?.beforeId === undefined ? [chatMessage(61), chatMessage(62)] : [];
+    });
+    const harness = renderController(fakeStore({ listMessages }));
+
+    await act(async () => {
+      await expect(harness.controller.loadOlderMessages()).resolves.toBeNull();
+    });
+    expect(listMessages).not.toHaveBeenCalled();
+
+    await act(async () => {
+      await harness.controller.openConversation(7);
+    });
+    await act(async () => {
+      await expect(harness.controller.loadOlderMessages()).resolves.toBe(0);
+    });
+    harness.unmount();
+  });
+
+  it('does not merge an older page from a chat that was closed mid-request', async () => {
+    const older = deferred<ChatMessage[]>();
+    const listMessages = vi.fn(async (_userId: number, id: number, _limit?: number, options?: { beforeId?: number }) => {
+      if (id === 1 && options?.beforeId !== undefined) {
+        return older.promise;
+      }
+
+      if (options?.beforeId !== undefined) {
+        return [];
+      }
+
+      return id === 1 ? [chatMessage(2, 'from A')] : [chatMessage(10, 'from B')];
+    });
+    const harness = renderController(fakeStore({ listMessages }));
+
+    await act(async () => {
+      await harness.controller.openConversation(1);
+    });
+
+    let olderCall!: Promise<number | null>;
+    act(() => {
+      olderCall = harness.controller.loadOlderMessages();
+    });
+    await act(async () => {
+      await harness.controller.openConversation(2);
+    });
+    await act(async () => {
+      older.resolve([chatMessage(1, 'stale older A')]);
+      await expect(olderCall).resolves.toBeNull();
+    });
+
+    expect(harness.controller.messages.map((item) => item.content)).toEqual(['from B']);
+    harness.unmount();
+  });
+
   it('opens a validated ?c chat', async () => {
     const store = fakeStore({
       getConversation: async (_userId, id) => conversation(id, 2),

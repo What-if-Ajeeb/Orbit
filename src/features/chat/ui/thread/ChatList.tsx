@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactNode, type RefObject } from 'react';
+import { useCallback, type ReactNode, type RefObject } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -16,6 +16,7 @@ import type { ChatTurnFailure } from '@/engine/chat/chat-turn';
 import type { ToolExecutionEvent } from '@/engine/chat/chat-store';
 import type { AgentIdentity } from '@/engine/permissions/index';
 import { ChatEmptyState } from '@/features/chat/ui/ChatEmptyState';
+import { useOlderMessages } from '@/features/chat/ui/hooks/useOlderMessages';
 import type { ContextChipData } from '@/features/chat/ui/ContextChip';
 import { ContextChip } from '@/features/chat/ui/ContextChip';
 
@@ -54,7 +55,7 @@ type ChatListProps = {
   listStyle: StyleProp<ViewStyle>;
   contentContainerStyle: StyleProp<ViewStyle>;
   conversationId: number | null;
-  onLoadOlderMessages?: () => Promise<number>;
+  onLoadOlderMessages?: () => Promise<number | null>;
 };
 
 export function ChatList({
@@ -88,32 +89,18 @@ export function ChatList({
   conversationId,
   onLoadOlderMessages,
 }: ChatListProps) {
-  const [older, setOlder] = useState<{
-    conversationId: number | null;
-    hasMore: boolean;
-    loading: boolean;
-  }>({ conversationId, hasMore: true, loading: false });
-  const hasOlder = older.conversationId === conversationId ? older.hasMore : true;
-  const loadingOlder = older.conversationId === conversationId && older.loading;
   const starterMode =
     !loading &&
     !channel &&
     !isTaskDetail &&
     rows.every((row) => row.message.kind === 'welcome');
   const listRows = starterMode ? [] : rows;
-
-  const loadOlder = useCallback(async () => {
-    if (!onLoadOlderMessages || !hasOlder || loadingOlder) return;
-
-    setOlder({ conversationId, hasMore: true, loading: true });
-
-    try {
-      const count = await onLoadOlderMessages();
-      setOlder({ conversationId, hasMore: count > 0, loading: false });
-    } catch {
-      setOlder({ conversationId, hasMore: true, loading: false });
-    }
-  }, [conversationId, hasOlder, loadingOlder, onLoadOlderMessages]);
+  const { loadOlder, loadingOlder } = useOlderMessages({
+    conversationId,
+    enabled: listRows.length > 0,
+    loading,
+    onLoadOlderMessages,
+  });
   const keyExtractor = useCallback(
     (item: ChatRow) => `${item.streaming ? 'stream' : item.message.role}-${item.message.id}`,
     []
