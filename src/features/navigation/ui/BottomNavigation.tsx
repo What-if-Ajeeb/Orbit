@@ -402,9 +402,9 @@ const makeStyles = ({ colors, glass, isLight }: AppTheme) =>
       ...(isLight
         ? {
             shadowColor: '#000000',
-            shadowOpacity: 0.06,
-            shadowRadius: 12,
-            shadowOffset: { width: 0, height: 3 },
+            shadowOpacity: 0.04,
+            shadowRadius: 10,
+            shadowOffset: { width: 0, height: 2 },
             elevation: 2,
           }
         : {}),
@@ -414,7 +414,7 @@ const makeStyles = ({ colors, glass, isLight }: AppTheme) =>
       top: spacing.xs,
       bottom: spacing.xs,
       left: 0,
-      borderRadius: radius.md,
+      borderRadius: radius.pill,
       backgroundColor: colors.surfaceAlt,
     },
     slot: {

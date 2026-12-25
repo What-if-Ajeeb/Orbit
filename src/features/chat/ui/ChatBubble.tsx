@@ -413,10 +413,10 @@ const makeStyles = ({ colors }: AppTheme) =>
     gap: gap.messageToCard,
   },
   userBubble: {
-    backgroundColor: colors.accentSoft,
+    backgroundColor: colors.surfaceAlt,
     borderWidth: 0,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md + 2,
+    paddingVertical: spacing.sm + 2,
   },
   userBubbleTail: {
     borderBottomRightRadius: radius.sm,
@@ -424,8 +424,8 @@ const makeStyles = ({ colors }: AppTheme) =>
   // Short assistant replies are soft bubbles; long/structured ones read as a document.
   assistantBubble: {
     backgroundColor: colors.surfaceAlt,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm + 2,
+    paddingHorizontal: spacing.md + 2,
+    paddingVertical: spacing.sm + 4,
   },
   documentBubble: {
     paddingVertical: 2,
@@ -451,8 +451,8 @@ const makeStyles = ({ colors }: AppTheme) =>
   text: {
     color: colors.text,
     flexShrink: 1,
-    fontSize: 15,
-    lineHeight: 22,
+    fontSize: 16,
+    lineHeight: 24,
     maxWidth: '100%',
     minWidth: 0,
   },

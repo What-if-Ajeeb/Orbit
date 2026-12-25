@@ -195,12 +195,12 @@ describe('ChatBubble structured output', () => {
     expect(style?.backgroundColor).toBeUndefined();
   });
 
-  it('uses an accent-soft, borderless tail bubble for the user', async () => {
+  it('uses a soft, borderless tail bubble for the user', async () => {
     const view = await render(<ChatBubble message={message({ role: 'user' })} />);
     const bubble = view.getByText('Report ready').parent;
     const style = StyleSheet.flatten(bubble?.props.style);
 
-    expect(style?.backgroundColor).toBe('#f8ece5');
+    expect(style?.backgroundColor).toBe('#f5f0ea');
     expect(style?.borderWidth).toBe(0);
     expect(style?.borderBottomRightRadius).toBe(12);
   });

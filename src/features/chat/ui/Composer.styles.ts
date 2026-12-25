@@ -21,9 +21,9 @@ export const makeStyles = ({ colors, isLight }: AppTheme) =>
       ...(isLight
         ? {
             shadowColor: '#000000',
-            shadowOpacity: 0.06,
-            shadowRadius: 10,
-            shadowOffset: { width: 0, height: 3 },
+            shadowOpacity: 0.04,
+            shadowRadius: 8,
+            shadowOffset: { width: 0, height: 2 },
             elevation: 2,
           }
         : {}),

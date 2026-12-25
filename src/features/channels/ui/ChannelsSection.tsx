@@ -81,7 +81,7 @@ function EverythingRow({
       <Ionicons
         name="layers-outline"
         size={collapsed ? 20 : 18}
-        color={active ? colors.accent : colors.textMuted}
+        color={active ? colors.text : colors.textMuted}
       />
       {!collapsed ? (
         <View style={styles.rowText}>
@@ -184,7 +184,7 @@ function ChannelRow({
         <ChannelGlyph
           icon={icon}
           size={20}
-          color={active ? colors.accent : colors.textMuted}
+          color={active ? colors.text : colors.textMuted}
         />
         {channel.unread && !channel.muted ? (
           <View accessibilityElementsHidden style={styles.railUnread} />
@@ -215,7 +215,7 @@ function ChannelRow({
             <Ionicons
               name="reorder-two-outline"
               size={16}
-              color={active ? colors.accent : colors.textFaint}
+              color={active ? colors.textMuted : colors.textFaint}
             />
           </Pressable>
         ) : null}
@@ -230,7 +230,7 @@ function ChannelRow({
         >
           <ChannelGlyph
             icon={icon}
-            color={active ? colors.accent : colors.textMuted}
+            color={active ? colors.text : colors.textMuted}
           />
           <View style={styles.rowText}>
             <AppText
@@ -259,7 +259,7 @@ function ChannelRow({
             <Ionicons
               name="notifications-off-outline"
               size={14}
-              color={active ? colors.accent : colors.textFaint}
+              color={active ? colors.textMuted : colors.textFaint}
             />
           ) : null}
           {channel.unread && !channel.muted ? (
@@ -278,7 +278,7 @@ function ChannelRow({
             <Ionicons
               name="ellipsis-vertical"
               size={16}
-              color={active ? colors.accent : colors.textFaint}
+              color={active ? colors.textMuted : colors.textFaint}
             />
           </Pressable>
         ) : null}
@@ -688,8 +688,8 @@ const makeStyles = ({ colors }: AppTheme) =>
       borderColor: 'transparent',
     },
     mainRowActive: {
-      backgroundColor: colors.accentSoft,
-      borderColor: colors.accent,
+      backgroundColor: colors.surfaceAlt,
+      borderColor: colors.border,
     },
     setBlock: {
       gap: 2,
@@ -778,8 +778,8 @@ const makeStyles = ({ colors }: AppTheme) =>
       borderColor: 'transparent',
     },
     rowSurfaceActive: {
-      backgroundColor: colors.accentSoft,
-      borderColor: colors.accent,
+      backgroundColor: colors.surfaceAlt,
+      borderColor: colors.border,
     },
     treeConnector: {
       width: 10,
@@ -821,7 +821,7 @@ const makeStyles = ({ colors }: AppTheme) =>
       ...typography.body,
     },
     rowLabelActive: {
-      color: colors.accent,
+      color: colors.text,
       fontWeight: '600',
     },
     rowPurpose: {
@@ -830,8 +830,7 @@ const makeStyles = ({ colors }: AppTheme) =>
       ...typography.caption,
     },
     rowPurposeActive: {
-      color: colors.accent,
-      opacity: 0.8,
+      color: colors.textMuted,
     },
     rowMore: {
       width: layout.iconButton - 6,
@@ -853,7 +852,7 @@ const makeStyles = ({ colors }: AppTheme) =>
       borderRadius: radius.md,
     },
     railRowActive: {
-      backgroundColor: colors.accentSoft,
+      backgroundColor: colors.surfaceAlt,
     },
     railUnread: {
       position: 'absolute',

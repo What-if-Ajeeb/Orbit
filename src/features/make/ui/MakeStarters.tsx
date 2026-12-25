@@ -97,12 +97,12 @@ export function MakeStarters() {
               <View style={styles.cardTop}>
                 <View style={styles.iconWrap}>
                   {busy ? (
-                    <ActivityIndicator size="small" color={colors.accent} />
+                    <ActivityIndicator size="small" color={colors.textMuted} />
                   ) : (
                     <Ionicons
                       name={template.icon as keyof typeof Ionicons.glyphMap}
                       size={20}
-                      color={colors.accent}
+                      color={colors.textMuted}
                     />
                   )}
                 </View>
@@ -162,7 +162,7 @@ const makeStyles = ({ colors, glass }: AppTheme) =>
       color: colors.text,
       fontFamily: fonts.serif,
       fontSize: 17,
-      fontWeight: '700',
+      fontWeight: '600',
     },
     subheading: {
       color: colors.textMuted,
@@ -205,7 +205,7 @@ const makeStyles = ({ colors, glass }: AppTheme) =>
       alignItems: 'center',
       justifyContent: 'center',
       borderRadius: radius.sm,
-      backgroundColor: colors.accentSoft,
+      backgroundColor: colors.surfaceAlt,
     },
     type: {
       color: colors.textFaint,
@@ -218,7 +218,7 @@ const makeStyles = ({ colors, glass }: AppTheme) =>
       color: colors.text,
       fontFamily: fonts.serif,
       fontSize: 15,
-      fontWeight: '700',
+      fontWeight: '600',
     },
     cardDescription: {
       color: colors.textMuted,
