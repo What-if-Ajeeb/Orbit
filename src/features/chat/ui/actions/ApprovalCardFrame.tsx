@@ -96,7 +96,8 @@ export function ApprovalCardFrame({
       header={{
         icon: typeIcon,
         title,
-        subtitle: typeLabel,
+        subtitle:
+          typeLabel && typeLabel.toLowerCase() !== title.toLowerCase() ? typeLabel : undefined,
         actions: headerActions,
       }}
       footer={footer}

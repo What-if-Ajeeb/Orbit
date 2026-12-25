@@ -322,7 +322,7 @@ export function MeetingCard({
 
   const footer =
     !completed && canConfirm ? (
-      <View style={styles.actions}>
+      <View style={styles.actions} testID="meeting-card-actions">
         <Pressable
           accessibilityLabel="Edit meeting details"
           accessibilityRole="button"
@@ -396,7 +396,6 @@ export function MeetingCard({
         </>
       }
       rows={[
-        { label: 'Title', value: meeting.title || 'Meeting' },
         { label: 'Date', value: formatDate(meeting.start) },
         {
           label: 'Time',
@@ -405,8 +404,8 @@ export function MeetingCard({
             : formatTime(meeting.start),
           hint: formatDuration(meeting.start, meeting.end) || undefined,
         },
-        { label: 'Location', value: meeting.location || '—' },
-        { label: 'Notes', value: meeting.notes || '—' },
+        ...(meeting.location ? [{ label: 'Location', value: meeting.location }] : []),
+        ...(meeting.notes ? [{ label: 'Notes', value: meeting.notes }] : []),
       ]}
       effectLine={`Adds to your calendar: ${formatDate(meeting.start)}, ${formatTime(meeting.start)}`}
       footer={footer}
@@ -704,6 +703,7 @@ const makeStyles = ({ colors }: AppTheme) =>
       color: colors.textMuted,
     },
     actions: {
+      flex: 1, minWidth: 0,
       flexDirection: 'row',
       gap: spacing.xs,
       paddingTop: 2,

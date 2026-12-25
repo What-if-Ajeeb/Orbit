@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 import React from 'react';
+import { StyleSheet } from 'react-native';
 import { fireEvent, render } from '@testing-library/react-native';
 
 import type { AgentActionRecord } from '@/engine/agent-actions/types';
@@ -77,6 +78,32 @@ describe('MeetingCard', () => {
     expect(view.queryByText('Not now')).toBeNull();
     expect(view.getByLabelText('Edit meeting details')).toBeTruthy();
     expect(view.getByLabelText('Add meeting to calendar')).toBeTruthy();
+  });
+
+  it('omits empty optional rows and stretches the footer actions', async () => {
+    const view = await render(
+      <MeetingCard
+        action={meetingAction({
+          payload: {
+            title: 'Meeting',
+            start: '2026-12-05T17:00:00.000Z',
+            end: '2026-12-05T18:00:00.000Z',
+          },
+        })}
+        busy={null}
+        error={null}
+        onAddToCalendar={jest.fn()}
+        onEdit={jest.fn()}
+        onOpenDetails={jest.fn()}
+      />
+    );
+
+    expect(view.queryByText('Title')).toBeNull();
+    expect(view.queryByText('Location')).toBeNull();
+    expect(view.queryByText('Notes')).toBeNull();
+
+    const actions = StyleSheet.flatten(view.getByTestId('meeting-card-actions').props.style);
+    expect(actions.flex).toBe(1);
   });
 
   it('offers Retry only while the meeting is known not to have been added', async () => {
