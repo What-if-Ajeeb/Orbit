@@ -6,6 +6,7 @@ import type { ChatMessage, ChatStore, Conversation } from '@/engine/chat/chat';
 
 import {
   INVALID_CHAT_NOTICE,
+  MESSAGE_PAGE_SIZE,
   conversationReducer,
   initialConversationState,
   useConversationState,
@@ -338,8 +339,9 @@ describe('useConversationState', () => {
   });
 
   it('returns null for skipped older-page requests and 0 at the start', async () => {
-    const listMessages = vi.fn(async (_userId: number, _id: number, limit = 60, options?: { beforeId?: number }) => {
-      expect(limit).toBe(60);
+    const listMessages = vi.fn(
+      async (_userId: number, _id: number, limit = MESSAGE_PAGE_SIZE, options?: { beforeId?: number }) => {
+        expect(limit).toBe(MESSAGE_PAGE_SIZE);
       return options?.beforeId === undefined ? [chatMessage(61), chatMessage(62)] : [];
     });
     const harness = renderController(fakeStore({ listMessages }));

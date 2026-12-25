@@ -1,10 +1,12 @@
 import { act, renderHook } from '@testing-library/react-native';
 
+import { MESSAGE_PAGE_SIZE } from '@/features/chat/hooks/useConversationState';
+
 import { useOlderMessages } from './useOlderMessages';
 
 describe('useOlderMessages', () => {
   it('waits until the thread has rows before requesting older pages', async () => {
-    const onLoadOlderMessages = jest.fn(async () => 60);
+    const onLoadOlderMessages = jest.fn(async () => MESSAGE_PAGE_SIZE);
     const { result, rerender } = await renderHook(
       (props: {
         conversationId: number | null;
@@ -37,7 +39,7 @@ describe('useOlderMessages', () => {
     const onLoadOlderMessages = jest
       .fn<Promise<number | null>, []>()
       .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce(60)
+      .mockResolvedValueOnce(MESSAGE_PAGE_SIZE)
       .mockResolvedValueOnce(0);
     const { result } = await renderHook(() =>
       useOlderMessages({
