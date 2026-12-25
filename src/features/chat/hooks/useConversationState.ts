@@ -208,8 +208,12 @@ export type ConversationController = {
   clearActive: () => void;
   /** Drops every pending load without starting a new one. */
   invalidate: () => void;
-  /** Loads one older page; returns 0 when the start is reached. */
-  loadOlderMessages: () => Promise<number>;
+  /**
+   * Loads one older page. Returns null when the request was skipped (not
+   * ready, already loading, or the active chat changed) and the page count
+   * when it completed; 0 means the start of the chat was reached.
+   */
+  loadOlderMessages: () => Promise<number | null>;
   /** Merges turn updates without dropping pages loaded above them. */
   mergeMessages: (messages: ChatMessage[]) => void;
 };
@@ -230,7 +234,7 @@ export function useConversationState({
   const [state, dispatch] = useReducer(conversationReducer, initialConversationState);
 
   const activeIdRef = useRef<number | null>(null);
-  const loadingOlderRef = useRef(false);
+  const loadingOlderRef = useRef<Set<number>>(new Set());
   const conversationsRef = useRef<Conversation[]>([]);
   const initialPickDoneRef = useRef(false);
   const scopeRef = useRef(scopeKey);
@@ -614,25 +618,33 @@ export function useConversationState({
     [setMessages]
   );
 
-  const loadOlderMessages = useCallback(async (): Promise<number> => {
+  const loadOlderMessages = useCallback(async (): Promise<number | null> => {
+    const conversationId = state.activeId;
+    const firstMessage = state.messages[0];
+
     if (
       userId === null ||
-      state.activeId === null ||
-      state.messages.length === 0 ||
-      loadingOlderRef.current
+      conversationId === null ||
+      firstMessage === undefined ||
+      loadingOlderRef.current.has(conversationId)
     ) {
-      return 0;
+      return null;
     }
 
-    loadingOlderRef.current = true;
+    loadingOlderRef.current.add(conversationId);
 
     try {
       const older = await store.listMessages(
         userId,
-        state.activeId,
+        conversationId,
         MESSAGE_PAGE_SIZE,
-        { beforeId: state.messages[0].id }
+        { beforeId: firstMessage.id }
       );
+
+      // A page for a chat that is no longer open must not leak into the new one.
+      if (activeIdRef.current !== conversationId) {
+        return null;
+      }
 
       if (older.length > 0) {
         setMessages((current) => mergeMessagePages(current, older));
@@ -640,7 +652,7 @@ export function useConversationState({
 
       return older.length;
     } finally {
-      loadingOlderRef.current = false;
+      loadingOlderRef.current.delete(conversationId);
     }
   }, [setMessages, state.activeId, state.messages, store, userId]);
 
