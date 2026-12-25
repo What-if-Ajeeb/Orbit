@@ -31,13 +31,15 @@ async function ensureChannel(Notifications: NotificationsModule): Promise<void> 
     return;
   }
 
+  // On Android the channel's sound is resolved by expo-notifications. Passing
+  // `sound: 'default'` makes it look for a custom sound file literally named
+  // "default" and log a warning, so omit it to keep the system default sound.
   await Notifications.setNotificationChannelAsync(REMINDER_CHANNEL_ID, {
     name: 'Reminders',
     description: 'Reminders for tasks and calendar events in Orbit.',
     importance: Notifications.AndroidImportance.HIGH,
     vibrationPattern: [0, 200, 120, 200],
     lightColor: '#D97757',
-    sound: 'default',
   });
 
   // The person must decide something: keep this channel loud, and let the
@@ -48,7 +50,6 @@ async function ensureChannel(Notifications: NotificationsModule): Promise<void> 
     importance: Notifications.AndroidImportance.HIGH,
     vibrationPattern: [0, 200, 120, 200],
     lightColor: '#D97757',
-    sound: 'default',
   });
 
   await Notifications.setNotificationChannelAsync(TASK_UPDATES_CHANNEL_ID, {
@@ -56,7 +57,6 @@ async function ensureChannel(Notifications: NotificationsModule): Promise<void> 
     description: 'Finished work and tasks that could not finish.',
     importance: Notifications.AndroidImportance.DEFAULT,
     lightColor: '#D97757',
-    sound: 'default',
   });
 }
 
@@ -264,7 +264,11 @@ export async function notifyTaskReadyForReview(task: {
           url: `/task/${encodeURIComponent(task.id)}`,
         },
       },
-      trigger: null,
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.DATE,
+        date: Date.now() + 1,
+        channelId: TASK_UPDATES_CHANNEL_ID,
+      },
     });
 
     return true;

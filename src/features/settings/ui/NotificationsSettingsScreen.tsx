@@ -94,7 +94,7 @@ export default function NotificationsSettingsScreen() {
     setPermission(nextPermission);
 
     if (granted) {
-      setNotice('Notifications enabled. You will be reminded 15 minutes before a task is due.');
+      setNotice("Notifications enabled. Reminders arrive at each task's reminder or due time.");
     } else {
       setError('Notifications are not allowed. Enable them in system settings.');
     }
