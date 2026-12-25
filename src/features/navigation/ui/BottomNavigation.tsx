@@ -137,7 +137,7 @@ function NavSlot({
           <Ionicons
             name={navIcon(active ? activeIconFor(slot.icon) : slot.icon)}
             size={20}
-            color={active ? colors.accent : slot.available ? colors.textMuted : colors.textFaint}
+            color={active ? colors.text : slot.available ? colors.textMuted : colors.textFaint}
           />
           {badge > 0 ? (
             <View style={styles.badge}>
@@ -371,7 +371,7 @@ export function BottomNavigation({
   );
 }
 
-const makeStyles = ({ colors, glass }: AppTheme) =>
+const makeStyles = ({ colors, glass, isLight }: AppTheme) =>
   StyleSheet.create({
     container: {
       left: 0,
@@ -399,6 +399,15 @@ const makeStyles = ({ colors, glass }: AppTheme) =>
       borderColor: glass.border,
       // Translucent so content shows through while scrolling underneath.
       backgroundColor: withAlpha(colors.surface, 0.92),
+      ...(isLight
+        ? {
+            shadowColor: '#000000',
+            shadowOpacity: 0.06,
+            shadowRadius: 12,
+            shadowOffset: { width: 0, height: 3 },
+            elevation: 2,
+          }
+        : {}),
     },
     indicator: {
       position: 'absolute',
@@ -406,7 +415,7 @@ const makeStyles = ({ colors, glass }: AppTheme) =>
       bottom: spacing.xs,
       left: 0,
       borderRadius: radius.md,
-      backgroundColor: colors.accentSoft,
+      backgroundColor: colors.surfaceAlt,
     },
     slot: {
       flex: 1,
@@ -460,7 +469,8 @@ const makeStyles = ({ colors, glass }: AppTheme) =>
       maxWidth: 72,
     },
     labelActive: {
-      color: colors.accent,
+      color: colors.text,
+      fontWeight: '700',
     },
     labelUnavailable: {
       color: colors.textFaint,

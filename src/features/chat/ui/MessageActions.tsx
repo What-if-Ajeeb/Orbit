@@ -43,7 +43,7 @@ function ActionButton({
       onPress={onPress}
       style={({ pressed }) => [styles.button, active && styles.active, pressed && styles.pressed]}
     >
-      <Ionicons name={icon} size={18} color={active ? colors.accent : colors.textMuted} />
+      <Ionicons name={icon} size={17} color={active ? colors.accent : colors.textMuted} />
     </Pressable>
   );
 }
@@ -124,7 +124,7 @@ export function MessageActions({
   const showAll = !compact || expanded;
 
   return (
-    <View style={styles.row} testID="message-actions">
+    <View style={[styles.row, !isAssistant && styles.rowUser]} testID="message-actions">
       <ActionButton
         accessibilityLabel="Copy message"
         icon="copy-outline"
@@ -205,17 +205,19 @@ const makeStyles = ({ colors }: AppTheme) =>
   StyleSheet.create({
     row: {
       alignItems: 'center',
+      alignSelf: 'flex-start',
       flexDirection: 'row',
       flexWrap: 'wrap',
-      gap: 8,
-      paddingTop: 4,
+      // Keeps the flat glyphs close to the bubble while preserving 44dp targets.
+      marginTop: -6,
+    },
+    rowUser: {
+      alignSelf: 'flex-end',
     },
     button: {
       alignItems: 'center',
-      backgroundColor: colors.surface,
-      borderColor: colors.border,
+      backgroundColor: 'transparent',
       borderRadius: radius.pill,
-      borderWidth: StyleSheet.hairlineWidth,
       height: 44,
       justifyContent: 'center',
       minWidth: 44,
@@ -223,7 +225,6 @@ const makeStyles = ({ colors }: AppTheme) =>
     },
     active: {
       backgroundColor: colors.accentSoft,
-      borderColor: colors.accent,
     },
     pressed: {
       opacity: 0.7,

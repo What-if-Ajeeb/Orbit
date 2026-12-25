@@ -416,7 +416,7 @@ const makeStyles = ({ colors }: AppTheme) =>
     backgroundColor: colors.accentSoft,
     borderWidth: 0,
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs + 3,
+    paddingVertical: spacing.sm,
   },
   userBubbleTail: {
     borderBottomRightRadius: radius.sm,
@@ -425,7 +425,7 @@ const makeStyles = ({ colors }: AppTheme) =>
   assistantBubble: {
     backgroundColor: colors.surfaceAlt,
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    paddingVertical: spacing.sm + 2,
   },
   documentBubble: {
     paddingVertical: 2,

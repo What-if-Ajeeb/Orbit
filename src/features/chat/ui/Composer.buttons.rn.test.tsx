@@ -188,7 +188,7 @@ describe('Composer action button', () => {
     const container = StyleSheet.flatten(view.getByTestId('composer-container').props.style);
     const input = StyleSheet.flatten(view.getByTestId('composer-input').props.style);
 
-    expect(container.borderWidth).toBe(1.5);
+    expect(container.borderWidth).toBe(1);
     expect(input.borderWidth).toBeUndefined();
     expect(input.backgroundColor).toBeUndefined();
   });
@@ -203,7 +203,7 @@ describe('Composer action button', () => {
 
     const focused = StyleSheet.flatten(view.getByTestId('composer-container').props.style);
     expect(focused.borderWidth).toBe(idle.borderWidth);
-    expect(focused.borderWidth).toBe(1.5);
+    expect(focused.borderWidth).toBe(1);
     expect(focused.borderColor).toBe('#c65f2e');
   });
 
