@@ -409,8 +409,8 @@ const makeStyles = ({ colors }: AppTheme) =>
       paddingHorizontal: spacing.md,
     },
     filterChipActive: {
-      backgroundColor: colors.accentSoft,
-      borderColor: colors.accent,
+      backgroundColor: colors.surfaceAlt,
+      borderColor: colors.border,
     },
     filterText: {
       color: colors.textMuted,
@@ -418,7 +418,7 @@ const makeStyles = ({ colors }: AppTheme) =>
       fontWeight: '600',
     },
     filterTextActive: {
-      color: colors.accent,
+      color: colors.text,
     },
     skeletons: {
       gap: spacing.sm,

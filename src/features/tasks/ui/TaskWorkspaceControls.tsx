@@ -179,7 +179,7 @@ export function TaskWorkspaceControls({
                 <Ionicons
                   name={searchOpen ? 'close-outline' : 'search-outline'}
                   size={19}
-                  color={searchOpen ? colors.accent : colors.textMuted}
+                  color={searchOpen ? colors.text : colors.textMuted}
                 />
               </Pressable>
             </Animated.View>
@@ -231,7 +231,7 @@ const makeStyles = ({ colors }: AppTheme) =>
       height: 2,
       width: '100%',
       borderRadius: 1,
-      backgroundColor: colors.accent,
+      backgroundColor: colors.text,
     },
     actions: {
       flexDirection: 'row',
@@ -249,8 +249,8 @@ const makeStyles = ({ colors }: AppTheme) =>
       backgroundColor: colors.surface,
     },
     iconButtonActive: {
-      backgroundColor: colors.accentSoft,
-      borderColor: colors.accent,
+      backgroundColor: colors.surfaceAlt,
+      borderColor: colors.border,
     },
     searchRow: {
       flexDirection: 'row',

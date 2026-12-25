@@ -23,7 +23,7 @@ export function Button({
   disabled = false,
   style,
 }: ButtonProps) {
-  const { colors, glass } = useAppTheme();
+  const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
   const press = usePressScale(0.97);
   const isDisabled = disabled || loading;
@@ -37,7 +37,7 @@ export function Button({
 
   const borderByVariant: Record<ButtonVariant, string> = {
     primary: 'transparent',
-    secondary: glass.border,
+    secondary: 'transparent',
     danger: 'transparent',
     ghost: 'transparent',
   };

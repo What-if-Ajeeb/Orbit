@@ -9,42 +9,47 @@ import { Platform, type ViewStyle } from 'react-native';
  * - Serif headings, system sans for everything else
  */
 export const palette = {
-  // Dark
-  background: '#121212',
-  surface: '#1E1E1D',
-  surfaceAlt: '#262624',
+  // Dark — warm charcoal, not pure black.
+  background: '#141413',
+  surface: '#1D1D1C',
+  surfaceAlt: '#262625',
   textPrimary: '#ECECEA',
-  textSecondary: '#A19F9A',
-  textFaint: '#8E8C87',
+  textSecondary: '#A5A39E',
+  textFaint: '#85837D',
   coral: '#D97757',
   coralStrong: '#C6613F',
-  blue: '#5B9BFF',
+  blue: '#6BA2FF',
   success: '#5FCB8F',
   warning: '#E8B04A',
   danger: '#F0707F',
   white: '#FFFFFF',
 
-  // Light
-  ivory: '#FAF9F5',
+  // Light — Claude Duet warm canvas: paper white + soft warm-gray bubbles.
+  ivory: '#F7F6F2',
   paper: '#FFFFFF',
-  sand: '#F0EEE6',
-  ink: '#141413',
-  inkMuted: '#5E5D59',
-  inkFaint: '#6B6A65',
-  coralOnLight: '#B5502F',
+  sand: '#ECEBE7',
+  ink: '#171716',
+  inkMuted: '#5F5E5A',
+  inkFaint: '#74726C',
+  coralOnLight: '#B9512F',
+  coralStrongOnLight: '#9C4426',
   blueOnLight: '#2563EB',
   successOnLight: '#177A4C',
   warningOnLight: '#9A6200',
   dangerOnLight: '#B83243',
 } as const;
 
-/** Inter for body copy; serif and mono remain platform-native accents. */
+/**
+ * Inter for everything in the UI, matching the Claude Duet reference.
+ * `serif` is kept as a backwards-compatible token name and now resolves to
+ * the semibold Inter face so existing heading styles become clean sans.
+ */
 export const fonts = {
   sans: 'Inter_400Regular',
   medium: 'Inter_500Medium',
   semibold: 'Inter_600SemiBold',
   bold: 'Inter_700Bold',
-  serif: Platform.select({ ios: 'Georgia', default: 'serif' }) as string,
+  serif: 'Inter_600SemiBold',
   mono: Platform.select({ ios: 'Menlo', default: 'monospace' }) as string,
 } as const;
 
@@ -83,14 +88,14 @@ export const lightColors = {
   backgroundElevated: palette.paper,
   surface: palette.paper,
   surfaceAlt: palette.sand,
-  border: 'rgba(20, 20, 19, 0.10)',
+  border: 'rgba(23, 23, 22, 0.09)',
   borderFocus: palette.coralOnLight,
   text: palette.ink,
   textMuted: palette.inkMuted,
   textFaint: palette.inkFaint,
   accent: palette.coralOnLight,
-  accentStrong: palette.coralOnLight,
-  accentSoft: 'rgba(181, 80, 47, 0.10)',
+  accentStrong: palette.coralStrongOnLight,
+  accentSoft: 'rgba(185, 81, 47, 0.10)',
   success: palette.successOnLight,
   successSoft: 'rgba(23, 122, 76, 0.12)',
   warning: palette.warningOnLight,
@@ -132,8 +137,8 @@ export const lightGlass = {
   fill: palette.paper,
   fillStrong: palette.paper,
   fillSoft: palette.sand,
-  border: 'rgba(20, 20, 19, 0.10)',
-  borderBright: 'rgba(20, 20, 19, 0.10)',
+  border: 'rgba(23, 23, 22, 0.09)',
+  borderBright: 'rgba(23, 23, 22, 0.09)',
   highlight: 'transparent',
   shadow: palette.ink,
 };
@@ -180,19 +185,19 @@ export const spacing = {
 } as const;
 
 /**
- * Typography scale. Headings keep the ORBIT serif in the components that use
- * them; body copy uses bundled Inter so rendering is consistent offline.
+ * Typography scale. Claude Duet keeps every surface on one quiet sans family:
+ * semibold headings, regular body copy with relaxed line height.
  */
 export const typography = {
-  display: { fontFamily: fonts.serif, fontSize: 34, lineHeight: 40, fontWeight: '600', letterSpacing: -0.8 },
-  title: { fontFamily: fonts.serif, fontSize: 27, lineHeight: 33, fontWeight: '600', letterSpacing: -0.4 },
-  /** Home greeting: 32/40 keeps descenders and commas inside the line box. */
-  greeting: { fontFamily: fonts.serif, fontSize: 32, lineHeight: 40, fontWeight: '600', letterSpacing: -0.4 },
-  section: { fontFamily: fonts.serif, fontSize: 18, lineHeight: 24, fontWeight: '600', letterSpacing: -0.2 },
-  body: { fontFamily: fonts.sans, fontSize: 15, lineHeight: 22, fontWeight: '400' },
+  display: { fontFamily: fonts.serif, fontSize: 32, lineHeight: 38, fontWeight: '600', letterSpacing: -0.6 },
+  title: { fontFamily: fonts.serif, fontSize: 24, lineHeight: 30, fontWeight: '600', letterSpacing: -0.3 },
+  /** Home greeting: 28/34 keeps descenders and commas inside the line box. */
+  greeting: { fontFamily: fonts.serif, fontSize: 28, lineHeight: 34, fontWeight: '600', letterSpacing: -0.4 },
+  section: { fontFamily: fonts.serif, fontSize: 17, lineHeight: 23, fontWeight: '600', letterSpacing: -0.1 },
+  body: { fontFamily: fonts.sans, fontSize: 16, lineHeight: 24, fontWeight: '400' },
   bodySmall: { fontFamily: fonts.sans, fontSize: 13, lineHeight: 19, fontWeight: '400' },
   caption: { fontFamily: fonts.sans, fontSize: 12, lineHeight: 17, fontWeight: '400' },
-  overline: { fontFamily: fonts.semibold, fontSize: 11, lineHeight: 14, fontWeight: '700', letterSpacing: 1.4 },
+  overline: { fontFamily: fonts.semibold, fontSize: 11, lineHeight: 14, fontWeight: '700', letterSpacing: 1.2 },
   button: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 20, fontWeight: '600' },
   code: { fontFamily: fonts.mono, fontSize: 13, lineHeight: 19, fontWeight: '500' },
 } as const;

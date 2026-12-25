@@ -49,7 +49,7 @@ export function SettingsRow({
       <View style={[styles.iconWrap, destructive && styles.iconWrapDestructive]}>
         <Icon
           size={18}
-          color={destructive ? colors.danger : colors.accent}
+          color={destructive ? colors.danger : colors.textMuted}
           strokeWidth={2}
         />
       </View>
@@ -137,7 +137,7 @@ const makeStyles = ({ colors }: AppTheme) =>
       borderRadius: radius.sm - 3,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: colors.accentSoft,
+      backgroundColor: colors.surfaceAlt,
     },
     iconWrapDestructive: {
       backgroundColor: colors.dangerSoft,

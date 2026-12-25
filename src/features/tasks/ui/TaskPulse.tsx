@@ -941,10 +941,10 @@ const makeStyles = ({ colors }: AppTheme) =>
     briefTitle: {
       color: colors.text,
       fontFamily: fonts.serif,
-      fontSize: 34,
-      lineHeight: 40,
-      fontWeight: '700',
-      letterSpacing: -0.8,
+      fontSize: 28,
+      lineHeight: 34,
+      fontWeight: '600',
+      letterSpacing: -0.4,
       marginTop: 2,
     },
     deck: {
