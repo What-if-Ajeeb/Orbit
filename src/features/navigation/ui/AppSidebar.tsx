@@ -322,9 +322,7 @@ export function AppSidebar() {
           accessibilityLabel="Swipe right to open navigation"
           style={styles.edgeZone}
           {...openResponder.panHandlers}
-        >
-          <View style={styles.edgeHandle} />
-        </View>
+        />
       ) : null}
 
       <Animated.View
@@ -378,12 +376,6 @@ const makeStyles = ({ colors }: AppTheme) =>
       width: 24,
       alignItems: 'center',
       justifyContent: 'center',
-    },
-    edgeHandle: {
-      width: 3,
-      height: 48,
-      borderRadius: 2,
-      backgroundColor: colors.accentSoft,
     },
     panel: {
       position: 'absolute',
@@ -467,7 +459,7 @@ const makeStyles = ({ colors }: AppTheme) =>
       borderRadius: radius.md,
     },
     navItemActive: {
-      backgroundColor: colors.accentSoft,
+      backgroundColor: colors.surfaceAlt,
     },
     navLabel: {
       flex: 1,
@@ -478,7 +470,7 @@ const makeStyles = ({ colors }: AppTheme) =>
       ...typography.bodySmall,
     },
     navLabelActive: {
-      color: colors.accent,
+      color: colors.text,
       fontWeight: '600',
     },
     activeMark: {
@@ -569,8 +561,8 @@ const makeStyles = ({ colors }: AppTheme) =>
       borderColor: colors.border,
     },
     smallAvatarActive: {
-      backgroundColor: colors.accentSoft,
-      borderColor: colors.accent,
+      backgroundColor: colors.surfaceAlt,
+      borderColor: colors.border,
     },
     smallAvatarText: {
       color: colors.text,
@@ -625,7 +617,7 @@ const makeStyles = ({ colors }: AppTheme) =>
       paddingHorizontal: 0,
     },
     bottomUserActive: {
-      backgroundColor: colors.accentSoft,
+      backgroundColor: colors.surfaceAlt,
     },
     bottomUserText: {
       flex: 1,
@@ -644,13 +636,15 @@ const makeStyles = ({ colors }: AppTheme) =>
       width: 44,
       height: 44,
       borderRadius: 22,
-      backgroundColor: colors.accent,
+      backgroundColor: colors.surfaceAlt,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.border,
       alignItems: 'center',
       justifyContent: 'center',
     },
     avatarText: {
-      color: colors.onInverse,
-      fontSize: 18,
+      color: colors.text,
+      fontSize: 17,
       fontWeight: '700',
     },
     newChat: {

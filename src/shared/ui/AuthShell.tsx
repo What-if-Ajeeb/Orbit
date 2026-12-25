@@ -105,10 +105,10 @@ const makeStyles = ({ colors }: AppTheme) =>
   title: {
     color: colors.text,
     fontFamily: fonts.serif,
-    fontSize: 38,
+    fontSize: 32,
     fontWeight: '600',
-    letterSpacing: -0.7,
-    lineHeight: 44,
+    letterSpacing: -0.5,
+    lineHeight: 38,
   },
   subtitle: {
     color: colors.textMuted,

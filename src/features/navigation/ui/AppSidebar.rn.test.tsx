@@ -469,8 +469,8 @@ describe('AppSidebar', () => {
     await act(async () => {});
 
     expect(flattenStyle(view.getByLabelText('Everything').props.style)).toMatchObject({
-      backgroundColor: '#421',
-      borderColor: '#f80',
+      backgroundColor: '#222',
+      borderColor: '#333',
     });
   });
 

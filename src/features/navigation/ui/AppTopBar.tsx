@@ -326,7 +326,7 @@ export function AppTopBar(props: AppTopBarProps) {
                     {props.iconText}
                   </AppText>
                 ) : (
-                  <Ionicons name={props.icon} size={18} color={colors.accent} />
+                  <Ionicons name={props.icon} size={18} color={colors.textMuted} />
                 )}
               </View>
               <View style={styles.pillMeta}>
@@ -528,8 +528,8 @@ const makeStyles = ({ colors, isLight }: AppTheme) => {
       ...(isLight
         ? {
             shadowColor: '#000000',
-            shadowOpacity: 0.06,
-            shadowRadius: 8,
+            shadowOpacity: 0.04,
+            shadowRadius: 7,
             shadowOffset: { width: 0, height: 2 },
             elevation: 2,
           }
@@ -636,15 +636,15 @@ const makeStyles = ({ colors, isLight }: AppTheme) => {
     },
     conversationIcon: {
       alignItems: 'center',
-      backgroundColor: colors.accentSoft,
+      backgroundColor: colors.surfaceAlt,
       borderRadius: 18,
       height: 36,
       justifyContent: 'center',
       width: 36,
     },
     conversationIconText: {
-      color: colors.accent,
-      fontWeight: '700',
+      color: colors.text,
+      fontWeight: '600',
     },
     conversationDot: {
       borderRadius: 4,

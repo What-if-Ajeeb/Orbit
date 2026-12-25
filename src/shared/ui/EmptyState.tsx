@@ -25,11 +25,9 @@ export function EmptyState({ icon, title, message, actionLabel, onAction }: Empt
       <View
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
-        style={styles.iconRing}
+        style={styles.iconWrap}
       >
-        <View style={styles.iconWrap}>
-          <Ionicons name={icon} size={28} color={colors.accent} />
-        </View>
+        <Ionicons name={icon} size={26} color={colors.textMuted} />
       </View>
       <Text accessibilityRole="header" style={styles.title}>
         {title}
@@ -51,23 +49,14 @@ const makeStyles = ({ colors }: AppTheme) =>
       paddingHorizontal: spacing.lg,
       gap: spacing.sm,
     },
-    iconRing: {
-      width: 76,
-      height: 76,
-      borderRadius: 38,
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderWidth: 1,
-      borderColor: colors.border,
-      marginBottom: spacing.xs,
-    },
     iconWrap: {
-      width: 56,
-      height: 56,
-      borderRadius: 28,
+      width: 64,
+      height: 64,
+      borderRadius: 32,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: colors.accentSoft,
+      backgroundColor: colors.surfaceAlt,
+      marginBottom: spacing.xs,
     },
     title: {
       color: colors.text,

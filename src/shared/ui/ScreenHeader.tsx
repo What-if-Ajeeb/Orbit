@@ -49,8 +49,11 @@ const makeStyles = ({ colors }: AppTheme) =>
       gap: 4,
     },
     eyebrow: {
-      color: colors.accent,
-      ...typography.overline,
+      color: colors.textMuted,
+      fontFamily: typography.bodySmall.fontFamily,
+      fontSize: 13,
+      lineHeight: 18,
+      fontWeight: '600',
     },
     title: {
       color: colors.text,

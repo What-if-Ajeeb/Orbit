@@ -34,7 +34,7 @@ export function SettingsNavRow({
       style={styles.row}
     >
       <View style={styles.iconWrap}>
-        <Ionicons name={icon} size={18} color={colors.accent} />
+        <Ionicons name={icon} size={18} color={colors.textMuted} />
       </View>
       <View style={styles.text}>
         <AppText style={styles.title} numberOfLines={1}>
@@ -70,7 +70,7 @@ const makeStyles = ({ colors }: AppTheme) =>
       width: 40,
       height: 40,
       borderRadius: 12,
-      backgroundColor: colors.accentSoft,
+      backgroundColor: colors.surfaceAlt,
       alignItems: 'center',
       justifyContent: 'center',
     },
