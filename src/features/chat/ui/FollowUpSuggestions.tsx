@@ -67,7 +67,7 @@ const makeStyles = ({ colors }: AppTheme) =>
       gap: spacing.xs,
       marginRight: spacing.xs,
       minHeight: layout.iconButton,
-      paddingHorizontal: spacing.sm,
+      paddingHorizontal: spacing.md,
     },
     text: {
       color: colors.textMuted,

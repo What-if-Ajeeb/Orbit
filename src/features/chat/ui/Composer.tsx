@@ -136,13 +136,9 @@ export function Composer({
   const actionIcon: keyof typeof Ionicons.glyphMap =
     primary === 'send' ? 'arrow-up' : 'square';
   const actionColor =
-    primary === 'send'
-      ? canSend
-        ? styles.iconOnInverse.color
-        : styles.iconFaint.color
-      : primary === 'stop'
-        ? colors.text
-        : styles.iconOnInverse.color;
+    primary === 'send' && !canSend
+      ? styles.iconFaint.color
+      : styles.iconOnInverse.color;
   const nearLimit = value.length >= NEAR_LIMIT_CHARS;
   const { show: showCommandHints, hints: visibleCommandHints } = buddyCommandHintsFor(value, Boolean(onBuddyCommandHint));
   const mentionQuery = activePluginMentionQuery(value, selection.start);
@@ -415,7 +411,7 @@ export function Composer({
             onPress={onAdd}
             style={({ pressed }) => [styles.addButton, pressed && styles.pressed]}
           >
-            <Ionicons name="add" size={24} color={styles.iconMuted.color} />
+            <Ionicons name="add" size={22} color={styles.iconStrong.color} />
           </Pressable>
         ) : null}
 
@@ -504,7 +500,7 @@ export function Composer({
               <Ionicons
                 name={voice.listening ? 'stop' : 'mic-outline'}
                 size={20}
-                color={voice.listening ? colors.accent : colors.textMuted}
+                color={voice.listening ? colors.accent : colors.text}
               />
             </Pressable>
           </Animated.View>

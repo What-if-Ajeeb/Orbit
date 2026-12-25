@@ -397,7 +397,7 @@ const makeStyles = ({ colors }: AppTheme) =>
       lineHeight: 18,
     },
     actions: {
-      flexDirection: 'row',
+      flex: 1, minWidth: 0, flexDirection: 'row',
       gap: spacing.xs,
       paddingTop: 2,
     },

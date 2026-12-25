@@ -9,15 +9,24 @@ export const COMPOSER_MIN_INPUT_HEIGHT =
   COMPOSER_LINE_HEIGHT + COMPOSER_INPUT_VERTICAL_PADDING * 2;
 const COMPOSER_SIDE_PADDING = 12;
 
-export const makeStyles = ({ colors }: AppTheme) =>
+export const makeStyles = ({ colors, isLight }: AppTheme) =>
   StyleSheet.create({
     container: {
       backgroundColor: colors.surface,
       borderColor: colors.border,
-      borderRadius: radius.lg,
-      borderWidth: 1.5,
+      borderRadius: radius.xl,
+      borderWidth: 1,
       paddingHorizontal: COMPOSER_SIDE_PADDING,
       paddingVertical: spacing.xs,
+      ...(isLight
+        ? {
+            shadowColor: '#000000',
+            shadowOpacity: 0.06,
+            shadowRadius: 10,
+            shadowOffset: { width: 0, height: 3 },
+            elevation: 2,
+          }
+        : {}),
     },
     containerFocused: {
       borderColor: colors.accent,
@@ -191,9 +200,9 @@ export const makeStyles = ({ colors }: AppTheme) =>
     actionFace: {
       alignItems: 'center',
       borderRadius: radius.pill,
-      height: 36,
+      height: 38,
       justifyContent: 'center',
-      width: 36,
+      width: 38,
     },
     listeningButton: {
       backgroundColor: colors.accentSoft,
@@ -208,13 +217,14 @@ export const makeStyles = ({ colors }: AppTheme) =>
       backgroundColor: colors.accentSoft,
     },
     stopButton: {
-      backgroundColor: colors.surfaceAlt,
+      backgroundColor: colors.inverse,
     },
     voiceModeButton: {
       backgroundColor: colors.inverse,
     },
     sendEnabled: {
-      backgroundColor: colors.accent,
+      // One dark round primary action, matching voice mode and stop.
+      backgroundColor: colors.inverse,
     },
     sendDisabled: {
       backgroundColor: colors.surfaceAlt,
@@ -233,6 +243,9 @@ export const makeStyles = ({ colors }: AppTheme) =>
     },
     icon: {
       color: colors.accent,
+    },
+    iconStrong: {
+      color: colors.text,
     },
     iconMuted: {
       color: colors.textMuted,

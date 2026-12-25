@@ -1,3 +1,4 @@
+import type { Href } from 'expo-router';
 import { Alert } from 'react-native';
 
 import type { Conversation } from '@/engine/chat/chat';
@@ -29,7 +30,7 @@ type UseChatScreenActionsOptions = {
   openConversation: (id: number) => Promise<unknown>;
   removeStoredConversation: (conversation: Conversation) => Promise<void>;
   resetTurn: () => void;
-  router: { navigate: (href: string) => void };
+  router: { navigate: (href: Href) => void };
   scopeAgentId: string;
   send: (text?: string) => Promise<void>;
   setAddSheetOpen: (open: boolean) => void;

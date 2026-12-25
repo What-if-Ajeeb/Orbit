@@ -528,9 +528,9 @@ const makeStyles = ({ colors, isLight }: AppTheme) => {
       ...(isLight
         ? {
             shadowColor: '#000000',
-            shadowOpacity: 0.08,
-            shadowRadius: 10,
-            shadowOffset: { width: 0, height: 3 },
+            shadowOpacity: 0.06,
+            shadowRadius: 8,
+            shadowOffset: { width: 0, height: 2 },
             elevation: 2,
           }
         : { elevation: 0 }),
@@ -575,10 +575,13 @@ const makeStyles = ({ colors, isLight }: AppTheme) => {
     pillTitle: {
       color: colors.text,
       fontWeight: '600',
-      fontSize: 12,
+      fontSize: 13,
+      lineHeight: 17,
     },
     pillSub: {
-      fontSize: 10,
+      fontSize: 11,
+      lineHeight: 14,
+      fontWeight: '500',
       color: colors.textMuted,
     },
     titlePill: {

@@ -79,6 +79,19 @@ describe('ApprovalCardFrame', () => {
     await waitFor(() => expect(view.getByText('Show less')).toBeTruthy());
   });
 
+  it('does not repeat the type label when it matches the title', async () => {
+    const view = await render(
+      <ApprovalCardFrame
+        accessibilityLabel="Meeting card"
+        typeLabel="Meeting"
+        typeIcon="calendar-outline"
+        title="Meeting"
+      />
+    );
+
+    expect(view.getAllByText('Meeting')).toHaveLength(1);
+  });
+
   it('renders no attachment chip without attachment data', async () => {
     const view = await render(
       <ApprovalCardFrame
