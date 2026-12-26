@@ -23,7 +23,10 @@ import { ContextChip } from '@/features/chat/ui/ContextChip';
 import type { ChannelChatHeader, ChatRow } from '../AgentChatView.types';
 import { ChatListFooter } from './ChatListFooter';
 import { ChatListRow } from './ChatListRow';
-import { ChatStarterEmpty } from './ChatStarterEmpty';
+import {
+  ChatStarterEmpty,
+  type ChatPluginStarter,
+} from './ChatStarterEmpty';
 import { JumpToLatest } from './JumpToLatest';
 
 type ChatListProps = {
@@ -42,6 +45,7 @@ type ChatListProps = {
   regenerateMessage: () => void;
   setFeedback: (message: ChatMessage, feedback: 'like' | 'dislike') => void;
   startFromSuggestion: (prompt: string) => void;
+  pluginStarter?: ChatPluginStarter | null;
   agent: AgentIdentity;
   channel: ChannelChatHeader | null;
   loading: boolean;
@@ -74,6 +78,7 @@ export function ChatList({
   regenerateMessage,
   setFeedback,
   startFromSuggestion,
+  pluginStarter = null,
   agent,
   channel,
   loading,
@@ -171,7 +176,13 @@ export function ChatList({
     }
 
     if (!isTaskDetail) {
-      return <ChatStarterEmpty agentName={agent.name} onSuggestion={startFromSuggestion} />;
+      return (
+        <ChatStarterEmpty
+          agentName={agent.name}
+          onSuggestion={startFromSuggestion}
+          pluginStarter={pluginStarter}
+        />
+      );
     }
 
     return (
@@ -189,6 +200,7 @@ export function ChatList({
     isTaskDetail,
     loading,
     loadingEmpty,
+    pluginStarter,
     startFromSuggestion,
   ]);
 

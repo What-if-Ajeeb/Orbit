@@ -7,15 +7,23 @@ import { AppText } from '@/shared/ui/AppText';
 
 import { space } from './layout';
 
+export type ChatPluginStarter = {
+  id: string;
+  name: string;
+  prompt: string;
+};
+
 type ChatStarterEmptyProps = {
   agentName: string;
   onSuggestion: (prompt: string) => void;
+  pluginStarter?: ChatPluginStarter | null;
 };
 
 /** Centered new-chat greeting with three single-line starter chips. */
 export const ChatStarterEmpty = memo(function ChatStarterEmpty({
   agentName,
   onSuggestion,
+  pluginStarter,
 }: ChatStarterEmptyProps) {
   const styles = useStyles(makeStyles);
 
@@ -25,6 +33,23 @@ export const ChatStarterEmpty = memo(function ChatStarterEmpty({
         Chat with {agentName}
       </AppText>
       <View style={styles.chips}>
+        {pluginStarter ? (
+          <Pressable
+            accessibilityHint="Sends a message focused on your running plugin"
+            accessibilityLabel={`Suggestion: ${pluginStarter.prompt}`}
+            accessibilityRole="button"
+            onPress={() => onSuggestion(pluginStarter.prompt)}
+            style={({ pressed }) => [
+              styles.chip,
+              styles.pluginChip,
+              pressed && styles.pressed,
+            ]}
+          >
+            <AppText numberOfLines={1} style={styles.pluginChipText} variant="bodySmall">
+              Try your plugin: {pluginStarter.name}
+            </AppText>
+          </Pressable>
+        ) : null}
         {STARTER_SUGGESTIONS.slice(0, 3).map((prompt) => (
           <Pressable
             key={prompt}
@@ -77,6 +102,15 @@ const makeStyles = ({ colors }: AppTheme) =>
     },
     chipText: {
       color: colors.text,
+      textAlign: 'center',
+    },
+    pluginChip: {
+      backgroundColor: colors.accentSoft,
+      borderColor: colors.accent,
+    },
+    pluginChipText: {
+      color: colors.accent,
+      fontWeight: '600',
       textAlign: 'center',
     },
     pressed: {

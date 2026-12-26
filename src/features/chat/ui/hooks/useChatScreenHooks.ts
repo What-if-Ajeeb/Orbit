@@ -7,7 +7,11 @@ import { useChatDraft } from '@/features/chat/hooks/useChatDraft';
 
 import { type ChatMessage } from '@/engine/chat/chat';
 
-import { formatPluginMentionNotice, resolvePluginMentions } from '@/engine/plugins/mentions';
+import {
+  formatPluginMentionNotice,
+  pluginChatPrompt,
+  resolvePluginMentions,
+} from '@/engine/plugins/mentions';
 
 import { useVoiceInput } from '@/platform/voice/voice-input';
 
@@ -39,6 +43,21 @@ export function useChatScreenHooks(options: Deps) {
     [input, mentionCandidates]
   );
   const mentionNotice = formatPluginMentionNotice(mentionResolution.unresolved);
+  const pluginStarter = useMemo(() => {
+    const plugin = mentionCandidates.find(
+      (candidate) => candidate.source === 'local' && candidate.available
+    );
+
+    if (!plugin) {
+      return null;
+    }
+
+    return {
+      id: plugin.id,
+      name: plugin.name,
+      prompt: pluginChatPrompt({ id: plugin.id, name: plugin.name }),
+    };
+  }, [mentionCandidates]);
   const voice = useVoiceInput(setInput);
   const { cancel: cancelVoice } = voice;
 
@@ -171,6 +190,7 @@ export function useChatScreenHooks(options: Deps) {
     mentionCandidates,
     mentionNotice,
     mentionResolution,
+    pluginStarter,
     setInput,
     voice,
     activeBuddy,

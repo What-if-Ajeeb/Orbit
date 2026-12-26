@@ -21,6 +21,8 @@ import {
   BuilderJsonField,
   BuilderStepper,
   BuilderToggleRow,
+  pluginChatHref,
+  pluginChatMention,
   usePluginPlatform,
   usePluginSnapshot,
 } from '@/features/plugins';
@@ -42,6 +44,7 @@ import {
   previewBuilderManifest,
 } from '@/engine/plugins/builder-service';
 import { loadBuilderDrafts } from '@/engine/plugins/builder-store';
+import { pluginChatPrompt } from '@/engine/plugins/mentions';
 import { PLUGIN_PERMISSION_META } from '@/engine/plugins/permissions';
 import {
   PLUGIN_CAPABILITIES,
@@ -107,6 +110,11 @@ export default function PluginBuilderScreen() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [chatLaunch, setChatLaunch] = useState<{
+    id: string;
+    name: string;
+    ready: boolean;
+  } | null>(null);
   const [inputTexts, setInputTexts] = useState<Record<string, string>>({});
   const operationRef = useRef(false);
 
@@ -139,6 +147,7 @@ export default function PluginBuilderScreen() {
           const resolved = next ?? createEmptyDraft();
           setDraft(resolved);
           setInputTexts(editorText(resolved));
+          setChatLaunch(null);
 
           if (editingId && !next) {
             setError(
@@ -269,22 +278,32 @@ export default function PluginBuilderScreen() {
         return;
       }
 
+      const chatPlugin = {
+        id: saved.pluginId,
+        name: saved.name.trim() || saved.pluginId,
+      };
+      const mention = pluginChatMention(chatPlugin);
+
       if (result.outcome === 'unchanged') {
+        const current = platform.registry.getRecord(saved.pluginId);
+        const running = current?.status === 'running';
+        setChatLaunch({ ...chatPlugin, ready: running });
         setNotice(
-          'This plugin is already installed with the same manifest at this version.'
+          `This plugin is already installed with the same manifest at this version. Use it in chat with ${mention}.`
         );
         return;
       }
 
       const running = result.record?.status === 'running';
+      setChatLaunch({ ...chatPlugin, ready: running });
       setNotice(
         result.outcome === 'updated'
           ? running
-            ? 'Plugin updated and running. Its latest tools are available to agents.'
-            : 'Plugin updated. Enable it when you are ready.'
+            ? `Plugin updated and running. Use it in chat with ${mention}.`
+            : `Plugin updated. Enable it, then use it in chat with ${mention}.`
           : running
-            ? 'Plugin installed and running. Its tools are available to agents.'
-            : 'Plugin installed. Enable it when you are ready.'
+            ? `Plugin installed and running. Use it in chat with ${mention}.`
+            : `Plugin installed. Enable it to use it in chat with ${mention}.`
       );
     } catch (installError) {
       setError(installError instanceof Error ? installError.message : 'Install failed.');
@@ -371,6 +390,28 @@ export default function PluginBuilderScreen() {
           <View style={[styles.banner, styles.bannerNotice]}>
             <Ionicons name="checkmark-circle-outline" size={16} color={colors.success} />
             <AppText style={styles.bannerNoticeText}>{notice}</AppText>
+          </View>
+        ) : null}
+        {chatLaunch ? (
+          <View style={styles.chatLaunch}>
+            <View style={styles.chatLaunchCopy}>
+              <AppText style={styles.chatLaunchTitle}>
+                Use in chat with {pluginChatMention(chatLaunch)}
+              </AppText>
+              <AppText style={styles.chatLaunchHint}>
+                {chatLaunch.ready
+                  ? 'Open chat prefills a message about this plugin. You still review and send it.'
+                  : 'Enable this plugin in My Plugins first, then mention it in chat.'}
+              </AppText>
+            </View>
+            <Button
+              label="Open chat"
+              variant="secondary"
+              onPress={() =>
+                router.navigate(pluginChatHref(chatLaunch) as Href)
+              }
+              disabled={!chatLaunch.ready}
+            />
           </View>
         ) : null}
 
@@ -837,60 +878,69 @@ function ActionsStep({
     }
   }
 
+  const previewPlugin = {
+    id: draft.pluginId || 'my.plugin',
+    name: draft.name.trim() || draft.pluginId || 'My Plugin',
+  };
+  const previewMention = pluginChatMention(previewPlugin);
+  const previewPrompt = pluginChatPrompt(previewPlugin);
+
   return (
-    <SettingsSection
-      title="Actions & Tools"
-      description="Each action declares MCP tool metadata. No code is generated or executed by the sandbox."
-      action={
-        <AppText style={styles.count}>
-          {draft.actions.length} action{draft.actions.length === 1 ? '' : 's'}
-        </AppText>
-      }
-    >
-      {draft.actions.length === 0 ? (
-        <View style={styles.emptyInline}>
-          <AppText style={styles.emptyInlineText}>
-            No actions yet. Add one to declare MCP tool metadata for the manifest.
+    <>
+      <SettingsSection
+        title="Actions & Tools"
+        description="Each action declares chat guidance metadata. No code is generated or executed by the sandbox."
+        action={
+          <AppText style={styles.count}>
+            {draft.actions.length} action{draft.actions.length === 1 ? '' : 's'}
           </AppText>
-          <Button label="Add action" onPress={addAction} />
-        </View>
-      ) : (
-        <View style={styles.list}>
-          {draft.actions.map((action, index) => (
-            <GlassView key={`${action.id}-${index}`} style={styles.actionCard}>
-              <View style={styles.actionHeader}>
-                <AppText style={styles.actionTitle}>Action {index + 1}</AppText>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Remove action ${index + 1}`}
-                  onPress={() => removeAction(action.id)}
-                  style={styles.removeButton}
-                >
-                  <Ionicons name="trash-outline" size={18} color={colors.danger} />
-                </Pressable>
-              </View>
-              <TextField
-                label="Tool name"
-                value={action.id}
-                onChangeText={(value) =>
-                  patchAction(action.id, {
-                    id: value.toLowerCase().replace(/[^a-z0-9_-]/g, ''),
-                  })
-                }
-                placeholder="my_action"
-                hint="Agent tool name lowercase letters, numbers, dash or underscore."
-              />
-              <TextField
-                label="Display name"
-                value={action.name}
-                onChangeText={(value) => patchAction(action.id, { name: value })}
-              />
-              <TextField
-                label="Description"
-                value={action.description}
-                onChangeText={(value) => patchAction(action.id, { description: value })}
-                multiline
-              />
+        }
+      >
+        {draft.actions.length === 0 ? (
+          <View style={styles.emptyInline}>
+            <AppText style={styles.emptyInlineText}>
+              No actions yet. Add one to describe what ORBIT should help with in chat.
+            </AppText>
+            <Button label="Add action" onPress={addAction} />
+          </View>
+        ) : (
+          <View style={styles.list}>
+            {draft.actions.map((action, index) => (
+              <GlassView key={`${action.id}-${index}`} style={styles.actionCard}>
+                <View style={styles.actionHeader}>
+                  <AppText style={styles.actionTitle}>Action {index + 1}</AppText>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Remove action ${index + 1}`}
+                    onPress={() => removeAction(action.id)}
+                    style={styles.removeButton}
+                  >
+                    <Ionicons name="trash-outline" size={18} color={colors.danger} />
+                  </Pressable>
+                </View>
+                <TextField
+                  label="Action ID"
+                  value={action.id}
+                  onChangeText={(value) =>
+                    patchAction(action.id, {
+                      id: value.toLowerCase().replace(/[^a-z0-9_-]/g, ''),
+                    })
+                  }
+                  placeholder="my_action"
+                  hint="Lowercase letters, numbers, dash or underscore."
+                />
+                <TextField
+                  label="Display name"
+                  value={action.name}
+                  onChangeText={(value) => patchAction(action.id, { name: value })}
+                />
+                <TextField
+                  label="Description (chat guidance)"
+                  value={action.description}
+                  onChangeText={(value) => patchAction(action.id, { description: value })}
+                  hint="ORBIT uses this when helping with the plugin. It does not execute the action."
+                  multiline
+                />
               <BuilderJsonField
                 label="Input schema (JSON)"
                 value={inputTexts[`${action.id}.inputSchema`] ?? JSON.stringify(action.inputSchema)}
@@ -949,7 +999,41 @@ function ActionsStep({
           <Button label="Add another action" variant="secondary" onPress={addAction} />
         </View>
       )}
-    </SettingsSection>
+      </SettingsSection>
+      <SettingsSection
+        title="How this will work in chat"
+        description="After you install and enable this plugin, mention it in a message to focus the turn."
+      >
+        <View style={styles.chatPreview}>
+          <AppText style={styles.label}>Mention token</AppText>
+          <AppText selectable style={styles.chatPreviewToken}>
+            {previewMention}
+          </AppText>
+          <AppText style={styles.chatPreviewExample}>
+            Try: {previewPrompt}
+          </AppText>
+          <AppText style={styles.mutedText}>
+            ORBIT reads the plugin name, description and declared action guidance. No guest
+            code runs: ORBIT can explain or suggest steps, and must not claim an external
+            action ran unless a callable tool is actually available.
+          </AppText>
+          {draft.actions.length > 0 ? (
+            <View style={styles.chatPreviewActions}>
+              {draft.actions.slice(0, 5).map((action, index) => (
+                <AppText key={`${action.id}-${index}`} style={styles.chatPreviewAction}>
+                  • {action.name || action.id || `Action ${index + 1}`}
+                  {action.description ? ` — ${action.description}` : ''}
+                </AppText>
+              ))}
+            </View>
+          ) : (
+            <AppText style={styles.mutedText}>
+              Add an action above so ORBIT has guidance to reference in chat.
+            </AppText>
+          )}
+        </View>
+      </SettingsSection>
+    </>
   );
 }
 
@@ -1006,8 +1090,14 @@ function SaveStep({
           />
         </View>
         <BuilderInfo>
-          Installing asks for explicit approval and never auto-grants permissions. Publishing
-          is a separate reviewed process; this action only marks the draft locally.
+          Installing asks for explicit approval and never auto-grants permissions. After
+          install, use this plugin in chat with{' '}
+          {pluginChatMention({
+            id: draft.pluginId || 'my.plugin',
+            name: draft.name.trim() || draft.pluginId || 'My Plugin',
+          })}
+          . Publishing is a separate reviewed process; this action only marks the draft
+          locally.
         </BuilderInfo>
         {installed ? (
           <Pressable
@@ -1080,6 +1170,55 @@ const makeStyles = ({ colors }: AppTheme) =>
       flex: 1,
       color: colors.success,
       ...typography.bodySmall,
+    },
+    chatLaunch: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      flexWrap: 'wrap',
+      gap: spacing.sm,
+      borderRadius: radius.md,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.accent,
+      backgroundColor: colors.accentSoft,
+      padding: spacing.sm,
+    },
+    chatLaunchCopy: {
+      flex: 1,
+      minWidth: 200,
+      gap: 2,
+    },
+    chatLaunchTitle: {
+      color: colors.accent,
+      ...typography.bodySmall,
+      fontWeight: '700',
+    },
+    chatLaunchHint: {
+      color: colors.textMuted,
+      ...typography.caption,
+    },
+    chatPreview: {
+      gap: spacing.xs + 2,
+      borderRadius: radius.md,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.border,
+      backgroundColor: colors.surfaceAlt,
+      padding: spacing.sm,
+    },
+    chatPreviewToken: {
+      color: colors.accent,
+      ...typography.bodySmall,
+      fontWeight: '700',
+    },
+    chatPreviewExample: {
+      color: colors.text,
+      ...typography.bodySmall,
+    },
+    chatPreviewActions: {
+      gap: 2,
+    },
+    chatPreviewAction: {
+      color: colors.textMuted,
+      ...typography.caption,
     },
     navigationRow: {
       flexDirection: 'row',

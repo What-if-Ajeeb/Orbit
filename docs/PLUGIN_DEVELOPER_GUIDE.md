@@ -133,6 +133,33 @@ Implementation references: `src/engine/plugins/builder.ts`,
 `src/engine/plugins/permissions.ts`, `src/engine/sandbox/` and
 `src/app/(app)/plugins/{builder,my-plugins}.tsx`.
 
+### Using a builder plugin in chat
+
+Builder-authored plugins are conversational guidance, not executable tools. Like
+plugins written against a host harness, the user interacts through natural
+language; ORBIT supplies the plugin's declared metadata to the model.
+
+- The builder's **How this will work in chat** preview shows the exact
+  `@[Plugin Name]` mention token and a sample prompt.
+- After install and enable, **My Plugins** and the plugin detail screen expose a
+  **Use in chat** section with the running state, declared actions, a copyable
+  mention token and **Open chat**. Open chat prefills a message; it never sends
+  automatically.
+- Typing `@` in the composer opens a picker with each running plugin's purpose.
+  Rows labeled **Tools + focus** have registered callable agent tools. Rows
+  labeled **Guidance** add the plugin's description and declared actions as
+  prompt context only.
+- Mentioning a guidance-only plugin does not narrow the turn's tool list. The
+  normal agent tools stay available, and the model is instructed not to claim
+  an external action ran when only guidance metadata exists.
+- Running local plugins with chat-capable metadata are also included as bounded
+  context without a mention, so a newly installed builder plugin is
+  discoverable in ordinary chat.
+- Prompt context is read-only, comes only from installed manifests, and is
+  capped at `MAX_PLUGIN_CHAT_CONTEXT_CHARS` (2,400 characters). It grants no
+  permissions, registers no tools and runs no code. Implementation:
+  `src/engine/plugins/chat-context.ts`.
+
 ## Tools from a plugin
 
 For a reviewed built-in implementation, register tools through the narrow SDK

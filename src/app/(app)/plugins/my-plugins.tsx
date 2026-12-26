@@ -15,7 +15,14 @@ import { ScreenHeader } from '@/shared/ui/ScreenHeader';
 import { SettingsSection } from '@/features/settings';
 import { appTopBarHeight, RootTopBar } from '@/features/navigation';
 import { StatusPill, type StatusTone } from '@/shared/ui/StatusPill';
-import { usePluginPlatform, usePluginSnapshot , useBuilderDrafts , useBuilderLogs } from '@/features/plugins';
+import {
+  pluginChatHref,
+  pluginChatMention,
+  usePluginPlatform,
+  usePluginSnapshot,
+  useBuilderDrafts,
+  useBuilderLogs,
+} from '@/features/plugins';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import {
   disableBuilderPlugin,
@@ -25,6 +32,10 @@ import {
   uninstallBuilderPlugin,
 } from '@/engine/plugins/builder-service';
 import { validateAndBuild, type BuilderDraft } from '@/engine/plugins/builder';
+import {
+  extractPluginChatActions,
+  isPluginChatCapable,
+} from '@/engine/plugins/chat-context';
 import type { PluginSummary } from '@/engine/plugins/types';
 import { formatRelative } from '@/shared/utils/dates';
 import { layout, radius, spacing, typography } from '@/shared/theme/theme';
@@ -80,6 +91,7 @@ export default function MyPluginsScreen() {
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [actionTarget, setActionTarget] = useState<ActionTarget | null>(null);
+  const [copiedMentionId, setCopiedMentionId] = useState<string | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -108,6 +120,49 @@ export default function MyPluginsScreen() {
       ),
     [snapshot.summaries, drafts.drafts]
   );
+
+  const chatPlugins = useMemo(
+    () =>
+      snapshot.summaries
+        .filter(
+          (summary) =>
+            summary.trustLevel === 'local' &&
+            INSTALLED_STATUSES.has(summary.status) &&
+            isPluginChatCapable(summary.manifest)
+        )
+        .sort((left, right) =>
+          left.manifest.name.localeCompare(right.manifest.name)
+        ),
+    [snapshot.summaries]
+  );
+
+  function summaryChatReady(summary: PluginSummary): boolean {
+    return summary.enabled === true && summary.status === 'running';
+  }
+
+  function openPluginChat(summary: PluginSummary) {
+    router.navigate(
+      pluginChatHref({
+        id: summary.manifest.pluginId,
+        name: summary.manifest.name,
+      }) as Href
+    );
+  }
+
+  function copyPluginMention(summary: PluginSummary) {
+    const mention = pluginChatMention({
+      id: summary.manifest.pluginId,
+      name: summary.manifest.name,
+    });
+    void copyToClipboard(mention).then(() => {
+      setCopiedMentionId(summary.manifest.pluginId);
+      setTimeout(() => {
+        setCopiedMentionId((current) =>
+          current === summary.manifest.pluginId ? null : current
+        );
+      }, 2_000);
+    });
+  }
 
   function openBuilder(pluginId?: string) {
     router.push(
@@ -282,6 +337,15 @@ export default function MyPluginsScreen() {
         case 'prepare':
           prepareDraft(draft);
           break;
+        case 'chat': {
+          const summary = summaries.get(draft.pluginId) ?? null;
+          if (summary && summaryChatReady(summary)) {
+            openPluginChat(summary);
+          } else {
+            showError('Enable this plugin before using it in chat.');
+          }
+          break;
+        }
         case 'detail':
           openDetail(draft.pluginId);
           break;
@@ -312,6 +376,13 @@ export default function MyPluginsScreen() {
     }
 
     switch (actionId) {
+      case 'chat':
+        if (summaryChatReady(summary)) {
+          openPluginChat(summary);
+        } else {
+          showError('Enable this plugin before using it in chat.');
+        }
+        break;
       case 'detail':
         openDetail(summary.manifest.pluginId);
         break;
@@ -361,6 +432,13 @@ export default function MyPluginsScreen() {
       ];
 
       if (installed) {
+        if (summary && summaryChatReady(summary)) {
+          options.push({
+            id: 'chat',
+            label: 'Use in chat',
+            icon: 'chatbubbles-outline',
+          });
+        }
         options.push(
           {
             id: 'detail',
@@ -402,6 +480,15 @@ export default function MyPluginsScreen() {
     const enabled =
       summary.status === 'running' || summary.status === 'enabled';
     const options: ChoiceSheetOption[] = [
+      ...(summaryChatReady(summary)
+        ? [
+            {
+              id: 'chat',
+              label: 'Use in chat',
+              icon: 'chatbubbles-outline' as const,
+            },
+          ]
+        : []),
       { id: 'detail', label: 'View details', icon: 'information-circle-outline' },
       enabled
         ? { id: 'disable', label: 'Disable plugin', icon: 'pause-outline' }
@@ -634,6 +721,100 @@ export default function MyPluginsScreen() {
                   </Pressable>
                 </GlassView>
               ))}
+            </View>
+          )}
+        </SettingsSection>
+
+        <SettingsSection
+          title="Use in chat"
+          description="Local plugins ORBIT can recognize in chat. Mention a plugin to focus the turn; declared actions stay guidance metadata."
+        >
+          {chatPlugins.length === 0 ? (
+            <AppText style={styles.emptyHint}>
+              Install a local plugin with actions to use it in chat.
+            </AppText>
+          ) : (
+            <View style={styles.list}>
+              {chatPlugins.map((summary) => {
+                const id = summary.manifest.pluginId;
+                const name = summary.manifest.name;
+                const ready = summaryChatReady(summary);
+                const mention = pluginChatMention({ id, name });
+                const actions = extractPluginChatActions(summary.manifest);
+                const copied = copiedMentionId === id;
+
+                return (
+                  <GlassView key={id} style={styles.chatCard}>
+                    <View style={styles.chatCardBody}>
+                      <View style={styles.titleRow}>
+                        <AppText numberOfLines={1} style={styles.name}>
+                          {name}
+                        </AppText>
+                        <StatusPill
+                          label={
+                            ready
+                              ? 'Running · ready'
+                              : summary.status === 'disabled'
+                                ? 'Disabled · enable first'
+                                : 'Not running'
+                          }
+                          tone={ready ? 'success' : 'neutral'}
+                        />
+                      </View>
+                      <AppText numberOfLines={2} style={styles.description}>
+                        {summary.manifest.description || 'No description.'}
+                      </AppText>
+                      <View style={styles.mentionRow}>
+                        <AppText selectable style={styles.mentionToken}>
+                          {mention}
+                        </AppText>
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={`Copy mention for ${name}`}
+                          onPress={() => copyPluginMention(summary)}
+                          style={({ pressed }) => [
+                            styles.copyChip,
+                            pressed && styles.pressed,
+                          ]}
+                        >
+                          <Ionicons
+                            name={copied ? 'checkmark' : 'copy-outline'}
+                            size={13}
+                            color={colors.accent}
+                          />
+                          <AppText style={styles.copyChipText}>
+                            {copied ? 'Copied' : 'Copy'}
+                          </AppText>
+                        </Pressable>
+                      </View>
+                      {actions.length > 0 ? (
+                        actions.slice(0, 3).map((action) => (
+                          <AppText
+                            key={action.name}
+                            numberOfLines={2}
+                            style={styles.chatActionText}
+                          >
+                            {action.name}
+                            {action.description ? ` — ${action.description}` : ''}
+                          </AppText>
+                        ))
+                      ) : (
+                        <AppText style={styles.chatActionText}>
+                          Contributes callable agent tools while running.
+                        </AppText>
+                      )}
+                      <View style={styles.chatButtons}>
+                        <Button
+                          label="Open chat"
+                          variant="secondary"
+                          disabled={!ready}
+                          onPress={() => openPluginChat(summary)}
+                        />
+                      </View>
+                    </View>
+                  </GlassView>
+                );
+              })}
             </View>
           )}
         </SettingsSection>
@@ -891,6 +1072,53 @@ const makeStyles = ({ colors }: AppTheme) =>
       color: colors.textFaint,
       ...typography.caption,
       fontSize: 11,
+    },
+    chatCard: {
+      borderRadius: radius.lg,
+      padding: spacing.sm + 2,
+    },
+    chatCardBody: {
+      gap: spacing.xs + 2,
+    },
+    mentionRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.xs,
+      borderRadius: radius.md,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.border,
+      backgroundColor: colors.surfaceAlt,
+      paddingHorizontal: spacing.sm,
+      paddingVertical: 6,
+    },
+    mentionToken: {
+      flex: 1,
+      color: colors.accent,
+      ...typography.bodySmall,
+      fontWeight: '600',
+    },
+    copyChip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      borderRadius: radius.pill,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.accent,
+      paddingHorizontal: spacing.xs + 2,
+      paddingVertical: 4,
+    },
+    copyChipText: {
+      color: colors.accent,
+      ...typography.caption,
+      fontWeight: '700',
+    },
+    chatActionText: {
+      color: colors.textMuted,
+      ...typography.caption,
+    },
+    chatButtons: {
+      flexDirection: 'row',
+      paddingTop: 2,
     },
     pressed: {
       opacity: 0.78,

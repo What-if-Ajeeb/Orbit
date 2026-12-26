@@ -178,7 +178,17 @@ export type RuntimeTurnInput = {
   /** Strict bound-plugin tool scope for the open channel. */
   onlyBoundPluginTools?: boolean;
   /** Plugins the user explicitly mentioned for this turn. */
-  mentionedPlugins?: { id: string; name: string }[];
+  mentionedPlugins?: {
+    id: string;
+    name: string;
+    /**
+     * False when the plugin only declares inert metadata and has no callable
+     * agent tools this turn. Omitted means legacy/callable scoping.
+     */
+    callable?: boolean;
+  }[];
+  /** Bounded installed-plugin context notes for this turn. */
+  pluginContextNotes?: string[];
   onTextDelta?: (delta: string) => void;
   onToolEvent?: (event: ToolExecutionEvent) => void;
   signal?: AbortSignal;

@@ -21,7 +21,7 @@ import {
 } from '@/engine/chat/project-scopes';
 import { permissionManager, type AgentIdentity } from '@/engine/permissions/index';
 import {
-  resolvePluginMentions,
+  buildPluginTurnContext,
   type PluginMentionCandidate,
 } from '@/engine/plugins/mentions';
 import { useChatTurn } from '@/features/chat/hooks/useChatTurn';
@@ -204,18 +204,23 @@ export function useChatSend({
       setAiReady(configured);
       setAiLabel(label);
     },
-    getTurnContext: (text) => ({
-      projectId: selectedProject?.id ?? WORKSPACE_PROJECT_ID,
-      projectLabel: selectedProject?.label ?? WORKSPACE_PROJECT_LABEL,
-      creatorMode: allowCreatorMode && creatorMode,
-      channelPurpose: channel?.purpose ?? null,
-      mainChannelIndex: includeMainChannelIndex && !channel ? (channels ?? []) : null,
-      channelPluginId: channel?.pluginId ?? null,
-      onlyBoundPluginTools: channel?.onlyBoundPluginTools === true,
-      mentionedPlugins: resolvePluginMentions(text, mentionCandidates).mentions.map(
-        (plugin) => ({ id: plugin.id, name: plugin.name })
-      ),
-    }),
+    getTurnContext: (text) => {
+      const pluginTurn = buildPluginTurnContext(text, mentionCandidates, {
+        includeUnmentionedLocal: channel?.onlyBoundPluginTools !== true,
+      });
+
+      return {
+        projectId: selectedProject?.id ?? WORKSPACE_PROJECT_ID,
+        projectLabel: selectedProject?.label ?? WORKSPACE_PROJECT_LABEL,
+        creatorMode: allowCreatorMode && creatorMode,
+        channelPurpose: channel?.purpose ?? null,
+        mainChannelIndex: includeMainChannelIndex && !channel ? (channels ?? []) : null,
+        channelPluginId: channel?.pluginId ?? null,
+        onlyBoundPluginTools: channel?.onlyBoundPluginTools === true,
+        mentionedPlugins: pluginTurn.mentionedPlugins,
+        pluginContextNotes: pluginTurn.pluginContextNotes,
+      };
+    },
   });
   const {
     state: turnState,

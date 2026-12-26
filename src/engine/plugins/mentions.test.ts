@@ -3,9 +3,11 @@ import { describe, expect, it } from 'vitest';
 import {
   activePluginMentionQuery,
   buildPluginMentionCandidates,
+  buildPluginTurnContext,
   formatPluginMentionNotice,
   formatPluginMentionToken,
   insertPluginMentionToken,
+  pluginChatPrompt,
   parsePluginMentionTokens,
   removePluginMentionTokens,
   resolvePluginMentions,
@@ -24,6 +26,10 @@ function candidate(
     icon: 'extension-puzzle-outline',
     available: true,
     exposesTools: true,
+    description: '',
+    actions: [],
+    callableTools: true,
+    source: 'builtin',
     ...overrides,
   };
 }
@@ -145,6 +151,12 @@ describe('plugin mention parser', () => {
       '@[Notes (beta)](a)'
     );
   });
+
+  it('builds a prefilled chat prompt focused on one plugin', () => {
+    expect(pluginChatPrompt({ id: 'builder', name: 'Weekly Planner' })).toBe(
+      'How can I use @[Weekly Planner]?'
+    );
+  });
 });
 
 describe('plugin mention resolution', () => {
@@ -242,5 +254,87 @@ describe('mention candidates', () => {
     );
 
     expect(item.name).toBe('Bad Plugin');
+  });
+
+  it('exposes bounded purpose and action metadata without marking them callable', () => {
+    const [item] = buildPluginMentionCandidates(
+      [
+        summary('builder', 'Builder', {
+          source: 'local',
+          trustLevel: 'local',
+          manifest: {
+            description: '  Plans   weekly reviews\nand check-ins. ',
+            mcpTools: [
+              {
+                name: 'plan_review',
+                description: 'Drafts a weekly review plan.',
+                inputSchema: {
+                  type: 'object',
+                  properties: { week: { type: 'string' }, focus: { type: 'string' } },
+                },
+              },
+            ],
+          },
+        }),
+      ],
+      []
+    );
+
+    expect(item).toMatchObject({
+      description: 'Plans weekly reviews and check-ins.',
+      callableTools: false,
+      source: 'local',
+      exposesTools: true,
+      actions: [
+        {
+          name: 'plan_review',
+          description: 'Drafts a weekly review plan.',
+          inputFields: ['week', 'focus'],
+        },
+      ],
+    });
+  });
+
+  it('marks registered plugin tools as callable', () => {
+    const [item] = buildPluginMentionCandidates(
+      [summary('mail', 'Mail')],
+      ['plugin__mail__search_inbox']
+    );
+
+    expect(item.callableTools).toBe(true);
+    expect(item.exposesTools).toBe(true);
+  });
+});
+
+describe('plugin turn context', () => {
+  const planner = candidate('planner', 'Planner', {
+    description: 'Plans weekly reviews.',
+    callableTools: false,
+    source: 'local',
+    actions: [{ name: 'plan_review', description: 'Drafts a plan.', inputFields: ['week'] }],
+  });
+  const weather = candidate('weather', 'Weather', {
+    description: 'Forecasts.',
+    callableTools: true,
+  });
+
+  it('resolves mentions with callable flags and adds bounded notes', () => {
+    const context = buildPluginTurnContext('Use @[Planner]', [planner, weather]);
+
+    expect(context.mentionedPlugins).toEqual([
+      { id: 'planner', name: 'Planner', callable: false },
+    ]);
+    expect(context.pluginContextNotes).toHaveLength(1);
+    expect(context.pluginContextNotes[0]).toContain('@[Planner] (focused by user mention)');
+    expect(context.pluginContextNotes[0]).toContain('plan_review');
+  });
+
+  it('can omit unmentioned local plugins for strict channel turns', () => {
+    const context = buildPluginTurnContext('Hello', [planner, weather], {
+      includeUnmentionedLocal: false,
+    });
+
+    expect(context.mentionedPlugins).toEqual([]);
+    expect(context.pluginContextNotes).toEqual([]);
   });
 });
