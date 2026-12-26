@@ -7,3 +7,5 @@ export { SmartPluginActivity } from './ui/SmartPluginActivity';
 export { useBuilderDrafts } from './ui/useBuilderDrafts';
 export { useBuilderLogs } from './ui/useBuilderLogs';
 export { usePluginActions } from './ui/usePluginActions';
+export { pluginChatHref, pluginChatMention } from './ui/pluginChat';
+export { pluginStatusLabel, pluginStatusTone } from './ui/pluginStatus';

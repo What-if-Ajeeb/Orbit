@@ -10,6 +10,7 @@ import {
   nativeOutputSchema,
   objectSchema,
   readString,
+  registerPluginTools,
 } from '@/engine/plugins/native/helpers';
 
 export const BROWSER_PLUGIN_ID = 'orbit.builtin.browser';
@@ -110,7 +111,7 @@ export const browserImplementation: PluginImplementation = {
       console.warn('[plugin:orbit.builtin.browser] browser plugin reported an error');
     },
   },
-  activate(sdk) {
-    void sdk.tools.register(openLinkTool);
+  async activate(sdk) {
+    await registerPluginTools(sdk, [openLinkTool]);
   },
 };

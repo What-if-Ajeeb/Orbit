@@ -9,6 +9,7 @@ import {
   TURN_CORE_TOOL_NAMES,
   isBoundPluginTool,
   isTurnCoreTool,
+  scopedMentionedPluginIds,
 } from '@/engine/hybrid-agent/turn-request-assembly';
 
 const tool = (name: string): LlmToolDefinition => ({
@@ -219,6 +220,17 @@ describe('turn request assembly', () => {
         mentionedPluginIds: ['weather'],
       }).map((item) => item.name)
     ).toEqual(['create_task', 'artifact_read']);
+  });
+
+  it('scopes only mentioned plugins that have callable tools', () => {
+    expect(
+      scopedMentionedPluginIds([
+        { id: 'mail', callable: true },
+        { id: 'builder', callable: false },
+        { id: 'legacy' },
+        { id: '  ' },
+      ])
+    ).toEqual(['mail', 'legacy']);
   });
 
   it('ignores missing core tools instead of failing strict assembly', () => {

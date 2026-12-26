@@ -175,4 +175,26 @@ describe('ORBIT Tasks native plugin', () => {
       expect.objectContaining({ toolName: 'tasks_complete' })
     );
   });
+
+  it('accepts null timestamps to clear a task due or reminder time', async () => {
+    const { harness } = await enableTasks();
+    mocks.updateTask.mockResolvedValue(task);
+    const update = harness.toolHost.tools.get(
+      'plugin__orbit_builtin_tasks__tasks_update'
+    );
+
+    const updated = await update!.execute(context, {
+      id: 12,
+      dueAt: null,
+      remindAt: null,
+    });
+
+    expect(JSON.parse(updated.content)).toMatchObject({ ok: true, id: 12 });
+    expect(mocks.updateTask).toHaveBeenCalledWith(
+      context.db,
+      7,
+      12,
+      expect.objectContaining({ dueAt: null, remindAt: null })
+    );
+  });
 });

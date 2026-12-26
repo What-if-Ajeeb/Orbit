@@ -194,6 +194,7 @@ export function useVoiceMode({
       channelPluginId,
       onlyBoundPluginTools,
       mentionedPlugins: [],
+      pluginContextNotes: [],
     }),
     [channelPluginId, channelPurpose, onlyBoundPluginTools]
   );

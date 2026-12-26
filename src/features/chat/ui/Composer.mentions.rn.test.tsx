@@ -81,6 +81,10 @@ const weather: PluginMentionCandidate = {
   icon: 'partly-sunny-outline',
   available: true,
   exposesTools: true,
+  description: 'Forecasts and current conditions.',
+  actions: [],
+  callableTools: true,
+  source: 'builtin',
 };
 
 const disabled: PluginMentionCandidate = {
@@ -89,6 +93,24 @@ const disabled: PluginMentionCandidate = {
   icon: 'mail-outline',
   available: false,
   exposesTools: true,
+  description: 'Searches and summarizes mail.',
+  actions: [],
+  callableTools: true,
+  source: 'builtin',
+};
+
+const planner: PluginMentionCandidate = {
+  id: 'planner',
+  name: 'Planner',
+  icon: 'extension-puzzle-outline',
+  available: true,
+  exposesTools: true,
+  description: 'Plans weekly reviews.',
+  actions: [
+    { name: 'plan_review', description: 'Drafts a review.', inputFields: ['week'] },
+  ],
+  callableTools: false,
+  source: 'local',
 };
 
 async function renderComposer(
@@ -123,11 +145,30 @@ describe('Composer plugin mentions', () => {
     });
 
     expect(screen.getByLabelText('Use Weather')).toBeTruthy();
+    expect(screen.getByText('Forecasts and current conditions.')).toBeTruthy();
+    expect(screen.getByText('Tools + focus')).toBeTruthy();
     expect(screen.queryByLabelText('Use Mail')).toBeNull();
 
     fireEvent.press(screen.getByLabelText('Use Weather'));
 
     expect(onChangeText).toHaveBeenCalledWith('ask @[Weather] ');
+  });
+
+  it('labels guidance-only builder plugins without claiming callable tools', async () => {
+    const onChangeText = jest.fn();
+    const screen = await renderComposer({
+      value: 'ask @Pla',
+      onChangeText,
+      mentionOptions: [planner],
+    });
+
+    expect(screen.getByText('Planner')).toBeTruthy();
+    expect(screen.getByText('Guidance')).toBeTruthy();
+    expect(screen.getByText('Plans weekly reviews.')).toBeTruthy();
+
+    fireEvent.press(screen.getByLabelText('Use Planner'));
+
+    expect(onChangeText).toHaveBeenCalledWith('ask @[Planner] ');
   });
 
   it('hides the picker when every matching plugin is unavailable', async () => {

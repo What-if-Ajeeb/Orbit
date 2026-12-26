@@ -14,6 +14,7 @@ import {
   nativeHostTool,
   nativeOutputSchema,
   objectSchema,
+  registerPluginTools,
 } from '@/engine/plugins/native/helpers';
 
 export const MCP_PLUGIN_ID = 'orbit.builtin.mcp';
@@ -151,9 +152,7 @@ export const mcpImplementation: PluginImplementation = {
       console.warn('[plugin:orbit.builtin.mcp] MCP inspection plugin reported an error');
     },
   },
-  activate(sdk) {
-    void sdk.tools.register(statusTool);
-    void sdk.tools.register(serversTool);
-    void sdk.tools.register(syncTool);
+  async activate(sdk) {
+    await registerPluginTools(sdk, [statusTool, serversTool, syncTool]);
   },
 };

@@ -17,6 +17,7 @@ import {
   objectSchema,
   readNumber,
   readString,
+  registerPluginTools,
 } from '@/engine/plugins/native/helpers';
 
 export const FILES_PLUGIN_ID = 'orbit.builtin.files';
@@ -215,6 +216,7 @@ const createFileTool = nativeTool('files_create', {
       required: true,
       maxLength: ARTIFACT_CONTENT_MAX,
       trim: false,
+      allowEmpty: true,
     })!;
     const language = readString(args, 'language', { maxLength: 40 });
     const artifact = await new ArtifactStore(context.db).create(context.userId, {
@@ -254,6 +256,7 @@ const writeFileTool = nativeTool('files_write', {
       required: true,
       maxLength: ARTIFACT_CONTENT_MAX,
       trim: false,
+      allowEmpty: true,
     })!;
     const summary = readString(args, 'summary', { maxLength: 240 });
     const artifact = await new ArtifactStore(context.db).addVersion(
@@ -417,7 +420,11 @@ const localCreateFileTool = nativeTool('local_files_create', {
     return (await import('@/platform/local-files/service')).createLocalFile({
       root: typeof args.root === 'string' ? args.root : undefined,
       path: readString(args, 'path', { required: true, maxLength: 2048 })!,
-      content: readString(args, 'content', { required: true, trim: false }) ?? '',
+      content: readString(args, 'content', {
+        required: true,
+        trim: false,
+        allowEmpty: true,
+      }) ?? '',
       overwrite: args.overwrite === true,
     });
   },
@@ -459,7 +466,11 @@ const localEditTool = nativeTool('local_files_edit', {
     return (await import('@/platform/local-files/service')).editLocalFile({
       uri: readString(args, 'uri', { required: true, maxLength: 2048 })!,
       old: readString(args, 'old', { required: true, trim: false }) ?? '',
-      new: readString(args, 'new', { required: true, trim: false }) ?? '',
+      new: readString(args, 'new', {
+        required: true,
+        trim: false,
+        allowEmpty: true,
+      }) ?? '',
       replaceAll: args.replaceAll === true,
       root: typeof args.root === 'string' ? args.root : undefined,
     });
@@ -482,7 +493,11 @@ const localSaveTool = nativeTool('local_files_save', {
   async execute(args) {
     return (await import('@/platform/local-files/service')).saveLocalFile({
       uri: readString(args, 'uri', { required: true, maxLength: 2048 })!,
-      content: readString(args, 'content', { required: true, trim: false }) ?? '',
+      content: readString(args, 'content', {
+        required: true,
+        trim: false,
+        allowEmpty: true,
+      }) ?? '',
       root: typeof args.root === 'string' ? args.root : undefined,
     });
   },
@@ -533,6 +548,7 @@ const localSafPickTool = nativeTool('local_saf_pick_folder', {
   requiresApproval: true,
   async execute(args, context) {
     const grant = await (await import('@/platform/local-files/saf')).pickAuthorizedAndroidFolder(
+      context.userId,
       typeof args.initialUri === 'string' ? args.initialUri : undefined
     );
     await (await import('@/platform/local-files/saf')).saveSafGrant(context.db, grant);
@@ -546,7 +562,12 @@ const localSafListTool = nativeTool('local_saf_list', {
   parameters: objectSchema({}, []),
   permissions: ['files.read'],
   async execute(_args, context) {
-    return { grants: await (await import('@/platform/local-files/saf')).listSafGrants(context.db) };
+    return {
+      grants: await (await import('@/platform/local-files/saf')).listSafGrants(
+        context.db,
+        context.userId
+      ),
+    };
   },
 });
 
@@ -557,7 +578,11 @@ const localSafRevokeTool = nativeTool('local_saf_revoke', {
   permissions: ['files.write'],
   requiresApproval: true,
   async execute(args, context) {
-    await (await import('@/platform/local-files/saf')).revokeSafGrant(context.db, readString(args, 'id', { required: true, maxLength: 80 })!);
+    await (await import('@/platform/local-files/saf')).revokeSafGrant(
+      context.db,
+      readString(args, 'id', { required: true, maxLength: 80 })!,
+      context.userId
+    );
     return { revoked: true };
   },
 });
@@ -577,6 +602,7 @@ const localSafListDirectoryTool = nativeTool('local_saf_list_directory', {
   permissions: ['files.read'],
   async execute(args, context) {
     return (await import('@/platform/local-files/saf')).listSafDirectory(context.db, {
+      userId: context.userId,
       grantId: readString(args, 'grantId', { required: true, maxLength: 120 })!,
       relative: readString(args, 'relative', { maxLength: 2048 }) ?? undefined,
     });
@@ -596,6 +622,7 @@ const localSafReadTool = nativeTool('local_saf_read', {
   permissions: ['files.read'],
   async execute(args, context) {
     return (await import('@/platform/local-files/saf')).readSafFile(context.db, {
+      userId: context.userId,
       grantId: readString(args, 'grantId', { required: true, maxLength: 120 })!,
       relative: readString(args, 'relative', { required: true, maxLength: 2048 })!,
     });
@@ -619,9 +646,14 @@ const localSafWriteTool = nativeTool('local_saf_write', {
   requiresApproval: true,
   async execute(args, context) {
     return (await import('@/platform/local-files/saf')).writeSafFile(context.db, {
+      userId: context.userId,
       grantId: readString(args, 'grantId', { required: true, maxLength: 120 })!,
       relative: readString(args, 'relative', { required: true, maxLength: 2048 })!,
-      content: readString(args, 'content', { required: true, trim: false }) ?? '',
+      content: readString(args, 'content', {
+        required: true,
+        trim: false,
+        allowEmpty: true,
+      }) ?? '',
       overwrite: args.overwrite === true,
     });
   },
@@ -642,6 +674,7 @@ const localSafCreateFolderTool = nativeTool('local_saf_create_folder', {
   requiresApproval: true,
   async execute(args, context) {
     return (await import('@/platform/local-files/saf')).createSafFolder(context.db, {
+      userId: context.userId,
       grantId: readString(args, 'grantId', { required: true, maxLength: 120 })!,
       relative: readString(args, 'relative', { required: true, maxLength: 2048 })!,
     });
@@ -669,7 +702,11 @@ const localReportCreateTool = nativeTool('local_report_create', {
       root: typeof args.root === 'string' ? args.root : undefined,
       path: readString(args, 'path', { required: true, maxLength: 2048 })!,
       title: readString(args, 'title', { required: true, maxLength: 240 })!,
-      body: readString(args, 'body', { required: true, trim: false }) ?? '',
+      body: readString(args, 'body', {
+        required: true,
+        trim: false,
+        allowEmpty: true,
+      }) ?? '',
     });
   },
 });
@@ -735,9 +772,7 @@ export const filesImplementation: PluginImplementation = {
       console.warn('[plugin:orbit.builtin.files] files plugin reported an error');
     },
   },
-  activate(sdk) {
-    for (const tool of FILES_TOOLS) {
-      void sdk.tools.register(tool);
-    }
+  async activate(sdk) {
+    await registerPluginTools(sdk, FILES_TOOLS);
   },
 };

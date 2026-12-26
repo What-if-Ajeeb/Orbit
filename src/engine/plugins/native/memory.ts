@@ -15,6 +15,7 @@ import {
   nativeTool,
   objectSchema,
   readString,
+  registerPluginTools,
 } from '@/engine/plugins/native/helpers';
 
 export const MEMORY_PLUGIN_ID = 'orbit.builtin.memory';
@@ -47,14 +48,16 @@ const MEMORY_OUTPUT_SCHEMA = nativeOutputSchema({
 });
 
 function agentIdArg(args: Record<string, unknown>): string {
-  return readString(args, 'agentId', { maxLength: 80 }) ?? DEFAULT_AGENT_ID;
+  const agentId = readString(args, 'agentId', { maxLength: 80 });
+
+  return agentId && agentId.length > 0 ? agentId : DEFAULT_AGENT_ID;
 }
 
 const readMemoryTool = nativeTool('memory_read', {
   name: 'memory_read',
   description:
     'Read the saved memory for an agent. Returns an empty string when no memory has been saved.',
-  parameters: objectSchema({ agentId: { type: 'string' } }, []),
+  parameters: objectSchema({ agentId: { type: 'string', maxLength: 80 } }, []),
   outputSchema: MEMORY_OUTPUT_SCHEMA,
   async execute(args, context) {
     const agentId = agentIdArg(args);
@@ -75,7 +78,7 @@ const writeMemoryTool = nativeTool('memory_write', {
     'Replace the saved memory for an agent. Use only for durable preferences, never secrets or credentials.',
   parameters: objectSchema(
     {
-      agentId: { type: 'string' },
+      agentId: { type: 'string', maxLength: 80 },
       memory: { type: 'string' },
     },
     ['memory']
@@ -116,9 +119,8 @@ export const memoryImplementation: PluginImplementation = {
       console.warn('[plugin:orbit.builtin.memory] memory plugin reported an error');
     },
   },
-  activate(sdk) {
-    void sdk.tools.register(readMemoryTool);
-    void sdk.tools.register(writeMemoryTool);
+  async activate(sdk) {
+    await registerPluginTools(sdk, [readMemoryTool, writeMemoryTool]);
     sdk.logger.info(`Memory limit is ${MEMORY_MAX} characters.`);
   },
 };

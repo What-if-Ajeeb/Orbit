@@ -14,6 +14,7 @@ import type { PickedAttachment } from '@/engine/chat/chat-attachments';
 import { CHAT_DRAFT_MAX_CHARS } from '@/features/chat/hooks/useChatDraft';
 import { haptic } from '@/platform/haptics/haptics';
 import { composerButtonState } from '@/features/chat/ui/composerButtonState';
+import { PluginMentionPicker } from '@/features/chat/ui/PluginMentionPicker';
 import { WaveformIcon } from '@/features/chat/ui/WaveformIcon';
 import {
   capComposerInputHeight,
@@ -324,36 +325,10 @@ export function Composer({
       ) : null}
 
       {showMentionPicker ? (
-        <ScrollView
-          horizontal
-          accessibilityLabel="Plugins to mention"
-          showsHorizontalScrollIndicator={false}
-          style={styles.mentionPicker}
-        >
-          {visibleMentionOptions.map((option) => (
-            <Pressable
-              accessibilityLabel={`Use ${option.name}`}
-              accessibilityRole="button"
-              key={option.id}
-              onPress={() => selectMention(option)}
-              style={({ pressed }) => [styles.mentionOption, pressed && styles.pressed]}
-            >
-              <Ionicons
-                name={pluginIcon(option.icon)}
-                size={16}
-                color={styles.iconAccent.color}
-              />
-              <AppText
-                allowFontScaling
-                maxFontSizeMultiplier={1.5}
-                numberOfLines={1}
-                style={styles.mentionOptionText}
-              >
-                {option.name}
-              </AppText>
-            </Pressable>
-          ))}
-        </ScrollView>
+        <PluginMentionPicker
+          options={visibleMentionOptions}
+          onSelect={selectMention}
+        />
       ) : null}
 
       {mentionNotice ? (

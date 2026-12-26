@@ -1,6 +1,12 @@
+import {
+  extractPluginChatActions,
+  formatPluginChatContext,
+  pluginChatDescription,
+  type PluginChatAction,
+} from '@/engine/plugins/chat-context';
 import { isInstalledPluginStatus } from '@/engine/plugins/status';
 import { pluginToolNamespace } from '@/engine/plugins/tools';
-import type { PluginSummary } from '@/engine/plugins/types';
+import type { PluginSource, PluginSummary } from '@/engine/plugins/types';
 
 /**
  * Composer mentions are plain text: `@[Plugin Name]`. The optional id suffix
@@ -14,9 +20,16 @@ export type PluginMentionCandidate = {
   id: string;
   name: string;
   icon: string | null;
-  /** True only while the plugin is running and its tools are callable. */
+  /** True only while the plugin is running and can be mentioned in a turn. */
   available: boolean;
   exposesTools: boolean;
+  /** Bounded one-line purpose shown in the picker and chat context. */
+  description: string;
+  /** Bounded declared action metadata; never executable by itself. */
+  actions: PluginChatAction[];
+  /** True only when registered callable agent tools exist for this plugin. */
+  callableTools: boolean;
+  source: PluginSource;
 };
 
 export type PluginMentionRef = {
@@ -182,6 +195,49 @@ export function formatPluginMentionToken(plugin: PluginMentionRef): string {
   const display = unsafe ? name.replace(/\[/g, '(').replace(/\]/g, ')') : name;
 
   return unsafe ? `@[${display}](${plugin.id})` : `@[${display}]`;
+}
+
+/** Prefills a chat prompt focused on one plugin, without sending it. */
+export function pluginChatPrompt(plugin: PluginMentionRef): string {
+  return `How can I use ${formatPluginMentionToken(plugin)}?`;
+}
+
+export type PluginTurnContext = {
+  mentionedPlugins: { id: string; name: string; callable: boolean }[];
+  pluginContextNotes: string[];
+};
+
+/**
+ * Resolves mentions and formats bounded plugin notes for a chat turn.
+ * `includeUnmentionedLocal` is false for strict bound-plugin channels so
+ * unrelated local plugins do not leak into channel context.
+ */
+export function buildPluginTurnContext(
+  text: string,
+  candidates: readonly PluginMentionCandidate[],
+  options: { includeUnmentionedLocal?: boolean } = {}
+): PluginTurnContext {
+  const resolution = resolvePluginMentions(text, candidates);
+  const byId = new Map(candidates.map((candidate) => [candidate.id, candidate]));
+  const mentionedPlugins = resolution.mentions.map((plugin) => ({
+    id: plugin.id,
+    name: plugin.name,
+    callable: byId.get(plugin.id)?.callableTools === true,
+  }));
+  const mentionedIds = new Set(mentionedPlugins.map((plugin) => plugin.id));
+  const contextPlugins =
+    options.includeUnmentionedLocal === false
+      ? candidates.filter((candidate) => mentionedIds.has(candidate.id))
+      : candidates;
+  const context = formatPluginChatContext({
+    plugins: contextPlugins,
+    mentionedPluginIds: [...mentionedIds],
+  });
+
+  return {
+    mentionedPlugins,
+    pluginContextNotes: context ? [context] : [],
+  };
 }
 
 export function insertPluginMentionToken(
@@ -376,6 +432,10 @@ export function buildPluginMentionCandidates(
       icon: summary.manifest.icon ?? null,
       available: summary.enabled === true && summary.status === 'running',
       exposesTools: hasRegisteredTools || declaresTools,
+      description: pluginChatDescription(summary.manifest.description ?? ''),
+      actions: extractPluginChatActions(summary.manifest),
+      callableTools: hasRegisteredTools,
+      source: summary.source,
     });
   }
 

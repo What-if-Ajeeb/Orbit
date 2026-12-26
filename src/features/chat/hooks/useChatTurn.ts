@@ -116,7 +116,8 @@ export type UseChatTurnOptions = {
 mainChannelIndex: readonly MainChannelIndexEntry[] | null;
     channelPluginId: string | null;
     onlyBoundPluginTools: boolean;
-    mentionedPlugins: { id: string; name: string }[];
+    mentionedPlugins: { id: string; name: string; callable?: boolean }[];
+    pluginContextNotes: string[];
   };
 };
 
@@ -409,6 +410,7 @@ mainChannelIndex: context.mainChannelIndex,
           channelPluginId: context.channelPluginId,
           onlyBoundPluginTools: context.onlyBoundPluginTools,
           mentionedPlugins: context.mentionedPlugins,
+          pluginContextNotes: context.pluginContextNotes,
           signal: controller.signal,
           onTextDelta: (delta) => {
             batcherRef.current?.append(delta);

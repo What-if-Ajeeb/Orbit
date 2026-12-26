@@ -1,9 +1,14 @@
 export type Interval = { start: number; end: number };
 
-const DAY_MS = 86_400_000;
-
 function startOfDay(ms: number): number {
   const date = new Date(ms);
+  date.setHours(0, 0, 0, 0);
+  return date.getTime();
+}
+
+function nextLocalDay(dayStart: number): number {
+  const date = new Date(dayStart);
+  date.setDate(date.getDate() + 1);
   date.setHours(0, 0, 0, 0);
   return date.getTime();
 }
@@ -43,13 +48,14 @@ export function findFreeSlots({
   }
 
   const slots: Interval[] = [];
-  const firstDay = startOfDay(from);
+  let day = startOfDay(from);
 
-  for (let day = firstDay; day <= to && slots.length < limit; day += DAY_MS) {
+  while (day <= to && slots.length < limit) {
     const windowStart = Math.max(from, atHour(day, dayStartHour));
     const windowEnd = Math.min(to, atHour(day, dayEndHour));
 
     if (windowEnd <= windowStart) {
+      day = nextLocalDay(day);
       continue;
     }
 
@@ -75,6 +81,8 @@ export function findFreeSlots({
     if (windowEnd - cursor >= durationMs) {
       slots.push({ start: cursor, end: cursor + durationMs });
     }
+
+    day = nextLocalDay(day);
   }
 
   return slots;

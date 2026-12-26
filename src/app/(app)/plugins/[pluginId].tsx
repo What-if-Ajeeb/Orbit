@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { setStringAsync as copyToClipboard } from 'expo-clipboard';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -8,13 +9,17 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
 import { GlassView } from '@/shared/ui/GlassView';
-import { PluginSettingsForm , usePluginActions , usePluginSnapshot } from '@/features/plugins';
+import { PluginSettingsForm , pluginChatHref , pluginChatMention , pluginStatusLabel , pluginStatusTone , usePluginActions , usePluginSnapshot } from '@/features/plugins';
 import { ScreenHeader } from '@/shared/ui/ScreenHeader';
 import { SettingsSection } from '@/features/settings';
 import { appTopBarHeight, RootTopBar } from '@/features/navigation';
 import { StatusPill, type StatusTone } from '@/shared/ui/StatusPill';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { formatRelative } from '@/shared/utils/dates';
+import {
+  extractPluginChatActions,
+  isPluginChatCapable,
+} from '@/engine/plugins/chat-context';
 import {
   PLUGIN_PERMISSION_META,
   isSensitivePermission,
@@ -23,7 +28,6 @@ import type {
   InstallHistoryRecord,
   PermissionAuditRecord,
   PluginPermission,
-  PluginSummary,
   PluginTrustLevel,
 } from '@/engine/plugins/types';
 import { radius, spacing, typography } from '@/shared/theme/theme';
@@ -47,67 +51,6 @@ const AUDIT_LABEL: Record<PermissionAuditRecord['event'], string> = {
   mcp_consent_created: 'MCP consent created',
   sandbox_operation: 'Sandbox operation',
 };
-
-function statusTone(summary: PluginSummary): StatusTone {
-  if (summary.legacy || summary.status === 'error') {
-    return 'danger';
-  }
-
-  switch (summary.status) {
-    case 'running':
-      return 'success';
-    case 'available':
-      return 'accent';
-    case 'installed':
-    case 'enabled':
-      return 'info';
-    case 'enabling':
-    case 'starting':
-    case 'stopping':
-    case 'updating':
-    case 'installing':
-    case 'uninstalling':
-      return 'warning';
-    default:
-      return 'neutral';
-  }
-}
-
-function statusLabel(summary: PluginSummary): string {
-  if (summary.legacy) {
-    return 'Legacy';
-  }
-
-  switch (summary.status) {
-    case 'enabling':
-      return 'Enabling…';
-    case 'starting':
-      return 'Starting…';
-    case 'stopping':
-      return 'Stopping…';
-    case 'updating':
-      return 'Updating…';
-    case 'installing':
-      return 'Installing…';
-    case 'uninstalling':
-      return 'Uninstalling…';
-    case 'discovered':
-      return 'Discovered';
-    case 'running':
-      return 'Running';
-    case 'disabled':
-      return 'Disabled';
-    case 'error':
-      return 'Error';
-    case 'available':
-      return 'Available';
-    case 'installed':
-    case 'enabled':
-      return 'Installed';
-    default:
-      return summary.status;
-  }
-}
 
 function auditTone(event: PermissionAuditRecord['event']): StatusTone {
   if (event === 'permissions_granted') {
@@ -149,6 +92,11 @@ export default function PluginDetailScreen() {
   const [history, setHistory] = useState<InstallHistoryRecord[]>([]);
   const [audit, setAudit] = useState<PermissionAuditRecord[]>([]);
   const [loadedActivityKey, setLoadedActivityKey] = useState('');
+  const [activityError, setActivityError] = useState<{
+    key: string;
+    message: string;
+  } | null>(null);
+  const [mentionCopied, setMentionCopied] = useState(false);
 
   const summary = useMemo(
     () =>
@@ -162,6 +110,8 @@ export default function PluginDetailScreen() {
   const busy = actions.busyPluginId === pluginId;
   const activityKey = `${pluginId}:${snapshot.version}`;
   const loadingActivity = loadedActivityKey !== activityKey;
+  const currentActivityError =
+    activityError?.key === activityKey ? activityError.message : null;
   const updateEntry =
     actions.platform.registry
       .getCatalogEntries()
@@ -183,9 +133,20 @@ export default function PluginDetailScreen() {
         if (active) {
           setHistory(nextHistory);
           setAudit(nextAudit);
+          setActivityError(null);
         }
       } catch (loadError) {
         console.warn('Could not load plugin activity.', loadError);
+
+        if (active) {
+          setActivityError({
+            key: activityKey,
+            message:
+              loadError instanceof Error
+                ? loadError.message
+                : 'Could not load plugin activity.',
+          });
+        }
       } finally {
         if (active) {
           setLoadedActivityKey(activityKey);
@@ -197,6 +158,13 @@ export default function PluginDetailScreen() {
       active = false;
     };
   }, [actions.platform, pluginId, activityKey]);
+
+  useEffect(() => {
+    if (!mentionCopied) return;
+
+    const timer = setTimeout(() => setMentionCopied(false), 2_000);
+    return () => clearTimeout(timer);
+  }, [mentionCopied]);
 
   if (!summary) {
     return (
@@ -233,7 +201,18 @@ export default function PluginDetailScreen() {
   const manifest = summary.manifest;
   const installed = !['available', 'discovered'].includes(summary.status);
   const running = summary.status === 'running';
-  const tone = statusTone(summary);
+  const tone = pluginStatusTone(summary);
+  const chatCapable = isPluginChatCapable(manifest);
+  const chatReady = running && summary.enabled === true;
+  const chatActions = extractPluginChatActions(manifest);
+  const mentionToken = pluginChatMention({
+    id: manifest.pluginId,
+    name: manifest.name,
+  });
+
+  function copyMentionToken() {
+    void copyToClipboard(mentionToken).then(() => setMentionCopied(true));
+  }
 
   function confirmUninstall() {
     Alert.alert(
@@ -300,6 +279,15 @@ export default function PluginDetailScreen() {
           </View>
         ) : null}
 
+        {currentActivityError ? (
+          <View style={[styles.banner, styles.bannerError]}>
+            <Ionicons name="alert-circle-outline" size={16} color={colors.danger} />
+            <AppText accessibilityRole="alert" style={styles.bannerErrorText}>
+              {currentActivityError}
+            </AppText>
+          </View>
+        ) : null}
+
         <GlassView style={styles.hero}>
           <View style={styles.heroTop}>
             <View style={styles.heroIcon}>
@@ -323,7 +311,7 @@ export default function PluginDetailScreen() {
               </AppText>
             </View>
             <StatusPill
-              label={statusLabel(summary)}
+              label={pluginStatusLabel(summary)}
               tone={tone}
               showDot={tone === 'success' || tone === 'danger'}
               style={styles.heroStatus}
@@ -435,6 +423,103 @@ export default function PluginDetailScreen() {
           ) : null}
         </GlassView>
 
+        {installed && chatCapable ? (
+          <GlassView style={styles.section}>
+            <SettingsSection
+              title="Use in chat"
+              description="Mention this plugin in a message to focus the turn on it."
+            >
+              <View style={styles.chatStateRow}>
+                <StatusPill
+                  label={
+                    chatReady
+                      ? 'Running · ready in chat'
+                      : summary.status === 'disabled'
+                        ? 'Disabled · enable to use'
+                        : pluginStatusLabel(summary)
+                  }
+                  tone={chatReady ? 'success' : tone}
+                />
+                <AppText style={styles.chatStateText}>
+                  {chatReady
+                    ? 'Tap Open chat to prefill a message; you still review and send it.'
+                    : 'Enable and run this plugin first, then mention it in chat.'}
+                </AppText>
+              </View>
+
+              <View style={styles.mentionRow}>
+                <AppText selectable style={styles.mentionToken}>
+                  {mentionToken}
+                </AppText>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Copy plugin mention"
+                  onPress={copyMentionToken}
+                  style={({ pressed }) => [
+                    styles.copyButton,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <Ionicons
+                    name={mentionCopied ? 'checkmark' : 'copy-outline'}
+                    size={15}
+                    color={colors.accent}
+                  />
+                  <AppText style={styles.copyButtonText}>
+                    {mentionCopied ? 'Copied' : 'Copy mention'}
+                  </AppText>
+                </Pressable>
+              </View>
+
+              {chatActions.length > 0 ? (
+                <View style={styles.chatActions}>
+                  <AppText style={styles.chatActionsTitle}>
+                    Chat actions (metadata)
+                  </AppText>
+                  {chatActions.map((action) => (
+                    <View key={action.name} style={styles.chatActionRow}>
+                      <AppText style={styles.chatActionName}>{action.name}</AppText>
+                      <AppText style={styles.chatActionText}>
+                        {action.description || 'No description.'}
+                        {action.inputFields.length > 0
+                          ? ` · Inputs: ${action.inputFields.join(', ')}`
+                          : ''}
+                      </AppText>
+                    </View>
+                  ))}
+                  <AppText style={styles.note}>
+                    These actions are declarative metadata only. ORBIT can use them as
+                    guidance; no guest code runs and actions do not execute on their own.
+                  </AppText>
+                </View>
+              ) : (
+                <AppText style={styles.note}>
+                  This plugin contributes agent tools while it is running. Mention it to
+                  focus the turn on those tools.
+                </AppText>
+              )}
+
+              <View style={styles.actionsRow}>
+                <ActionButton
+                  label="Open chat"
+                  icon="chatbubbles-outline"
+                  variant="secondary"
+                  busy={false}
+                  disabled={!chatReady}
+                  onPress={() =>
+                    router.navigate(
+                      pluginChatHref({
+                        id: manifest.pluginId,
+                        name: manifest.name,
+                      }) as Href
+                    )
+                  }
+                />
+              </View>
+            </SettingsSection>
+          </GlassView>
+        ) : null}
+
         <GlassView style={styles.section}>
           <SettingsSection
             title="Permissions"
@@ -514,6 +599,7 @@ export default function PluginDetailScreen() {
             description="Values are saved on this device."
           >
             <PluginSettingsForm
+              key={pluginId}
               platform={actions.platform}
               pluginId={pluginId}
               fields={manifest.settingsSchema}
@@ -531,7 +617,9 @@ export default function PluginDetailScreen() {
               <StatusPill label={`${manifest.navigationEntries.length} sidebar`} />
               <StatusPill label={`${manifest.dashboardWidgets.length} widgets`} />
               <StatusPill label={`${manifest.settingsSections.length} settings`} />
-              <StatusPill label={`${manifest.mcpTools.length} MCP tools`} />
+              <StatusPill
+                label={`${manifest.mcpTools.length} chat actions (metadata)`}
+              />
               <StatusPill label={`${manifest.dependencies.length} deps`} />
             </View>
 
@@ -571,6 +659,8 @@ export default function PluginDetailScreen() {
           >
             {loadingActivity && audit.length === 0 ? (
               <ActivityIndicator size="small" color={colors.accent} />
+            ) : currentActivityError && audit.length === 0 ? (
+              <AppText style={styles.muted}>Permission audit could not be loaded.</AppText>
             ) : audit.length === 0 ? (
               <AppText style={styles.muted}>No permission decisions recorded yet.</AppText>
             ) : (
@@ -605,6 +695,8 @@ export default function PluginDetailScreen() {
           >
             {loadingActivity && history.length === 0 ? (
               <ActivityIndicator size="small" color={colors.accent} />
+            ) : currentActivityError && history.length === 0 ? (
+              <AppText style={styles.muted}>Install history could not be loaded.</AppText>
             ) : history.length === 0 ? (
               <AppText style={styles.muted}>No install activity recorded yet.</AppText>
             ) : (
@@ -817,6 +909,73 @@ const makeStyles = ({ colors }: AppTheme) =>
     },
     note: {
       color: colors.textFaint,
+      ...typography.caption,
+    },
+    chatStateRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      flexWrap: 'wrap',
+      gap: spacing.xs,
+    },
+    chatStateText: {
+      color: colors.textMuted,
+      flex: 1,
+      minWidth: 180,
+      ...typography.caption,
+    },
+    mentionRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      borderRadius: radius.md,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.border,
+      backgroundColor: colors.surfaceAlt,
+      paddingHorizontal: spacing.sm,
+      paddingVertical: 8,
+    },
+    mentionToken: {
+      color: colors.accent,
+      flex: 1,
+      ...typography.bodySmall,
+      fontWeight: '600',
+    },
+    copyButton: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      borderRadius: radius.pill,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.accent,
+      paddingHorizontal: spacing.sm,
+      paddingVertical: 5,
+    },
+    copyButtonText: {
+      color: colors.accent,
+      ...typography.caption,
+      fontWeight: '700',
+    },
+    chatActions: {
+      gap: spacing.xs,
+    },
+    chatActionsTitle: {
+      color: colors.textMuted,
+      ...typography.caption,
+      fontWeight: '700',
+    },
+    chatActionRow: {
+      gap: 1,
+      borderLeftWidth: 2,
+      borderLeftColor: colors.accentSoft,
+      paddingLeft: spacing.sm,
+    },
+    chatActionName: {
+      color: colors.text,
+      ...typography.bodySmall,
+      fontWeight: '600',
+    },
+    chatActionText: {
+      color: colors.textMuted,
       ...typography.caption,
     },
     section: {

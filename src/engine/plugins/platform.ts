@@ -120,11 +120,13 @@ export class PluginPlatformRuntime {
 
   private initializePromise: Promise<void> | null = null;
   private ready = false;
+  private disposed = false;
   private error: string | null = null;
   private bootstrapMs: number | null = null;
   private snapshot: PluginPlatformSnapshot | null = null;
   private snapshotVersion = 0;
   private readonly listeners = new Set<() => void>();
+  private readonly disposers: (() => void)[] = [];
   private readonly db: SQLiteDatabase;
   private readonly logger: (message: string, detail?: unknown) => void;
 
@@ -177,11 +179,13 @@ export class PluginPlatformRuntime {
           })),
     });
 
-    this.registry.subscribe(() => {
-      this.snapshot = null;
-      this.snapshotVersion += 1;
-      this.emitChange();
-    });
+    this.disposers.push(
+      this.registry.subscribe(() => {
+        this.snapshot = null;
+        this.snapshotVersion += 1;
+        this.emitChange();
+      })
+    );
 
     const handleChannelPost = createPluginChannelPostHandler({
       db: this.db,
@@ -206,28 +210,32 @@ export class PluginPlatformRuntime {
       notify: presentPluginPostNotification,
     });
 
-    this.events.subscribe('system', 'channel.post', (event) => {
-      void handleChannelPost(event).catch((error) => {
-        this.logger('Plugin channel post failed.', error);
-      });
-    });
-
-    getMobileSandboxManager().onAudit((record) => {
-      void this.persistence
-        .appendPermissionAudit({
-          pluginId: record.pluginId || 'unknown.sandbox.plugin',
-          event: 'sandbox_operation',
-          permissions: record.permission
-            ? [record.permission as PluginPermission]
-            : [],
-          source: 'system',
-          detail: `Sandbox ${record.operation}: ${record.decision} (${record.reasonCode}); resource ${record.resourceHash ?? 'none'}; ${record.bytes} bytes; ${record.durationMs} ms.`,
-          createdAt: record.at,
-        })
-        .catch((error) => {
-          this.logger('Could not persist sandbox audit.', error);
+    this.disposers.push(
+      this.events.subscribe('system', 'channel.post', (event) => {
+        void handleChannelPost(event).catch((error) => {
+          this.logger('Plugin channel post failed.', error);
         });
-    });
+      })
+    );
+
+    this.disposers.push(
+      getMobileSandboxManager().onAudit((record) => {
+        void this.persistence
+          .appendPermissionAudit({
+            pluginId: record.pluginId || 'unknown.sandbox.plugin',
+            event: 'sandbox_operation',
+            permissions: record.permission
+              ? [record.permission as PluginPermission]
+              : [],
+            source: 'system',
+            detail: `Sandbox ${record.operation}: ${record.decision} (${record.reasonCode}); resource ${record.resourceHash ?? 'none'}; ${record.bytes} bytes; ${record.durationMs} ms.`,
+            createdAt: record.at,
+          })
+          .catch((error) => {
+            this.logger('Could not persist sandbox audit.', error);
+          });
+      })
+    );
 
     // Install the Android MCP fetch gate before the tool gate. The installer
     // self-guards on Platform.OS, so iOS and web keep their original transport.
@@ -251,11 +259,41 @@ export class PluginPlatformRuntime {
   }
 
   subscribe = (listener: () => void): (() => void) => {
+    if (this.disposed) {
+      return () => undefined;
+    }
+
     this.listeners.add(listener);
     return () => {
       this.listeners.delete(listener);
     };
   };
+
+  isDisposed(): boolean {
+    return this.disposed;
+  }
+
+  /** Releases registry, event-bus and sandbox audit subscriptions. */
+  dispose(): void {
+    if (this.disposed) {
+      return;
+    }
+
+    this.disposed = true;
+
+    for (const dispose of this.disposers.splice(0)) {
+      try {
+        dispose();
+      } catch (error) {
+        this.logger('Plugin platform subscription cleanup failed.', error);
+      }
+    }
+
+    this.listeners.clear();
+    this.events.clear();
+    this.snapshot = null;
+    pluginApprovalService.denyAll();
+  }
 
   getSnapshot = (): PluginPlatformSnapshot => {
     if (!this.snapshot) {
@@ -384,6 +422,10 @@ export class PluginPlatformRuntime {
    * Installs and enables reviewed native plugins once per install. Permissions
    * are granted from the trusted built-in source; per-call approval is still
    * required for sensitive tools (browser handoff, MCP sync, sandbox runs).
+   *
+   * Existing installs also reconcile their persisted manifest with the
+   * manifest shipped in this app build, so a bundled permission or metadata
+   * fix reaches devices that already initialized the plugin.
    */
   private async ensureNativePlugins(): Promise<void> {
     for (const manifest of NATIVE_PLUGIN_MANIFESTS) {
@@ -392,23 +434,49 @@ export class PluginPlatformRuntime {
       }
 
       const marker = `${NATIVE_PLUGIN_KEY_PREFIX}${manifest.pluginId}`;
-
-      if (await this.persistence.getMeta(marker)) {
-        continue;
-      }
+      const initialized = Boolean(await this.persistence.getMeta(marker));
 
       try {
-        const existing = this.registry.getRecord(manifest.pluginId);
+        let record = this.registry.getRecord(manifest.pluginId);
 
-        if (!existing || existing.status === 'available') {
-          if (existing?.status === 'available') {
+        if (initialized) {
+          if (
+            !record ||
+            !['installed', 'disabled', 'error'].includes(record.status)
+          ) {
+            continue;
+          }
+
+          const reconciled = await this.registry.reconcileBundledManifest(
+            manifest,
+            {
+              approveAddedPermissions: manifest.permissions,
+              grantSource: 'core',
+              grantDetail: `Reviewed native plugin ${manifest.pluginId} refreshed its bundled permissions.`,
+            }
+          );
+
+          if (reconciled.changed && reconciled.record.status === 'error') {
+            await this.registry.enable(manifest.pluginId);
+          }
+
+          continue;
+        }
+
+        if (!record || record.status === 'available') {
+          if (record?.status === 'available') {
             await this.registry.install(manifest.pluginId);
           }
         }
 
-        const record = this.registry.getRecord(manifest.pluginId);
+        record = this.registry.getRecord(manifest.pluginId);
 
-        if (record && ['installed', 'disabled'].includes(record.status)) {
+        if (record && ['installed', 'disabled', 'error'].includes(record.status)) {
+          await this.registry.reconcileBundledManifest(manifest, {
+            approveAddedPermissions: manifest.permissions,
+            grantSource: 'core',
+            grantDetail: `Reviewed native plugin ${manifest.pluginId} initialized its declared permissions.`,
+          });
           await this.permissions.grant(
             manifest.pluginId,
             manifest.permissions,
@@ -602,7 +670,7 @@ export function getPluginPlatform(): PluginPlatformRuntime | null {
 export function initializePluginPlatform(
   options: PluginPlatformOptions
 ): PluginPlatformRuntime {
-  if (!platformSingleton) {
+  if (!platformSingleton || platformSingleton.isDisposed()) {
     platformSingleton = new PluginPlatformRuntime(options);
     return platformSingleton;
   }
@@ -611,6 +679,8 @@ export function initializePluginPlatform(
 }
 
 export function disposePluginPlatform(): void {
+  const current = platformSingleton;
   platformSingleton = null;
+  current?.dispose();
   setMcpToolGate(null);
 }

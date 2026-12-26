@@ -16,6 +16,7 @@ import { LocalFileError, type LocalFileReference, type LocalOperationEvidence, t
 const TABLE = `
 CREATE TABLE IF NOT EXISTS local_saf_grants (
   id TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL DEFAULT 0,
   tree_uri TEXT NOT NULL,
   display_name TEXT,
   persisted INTEGER NOT NULL DEFAULT 1,
@@ -26,10 +27,30 @@ CREATE TABLE IF NOT EXISTS local_saf_grants (
 
 async function ensureSchema(db: SQLiteDatabase): Promise<void> {
   await db.execAsync(TABLE);
+  const columns = await db.getAllAsync<{ name: string }>(
+    `PRAGMA table_info(local_saf_grants)`
+  );
+
+  if (!columns.some((column) => column.name === 'user_id')) {
+    try {
+      await db.execAsync(
+        `ALTER TABLE local_saf_grants ADD COLUMN user_id INTEGER NOT NULL DEFAULT 0`
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+
+      if (!/duplicate column/i.test(message)) {
+        throw error;
+      }
+    }
+  }
 }
 
 /** Android SAF: user picks a folder; persisted content:// tree. No silent escape. */
-export async function pickAuthorizedAndroidFolder(initialUri?: string): Promise<LocalSafGrant> {
+export async function pickAuthorizedAndroidFolder(
+  userId: number,
+  initialUri?: string
+): Promise<LocalSafGrant> {
   let directory: Directory;
 
   try {
@@ -50,6 +71,7 @@ export async function pickAuthorizedAndroidFolder(initialUri?: string): Promise<
 
   const grant: LocalSafGrant = {
     id: `saf_${Crypto.randomUUID()}`,
+    userId,
     treeUri,
     displayName: directory.name ?? null,
     persisted: true,
@@ -64,9 +86,10 @@ export async function saveSafGrant(db: SQLiteDatabase, grant: LocalSafGrant): Pr
   await ensureSchema(db);
   await runInTransaction(db, async () => {
     await db.runAsync(
-      `INSERT INTO local_saf_grants (id, tree_uri, display_name, persisted, granted_at, last_used_at)
-       VALUES (?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO local_saf_grants (id, user_id, tree_uri, display_name, persisted, granted_at, last_used_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
       grant.id,
+      grant.userId,
       grant.treeUri,
       grant.displayName,
       grant.persisted ? 1 : 0,
@@ -76,36 +99,37 @@ export async function saveSafGrant(db: SQLiteDatabase, grant: LocalSafGrant): Pr
   });
 }
 
-export async function listSafGrants(db: SQLiteDatabase): Promise<LocalSafGrant[]> {
+export async function listSafGrants(
+  db: SQLiteDatabase,
+  userId: number
+): Promise<LocalSafGrant[]> {
   await ensureSchema(db);
-  const rows = await db.getAllAsync<{
-    id: string;
-    tree_uri: string;
-    display_name: string | null;
-    persisted: number;
-    granted_at: number;
-    last_used_at: number | null;
-  }>(`SELECT * FROM local_saf_grants ORDER BY granted_at DESC`);
+  const rows = await db.getAllAsync<SafGrantRow>(
+    `SELECT * FROM local_saf_grants WHERE user_id = ? ORDER BY granted_at DESC`,
+    userId
+  );
 
-  return rows.map((row) => ({
-    id: row.id,
-    treeUri: row.tree_uri,
-    displayName: row.display_name,
-    persisted: row.persisted === 1,
-    grantedAt: row.granted_at,
-    lastUsedAt: row.last_used_at,
-  }));
+  return rows.map(toGrant);
 }
 
-export async function revokeSafGrant(db: SQLiteDatabase, id: string): Promise<void> {
+export async function revokeSafGrant(
+  db: SQLiteDatabase,
+  id: string,
+  userId: number
+): Promise<void> {
   await ensureSchema(db);
   await runInTransaction(db, async () => {
-    await db.runAsync(`DELETE FROM local_saf_grants WHERE id = ?`, id);
+    await db.runAsync(
+      `DELETE FROM local_saf_grants WHERE id = ? AND user_id = ?`,
+      id,
+      userId
+    );
   });
 }
 
 type SafGrantRow = {
   id: string;
+  user_id: number;
   tree_uri: string;
   display_name: string | null;
   persisted: number;
@@ -116,6 +140,7 @@ type SafGrantRow = {
 function toGrant(row: SafGrantRow): LocalSafGrant {
   return {
     id: row.id,
+    userId: row.user_id,
     treeUri: row.tree_uri,
     displayName: row.display_name,
     persisted: row.persisted === 1,
@@ -145,11 +170,16 @@ export function resolveSafChild(treeUri: string, relative: string): string {
 }
 
 /** Load one persisted SAF grant by id. Missing/revoked grants are not approved. */
-export async function getSafGrant(db: SQLiteDatabase, id: string): Promise<LocalSafGrant> {
+export async function getSafGrant(
+  db: SQLiteDatabase,
+  id: string,
+  userId: number
+): Promise<LocalSafGrant> {
   await ensureSchema(db);
   const row = await db.getFirstAsync<SafGrantRow>(
-    `SELECT * FROM local_saf_grants WHERE id = ?`,
-    id
+    `SELECT * FROM local_saf_grants WHERE id = ? AND user_id = ?`,
+    id,
+    userId
   );
 
   if (!row) throw new LocalFileError('not_approved', 'SAF grant not found or revoked.');
@@ -157,9 +187,18 @@ export async function getSafGrant(db: SQLiteDatabase, id: string): Promise<Local
   return toGrant(row);
 }
 
-async function touchSafGrant(db: SQLiteDatabase, id: string): Promise<void> {
+async function touchSafGrant(
+  db: SQLiteDatabase,
+  id: string,
+  userId: number
+): Promise<void> {
   try {
-    await db.runAsync(`UPDATE local_saf_grants SET last_used_at = ? WHERE id = ?`, Date.now(), id);
+    await db.runAsync(
+      `UPDATE local_saf_grants SET last_used_at = ? WHERE id = ? AND user_id = ?`,
+      Date.now(),
+      id,
+      userId
+    );
   } catch (error) {
     console.warn('Could not update SAF grant last_used_at.', error);
   }
@@ -167,9 +206,9 @@ async function touchSafGrant(db: SQLiteDatabase, id: string): Promise<void> {
 
 export async function listSafDirectory(
   db: SQLiteDatabase,
-  input: { grantId: string; relative?: string }
+  input: { userId: number; grantId: string; relative?: string }
 ): Promise<{ grant: LocalSafGrant; entries: LocalFileReference[] }> {
-  const grant = await getSafGrant(db, input.grantId);
+  const grant = await getSafGrant(db, input.grantId, input.userId);
   const uri = resolveSafChild(grant.treeUri, input.relative ?? '');
 
   let entries: (File | Directory)[];
@@ -179,7 +218,7 @@ export async function listSafDirectory(
     throw new LocalFileError('io', error instanceof Error ? error.message : 'Could not list SAF folder.');
   }
 
-  await touchSafGrant(db, grant.id);
+  await touchSafGrant(db, grant.id, grant.userId);
 
   return {
     grant,
@@ -191,9 +230,9 @@ export async function listSafDirectory(
 
 export async function readSafFile(
   db: SQLiteDatabase,
-  input: { grantId: string; relative: string }
+  input: { userId: number; grantId: string; relative: string }
 ): Promise<{ ref: LocalFileReference; content: string; truncated: boolean }> {
-  const grant = await getSafGrant(db, input.grantId);
+  const grant = await getSafGrant(db, input.grantId, input.userId);
   const uri = resolveSafChild(grant.treeUri, input.relative);
   const file = new File(uri);
 
@@ -204,16 +243,22 @@ export async function readSafFile(
   const ref = describeLocalEntry(uri, 'file', 'saf');
   ref.sha256 = await sha256LocalFile(file);
 
-  await touchSafGrant(db, grant.id);
+  await touchSafGrant(db, grant.id, grant.userId);
 
   return { ref, content: truncated ? content.slice(0, LOCAL_READ_MAX_CHARS) : content, truncated };
 }
 
 export async function writeSafFile(
   db: SQLiteDatabase,
-  input: { grantId: string; relative: string; content: string; overwrite?: boolean }
+  input: {
+    userId: number;
+    grantId: string;
+    relative: string;
+    content: string;
+    overwrite?: boolean;
+  }
 ): Promise<{ ref: LocalFileReference; evidence: LocalOperationEvidence }> {
-  const grant = await getSafGrant(db, input.grantId);
+  const grant = await getSafGrant(db, input.grantId, input.userId);
 
   if (!input.relative.trim()) {
     throw new LocalFileError('conflict', 'A relative SAF file path is required.');
@@ -241,7 +286,7 @@ export async function writeSafFile(
 
   const ref = describeLocalEntry(uri, 'file', 'saf');
   ref.sha256 = await sha256LocalFile(file);
-  await touchSafGrant(db, grant.id);
+  await touchSafGrant(db, grant.id, grant.userId);
 
   return {
     ref,
@@ -254,9 +299,9 @@ export async function writeSafFile(
 
 export async function createSafFolder(
   db: SQLiteDatabase,
-  input: { grantId: string; relative: string }
+  input: { userId: number; grantId: string; relative: string }
 ): Promise<{ ref: LocalFileReference; evidence: LocalOperationEvidence }> {
-  const grant = await getSafGrant(db, input.grantId);
+  const grant = await getSafGrant(db, input.grantId, input.userId);
 
   if (!input.relative.trim()) {
     throw new LocalFileError('conflict', 'A relative SAF folder path is required.');
@@ -275,7 +320,7 @@ export async function createSafFolder(
   }
 
   const ref = describeLocalEntry(uri, 'folder', 'saf');
-  await touchSafGrant(db, grant.id);
+  await touchSafGrant(db, grant.id, grant.userId);
 
   return {
     ref,

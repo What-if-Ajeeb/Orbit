@@ -34,6 +34,7 @@ import {
 } from '@/platform/observability/diagnostics';
 import { HarnessProvider } from '@/engine/harness/spine/boot';
 import { configureNotifications } from '@/lib/notifications';
+import { scheduleAfterPaint } from '@/shared/utils/afterPaint';
 
 void SplashScreen.preventAutoHideAsync();
 installGlobalDiagnostics();
@@ -96,11 +97,13 @@ async function initializeDatabase(db: SQLiteDatabase): Promise<void> {
     markStartupStage('Database ready');
     // Retired Google Calendar tokens and monitor cache are removed in the
     // background; calendar data is now local-only and must not block boot.
-    void import('@/platform/connections/legacy-calendar-cleanup')
-      .then(({ cleanupLegacyGoogleCalendar }) => cleanupLegacyGoogleCalendar(db))
-      .catch((error: unknown) => {
-        reportDiagnostic('Legacy calendar cleanup', error);
-      });
+    scheduleAfterPaint(() => {
+      void import('@/platform/connections/legacy-calendar-cleanup')
+        .then(({ cleanupLegacyGoogleCalendar }) => cleanupLegacyGoogleCalendar(db))
+        .catch((error: unknown) => {
+          reportDiagnostic('Legacy calendar cleanup', error);
+        });
+    }, 900);
   } catch (error) {
     reportDiagnostic('Database initialization', error);
     throw error;
@@ -163,8 +166,10 @@ function StatusBarController() {
 
 function NotificationSetup() {
   useEffect(() => {
-    void configureNotifications().catch((error: unknown) => {
-      reportDiagnostic('Notification setup', error);
+    return scheduleAfterPaint(() => {
+      void configureNotifications().catch((error: unknown) => {
+        reportDiagnostic('Notification setup', error);
+      });
     });
   }, []);
 
@@ -210,7 +215,9 @@ function CalendarReminderRecovery() {
       }
     };
 
-    void rebuild();
+    const cancelScheduledRebuild = scheduleAfterPaint(() => {
+      void rebuild();
+    }, 300);
 
     const subscription = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
@@ -220,6 +227,7 @@ function CalendarReminderRecovery() {
 
     return () => {
       cancelled = true;
+      cancelScheduledRebuild();
       subscription.remove();
     };
   }, [db, userId]);
@@ -242,27 +250,30 @@ function AgentRuntimeRecovery() {
   useEffect(() => {
     let cancelled = false;
 
-    void (async () => {
-      try {
-        markStartupStage('Agent recovery import started');
-        const { recoverAgentRuntimeOnStartup } = await import(
-          '@/engine/agent-runtime/scheduler'
-        );
-        if (cancelled) return;
-        markStartupStage('Agent recovery running');
-        await recoverAgentRuntimeOnStartup(db, userId);
-        if (!cancelled) {
-          markStartupStage('Agent recovery complete');
+    const cancelScheduledRecovery = scheduleAfterPaint(() => {
+      void (async () => {
+        try {
+          markStartupStage('Agent recovery import started');
+          const { recoverAgentRuntimeOnStartup } = await import(
+            '@/engine/agent-runtime/scheduler'
+          );
+          if (cancelled) return;
+          markStartupStage('Agent recovery running');
+          await recoverAgentRuntimeOnStartup(db, userId);
+          if (!cancelled) {
+            markStartupStage('Agent recovery complete');
+          }
+        } catch (error: unknown) {
+          if (!cancelled) {
+            reportDiagnostic('Agent recovery', error);
+          }
         }
-      } catch (error: unknown) {
-        if (!cancelled) {
-          reportDiagnostic('Agent recovery', error);
-        }
-      }
-    })();
+      })();
+    }, 600);
 
     return () => {
       cancelled = true;
+      cancelScheduledRecovery();
     };
   }, [db, userId]);
 
@@ -273,6 +284,13 @@ function SandboxLifecycle() {
   useEffect(() => {
     return () => {
       void (async () => {
+        try {
+          const { disposePluginPlatform } = await import('@/engine/plugins/platform');
+          disposePluginPlatform();
+        } catch {
+          // The plugin platform may already be gone during shutdown.
+        }
+
         try {
           const { disposeMobileSandboxManager } = await import('@/engine/sandbox/manager');
           await disposeMobileSandboxManager();

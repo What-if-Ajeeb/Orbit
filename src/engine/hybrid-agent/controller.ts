@@ -96,7 +96,11 @@ import { compactContext, estimateTokens } from '@/engine/hybrid-agent/context-en
 import { buildTurnResult } from '@/engine/hybrid-agent/turn-finalizer';
 import { prepareIteration } from '@/engine/hybrid-agent/turn-iteration-prep';
 import { runTurnPreflight } from '@/engine/hybrid-agent/turn-preflight-gate';
-import { assembleTurnMessages, assembleTurnTools } from '@/engine/hybrid-agent/turn-request-assembly';
+import {
+  assembleTurnMessages,
+  assembleTurnTools,
+  scopedMentionedPluginIds,
+} from '@/engine/hybrid-agent/turn-request-assembly';
 import { callTurnModel } from '@/engine/hybrid-agent/turn-api-call';
 import { checkTurnResponse } from '@/engine/hybrid-agent/turn-response-check';
 import { runTurnToolRound } from '@/engine/hybrid-agent/turn-tool-round';
@@ -991,7 +995,7 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
             webSearchToolName: WEB_SEARCH_TOOL_NAME,
             channelPluginId: input.channelPluginId ?? null,
             onlyBoundPluginTools: input.onlyBoundPluginTools === true,
-            mentionedPluginIds: input.mentionedPlugins?.map((plugin) => plugin.id),
+            mentionedPluginIds: scopedMentionedPluginIds(input.mentionedPlugins),
           });
 
           if (input.creatorMode) {
@@ -1031,9 +1035,12 @@ export async function runAgentTurn(input: RuntimeTurnInput): Promise<RuntimeTurn
             buddyCtx,
             channelPurpose: input.channelPurpose,
 mainChannelIndex: input.mainChannelIndex,
-            volatileNotes: input.mentionedPlugins?.map(
-              (plugin) => `The user asked to use ${plugin.name}`
-            ),
+            volatileNotes:
+              input.pluginContextNotes && input.pluginContextNotes.length > 0
+                ? input.pluginContextNotes
+                : input.mentionedPlugins?.map(
+                    (plugin) => `The user asked to use ${plugin.name}`
+                  ),
             instructions: agentConfig.instructions,
             memoryNotes: agentConfig.memory,
             verifiedResults: runtimeCalls
@@ -1242,7 +1249,7 @@ mainChannelIndex: input.mainChannelIndex,
               webSearchToolName: WEB_SEARCH_TOOL_NAME,
               channelPluginId: input.channelPluginId ?? null,
               onlyBoundPluginTools: input.onlyBoundPluginTools === true,
-              mentionedPluginIds: input.mentionedPlugins?.map((plugin) => plugin.id),
+              mentionedPluginIds: scopedMentionedPluginIds(input.mentionedPlugins),
             });
           }
 

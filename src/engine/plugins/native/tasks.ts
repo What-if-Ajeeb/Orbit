@@ -21,6 +21,7 @@ import {
   objectSchema,
   readNumber,
   readString,
+  registerPluginTools,
 } from '@/engine/plugins/native/helpers';
 
 export const TASKS_PLUGIN_ID = 'orbit.builtin.tasks';
@@ -201,8 +202,8 @@ const createTaskTool = nativeTool('tasks_create', {
     {
       title: { type: 'string', minLength: 1, maxLength: TITLE_MAX },
       notes: { type: 'string', maxLength: NOTES_MAX },
-      dueAt: { type: 'integer', minimum: 0 },
-      remindAt: { type: 'integer', minimum: 0 },
+      dueAt: { type: ['integer', 'null'], minimum: 0 },
+      remindAt: { type: ['integer', 'null'], minimum: 0 },
       priority: { type: 'string', enum: ['low', 'normal', 'high'] },
     },
     ['title']
@@ -237,8 +238,8 @@ const updateTaskTool = nativeTool('tasks_update', {
       id: { type: 'integer', minimum: 1 },
       title: { type: 'string', minLength: 1, maxLength: TITLE_MAX },
       notes: { type: 'string', maxLength: NOTES_MAX },
-      dueAt: { type: 'integer', minimum: 0 },
-      remindAt: { type: 'integer', minimum: 0 },
+      dueAt: { type: ['integer', 'null'], minimum: 0 },
+      remindAt: { type: ['integer', 'null'], minimum: 0 },
       priority: { type: 'string', enum: ['low', 'normal', 'high'] },
       status: { type: 'string', enum: ['open', 'done'] },
     },
@@ -318,9 +319,7 @@ export const tasksImplementation: PluginImplementation = {
       console.warn('[plugin:orbit.builtin.tasks] tasks plugin reported an error');
     },
   },
-  activate(sdk) {
-    for (const tool of TASK_TOOLS) {
-      void sdk.tools.register(tool);
-    }
+  async activate(sdk) {
+    await registerPluginTools(sdk, TASK_TOOLS);
   },
 };

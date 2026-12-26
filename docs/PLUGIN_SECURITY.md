@@ -237,6 +237,12 @@ registry and approval host.
 - Builder actions remain inert MCP tool metadata. The installed manifest never
   contains `execute`, host callbacks, code strings, programs, instructions or
   presets; the registry refuses any program-backed tool definition.
+- Chat context built from builder metadata is read-only and bounded to 2,400
+  characters. It only formats installed manifest names, descriptions and
+  declared actions; it never grants permissions, registers a tool or executes
+  guest code. Mentions of metadata-only plugins do not narrow the available
+  tool list, and the prompt instructs the model not to claim an external action
+  ran when no callable tool exists.
 - Install and enable each require explicit approval. No grant is auto-approved.
   Legacy drafts and manifests containing execution-shaped fields or the retired
   `sandbox.execute` permission are normalized and disabled until reviewed.

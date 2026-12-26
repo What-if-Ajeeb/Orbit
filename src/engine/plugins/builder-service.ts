@@ -18,7 +18,7 @@ import {
   pluginApprovalService,
   type PluginApprovalService,
 } from '@/engine/plugins/approvals';
-import { manifestPlatformSupported } from '@/engine/plugins/manifest';
+import { manifestPlatformSupported, manifestsEqual } from '@/engine/plugins/manifest';
 import { isSensitivePermission, PLUGIN_PERMISSION_META } from '@/engine/plugins/permissions';
 import type { PluginPersistence } from '@/engine/plugins/persistence';
 import type { PluginPlatformRuntime } from '@/engine/plugins/platform';
@@ -50,6 +50,8 @@ export type BuilderActionResult = {
   errors: string[];
   warnings: string[];
   record?: PluginRecord;
+  /** What an install action actually did; omitted by other actions. */
+  outcome?: 'installed' | 'updated' | 'unchanged';
 };
 
 export type BuilderServiceOptions = {
@@ -74,16 +76,27 @@ function permissionLabels(permissions: PluginPermission[]): string {
   return permissions.map((permission) => PLUGIN_PERMISSION_META[permission].label).join(', ');
 }
 
+let builderLogQueue: Promise<void> = Promise.resolve();
+
+/**
+ * Serializes builder log writes so concurrent install/enable/disable actions
+ * cannot overwrite each other's read-modify-write log list. Logging is best
+ * effort and never changes a lifecycle outcome.
+ */
 function log(
   persistence: PluginPersistence,
   pluginId: string,
   actionId: string | null,
   level: 'info' | 'error',
   message: string
-): void {
-  void appendBuilderLog(persistence, { pluginId, actionId, level, message }).catch(() => {
-    // Logging is best effort and must never change a lifecycle outcome.
-  });
+): Promise<void> {
+  builderLogQueue = builderLogQueue
+    .then(() =>
+      appendBuilderLog(persistence, { pluginId, actionId, level, message })
+    )
+    .then(() => undefined)
+    .catch(() => undefined);
+  return builderLogQueue;
 }
 
 function inspectionFor(
@@ -202,6 +215,27 @@ export async function installBuilderDraft(
   }
 
   const alreadyInstalled = isInstalled(record);
+
+  if (alreadyInstalled && record!.manifest.version === manifest.version) {
+    if (manifestsEqual(record!.manifest, manifest)) {
+      return {
+        ok: true,
+        errors: [],
+        warnings: validation.warnings,
+        record: record!,
+        outcome: 'unchanged',
+      };
+    }
+
+    const message = `Plugin "${manifest.pluginId}" is already installed at version ${record!.manifest.version}. Increase the version to update it.`;
+    await log(persistence, manifest.pluginId, null, 'error', message);
+    return {
+      ok: false,
+      errors: [message],
+      warnings: validation.warnings,
+    };
+  }
+
   const requiresUpdate =
     alreadyInstalled && record!.manifest.version !== manifest.version;
 
@@ -250,7 +284,7 @@ export async function installBuilderDraft(
   });
 
   if (!approved) {
-    log(persistence, manifest.pluginId, null, 'info', 'Install was cancelled during approval.');
+    await log(persistence, manifest.pluginId, null, 'info', 'Install was cancelled during approval.');
     return {
       ok: false,
       errors: ['Install cancelled. No changes were made.'],
@@ -261,6 +295,11 @@ export async function installBuilderDraft(
   try {
     if (!record) {
       platform.registry.discover(manifest, { trustLevel: 'local', source: 'local' });
+    } else if (!alreadyInstalled) {
+      await platform.registry.replaceDiscoveredManifest(manifest, {
+        trustLevel: 'local',
+        source: 'local',
+      });
     }
 
     let nextRecord: PluginRecord;
@@ -279,7 +318,7 @@ export async function installBuilderDraft(
       nextRecord = record!;
     }
 
-    log(
+    await log(
       persistence,
       manifest.pluginId,
       null,
@@ -287,10 +326,16 @@ export async function installBuilderDraft(
       `${requiresUpdate ? 'Updated' : 'Installed'} local plugin ${manifest.pluginId}@${manifest.version}.`
     );
 
-    return { ok: true, errors: [], warnings: validation.warnings, record: nextRecord };
+    return {
+      ok: true,
+      errors: [],
+      warnings: validation.warnings,
+      record: nextRecord,
+      outcome: requiresUpdate ? 'updated' : 'installed',
+    };
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Install failed.';
-    log(persistence, manifest.pluginId, null, 'error', message);
+    await log(persistence, manifest.pluginId, null, 'error', message);
     return { ok: false, errors: [message], warnings: validation.warnings };
   }
 }
@@ -336,7 +381,7 @@ export async function enableBuilderPlugin(
     });
 
     if (!approved) {
-      log(persistence, pluginId, null, 'info', 'Enable cancelled during permission approval.');
+      await log(persistence, pluginId, null, 'info', 'Enable cancelled during permission approval.');
       return {
         ok: false,
         errors: ['Enable cancelled. No permissions were granted.'],
@@ -352,11 +397,11 @@ export async function enableBuilderPlugin(
       approvePermissions: approvedPermissions,
     });
 
-    log(persistence, pluginId, null, 'info', `Enabled local plugin ${pluginId}.`);
+    await log(persistence, pluginId, null, 'info', `Enabled local plugin ${pluginId}.`);
     return { ok: true, errors: [], warnings: [], record: nextRecord };
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Enable failed.';
-    log(persistence, pluginId, null, 'error', message);
+    await log(persistence, pluginId, null, 'error', message);
     return { ok: false, errors: [message], warnings: [] };
   }
 }
@@ -377,7 +422,7 @@ export async function disableBuilderPlugin(
 
   try {
     const disabled = await platform.registry.disable(pluginId);
-    log(platform.persistence, pluginId, null, 'info', `Disabled local plugin ${pluginId}.`);
+    await log(platform.persistence, pluginId, null, 'info', `Disabled local plugin ${pluginId}.`);
     return { ok: true, errors: [], warnings: [], record: disabled };
   } catch (error) {
     return {
@@ -404,7 +449,7 @@ export async function uninstallBuilderPlugin(
 
   try {
     await platform.registry.uninstall(pluginId, { deleteData: false });
-    log(platform.persistence, pluginId, null, 'info', `Uninstalled local plugin ${pluginId}.`);
+    await log(platform.persistence, pluginId, null, 'info', `Uninstalled local plugin ${pluginId}.`);
     return { ok: true, errors: [], warnings: [] };
   } catch (error) {
     return {

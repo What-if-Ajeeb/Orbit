@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { AppText } from '@/shared/ui/AppText';
 
@@ -30,25 +30,66 @@ export function SmartPluginActivity() {
   const snapshotVersion = usePluginSnapshot().version;
   const [state, setState] = useState<SmartPluginState | null>(null);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const busyRef = useRef(false);
+  const mountedRef = useRef(true);
+  const refreshSeqRef = useRef(0);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (): Promise<SmartPluginState> => {
     const installer = getSmartPluginInstaller(platform);
-    setState(installer ? await installer.getState() : emptySmartPluginState());
+    return installer ? await installer.getState() : emptySmartPluginState();
   }, [platform]);
 
   useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const seq = refreshSeqRef.current + 1;
+    refreshSeqRef.current = seq;
+
     queueMicrotask(() => {
-      void refresh().catch((error: unknown) => {
-        console.warn('Could not load on-demand plugin activity.', error);
-      });
+      void refresh()
+        .then((next) => {
+          if (!active || refreshSeqRef.current !== seq) {
+            return;
+          }
+
+          setState(next);
+          setError(null);
+        })
+        .catch((loadError: unknown) => {
+          if (!active || refreshSeqRef.current !== seq) {
+            return;
+          }
+
+          setError(
+            loadError instanceof Error && loadError.message
+              ? loadError.message
+              : 'Could not load on-demand plugin activity.'
+          );
+        });
     });
+
+    return () => {
+      active = false;
+    };
   }, [refresh, snapshotVersion]);
 
-  if (!state || (Object.keys(state.autoInstalled).length === 0 && state.usage.length === 0)) {
+  const autoCount = state ? Object.keys(state.autoInstalled).length : 0;
+  const hasActivity = Boolean(
+    state && (autoCount > 0 || state.usage.length > 0)
+  );
+
+  if (!hasActivity && !error) {
     return null;
   }
 
-  const autoCount = Object.keys(state.autoInstalled).length;
+  const activity = state ?? emptySmartPluginState();
 
   return (
     <GlassView style={styles.card}>
@@ -59,13 +100,13 @@ export function SmartPluginActivity() {
         <View style={styles.headerCopy}>
           <AppText style={styles.title}>On-demand plugins</AppText>
           <AppText style={styles.subtitle}>
-            {autoCount} installed by request · {state.usage.length} recorded action(s)
+            {autoCount} installed by request · {activity.usage.length} recorded action(s)
           </AppText>
         </View>
       </View>
 
       <View style={styles.history}>
-        {state.usage
+        {activity.usage
           .slice(-4)
           .reverse()
           .map((record, index) => (
@@ -83,18 +124,54 @@ export function SmartPluginActivity() {
         for you.
       </AppText>
 
+      {error ? (
+        <AppText accessibilityRole="alert" style={styles.errorText}>
+          {error}
+        </AppText>
+      ) : null}
+
       <Pressable
         accessibilityRole="button"
+        accessibilityState={{ busy, disabled: busy || autoCount === 0 }}
         disabled={busy || autoCount === 0}
         onPress={() => {
+          if (busyRef.current) {
+            return;
+          }
+
+          busyRef.current = true;
           setBusy(true);
+          setError(null);
           void (async () => {
             try {
               const installer = getSmartPluginInstaller(platform);
-              await installer?.disableUnused();
-              await refresh();
+
+              if (!installer) {
+                throw new Error('The plugin platform is still starting. Try again in a moment.');
+              }
+
+              await installer.disableUnused();
+              const seq = refreshSeqRef.current + 1;
+              refreshSeqRef.current = seq;
+              const next = await refresh();
+
+              if (mountedRef.current && refreshSeqRef.current === seq) {
+                setState(next);
+              }
+            } catch (actionError) {
+              if (mountedRef.current) {
+                setError(
+                  actionError instanceof Error && actionError.message
+                    ? actionError.message
+                    : 'Could not check unused plugins.'
+                );
+              }
             } finally {
-              setBusy(false);
+              busyRef.current = false;
+
+              if (mountedRef.current) {
+                setBusy(false);
+              }
             }
           })();
         }}
@@ -158,6 +235,11 @@ const makeStyles = ({ colors, glass }: AppTheme) =>
       color: colors.textFaint,
       fontSize: 10,
       lineHeight: 15,
+    },
+    errorText: {
+      color: colors.danger,
+      fontSize: 11,
+      lineHeight: 16,
     },
     button: {
       alignSelf: 'flex-start',

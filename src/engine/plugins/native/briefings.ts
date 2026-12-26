@@ -11,6 +11,7 @@ import {
   nativeTool,
   objectSchema,
   readNumber,
+  registerPluginTools,
 } from '@/engine/plugins/native/helpers';
 
 import {
@@ -20,8 +21,6 @@ import {
 } from './briefingText';
 
 export const BRIEFINGS_PLUGIN_ID = 'orbit.builtin.briefings';
-
-const DAY_MS = 86_400_000;
 
 export const briefingsManifest: PluginManifest = seedPluginManifest({
   pluginId: BRIEFINGS_PLUGIN_ID,
@@ -47,6 +46,13 @@ function startOfDay(now: number): number {
   return date.getTime();
 }
 
+function addLocalDays(dayStart: number, days: number): number {
+  const date = new Date(dayStart);
+  date.setDate(date.getDate() + days);
+  date.setHours(0, 0, 0, 0);
+  return date.getTime();
+}
+
 const MORNING_OUTPUT_SCHEMA = nativeOutputSchema({
   brief: { type: 'string' },
   eventCount: { type: 'integer' },
@@ -67,7 +73,7 @@ const morningBriefTool = nativeTool('morning_brief', {
     const [calendar, tasks, channels] = await Promise.all([
       searchCalendarEvents(context.db, context.userId, {
         from,
-        to: from + DAY_MS,
+        to: addLocalDays(from, 1),
         limit: 20,
       }),
       listTasks(context.db, context.userId, { status: 'open', limit: 20 }),
@@ -116,17 +122,21 @@ const eveningReportTool = nativeTool('evening_report', {
   async execute(_args, context) {
     const now = Date.now();
     const from = startOfDay(now);
+    const tomorrowFrom = addLocalDays(from, 1);
     const [done, open, tomorrow] = await Promise.all([
       listTasks(context.db, context.userId, { status: 'done', limit: 100 }),
       listTasks(context.db, context.userId, { status: 'open', limit: 20 }),
       searchCalendarEvents(context.db, context.userId, {
-        from: from + DAY_MS,
-        to: from + 2 * DAY_MS,
+        from: tomorrowFrom,
+        to: addLocalDays(from, 2),
         limit: 10,
       }),
     ]);
     const finishedToday = done.filter(
-      (task) => task.completedAt !== null && task.completedAt >= from
+      (task) =>
+        task.completedAt !== null &&
+        task.completedAt >= from &&
+        task.completedAt < tomorrowFrom
     );
     const brief = formatEveningReport({
       now,
@@ -211,10 +221,12 @@ export const briefingsImplementation: PluginImplementation = {
       console.warn('[plugin:orbit.builtin.briefings] briefings reported an error');
     },
   },
-  activate(sdk) {
-    void sdk.tools.register(morningBriefTool);
-    void sdk.tools.register(eveningReportTool);
-    void sdk.tools.register(meetingPrepTool);
+  async activate(sdk) {
+    await registerPluginTools(sdk, [
+      morningBriefTool,
+      eveningReportTool,
+      meetingPrepTool,
+    ]);
   },
 };
 

@@ -14,10 +14,16 @@ import {
   readEnum,
   readNumber,
   readString,
+  registerPluginTools,
 } from '@/engine/plugins/native/helpers';
 
 import { rankInbox, type TriageMessage } from './mailTriage';
-import { listFollowups, readFollowup, recordReminder } from './followupStore';
+import {
+  listFollowups,
+  readFollowup,
+  recordReminder,
+  saveFollowup,
+} from './followupStore';
 import {
   DEFAULT_FOLLOWUP_AFTER_MS,
   stageFollowup,
@@ -194,13 +200,13 @@ const followupTrackerTool = nativeTool('followup_tracker', {
 
     if (action === 'dismiss') {
       const id = readString(args, 'trackingId', { required: true, maxLength: 128 })!;
-      const existing = await readFollowup(storage, id);
+      const existing = await readFollowup(storage, context.userId, id);
 
       if (!existing) {
         throw new Error('No tracked follow-up has that id.');
       }
 
-      await storage.set(MAIL_ASSISTANT_PLUGIN_ID, id, {
+      await saveFollowup(storage, context.userId, {
         ...existing,
         status: 'dismissed',
         lastCheckedAt: now,
@@ -256,7 +262,11 @@ const followupTrackerTool = nativeTool('followup_tracker', {
           isSent: message.labelIds.includes('SENT'),
         }));
         const parsedSentAt = Date.parse(String(sent.date ?? ''));
-        const previous = await readFollowup(storage, trackingId(threadId, id));
+        const previous = await readFollowup(
+          storage,
+          context.userId,
+          trackingId(threadId, id)
+        );
         const next = stageFollowup({
           previous,
           sent: {
@@ -271,7 +281,7 @@ const followupTrackerTool = nativeTool('followup_tracker', {
           followUpAfterMs: days * 86_400_000 || DEFAULT_FOLLOWUP_AFTER_MS,
         });
 
-        await storage.set(MAIL_ASSISTANT_PLUGIN_ID, next.id, next);
+        await saveFollowup(storage, context.userId, next);
         records.push(next);
       } catch (error) {
         errors.push(`${id}: ${error instanceof Error ? error.message : String(error)}`);
@@ -292,6 +302,7 @@ const followupTrackerTool = nativeTool('followup_tracker', {
         const reminder = await recordReminder({
           db: context.db,
           storage,
+          userId: context.userId,
           record,
           now,
         });
@@ -309,7 +320,7 @@ const followupTrackerTool = nativeTool('followup_tracker', {
       }
     }
 
-    const all = await listFollowups(storage);
+    const all = await listFollowups(storage, context.userId);
     const count = (status: FollowupRecord['status']) =>
       all.filter((entry) => entry.status === status).length;
 
@@ -349,9 +360,8 @@ export const mailAssistantImplementation: PluginImplementation = {
       console.warn('[plugin:orbit.builtin.mail-assistant] mail assistant reported an error');
     },
   },
-  activate(sdk) {
-    void sdk.tools.register(inboxTriageTool);
-    void sdk.tools.register(followupTrackerTool);
+  async activate(sdk) {
+    await registerPluginTools(sdk, [inboxTriageTool, followupTrackerTool]);
   },
 };
 

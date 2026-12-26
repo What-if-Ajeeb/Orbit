@@ -77,6 +77,19 @@ export function isBoundPluginTool(name: string, pluginId: string): boolean {
 }
 
 /**
+ * Only mentioned plugins with registered callable tools may narrow a turn's
+ * tool list. Metadata-only (for example builder) plugins stay prompt context
+ * so mentioning them never hides the normal agent tools.
+ */
+export function scopedMentionedPluginIds(
+  mentioned: readonly { id: string; callable?: boolean }[] | undefined
+): string[] {
+  return (mentioned ?? [])
+    .filter((plugin) => plugin.callable !== false && plugin.id.trim().length > 0)
+    .map((plugin) => plugin.id);
+}
+
+/**
  * Apply session grants, agent access, and the web-search kill switch to the
  * available tool definitions. Pure filter; registration stays in the caller.
  *

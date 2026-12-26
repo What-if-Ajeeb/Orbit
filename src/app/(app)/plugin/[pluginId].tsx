@@ -55,6 +55,7 @@ export default function PluginHomeScreen() {
   const route = screenId
     ? manifest.routes.find((candidate) => candidate.id === screenId)
     : manifest.routes[0];
+  const missingScreen = Boolean(screenId && !route);
   const navEntry: PluginNavigationContribution | undefined =
     snapshot.navigation.find((entry) => entry.pluginId === pluginId);
 
@@ -92,7 +93,7 @@ export default function PluginHomeScreen() {
         showsVerticalScrollIndicator={false}
       >
         <ScreenHeader
-          title={route?.title ?? manifest.name}
+          title={missingScreen ? 'Screen not found' : route?.title ?? manifest.name}
           subtitle={navEntry?.label ?? manifest.description}
         />
 
@@ -140,18 +141,23 @@ export default function PluginHomeScreen() {
             <View style={styles.cardHeading}>
               <View style={styles.cardIcon}>
                 <Ionicons
-                  name="layers-outline"
+                  name={missingScreen ? 'alert-circle-outline' : 'layers-outline'}
                   size={20}
-                  color={colors.accent}
+                  color={missingScreen ? colors.warning : colors.accent}
                 />
               </View>
               <View style={styles.cardHeadingText}>
                 <AppText style={styles.cardTitle}>
-                  {route?.title ?? manifest.name}
+                  {missingScreen
+                    ? 'Unknown screen'
+                    : route?.title ?? manifest.name}
                 </AppText>
                 <AppText style={styles.muted}>
-                  Screen “{route?.id ?? 'home'}” is rendered by ORBIT from this
-                  plugin&apos;s manifest.
+                  {missingScreen
+                    ? `This plugin does not declare a screen named “${screenId}”.`
+                    : route
+                      ? `Screen “${route.id}” is rendered by ORBIT from this plugin's manifest.`
+                      : 'This plugin does not declare a manifest screen; its general details are shown below.'}
                 </AppText>
               </View>
             </View>
@@ -160,7 +166,22 @@ export default function PluginHomeScreen() {
               {manifest.description}
             </AppText>
 
-            {interactiveActions.length > 0 ? (
+            {missingScreen && manifest.routes.length > 0 ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() =>
+                  router.navigate(
+                    `/plugin/${encodeURIComponent(pluginId)}` as Href
+                  )
+                }
+                style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
+              >
+                <Ionicons name="home-outline" size={15} color={colors.accent} />
+                <AppText style={styles.secondaryButtonText}>Open plugin home</AppText>
+              </Pressable>
+            ) : null}
+
+            {!missingScreen && interactiveActions.length > 0 ? (
               <View style={styles.actionRow}>
                 {interactiveActions.map((action) => (
                   <Pressable
@@ -210,6 +231,7 @@ export default function PluginHomeScreen() {
         <GlassView style={styles.card}>
           <AppText style={styles.cardTitle}>Plugin settings</AppText>
           <PluginSettingsForm
+            key={pluginId}
             platform={platform}
             pluginId={pluginId}
             fields={manifest.settingsSchema}

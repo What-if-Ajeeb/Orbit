@@ -11,6 +11,7 @@ import {
   readEnum,
   readNumber,
   readString,
+  registerPluginTools,
 } from '@/engine/plugins/native/helpers';
 import {
   asLineNumber,
@@ -663,12 +664,14 @@ export const codeImplementation: PluginImplementation = {
       console.warn('[plugin:orbit.builtin.code] education tutor reported an error');
     },
   },
-  activate(sdk) {
-    void sdk.tools.register(solveDsaTool);
-    void sdk.tools.register(explainCodeTool);
-    void sdk.tools.register(teachConceptTool);
-    void sdk.tools.register(debugCodeTool);
-    void sdk.tools.register(complexityTool);
-    void sdk.tools.register(learningModeTool);
+  async activate(sdk) {
+    await registerPluginTools(sdk, [
+      solveDsaTool,
+      explainCodeTool,
+      teachConceptTool,
+      debugCodeTool,
+      complexityTool,
+      learningModeTool,
+    ]);
   },
 };

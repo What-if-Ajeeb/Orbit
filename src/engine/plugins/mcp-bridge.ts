@@ -94,10 +94,23 @@ export async function syncMcpPluginRecords(input: {
   const connected: string[] = [];
   const blocked: string[] = [];
   const seen = new Set<string>();
+  const claimedBy = new Map<string, string>();
 
   for (const server of servers) {
     const manifest = buildMcpPluginManifest(server);
     seen.add(manifest.pluginId);
+
+    const claimed = claimedBy.get(manifest.pluginId);
+
+    if (claimed && claimed !== server.id) {
+      // Two different server ids normalize to the same synthetic plugin id.
+      // Never let the later configuration overwrite the earlier record or
+      // borrow its permissions; the colliding server stays blocked.
+      blocked.push(manifest.pluginId);
+      continue;
+    }
+
+    claimedBy.set(manifest.pluginId, server.id);
 
     const required: PluginPermission[] = manifest.permissions;
     let denied = false;
@@ -178,6 +191,16 @@ export function mcpPluginAllowsTool(
       allowed: false,
       pluginId,
       reason: 'The MCP server is not registered as a plugin integration.',
+    };
+  }
+
+  const entryPoint = record.manifest.entryPoint;
+
+  if (entryPoint.kind !== 'mcp' || entryPoint.serverId !== serverId) {
+    return {
+      allowed: false,
+      pluginId,
+      reason: 'The MCP integration record belongs to a different server id.',
     };
   }
 

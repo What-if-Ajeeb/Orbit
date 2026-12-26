@@ -5,7 +5,12 @@ import { PluginKeyValueStorage } from '@/engine/plugins/storage';
 import { migrateDbIfNeeded } from '@/platform/database/db';
 import { openTestDatabase } from '@/testing/node-sqlite';
 
-import { listFollowups, readFollowup, recordReminder } from './followupStore';
+import {
+  listFollowups,
+  readFollowup,
+  recordReminder,
+  saveFollowup,
+} from './followupStore';
 import {
   dueReminder,
   stageFollowup,
@@ -17,6 +22,7 @@ import {
 
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 11, 19, 12, 0);
+const USER = 7;
 
 function thread(overrides: Partial<ThreadMessage>[] = []): ThreadMessage[] {
   const base: ThreadMessage[] = [
@@ -134,24 +140,38 @@ describe('durable follow-up storage', () => {
   it('survives a restart and stays dismissed', async () => {
     const { db, storage } = await realStorage();
     const saved = record({ status: 'dismissed' });
-    await storage.set('orbit.builtin.mail-assistant', saved.id, saved);
+    await saveFollowup(storage, USER, saved);
 
     const reloaded = new PluginKeyValueStorage(new SqlitePluginPersistence(db));
-    expect(await readFollowup(reloaded, saved.id)).toEqual(saved);
-    expect((await listFollowups(reloaded))[0]?.status).toBe('dismissed');
+    expect(await readFollowup(reloaded, USER, saved.id)).toEqual(saved);
+    expect((await listFollowups(reloaded, USER))[0]?.status).toBe('dismissed');
   });
 
   it('is idempotent under concurrent reminder creation', async () => {
     const { db, storage } = await realStorage();
     const saved = record();
-    await storage.set('orbit.builtin.mail-assistant', saved.id, saved);
+    await saveFollowup(storage, USER, saved);
 
     const results = await Promise.all([
-      recordReminder({ db, storage, record: saved, now: NOW }),
-      recordReminder({ db, storage, record: saved, now: NOW }),
+      recordReminder({ db, storage, userId: USER, record: saved, now: NOW }),
+      recordReminder({ db, storage, userId: USER, record: saved, now: NOW }),
     ]);
 
     expect(results.filter(Boolean)).toHaveLength(1);
-    expect((await readFollowup(storage, saved.id))?.reminderCount).toBe(1);
+    expect((await readFollowup(storage, USER, saved.id))?.reminderCount).toBe(1);
+  });
+
+  it('isolates tracked follow-ups between users', async () => {
+    const { storage } = await realStorage();
+    const saved = record({ status: 'dismissed' });
+    await saveFollowup(storage, USER, saved);
+
+    expect(await readFollowup(storage, 8, saved.id)).toBeNull();
+    expect(await listFollowups(storage, 8)).toEqual([]);
+    expect(await listFollowups(storage, USER)).toHaveLength(1);
+
+    await saveFollowup(storage, 8, { ...saved, recipient: 'other@example.com' });
+    expect((await listFollowups(storage, 8))[0]?.recipient).toBe('other@example.com');
+    expect((await listFollowups(storage, USER))[0]?.recipient).toBe('maya@example.com');
   });
 });

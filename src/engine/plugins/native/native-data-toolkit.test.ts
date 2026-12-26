@@ -4,6 +4,7 @@ import { DEFAULT_ALLOWED_TOOLS } from '@/engine/agent-runtime/agent-settings';
 import { policyEngine } from '@/engine/ai/policy';
 import { classifyToolAction } from '@/engine/permissions/classifier';
 import type { AgentIdentity } from '@/engine/permissions/types';
+import { buildToolsets } from '@/engine/hermes/toolsets';
 import { validateManifest } from '@/engine/plugins/manifest';
 import {
   DATA_TOOLKIT_PLUGIN_ID,
@@ -219,8 +220,7 @@ describe('orbit.data-toolkit permission decisions', () => {
     });
   });
 
-  it('groups the tools in their own data toolset, not the generic plugins one', async () => {
-    const { buildToolsets } = await import('@/engine/hermes/toolsets');
+  it('groups the tools in their own data toolset, not the generic plugins one', () => {
     const groups = buildToolsets({ toolNames: names });
 
     expect(groups.find((group) => group.id === 'data')?.tools).toEqual(names);
@@ -312,6 +312,17 @@ describe('json_transform', () => {
       const result = await run(harness, 'json', { json: document, operations });
       expect(result.data.ok, JSON.stringify(operations)).toBe(false);
     }
+  });
+
+  it('rejects array indexes at or beyond the supported array bound', async () => {
+    const harness = await enableDataToolkit();
+    const result = await run(harness, 'json', {
+      json: '{"items":[]}',
+      operations: [{ op: 'pick', paths: ['items[10000]'] }],
+    });
+
+    expect(result.data.ok).toBe(false);
+    expect(String(result.data.error)).toMatch(/invalid array index/);
   });
 });
 
@@ -566,6 +577,30 @@ describe('date_time_math', () => {
       iso: '1970-01-01T00:00:00.000Z',
       local: '1970-01-01T00:00:00Z',
     });
+  });
+
+  it('requires operation-specific inputs in the tool schema before execution', async () => {
+    const harness = await enableDataToolkit();
+    const missingDuration = await run(harness, 'date', {
+      operation: 'add',
+      date: '2026-01-01',
+    });
+    expect(missingDuration.data).toMatchObject({ ok: false });
+    expect(String(missingDuration.data.error)).toMatch(/Invalid arguments/);
+
+    const missingDate2 = await run(harness, 'date', {
+      operation: 'diff',
+      date: '2026-01-01',
+    });
+    expect(missingDate2.data).toMatchObject({ ok: false });
+    expect(String(missingDate2.data.error)).toMatch(/Invalid arguments/);
+
+    const convert = await run(harness, 'date', {
+      operation: 'convert',
+      date: '2026-01-01',
+      timeZone: 'UTC',
+    });
+    expect(convert.data).toMatchObject({ ok: true });
   });
 
   it('rejects invalid dates, unknown zones, DST gaps and bad durations', async () => {

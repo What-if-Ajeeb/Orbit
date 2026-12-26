@@ -12,9 +12,9 @@ import { GlassView } from '@/shared/ui/GlassView';
 import { ScreenHeader } from '@/shared/ui/ScreenHeader';
 import { SettingsSection } from '@/features/settings';
 import { appTopBarHeight, RootTopBar } from '@/features/navigation';
-import { StatusPill, type StatusTone } from '@/shared/ui/StatusPill';
+import { StatusPill } from '@/shared/ui/StatusPill';
 import { AddChannelButton } from '@/features/channels';
-import { usePluginPlatform, usePluginPlatformError, usePluginSnapshot , SmartPluginActivity , usePluginActions } from '@/features/plugins';
+import { pluginStatusLabel, pluginStatusTone, usePluginPlatform, usePluginPlatformError, usePluginSnapshot , SmartPluginActivity , usePluginActions } from '@/features/plugins';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { PLUGIN_PERMISSION_META } from '@/engine/plugins/permissions';
 import type {
@@ -57,67 +57,6 @@ function iconOrFallback(name: string | undefined): keyof typeof Ionicons.glyphMa
   return name && name in Ionicons.glyphMap
     ? (name as keyof typeof Ionicons.glyphMap)
     : 'extension-puzzle-outline';
-}
-
-function statusTone(summary: PluginSummary): StatusTone {
-  if (summary.legacy || summary.status === 'error') {
-    return 'danger';
-  }
-
-  switch (summary.status) {
-    case 'running':
-      return 'success';
-    case 'available':
-      return 'accent';
-    case 'installed':
-    case 'enabled':
-      return 'info';
-    case 'enabling':
-    case 'starting':
-    case 'stopping':
-    case 'updating':
-    case 'installing':
-      return 'warning';
-    default:
-      return 'neutral';
-  }
-}
-
-function statusLabel(summary: PluginSummary): string {
-  if (summary.legacy) {
-    return 'Legacy';
-  }
-
-  switch (summary.status) {
-    case 'enabling':
-      return 'Enabling…';
-    case 'starting':
-      return 'Starting…';
-    case 'stopping':
-      return 'Stopping…';
-    case 'updating':
-      return 'Updating…';
-    case 'installing':
-      return 'Installing…';
-    case 'uninstalling':
-      return 'Uninstalling…';
-    case 'enabled':
-      return 'Enabled';
-    case 'discovered':
-      return 'Discovered';
-    case 'running':
-      return 'Running';
-    case 'disabled':
-      return 'Disabled';
-    case 'error':
-      return 'Error';
-    case 'available':
-      return 'Available';
-    case 'installed':
-      return 'Installed';
-    default:
-      return summary.status;
-  }
 }
 
 export default function PluginsScreen() {
@@ -371,7 +310,7 @@ export default function PluginsScreen() {
               {summaries.map((summary) => {
                 const pluginId = summary.manifest.pluginId;
                 const core = snapshot.corePluginIds.includes(pluginId);
-                const tone = statusTone(summary);
+                const tone = pluginStatusTone(summary);
 
                 return (
                   <GlassView key={pluginId} style={styles.card}>
@@ -395,7 +334,7 @@ export default function PluginsScreen() {
                             {summary.manifest.name}
                           </AppText>
                           <StatusPill
-                            label={statusLabel(summary)}
+                            label={pluginStatusLabel(summary)}
                             tone={tone}
                             showDot={tone === 'success' || tone === 'danger'}
                             style={styles.statusPill}

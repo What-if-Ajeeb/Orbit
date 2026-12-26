@@ -237,6 +237,7 @@ function ChatScreenReady({
             regenerateMessage={hooks.regenerateMessage}
             setFeedback={hooks.setFeedback}
             startFromSuggestion={hooks.startFromSuggestion}
+            pluginStarter={hooks.pluginStarter}
             agent={deps.agent}
             channel={deps.channel}
             loading={deps.loading}
