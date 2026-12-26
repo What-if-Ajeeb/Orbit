@@ -67,6 +67,7 @@ export async function presentPluginPostNotification(input: {
       content: {
         title: input.title,
         body: input.body,
+        sound: 'default',
         data: {
           kind: 'plugin-post',
           pluginId: input.pluginId,
