@@ -1009,15 +1009,17 @@ function SaveStep({
           Installing asks for explicit approval and never auto-grants permissions. Publishing
           is a separate reviewed process; this action only marks the draft locally.
         </BuilderInfo>
-        <Pressable
-          accessibilityRole="button"
-          onPress={onHistory}
-          disabled={!draft.pluginId}
-          style={({ pressed }) => [styles.linkButton, pressed && styles.pressed]}
-        >
-          <Ionicons name="time-outline" size={15} color={colors.accent} />
-          <AppText style={styles.linkText}>View execution history & logs</AppText>
-        </Pressable>
+        {installed ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={onHistory}
+            disabled={!draft.pluginId}
+            style={({ pressed }) => [styles.linkButton, pressed && styles.pressed]}
+          >
+            <Ionicons name="time-outline" size={15} color={colors.accent} />
+            <AppText style={styles.linkText}>View execution history & logs</AppText>
+          </Pressable>
+        ) : null}
       </SettingsSection>
       <SettingsSection
         title="Canonical manifest preview"

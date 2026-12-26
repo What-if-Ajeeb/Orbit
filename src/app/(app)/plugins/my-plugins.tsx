@@ -358,15 +358,15 @@ export default function MyPluginsScreen() {
           label: 'Prepare for publishing',
           icon: 'checkmark-done-outline',
         },
-        {
-          id: 'detail',
-          label: 'Execution history & logs',
-          icon: 'time-outline',
-        },
       ];
 
       if (installed) {
         options.push(
+          {
+            id: 'detail',
+            label: 'Execution history & logs',
+            icon: 'time-outline',
+          },
           enabled
             ? { id: 'disable', label: 'Disable plugin', icon: 'pause-outline' }
             : { id: 'enable', label: 'Enable plugin', icon: 'play-outline' },
