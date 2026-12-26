@@ -118,6 +118,7 @@ export async function scheduleDailyBriefNotification(
         content: {
           title: 'Orbit morning brief',
           body: 'Open Orbit to see what needs your attention.',
+          sound: 'default',
           data: { kind: 'monitor-brief', url: '/tasks?tab=pulse' },
         },
         trigger: {
@@ -161,6 +162,7 @@ export async function presentMonitorAlert(input: {
         content: {
           title: input.title,
           body: input.body,
+          sound: 'default',
           data: {
             kind: 'monitor-alert',
             fingerprint: input.fingerprint,
