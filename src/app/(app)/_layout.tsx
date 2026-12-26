@@ -23,6 +23,7 @@ import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { setOrbitDb } from '@/engine/harness/plugins/orbit-session';
 import { permissionManager } from '@/engine/permissions/index';
 import { SafetyTrash } from '@/engine/safety/trash';
+import { scheduleAfterPaint } from '@/shared/utils/afterPaint';
 
 function NotificationRedirect() {
   useEffect(() => {
@@ -33,39 +34,42 @@ function NotificationRedirect() {
     let subscription: { remove: () => void } | null = null;
     let cancelled = false;
 
-    void (async () => {
-      try {
-        const Notifications = await import('expo-notifications');
+    const cancelScheduled = scheduleAfterPaint(() => {
+      void (async () => {
+        try {
+          const Notifications = await import('expo-notifications');
 
-        if (cancelled) {
-          return;
-        }
-
-        const handleResponse: Parameters<
-          typeof Notifications.addNotificationResponseReceivedListener
-        >[0] = (response) => {
-          const url = response.notification.request.content.data?.url;
-
-          if (typeof url === 'string') {
-            router.navigate(url as Href);
-            Notifications.clearLastNotificationResponse();
+          if (cancelled) {
+            return;
           }
-        };
 
-        const lastResponse = Notifications.getLastNotificationResponse();
+          const handleResponse: Parameters<
+            typeof Notifications.addNotificationResponseReceivedListener
+          >[0] = (response) => {
+            const url = response.notification.request.content.data?.url;
 
-        if (lastResponse) {
-          handleResponse(lastResponse);
+            if (typeof url === 'string') {
+              router.navigate(url as Href);
+              Notifications.clearLastNotificationResponse();
+            }
+          };
+
+          const lastResponse = Notifications.getLastNotificationResponse();
+
+          if (lastResponse) {
+            handleResponse(lastResponse);
+          }
+
+          subscription = Notifications.addNotificationResponseReceivedListener(handleResponse);
+        } catch (error) {
+          console.warn('Notification navigation is unavailable.', error);
         }
-
-        subscription = Notifications.addNotificationResponseReceivedListener(handleResponse);
-      } catch (error) {
-        console.warn('Notification navigation is unavailable.', error);
-      }
-    })();
+      })();
+    }, 200);
 
     return () => {
       cancelled = true;
+      cancelScheduled();
       subscription?.remove();
     };
   }, []);
