@@ -20,6 +20,7 @@ import {
   readEnum,
   readNumber,
   readString,
+  registerPluginTools,
 } from '@/engine/plugins/native/helpers';
 
 import { calculate } from './calculator';
@@ -325,7 +326,7 @@ function parseJsonPath(raw: string, label: string): JsonPathSegment[] {
     for (const bracket of match[2].matchAll(/\[(\d+)\]/g)) {
       const index = Number(bracket[1]);
 
-      if (!Number.isSafeInteger(index) || index > 1_000_000) {
+      if (!Number.isSafeInteger(index) || index >= MAX_JSON_ARRAY) {
         throw new Error(`${label} "${text}" has an invalid array index.`);
       }
 
@@ -2038,29 +2039,48 @@ const dateTimeMathTool = nativeHostTool('date_time_math', {
   name: 'date_time_math',
   description:
     'Date arithmetic, time zones and durations. operation "add" applies duration {years,months,weeks,days,hours,minutes,seconds} to date; "diff" returns the exact duration between date and date2; "convert" renders date in another IANA zone. fromTimeZone (default timeZone) interprets dates that carry no offset. Calendar units are applied in timeZone (DST-aware); hours/minutes/seconds are exact elapsed time. Ambiguous local times resolve to the earlier instant and nonexistent times are an error.',
-  parameters: objectSchema(
-    {
-      operation: { type: 'string', enum: ['add', 'diff', 'convert'] },
-      date: { type: ['string', 'number'] },
-      date2: { type: ['string', 'number'] },
-      timeZone: { type: 'string', maxLength: 64 },
-      fromTimeZone: { type: 'string', maxLength: 64 },
-      duration: {
-        type: 'object',
-        properties: {
-          years: { type: 'integer', minimum: -1_000_000, maximum: 1_000_000 },
-          months: { type: 'integer', minimum: -1_000_000, maximum: 1_000_000 },
-          weeks: { type: 'integer', minimum: -1_000_000, maximum: 1_000_000 },
-          days: { type: 'integer', minimum: -1_000_000, maximum: 1_000_000 },
-          hours: { type: 'integer', minimum: -1_000_000, maximum: 1_000_000 },
-          minutes: { type: 'integer', minimum: -1_000_000, maximum: 1_000_000 },
-          seconds: { type: 'integer', minimum: -1_000_000, maximum: 1_000_000 },
+  parameters: {
+    ...objectSchema(
+      {
+        operation: { type: 'string', enum: ['add', 'diff', 'convert'] },
+        date: { type: ['string', 'number'] },
+        date2: { type: ['string', 'number'] },
+        timeZone: { type: 'string', maxLength: 64 },
+        fromTimeZone: { type: 'string', maxLength: 64 },
+        duration: {
+          type: 'object',
+          properties: {
+            years: { type: 'integer', minimum: -1_000_000, maximum: 1_000_000 },
+            months: { type: 'integer', minimum: -1_000_000, maximum: 1_000_000 },
+            weeks: { type: 'integer', minimum: -1_000_000, maximum: 1_000_000 },
+            days: { type: 'integer', minimum: -1_000_000, maximum: 1_000_000 },
+            hours: { type: 'integer', minimum: -1_000_000, maximum: 1_000_000 },
+            minutes: { type: 'integer', minimum: -1_000_000, maximum: 1_000_000 },
+            seconds: { type: 'integer', minimum: -1_000_000, maximum: 1_000_000 },
+          },
+          additionalProperties: false,
         },
-        additionalProperties: false,
       },
-    },
-    ['operation', 'date']
-  ),
+      ['operation', 'date']
+    ),
+    anyOf: [
+      {
+        type: 'object',
+        properties: { operation: { enum: ['add'] } },
+        required: ['operation', 'date', 'duration'],
+      },
+      {
+        type: 'object',
+        properties: { operation: { enum: ['diff'] } },
+        required: ['operation', 'date', 'date2'],
+      },
+      {
+        type: 'object',
+        properties: { operation: { enum: ['convert'] } },
+        required: ['operation', 'date'],
+      },
+    ],
+  },
   outputSchema: nativeOutputSchema({
     operation: { type: 'string' },
     epochMs: { type: 'integer' },
@@ -2271,14 +2291,16 @@ export const dataToolkitImplementation: PluginImplementation = {
       console.warn('[plugin:orbit.builtin.data-toolkit] data toolkit reported an error');
     },
   },
-  activate(sdk) {
-    void sdk.tools.register(jsonTransformTool);
-    void sdk.tools.register(tableSummarizeTool);
-    void sdk.tools.register(dedupeCompareTool);
-    void sdk.tools.register(dateTimeMathTool);
-    void sdk.tools.register(textExtractTool);
-    void sdk.tools.register(hashEncodeTool);
-    void sdk.tools.register(calculateTool);
+  async activate(sdk) {
+    await registerPluginTools(sdk, [
+      jsonTransformTool,
+      tableSummarizeTool,
+      dedupeCompareTool,
+      dateTimeMathTool,
+      textExtractTool,
+      hashEncodeTool,
+      calculateTool,
+    ]);
   },
 };
 

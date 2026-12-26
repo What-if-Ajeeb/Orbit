@@ -274,6 +274,13 @@ function SandboxLifecycle() {
     return () => {
       void (async () => {
         try {
+          const { disposePluginPlatform } = await import('@/engine/plugins/platform');
+          disposePluginPlatform();
+        } catch {
+          // The plugin platform may already be gone during shutdown.
+        }
+
+        try {
           const { disposeMobileSandboxManager } = await import('@/engine/sandbox/manager');
           await disposeMobileSandboxManager();
         } catch {

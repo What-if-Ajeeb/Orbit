@@ -408,6 +408,90 @@ describe('SmartPluginInstaller', () => {
     expect(approvals.requestInstall).not.toHaveBeenCalled();
   });
 
+  it('does not count denied or failed history as usage or clear an auto-disable marker', async () => {
+    registerGithub(harness);
+    const { instance } = installer();
+
+    await instance.resolve({ task: 'Review the GitHub pull request', mode: 'agent' });
+    const installedState = await instance.getState();
+    const installedAt = installedState.autoInstalled[GITHUB_ID].lastUsedAt;
+
+    now += 61_000;
+    expect(await instance.disableUnused()).toEqual([GITHUB_ID]);
+    const disabledState = await instance.getState();
+    expect(disabledState.autoInstalled[GITHUB_ID].disabledAt).toBe(now);
+
+    await instance.recordUsage({
+      pluginId: GITHUB_ID,
+      capability: 'agent_github',
+      status: 'denied',
+      mode: 'agent',
+    });
+    await instance.recordUsage({
+      pluginId: GITHUB_ID,
+      capability: 'agent_github',
+      status: 'failed',
+      mode: 'agent',
+    });
+
+    const state = await instance.getState();
+    expect(state.autoInstalled[GITHUB_ID]).toMatchObject({
+      usageCount: 1,
+      lastUsedAt: installedAt,
+      disabledAt: now,
+    });
+    expect(state.usage.map((record) => record.status)).toEqual([
+      'installed',
+      'denied',
+      'failed',
+    ]);
+  });
+
+  it('gives a manually re-enabled auto plugin a fresh idle window', async () => {
+    registerGithub(harness);
+    const { instance } = installer();
+
+    await instance.resolve({ task: 'Review the GitHub pull request', mode: 'agent' });
+    now += 61_000;
+    expect(await instance.disableUnused()).toEqual([GITHUB_ID]);
+    expect(harness.registry.getRecord(GITHUB_ID)?.enabled).toBe(false);
+
+    await harness.registry.enable(GITHUB_ID);
+    expect(await instance.disableUnused()).toEqual([]);
+    expect((await instance.getState()).autoInstalled[GITHUB_ID]).toMatchObject({
+      disabledAt: null,
+      lastUsedAt: now,
+    });
+
+    now += 61_000;
+    expect(await instance.disableUnused()).toEqual([GITHUB_ID]);
+    expect((await instance.getState()).autoInstalled[GITHUB_ID].disabledAt).toBe(now);
+  });
+
+  it('keeps cached state intact when saving usage fails', async () => {
+    registerGithub(harness);
+    const { instance } = installer();
+
+    await instance.getState();
+    const set = vi.spyOn(storage, 'set').mockRejectedValueOnce(new Error('disk full'));
+
+    await expect(
+      instance.recordUsage({
+        pluginId: GITHUB_ID,
+        pluginName: 'GitHub Tools',
+        version: '1.2.0',
+        capability: 'agent_github',
+        status: 'installed',
+        mode: 'agent',
+      })
+    ).rejects.toThrow('disk full');
+
+    const state = await instance.getState();
+    expect(state.usage).toEqual([]);
+    expect(state.autoInstalled).toEqual({});
+    set.mockRestore();
+  });
+
   it('disables an unused auto-installed plugin but never a user-installed plugin', async () => {
     registerGithub(harness);
     const { instance } = installer();

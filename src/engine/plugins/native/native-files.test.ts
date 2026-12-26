@@ -235,6 +235,19 @@ describe('ORBIT Files native plugin', () => {
     expect(mocks.create.mock.calls[0][2].content).toBe('  export {};  ');
     expect(mocks.create.mock.calls[0][2].conversationId).toBeUndefined();
 
+    mocks.create.mockClear();
+    const empty = await create!.execute(context, {
+      title: 'Empty',
+      type: 'markdown',
+      content: '',
+    });
+    expect(JSON.parse(empty.content)).toMatchObject({ ok: true });
+    expect(mocks.create).toHaveBeenCalledWith(
+      context.db,
+      7,
+      expect.objectContaining({ content: '' })
+    );
+
     const written = await write!.execute(context, {
       id: 'art_2',
       content: 'export const x = 1;',

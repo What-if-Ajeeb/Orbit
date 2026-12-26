@@ -22,6 +22,7 @@ import {
   objectSchema,
   readNumber,
   readString,
+  registerPluginTools,
 } from '@/engine/plugins/native/helpers';
 
 export const BUDDY_PLUGIN_ID = 'orbit.builtin.buddy';
@@ -376,10 +377,8 @@ export const buddyImplementation: PluginImplementation = {
       console.warn('[plugin:orbit.builtin.buddy] buddy plugin reported an error');
     },
   },
-  activate(sdk) {
-    for (const tool of BUDDY_TOOLS) {
-      void sdk.tools.register(tool);
-    }
+  async activate(sdk) {
+    await registerPluginTools(sdk, BUDDY_TOOLS);
 
     sdk.logger.info(
       `Loaded ${getForm('spark')?.name ?? 'ORBIT'} buddy capabilities.`

@@ -79,6 +79,7 @@ export class LocalFileError extends Error {
 /** Android SAF grant; tree URI persisted, no secrets. */
 export type LocalSafGrant = {
   id: string;
+  userId: number;
   treeUri: string;
   displayName: string | null;
   persisted: boolean;

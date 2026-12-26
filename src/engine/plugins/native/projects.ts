@@ -17,6 +17,7 @@ import {
   nativeTool,
   objectSchema,
   readNumber,
+  registerPluginTools,
 } from '@/engine/plugins/native/helpers';
 
 export const PROJECTS_PLUGIN_ID = 'orbit.builtin.projects';
@@ -258,9 +259,7 @@ export const projectsImplementation: PluginImplementation = {
       console.warn('[plugin:orbit.builtin.projects] projects plugin reported an error');
     },
   },
-  activate(sdk) {
-    void sdk.tools.register(summaryTool);
-    void sdk.tools.register(scopesTool);
-    void sdk.tools.register(runsTool);
+  async activate(sdk) {
+    await registerPluginTools(sdk, [summaryTool, scopesTool, runsTool]);
   },
 };

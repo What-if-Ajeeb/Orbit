@@ -219,6 +219,34 @@ export function parseJsonObject(
   }
 }
 
+/**
+ * Parses the builder's settings schema field. Settings are a JSON array of
+ * canonical setting fields, unlike the object-shaped schema fields.
+ */
+export function parseSettingsArray(
+  text: string
+): { ok: true; value: unknown[] } | { ok: false; error: string } {
+  if (!text.trim()) {
+    return { ok: true, value: [] };
+  }
+
+  if (text.length > BUILDER_MAX_JSON_LENGTH) {
+    return { ok: false, error: 'Settings is too large.' };
+  }
+
+  try {
+    const parsed: unknown = JSON.parse(text);
+
+    if (!Array.isArray(parsed)) {
+      return { ok: false, error: 'Settings must be a JSON array.' };
+    }
+
+    return { ok: true, value: parsed };
+  } catch {
+    return { ok: false, error: 'Settings is not valid JSON.' };
+  }
+}
+
 export function effectiveInputSchema(action: BuilderAction): Record<string, unknown> {
   const properties = isPlainObject(action.inputSchema.properties)
     ? { ...action.inputSchema.properties }

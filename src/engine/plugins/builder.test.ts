@@ -281,9 +281,121 @@ describe('builder installation', () => {
     });
 
     expect(result.ok).toBe(true);
+    expect(result.outcome).toBe('installed');
     expect(result.record).toBeDefined();
     expect(result.record?.status).toBe('installed');
     expect(approvals.requestInstall).toHaveBeenCalledTimes(1);
     expect(harness.toolHost.tools.size).toBe(0);
+  });
+
+  it('treats reinstalling the identical manifest at the same version as unchanged', async () => {
+    const harness = createHarness();
+    const platform = fakePlatform(harness);
+    const approvals = {
+      requestInstall: vi.fn(async () => true),
+      requestPermissions: vi.fn(async () => true),
+    };
+
+    const first = await installBuilderDraft(platform, makeDraft(), {
+      approvals,
+      persistence: harness.persistence,
+    });
+    expect(first).toMatchObject({ ok: true, outcome: 'installed' });
+
+    const second = await installBuilderDraft(platform, makeDraft(), {
+      approvals,
+      persistence: harness.persistence,
+    });
+
+    expect(second).toMatchObject({ ok: true, outcome: 'unchanged' });
+    expect(second.record?.manifest.version).toBe('1.0.0');
+    expect(approvals.requestInstall).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects a changed manifest at the same version without prompting', async () => {
+    const harness = createHarness();
+    const platform = fakePlatform(harness);
+    const approvals = {
+      requestInstall: vi.fn(async () => true),
+      requestPermissions: vi.fn(async () => true),
+    };
+
+    await installBuilderDraft(platform, makeDraft(), {
+      approvals,
+      persistence: harness.persistence,
+    });
+    approvals.requestInstall.mockClear();
+
+    const result = await installBuilderDraft(
+      platform,
+      makeDraft({ description: 'Changed without a version bump.' }),
+      { approvals, persistence: harness.persistence }
+    );
+
+    expect(result.ok).toBe(false);
+    expect(result.outcome).toBeUndefined();
+    expect(result.errors.join(' ')).toMatch(/Increase the version/i);
+    expect(approvals.requestInstall).not.toHaveBeenCalled();
+    expect(harness.registry.getRecord('local.test.plugin')?.manifest.description).toBe(
+      'A plugin built in the app.'
+    );
+  });
+
+  it('updates an installed draft when the version increases', async () => {
+    const harness = createHarness();
+    const platform = fakePlatform(harness);
+    const approvals = {
+      requestInstall: vi.fn(async () => true),
+      requestPermissions: vi.fn(async () => true),
+    };
+
+    await installBuilderDraft(platform, makeDraft(), {
+      approvals,
+      persistence: harness.persistence,
+    });
+
+    const result = await installBuilderDraft(
+      platform,
+      makeDraft({
+        version: '1.1.0',
+        description: 'Updated description.',
+      }),
+      { approvals, persistence: harness.persistence }
+    );
+
+    expect(result).toMatchObject({ ok: true, outcome: 'updated' });
+    expect(result.record?.manifest.version).toBe('1.1.0');
+    expect(result.record?.manifest.description).toBe('Updated description.');
+    expect(approvals.requestInstall).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        pluginId: 'local.test.plugin',
+        pluginVersion: '1.1.0',
+        requiresUpdate: true,
+      })
+    );
+  });
+
+  it('installs the current draft manifest when a non-installed local record is stale', async () => {
+    const harness = createHarness();
+    const platform = fakePlatform(harness);
+    const approvals = {
+      requestInstall: vi.fn(async () => true),
+      requestPermissions: vi.fn(async () => true),
+    };
+
+    harness.registry.discover(
+      buildManifest(makeDraft({ description: 'Stale discovered manifest.' })),
+      { trustLevel: 'local', source: 'local' }
+    );
+
+    const result = await installBuilderDraft(
+      platform,
+      makeDraft({ version: '1.1.0', description: 'Fresh draft manifest.' }),
+      { approvals, persistence: harness.persistence }
+    );
+
+    expect(result).toMatchObject({ ok: true, outcome: 'installed' });
+    expect(result.record?.manifest.version).toBe('1.1.0');
+    expect(result.record?.manifest.description).toBe('Fresh draft manifest.');
   });
 });

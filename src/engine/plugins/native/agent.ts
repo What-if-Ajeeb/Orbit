@@ -10,6 +10,7 @@ import {
   nativeOutputSchema,
   objectSchema,
   readString,
+  registerPluginTools,
 } from '@/engine/plugins/native/helpers';
 
 export const AGENT_PLUGIN_ID = 'orbit.builtin.agent';
@@ -106,19 +107,18 @@ const listToolsTool = nativeHostTool('agent_list_tools', {
       throw new Error('limit must be an integer between 1 and 50.');
     }
 
-    const descriptors = agentToolRegistry
+    const matching = agentToolRegistry
       .descriptors()
       .filter((entry) =>
         source ? (entry.meta?.source ?? 'builtin') === source : true
-      )
-      .slice(0, limit)
-      .map((entry) => ({
-        name: entry.definition.name,
-        description: entry.definition.description.slice(0, 240),
-        source: entry.meta?.source ?? 'builtin',
-      }));
+      );
+    const tools = matching.slice(0, limit).map((entry) => ({
+      name: entry.definition.name,
+      description: entry.definition.description.slice(0, 240),
+      source: entry.meta?.source ?? 'builtin',
+    }));
 
-    return { total: descriptors.length, tools: descriptors };
+    return { total: matching.length, tools };
   },
 });
 
@@ -134,8 +134,7 @@ export const agentImplementation: PluginImplementation = {
       console.warn('[plugin:orbit.builtin.agent] agent introspection reported an error');
     },
   },
-  activate(sdk) {
-    void sdk.tools.register(statusTool);
-    void sdk.tools.register(listToolsTool);
+  async activate(sdk) {
+    await registerPluginTools(sdk, [statusTool, listToolsTool]);
   },
 };

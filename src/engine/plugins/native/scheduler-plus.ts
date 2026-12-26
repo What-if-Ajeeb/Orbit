@@ -10,6 +10,7 @@ import {
   objectSchema,
   readNumber,
   readString,
+  registerPluginTools,
 } from '@/engine/plugins/native/helpers';
 
 import { findFreeSlots } from './freeSlots';
@@ -34,8 +35,30 @@ export const schedulerPlusManifest: PluginManifest = seedPluginManifest({
   dataSchemaVersion: 1,
 });
 
+const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
+
 function parseDate(value: string, field: string): number {
-  const parsed = Date.parse(value);
+  const trimmed = value.trim();
+  const dateOnly = DATE_ONLY.exec(trimmed);
+
+  if (dateOnly) {
+    const year = Number(dateOnly[1]);
+    const month = Number(dateOnly[2]);
+    const day = Number(dateOnly[3]);
+    const date = new Date(year, month - 1, day, 0, 0, 0, 0);
+
+    if (
+      date.getFullYear() !== year ||
+      date.getMonth() !== month - 1 ||
+      date.getDate() !== day
+    ) {
+      throw new Error(`${field} must be a valid ISO date.`);
+    }
+
+    return date.getTime();
+  }
+
+  const parsed = Date.parse(trimmed);
 
   if (!Number.isFinite(parsed)) {
     throw new Error(`${field} must be an ISO date or date-time.`);
@@ -137,8 +160,8 @@ export const schedulerPlusImplementation: PluginImplementation = {
       console.warn('[plugin:orbit.builtin.scheduler-plus] scheduler plus reported an error');
     },
   },
-  activate(sdk) {
-    void sdk.tools.register(findFreeSlotsTool);
+  async activate(sdk) {
+    await registerPluginTools(sdk, [findFreeSlotsTool]);
   },
 };
 

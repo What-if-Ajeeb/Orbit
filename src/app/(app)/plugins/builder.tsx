@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { setStringAsync as copyToClipboard } from 'expo-clipboard';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { AppText } from '@/shared/ui/AppText';
 import { AppTextInput } from '@/shared/ui/AppTextInput';
@@ -21,13 +21,16 @@ import {
   BuilderJsonField,
   BuilderStepper,
   BuilderToggleRow,
- usePluginPlatform, usePluginSnapshot } from '@/features/plugins';
+  usePluginPlatform,
+  usePluginSnapshot,
+} from '@/features/plugins';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import {
   BUILDER_ICON_CHOICES,
   createBuilderAction,
   createEmptyDraft,
   parseJsonObject,
+  parseSettingsArray,
   validateAndBuild,
   type BuilderAction,
   type BuilderDraft,
@@ -105,6 +108,7 @@ export default function PluginBuilderScreen() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [inputTexts, setInputTexts] = useState<Record<string, string>>({});
+  const operationRef = useRef(false);
 
   const validation = useMemo(() => validateAndBuild(draft), [draft]);
   const previewText = useMemo(() => {
@@ -135,6 +139,12 @@ export default function PluginBuilderScreen() {
           const resolved = next ?? createEmptyDraft();
           setDraft(resolved);
           setInputTexts(editorText(resolved));
+
+          if (editingId && !next) {
+            setError(
+              `Draft “${editingId}” was not found. Showing a new draft instead.`
+            );
+          }
         }
       } catch (loadError) {
         if (active) {
@@ -162,18 +172,27 @@ export default function PluginBuilderScreen() {
   const updateJson = useCallback(
     (key: string, text: string, field: 'inputParameters' | 'settings') => {
       setInputTexts((current) => ({ ...current, [key]: text }));
-      const parsed = parseJsonObject(text, field === 'settings' ? 'Settings' : 'Input parameters');
 
-      if (parsed.ok) {
-        if (field === 'settings') {
+      if (field === 'settings') {
+        const parsed = parseSettingsArray(text);
+
+        if (parsed.ok) {
           setDraft((current) => ({
             ...current,
-            settings: Array.isArray(parsed.value) ? (parsed.value as BuilderDraft['settings']) : [],
+            settings: parsed.value as BuilderDraft['settings'],
             updatedAt: Date.now(),
           }));
+          setError(null);
         } else {
-          update('inputParameters', parsed.value);
+          setError(parsed.error);
         }
+        return;
+      }
+
+      const parsed = parseJsonObject(text, 'Input parameters');
+
+      if (parsed.ok) {
+        update('inputParameters', parsed.value);
         setError(null);
       } else {
         setError(parsed.error);
@@ -182,19 +201,33 @@ export default function PluginBuilderScreen() {
     [update]
   );
 
-  async function saveDraft(): Promise<BuilderDraft | null> {
-    setSaving(true);
-    setError(null);
+  async function persistDraft(snapshot: BuilderDraft): Promise<BuilderDraft | null> {
     try {
       const { saveBuilderDraft } = await import('@/engine/plugins/builder-store');
-      const saved = await saveBuilderDraft(platform.persistence, draft);
-      setDraft(saved);
-      setNotice(`Draft “${saved.name || saved.pluginId}” saved.`);
+      const saved = await saveBuilderDraft(platform.persistence, snapshot);
+      setDraft((current) => (current === snapshot ? saved : current));
       return saved;
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : 'Could not save the draft.');
       return null;
+    }
+  }
+
+  async function saveDraft(): Promise<void> {
+    if (operationRef.current) return;
+
+    operationRef.current = true;
+    setSaving(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const saved = await persistDraft(draft);
+
+      if (saved) {
+        setNotice(`Draft “${saved.name || saved.pluginId}” saved.`);
+      }
     } finally {
+      operationRef.current = false;
       setSaving(false);
     }
   }
@@ -211,29 +244,52 @@ export default function PluginBuilderScreen() {
   }
 
   async function install() {
+    if (operationRef.current) return;
+
     if (!validation.ok) {
       setError('Fix validation issues before installing.');
       return;
     }
 
-    const saved = await saveDraft();
-    if (!saved) return;
-
+    operationRef.current = true;
     setSaving(true);
+    setError(null);
+    setNotice(null);
+
     try {
+      const snapshot = draft;
+      const saved = await persistDraft(snapshot);
+
+      if (!saved) return;
+
       const result = await installBuilderDraft(platform, saved);
+
       if (!result.ok) {
         setError(result.errors.join(' ') || 'Install failed.');
         return;
       }
+
+      if (result.outcome === 'unchanged') {
+        setNotice(
+          'This plugin is already installed with the same manifest at this version.'
+        );
+        return;
+      }
+
+      const running = result.record?.status === 'running';
       setNotice(
-        result.record?.status === 'running'
-          ? 'Plugin installed and running. Its tools are available to agents.'
-          : 'Plugin installed. Enable it when you are ready.'
+        result.outcome === 'updated'
+          ? running
+            ? 'Plugin updated and running. Its latest tools are available to agents.'
+            : 'Plugin updated. Enable it when you are ready.'
+          : running
+            ? 'Plugin installed and running. Its tools are available to agents.'
+            : 'Plugin installed. Enable it when you are ready.'
       );
     } catch (installError) {
       setError(installError instanceof Error ? installError.message : 'Install failed.');
     } finally {
+      operationRef.current = false;
       setSaving(false);
     }
   }
@@ -249,16 +305,25 @@ export default function PluginBuilderScreen() {
   }
 
   async function markForReview() {
+    if (operationRef.current) return;
+
+    operationRef.current = true;
+    setSaving(true);
+    setError(null);
+    setNotice(null);
     try {
       const prepared = prepareBuilderDraftForPublish(draft);
-      setDraft(prepared);
       const { saveBuilderDraft } = await import('@/engine/plugins/builder-store');
-      await saveBuilderDraft(platform.persistence, prepared);
+      const saved = await saveBuilderDraft(platform.persistence, prepared);
+      setDraft((current) => (current === draft ? saved : current));
       setNotice(
         'Marked ready for review. Publishing requires a separate, reviewed submission.'
       );
     } catch (reviewError) {
       setError(reviewError instanceof Error ? reviewError.message : 'Could not mark for review.');
+    } finally {
+      operationRef.current = false;
+      setSaving(false);
     }
   }
 
@@ -524,6 +589,11 @@ function ConfigurationStep({
   styles: StepStyles;
 }) {
   const { colors } = useAppTheme();
+  const [mcpRefText, setMcpRefText] = useState(
+    () => draft.integrations.find((entry) => entry.startsWith('mcp:')) ?? ''
+  );
+  const mcpRefInvalid =
+    mcpRefText.trim().length > 0 && !mcpRefText.trim().startsWith('mcp:');
 
   function toggleCapability(capability: PluginCapability) {
     update(
@@ -608,7 +678,7 @@ function ConfigurationStep({
           value={inputTexts.settings ?? ''}
           onChange={(value) => updateJson('settings', value, 'settings')}
           placeholder='[{"key":"apiMode","type":"select","label":"Mode","options":[{"value":"fast","label":"Fast"}]}]'
-          error={validateJsonHint(inputTexts.settings ?? '')}
+          error={validateSettingsHint(inputTexts.settings ?? '')}
         />
       </SettingsSection>
 
@@ -627,13 +697,22 @@ function ConfigurationStep({
         />
         <TextField
           label="MCP server reference"
-          value={draft.integrations.find((entry) => entry.startsWith('mcp:')) ?? ''}
+          value={mcpRefText}
           onChangeText={(value) => {
+            setMcpRefText(value);
             const others = draft.integrations.filter((entry) => !entry.startsWith('mcp:'));
-            update('integrations', value.trim() ? [...others, value.trim()] : others);
+            const trimmed = value.trim();
+            update(
+              'integrations',
+              trimmed.startsWith('mcp:') ? [...others, trimmed] : others
+            );
           }}
           placeholder="mcp:my-server"
-          hint="Stored as a reference only. Tokens remain in secure MCP settings."
+          hint={
+            mcpRefInvalid
+              ? 'Use the mcp:<serverId> format.'
+              : 'Stored as a reference only. Tokens remain in secure MCP settings.'
+          }
           autoCapitalize="none"
         />
         <View style={styles.field}>
@@ -697,6 +776,12 @@ function ConfigurationStep({
 function validateJsonHint(text: string): string | null {
   if (!text.trim()) return null;
   return parseJsonObject(text, 'JSON').ok ? null : 'Invalid JSON.';
+}
+
+function validateSettingsHint(text: string): string | null {
+  if (!text.trim()) return null;
+  const parsed = parseSettingsArray(text);
+  return parsed.ok ? null : parsed.error;
 }
 
 function ActionsStep({
@@ -917,7 +1002,7 @@ function SaveStep({
             label={draft.preparedForPublish ? 'Ready for review' : 'Prepare to publish'}
             variant="ghost"
             onPress={onPrepare}
-            disabled={!validation.ok}
+            disabled={!validation.ok || saving}
           />
         </View>
         <BuilderInfo>

@@ -1,6 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { errorMessage } from '@/engine/plugins/async';
+import type { OrbitPluginSdk } from '@/engine/plugins/sdk';
 import type {
   PluginSdkToolContext,
   PluginSdkToolResult,
@@ -101,7 +102,12 @@ export function nativeHostTool(
 export function readString(
   args: Record<string, unknown>,
   key: string,
-  options: { required?: boolean; maxLength?: number; trim?: boolean } = {}
+  options: {
+    required?: boolean;
+    maxLength?: number;
+    trim?: boolean;
+    allowEmpty?: boolean;
+  } = {}
 ): string | undefined {
   const value = args[key];
 
@@ -118,7 +124,7 @@ export function readString(
 
   const normalized = options.trim === false ? value : value.trim();
 
-  if (options.required && normalized.length === 0) {
+  if (options.required && !options.allowEmpty && normalized.length === 0) {
     throw new Error(`${key} must not be empty.`);
   }
 
@@ -231,4 +237,18 @@ export function nativeOutputSchema(
     required: ['ok'],
     additionalProperties: false,
   };
+}
+
+/**
+ * Registers native plugin tools in order and awaits each registration so an
+ * activation either exposes its complete tool set or fails and lets the
+ * registry roll back the tools that were already registered.
+ */
+export async function registerPluginTools(
+  sdk: OrbitPluginSdk,
+  tools: readonly PluginToolDefinition[]
+): Promise<void> {
+  for (const tool of tools) {
+    await sdk.tools.register(tool);
+  }
 }

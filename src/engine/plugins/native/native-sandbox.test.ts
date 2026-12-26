@@ -1066,4 +1066,41 @@ describe('sandbox patch rollback', () => {
       error: expect.stringMatching(/changed after the patch/),
     });
   });
+
+  it('does not let another user undo a saved patch', async () => {
+    const patch = await tool();
+    mocks.readFile.mockResolvedValueOnce({
+      decision: 'allow',
+      path: '/sandbox/file.txt',
+      content: 'one\ntwo',
+    });
+    const owner = {
+      db: {} as SQLiteDatabase,
+      userId: 7,
+      grantedPermissions: ['files.read', 'files.write', 'storage.read', 'storage.write'],
+    };
+    const applied = JSON.parse(
+      (
+        await patch.execute(owner, {
+          action: 'apply',
+          path: 'file.txt',
+          edits: [{ old: 'two', new: 'TWO' }],
+        })
+      ).content
+    ) as Record<string, unknown>;
+
+    expect(applied.applied).toBe(true);
+    mocks.writeFile.mockClear();
+
+    const other = { ...owner, userId: 8 };
+    const failed = JSON.parse(
+      (await patch.execute(other, { action: 'undo', patchId: applied.patchId })).content
+    ) as Record<string, unknown>;
+
+    expect(failed).toMatchObject({
+      ok: false,
+      error: expect.stringMatching(/no longer available/),
+    });
+    expect(mocks.writeFile).not.toHaveBeenCalled();
+  });
 });

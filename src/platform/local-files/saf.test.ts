@@ -210,6 +210,7 @@ vi.mock('expo-file-system', () => {
   };
 });
 
+const USER = 7;
 let db: TestDatabase;
 let grantId: string;
 
@@ -220,7 +221,7 @@ beforeEach(async () => {
   mocks.setFile(`${mocks.tree}/notes.md`, 'hello saf');
   mocks.setFolder(`${mocks.tree}/archive`);
 
-  const grant = await pickAuthorizedAndroidFolder();
+  const grant = await pickAuthorizedAndroidFolder(USER);
   grantId = grant.id;
   await saveSafGrant(db, grant);
 });
@@ -231,14 +232,16 @@ afterEach(() => {
 
 describe('Android SAF grants', () => {
   it('persists, lists, and revokes grants', async () => {
-    const grants = await listSafGrants(db);
+    const grants = await listSafGrants(db, USER);
     expect(grants).toHaveLength(1);
     expect(grants[0].treeUri).toBe(mocks.tree);
     expect(grants[0].persisted).toBe(true);
 
-    await revokeSafGrant(db, grantId);
-    expect(await listSafGrants(db)).toEqual([]);
-    await expect(getSafGrant(db, grantId)).rejects.toMatchObject({ kind: 'not_approved' });
+    await revokeSafGrant(db, grantId, USER);
+    expect(await listSafGrants(db, USER)).toEqual([]);
+    await expect(getSafGrant(db, grantId, USER)).rejects.toMatchObject({
+      kind: 'not_approved',
+    });
   });
 
   it('rejects path escapes and absolute SAF paths', () => {
@@ -250,28 +253,29 @@ describe('Android SAF grants', () => {
   });
 
   it('lists only children of the requested SAF folder', async () => {
-    const root = await listSafDirectory(db, { grantId });
+    const root = await listSafDirectory(db, { userId: USER, grantId });
     expect(root.entries.map((entry) => entry.name).sort()).toEqual(['archive', 'notes.md']);
     expect(root.entries.every((entry) => entry.root === 'saf')).toBe(true);
 
-    const nested = await listSafDirectory(db, { grantId, relative: 'archive' });
+    const nested = await listSafDirectory(db, { userId: USER, grantId, relative: 'archive' });
     expect(nested.entries).toEqual([]);
   });
 
   it('reads SAF files and truncates large content', async () => {
-    const read = await readSafFile(db, { grantId, relative: 'notes.md' });
+    const read = await readSafFile(db, { userId: USER, grantId, relative: 'notes.md' });
     expect(read.content).toBe('hello saf');
     expect(read.truncated).toBe(false);
     expect(read.ref.root).toBe('saf');
 
     mocks.setFile(`${mocks.tree}/big.txt`, 'x'.repeat(20_005));
-    const big = await readSafFile(db, { grantId, relative: 'big.txt' });
+    const big = await readSafFile(db, { userId: USER, grantId, relative: 'big.txt' });
     expect(big.truncated).toBe(true);
     expect(big.content).toHaveLength(20_000);
   });
 
   it('writes SAF files with conflict and overwrite rules', async () => {
     const created = await writeSafFile(db, {
+      userId: USER,
       grantId,
       relative: 'new.md',
       content: 'new content',
@@ -279,36 +283,106 @@ describe('Android SAF grants', () => {
 
     expect(created.ref.uri).toBe(`${mocks.tree}/new.md`);
     expect(created.evidence.root).toBe('saf');
-    expect((await readSafFile(db, { grantId, relative: 'new.md' })).content).toBe('new content');
+    expect((await readSafFile(db, { userId: USER, grantId, relative: 'new.md' })).content).toBe('new content');
 
     await expect(
-      writeSafFile(db, { grantId, relative: 'new.md', content: 'other' })
+      writeSafFile(db, { userId: USER, grantId, relative: 'new.md', content: 'other' })
     ).rejects.toMatchObject({ kind: 'conflict' });
 
-    await writeSafFile(db, { grantId, relative: 'new.md', content: 'other', overwrite: true });
-    expect((await readSafFile(db, { grantId, relative: 'new.md' })).content).toBe('other');
+    await writeSafFile(db, {
+      userId: USER,
+      grantId,
+      relative: 'new.md',
+      content: 'other',
+      overwrite: true,
+    });
+    expect((await readSafFile(db, { userId: USER, grantId, relative: 'new.md' })).content).toBe('other');
   });
 
   it('creates SAF folders and refuses duplicates', async () => {
-    const folder = await createSafFolder(db, { grantId, relative: 'reports/2026' });
+    const folder = await createSafFolder(db, { userId: USER, grantId, relative: 'reports/2026' });
     expect(folder.ref.kind).toBe('folder');
     expect(folder.ref.root).toBe('saf');
     expect(folder.evidence.operation).toBe('mkdir');
 
-    await expect(createSafFolder(db, { grantId, relative: 'reports/2026' })).rejects.toMatchObject({
+    await expect(createSafFolder(db, { userId: USER, grantId, relative: 'reports/2026' })).rejects.toMatchObject({
       kind: 'conflict',
     });
   });
 
   it('refuses SAF access when the grant is missing', async () => {
-    await revokeSafGrant(db, grantId);
+    await revokeSafGrant(db, grantId, USER);
 
-    await expect(listSafDirectory(db, { grantId })).rejects.toMatchObject({ kind: 'not_approved' });
-    await expect(readSafFile(db, { grantId, relative: 'notes.md' })).rejects.toMatchObject({
+    await expect(listSafDirectory(db, { userId: USER, grantId })).rejects.toMatchObject({ kind: 'not_approved' });
+    await expect(readSafFile(db, { userId: USER, grantId, relative: 'notes.md' })).rejects.toMatchObject({
       kind: 'not_approved',
     });
     await expect(
-      writeSafFile(db, { grantId, relative: 'x.md', content: 'x' })
+      writeSafFile(db, { userId: USER, grantId, relative: 'x.md', content: 'x' })
     ).rejects.toMatchObject({ kind: 'not_approved' });
+  });
+
+  it('isolates grants and files per user', async () => {
+    const otherUser = 8;
+    expect(await listSafGrants(db, otherUser)).toEqual([]);
+    await expect(getSafGrant(db, grantId, otherUser)).rejects.toMatchObject({
+      kind: 'not_approved',
+    });
+    await expect(
+      listSafDirectory(db, { userId: otherUser, grantId })
+    ).rejects.toMatchObject({ kind: 'not_approved' });
+    await expect(
+      readSafFile(db, { userId: otherUser, grantId, relative: 'notes.md' })
+    ).rejects.toMatchObject({ kind: 'not_approved' });
+    await expect(
+      writeSafFile(db, {
+        userId: otherUser,
+        grantId,
+        relative: 'stolen.md',
+        content: 'nope',
+      })
+    ).rejects.toMatchObject({ kind: 'not_approved' });
+
+    await revokeSafGrant(db, grantId, otherUser);
+    expect(await listSafGrants(db, USER)).toHaveLength(1);
+    expect((await getSafGrant(db, grantId, USER)).userId).toBe(USER);
+  });
+
+  it('migrates legacy grants without exposing them to any user', async () => {
+    const legacy = createTestDatabase();
+
+    try {
+      await legacy.execAsync(`
+        CREATE TABLE local_saf_grants (
+          id TEXT PRIMARY KEY,
+          tree_uri TEXT NOT NULL,
+          display_name TEXT,
+          persisted INTEGER NOT NULL DEFAULT 1,
+          granted_at INTEGER NOT NULL,
+          last_used_at INTEGER
+        )
+      `);
+      await legacy.runAsync(
+        `INSERT INTO local_saf_grants (id, tree_uri, display_name, persisted, granted_at, last_used_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        'saf_legacy',
+        'content://legacy',
+        'Legacy',
+        1,
+        1,
+        null
+      );
+
+      expect(await listSafGrants(legacy, USER)).toEqual([]);
+      await expect(getSafGrant(legacy, 'saf_legacy', USER)).rejects.toMatchObject({
+        kind: 'not_approved',
+      });
+      const columns = await legacy.getAllAsync<{ name: string }>(
+        `PRAGMA table_info(local_saf_grants)`
+      );
+      expect(columns.some((column) => column.name === 'user_id')).toBe(true);
+    } finally {
+      legacy.close();
+    }
   });
 });

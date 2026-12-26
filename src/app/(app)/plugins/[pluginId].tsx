@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { GlassBackdrop } from '@/shared/ui/GlassBackdrop';
 import { GlassView } from '@/shared/ui/GlassView';
-import { PluginSettingsForm , usePluginActions , usePluginSnapshot } from '@/features/plugins';
+import { PluginSettingsForm , pluginStatusLabel , pluginStatusTone , usePluginActions , usePluginSnapshot } from '@/features/plugins';
 import { ScreenHeader } from '@/shared/ui/ScreenHeader';
 import { SettingsSection } from '@/features/settings';
 import { appTopBarHeight, RootTopBar } from '@/features/navigation';
@@ -23,7 +23,6 @@ import type {
   InstallHistoryRecord,
   PermissionAuditRecord,
   PluginPermission,
-  PluginSummary,
   PluginTrustLevel,
 } from '@/engine/plugins/types';
 import { radius, spacing, typography } from '@/shared/theme/theme';
@@ -47,67 +46,6 @@ const AUDIT_LABEL: Record<PermissionAuditRecord['event'], string> = {
   mcp_consent_created: 'MCP consent created',
   sandbox_operation: 'Sandbox operation',
 };
-
-function statusTone(summary: PluginSummary): StatusTone {
-  if (summary.legacy || summary.status === 'error') {
-    return 'danger';
-  }
-
-  switch (summary.status) {
-    case 'running':
-      return 'success';
-    case 'available':
-      return 'accent';
-    case 'installed':
-    case 'enabled':
-      return 'info';
-    case 'enabling':
-    case 'starting':
-    case 'stopping':
-    case 'updating':
-    case 'installing':
-    case 'uninstalling':
-      return 'warning';
-    default:
-      return 'neutral';
-  }
-}
-
-function statusLabel(summary: PluginSummary): string {
-  if (summary.legacy) {
-    return 'Legacy';
-  }
-
-  switch (summary.status) {
-    case 'enabling':
-      return 'Enabling…';
-    case 'starting':
-      return 'Starting…';
-    case 'stopping':
-      return 'Stopping…';
-    case 'updating':
-      return 'Updating…';
-    case 'installing':
-      return 'Installing…';
-    case 'uninstalling':
-      return 'Uninstalling…';
-    case 'discovered':
-      return 'Discovered';
-    case 'running':
-      return 'Running';
-    case 'disabled':
-      return 'Disabled';
-    case 'error':
-      return 'Error';
-    case 'available':
-      return 'Available';
-    case 'installed':
-    case 'enabled':
-      return 'Installed';
-    default:
-      return summary.status;
-  }
-}
 
 function auditTone(event: PermissionAuditRecord['event']): StatusTone {
   if (event === 'permissions_granted') {
@@ -149,6 +87,10 @@ export default function PluginDetailScreen() {
   const [history, setHistory] = useState<InstallHistoryRecord[]>([]);
   const [audit, setAudit] = useState<PermissionAuditRecord[]>([]);
   const [loadedActivityKey, setLoadedActivityKey] = useState('');
+  const [activityError, setActivityError] = useState<{
+    key: string;
+    message: string;
+  } | null>(null);
 
   const summary = useMemo(
     () =>
@@ -162,6 +104,8 @@ export default function PluginDetailScreen() {
   const busy = actions.busyPluginId === pluginId;
   const activityKey = `${pluginId}:${snapshot.version}`;
   const loadingActivity = loadedActivityKey !== activityKey;
+  const currentActivityError =
+    activityError?.key === activityKey ? activityError.message : null;
   const updateEntry =
     actions.platform.registry
       .getCatalogEntries()
@@ -183,9 +127,20 @@ export default function PluginDetailScreen() {
         if (active) {
           setHistory(nextHistory);
           setAudit(nextAudit);
+          setActivityError(null);
         }
       } catch (loadError) {
         console.warn('Could not load plugin activity.', loadError);
+
+        if (active) {
+          setActivityError({
+            key: activityKey,
+            message:
+              loadError instanceof Error
+                ? loadError.message
+                : 'Could not load plugin activity.',
+          });
+        }
       } finally {
         if (active) {
           setLoadedActivityKey(activityKey);
@@ -233,7 +188,7 @@ export default function PluginDetailScreen() {
   const manifest = summary.manifest;
   const installed = !['available', 'discovered'].includes(summary.status);
   const running = summary.status === 'running';
-  const tone = statusTone(summary);
+  const tone = pluginStatusTone(summary);
 
   function confirmUninstall() {
     Alert.alert(
@@ -300,6 +255,15 @@ export default function PluginDetailScreen() {
           </View>
         ) : null}
 
+        {currentActivityError ? (
+          <View style={[styles.banner, styles.bannerError]}>
+            <Ionicons name="alert-circle-outline" size={16} color={colors.danger} />
+            <AppText accessibilityRole="alert" style={styles.bannerErrorText}>
+              {currentActivityError}
+            </AppText>
+          </View>
+        ) : null}
+
         <GlassView style={styles.hero}>
           <View style={styles.heroTop}>
             <View style={styles.heroIcon}>
@@ -323,7 +287,7 @@ export default function PluginDetailScreen() {
               </AppText>
             </View>
             <StatusPill
-              label={statusLabel(summary)}
+              label={pluginStatusLabel(summary)}
               tone={tone}
               showDot={tone === 'success' || tone === 'danger'}
               style={styles.heroStatus}
@@ -514,6 +478,7 @@ export default function PluginDetailScreen() {
             description="Values are saved on this device."
           >
             <PluginSettingsForm
+              key={pluginId}
               platform={actions.platform}
               pluginId={pluginId}
               fields={manifest.settingsSchema}
@@ -571,6 +536,8 @@ export default function PluginDetailScreen() {
           >
             {loadingActivity && audit.length === 0 ? (
               <ActivityIndicator size="small" color={colors.accent} />
+            ) : currentActivityError && audit.length === 0 ? (
+              <AppText style={styles.muted}>Permission audit could not be loaded.</AppText>
             ) : audit.length === 0 ? (
               <AppText style={styles.muted}>No permission decisions recorded yet.</AppText>
             ) : (
@@ -605,6 +572,8 @@ export default function PluginDetailScreen() {
           >
             {loadingActivity && history.length === 0 ? (
               <ActivityIndicator size="small" color={colors.accent} />
+            ) : currentActivityError && history.length === 0 ? (
+              <AppText style={styles.muted}>Install history could not be loaded.</AppText>
             ) : history.length === 0 ? (
               <AppText style={styles.muted}>No install activity recorded yet.</AppText>
             ) : (

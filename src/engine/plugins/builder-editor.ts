@@ -13,10 +13,10 @@ export function editorText(draft: BuilderDraft): BuilderEditorText {
     settings: draft.settings.length > 0 ? JSON.stringify(draft.settings, null, 2) : '',
   };
 
-  for (const action of draft.actions) {
-    text[`${action.id}.inputSchema`] = JSON.stringify(action.inputSchema ?? {}, null, 2);
-    text[`${action.id}.outputSchema`] = JSON.stringify(action.outputSchema ?? {}, null, 2);
-  }
+  draft.actions.forEach((action, index) => {
+    text[`${index}.inputSchema`] = JSON.stringify(action.inputSchema ?? {}, null, 2);
+    text[`${index}.outputSchema`] = JSON.stringify(action.outputSchema ?? {}, null, 2);
+  });
 
   return text;
 }

@@ -25,6 +25,7 @@ import {
   readEnum,
   readNumber,
   readString,
+  registerPluginTools,
 } from '@/engine/plugins/native/helpers';
 
 import { convertFileContent, type FileFormat } from './fileConvert';
@@ -1252,14 +1253,17 @@ const filePatchTool = nativeTool('sandbox_file_patch', {
 
     if (action === 'undo') {
       const patchId = readString(args, 'patchId', { required: true, maxLength: 128 })!;
-      const key = `patch-undo:${patchId}`;
+      const key = `patch-undo:${context.userId}:${patchId}`;
       const saved = (await storage.get(SANDBOX_PLUGIN_ID, key)) as {
+        userId: number;
         path: string;
         before: string;
         afterHash: string;
       } | null;
 
-      if (!saved) throw new Error('That patch is no longer available to undo.');
+      if (!saved || saved.userId !== context.userId) {
+        throw new Error('That patch is no longer available to undo.');
+      }
 
       const current = await readSandboxText(context, saved.path, 'Read the file before undoing a patch.');
       const currentHash = bytesToHex(sha256(utf8ToBytes(current.content)));
@@ -1322,12 +1326,13 @@ const filePatchTool = nativeTool('sandbox_file_patch', {
     const patchId = bytesToHex(
       sha256(utf8ToBytes(`${current.path}\n${current.content}\n${patched.next}`))
     ).slice(0, 24);
-    const key = `patch-undo:${patchId}`;
+    const key = `patch-undo:${context.userId}:${patchId}`;
     const afterHash = bytesToHex(sha256(utf8ToBytes(patched.next)));
 
     // Persist undo state before the write so a crash cannot leave an
     // unrecoverable file change.
     await storage.set(SANDBOX_PLUGIN_ID, key, {
+      userId: context.userId,
       path: current.path,
       before: current.content,
       afterHash,
@@ -1369,21 +1374,23 @@ export const sandboxImplementation: PluginImplementation = {
       console.warn('[plugin:orbit.builtin.sandbox] sandbox security plugin reported an error');
     },
   },
-  activate(sdk) {
-    void sdk.tools.register(policyTool);
-    void sdk.tools.register(validateManifestTool);
-    void sdk.tools.register(checkPermissionTool);
-    void sdk.tools.register(validatePathTool);
-    void sdk.tools.register(validateNetworkTool);
-    void sdk.tools.register(validateRequestTool);
-    void sdk.tools.register(authorizeOperationTool);
-    void sdk.tools.register(readFileTool);
-    void sdk.tools.register(writeFileTool);
-    void sdk.tools.register(listFilesTool);
-    void sdk.tools.register(statFileTool);
-    void sdk.tools.register(searchFilesTool);
-    void sdk.tools.register(fetchUrlTool);
-    void sdk.tools.register(fileConvertTool);
-    void sdk.tools.register(filePatchTool);
+  async activate(sdk) {
+    await registerPluginTools(sdk, [
+      policyTool,
+      validateManifestTool,
+      checkPermissionTool,
+      validatePathTool,
+      validateNetworkTool,
+      validateRequestTool,
+      authorizeOperationTool,
+      readFileTool,
+      writeFileTool,
+      listFilesTool,
+      statFileTool,
+      searchFilesTool,
+      fetchUrlTool,
+      fileConvertTool,
+      filePatchTool,
+    ]);
   },
 };

@@ -17,6 +17,8 @@ function builtinManifest(overrides: Partial<PluginManifest> = {}): PluginManifes
 
 class FailingUpdatePersistence extends MemoryPluginPersistence {
   failNextTransaction = false;
+  failNextBackup = false;
+  failNextUpsert = false;
 
   override async transaction<T>(task: () => Promise<T>): Promise<T> {
     const result = await super.transaction(task);
@@ -27,6 +29,28 @@ class FailingUpdatePersistence extends MemoryPluginPersistence {
     }
 
     return result;
+  }
+
+  override async saveBackup(
+    record: Parameters<MemoryPluginPersistence['saveBackup']>[0]
+  ) {
+    if (this.failNextBackup) {
+      this.failNextBackup = false;
+      throw new Error('simulated backup failure');
+    }
+
+    return super.saveBackup(record);
+  }
+
+  override async upsertPlugin(
+    record: Parameters<MemoryPluginPersistence['upsertPlugin']>[0]
+  ) {
+    if (this.failNextUpsert) {
+      this.failNextUpsert = false;
+      throw new Error('simulated upsert failure');
+    }
+
+    return super.upsertPlugin(record);
   }
 }
 
@@ -303,5 +327,134 @@ describe('plugin lifecycle', () => {
     expect((await registry.installHistory('builtin.plugin')).map((row) => row.action)).toContain(
       'rollback'
     );
+  });
+
+  it('recovers from an update failure before the main transaction and accepts a later retry', async () => {
+    const persistence = new FailingUpdatePersistence();
+    const { registry, persistence: samePersistence } = createHarness({ persistence });
+    const base = builtinManifest({ version: '1.0.0' });
+    registry.discover(base, { trustLevel: 'official', source: 'builtin' });
+    await registry.install('builtin.plugin');
+
+    persistence.failNextBackup = true;
+    await expect(
+      registry.update(
+        'builtin.plugin',
+        builtinManifest({ version: '1.1.0' })
+      )
+    ).rejects.toThrow(/simulated backup failure/);
+
+    expect(registry.getRecord('builtin.plugin')).toMatchObject({
+      status: 'disabled',
+      enabled: false,
+      manifest: { version: '1.0.0' },
+    });
+    expect(registry.getRecord('builtin.plugin')?.error).toMatch(
+      /simulated backup failure/
+    );
+    expect(
+      (await samePersistence.listInstallHistory('builtin.plugin')).some(
+        (row) => row.action === 'update' && row.status === 'failed'
+      )
+    ).toBe(true);
+
+    const retried = await registry.update(
+      'builtin.plugin',
+      builtinManifest({ version: '1.1.0' })
+    );
+    expect(retried.manifest.version).toBe('1.1.0');
+    expect(retried.status).toBe('disabled');
+  });
+
+  it('restores only the permissions that were active before a failed update', async () => {
+    const persistence = new FailingUpdatePersistence();
+    const { registry, permissions } = createHarness({ persistence });
+    const base = builtinManifest({
+      permissions: ['storage.read', 'storage.write'],
+    });
+    registry.discover(base, { trustLevel: 'official', source: 'builtin' });
+    await registry.install('builtin.plugin', {
+      approvePermissions: ['storage.read'],
+    });
+    expect(permissions.activeGrants('builtin.plugin')).toEqual(['storage.read']);
+
+    persistence.failNextTransaction = true;
+    await expect(
+      registry.update(
+        'builtin.plugin',
+        builtinManifest({
+          version: '1.1.0',
+          permissions: ['storage.read'],
+        })
+      )
+    ).rejects.toThrow(/simulated update failure/);
+
+    expect(permissions.activeGrants('builtin.plugin')).toEqual(['storage.read']);
+    expect(permissions.has('builtin.plugin', 'storage.write')).toBe(false);
+  });
+
+  it('re-enables the previous version and still reports failure when the new version fails to activate', async () => {
+    const { registry } = createHarness();
+    let failNextActivation = false;
+    registry.registerImplementation('builtin.plugin', {
+      activate() {
+        if (failNextActivation) {
+          failNextActivation = false;
+          throw new Error('new version failed to activate');
+        }
+      },
+    });
+    registry.discover(builtinManifest({ version: '1.0.0' }), {
+      trustLevel: 'official',
+      source: 'builtin',
+    });
+    await registry.install('builtin.plugin');
+    await registry.enable('builtin.plugin');
+
+    failNextActivation = true;
+    await expect(
+      registry.update(
+        'builtin.plugin',
+        builtinManifest({ version: '1.1.0' })
+      )
+    ).rejects.toThrow(/new version failed to activate/);
+
+    expect(registry.getRecord('builtin.plugin')).toMatchObject({
+      status: 'running',
+      enabled: true,
+      manifest: { version: '1.0.0' },
+    });
+  });
+
+  it('rolls back a failed bundled manifest reconciliation without leaving partial grants', async () => {
+    const persistence = new FailingUpdatePersistence();
+    const { registry, permissions } = createHarness({ persistence });
+    registry.discover(
+      builtinManifest({
+        version: '1.0.0',
+        permissions: ['storage.read'],
+      }),
+      { trustLevel: 'official', source: 'builtin' }
+    );
+    await registry.install('builtin.plugin', {
+      approvePermissions: ['storage.read'],
+    });
+
+    persistence.failNextUpsert = true;
+    await expect(
+      registry.reconcileBundledManifest(
+        builtinManifest({
+          version: '1.1.0',
+          permissions: ['storage.write'],
+        }),
+        { approveAddedPermissions: ['storage.write'] }
+      )
+    ).rejects.toThrow(/simulated upsert failure/);
+
+    expect(registry.getRecord('builtin.plugin')).toMatchObject({
+      status: 'installed',
+      manifest: { version: '1.0.0', permissions: ['storage.read'] },
+    });
+    expect(permissions.activeGrants('builtin.plugin')).toEqual(['storage.read']);
   });
 });

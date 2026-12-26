@@ -22,6 +22,7 @@ import {
   readBoolean,
   readNumber,
   readString,
+  registerPluginTools,
 } from '@/engine/plugins/native/helpers';
 
 import { boundText, diffLines, htmlToText, parseFeed } from './webResearchText';
@@ -44,7 +45,7 @@ export const webResearchManifest: PluginManifest = seedPluginManifest({
   minimumOrbitVersion: '1.0.0',
   platformSupport: ['android'],
   entryPoint: { kind: 'builtin', moduleId: 'orbit-native-web-research' },
-  permissions: ['network.access', 'storage.read', 'storage.write'],
+  permissions: ['ai.invoke', 'network.access', 'storage.read', 'storage.write'],
   capabilities: ['tools.ai'],
   dependencies: [{ pluginId: 'orbit.core.tools', version: '^1.0.0' }],
   lifecycleHooks: ['onStart', 'onStop', 'onError'],
@@ -250,7 +251,7 @@ const pageMonitorTool = nativeTool('page_monitor', {
       'Read one HTTPS page to check whether it changed.'
     );
     const storage = new PluginKeyValueStorage(new SqlitePluginPersistence(context.db));
-    const key = `page-monitor:${bytesToHex(sha256(utf8ToBytes(page.url)))}`;
+    const key = `page-monitor:${context.userId}:${bytesToHex(sha256(utf8ToBytes(page.url)))}`;
     const previous = (await storage.get(WEB_RESEARCH_PLUGIN_ID, key)) as {
       hash: string;
       text: string;
@@ -305,10 +306,8 @@ export const webResearchImplementation: PluginImplementation = {
       console.warn('[plugin:orbit.builtin.web-research] web research reported an error');
     },
   },
-  activate(sdk) {
-    void sdk.tools.register(webFetchTool);
-    void sdk.tools.register(newsDigestTool);
-    void sdk.tools.register(pageMonitorTool);
+  async activate(sdk) {
+    await registerPluginTools(sdk, [webFetchTool, newsDigestTool, pageMonitorTool]);
   },
 };
 

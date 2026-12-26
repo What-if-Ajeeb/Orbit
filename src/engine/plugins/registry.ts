@@ -5,6 +5,7 @@ import type { OrbitEventMap, OrbitEventName, PluginEventBus } from '@/engine/plu
 import {
   isEntryPointAllowed,
   manifestPlatformSupported,
+  manifestsEqual,
   PLUGIN_ID_PATTERN,
   validateManifest,
 } from '@/engine/plugins/manifest';
@@ -33,6 +34,7 @@ import {
   PLUGIN_PERMISSIONS,
   type InstallHistoryRecord,
   type PermissionAuditRecord,
+  type PermissionGrantSource,
   type PluginCatalogEntry,
   type PluginDependency,
   type PluginHealth,
@@ -554,6 +556,61 @@ export class PluginRegistry {
       pluginId: manifest.pluginId,
       version: manifest.version,
     });
+    this.notify();
+
+    return manifest;
+  }
+
+  /**
+   * Replaces the manifest of a registered plugin that is not installed yet.
+   * Local builder plugins can stay in the discovered/available state after a
+   * failed install; the next install attempt must use the current draft rather
+   * than the stale manifest left behind. Installed plugins must go through
+   * update() or reconcileBundledManifest().
+   */
+  async replaceDiscoveredManifest(
+    rawManifest: unknown,
+    options: DiscoverOptions
+  ): Promise<PluginManifest> {
+    const result = validateManifest(rawManifest);
+
+    if (!result.ok) {
+      throw new PluginRegistryError(
+        `Invalid plugin manifest: ${result.errors.join('; ')}`
+      );
+    }
+
+    const manifest = result.manifest;
+    const entry = this.entries.get(manifest.pluginId);
+
+    if (!entry) {
+      throw new PluginRegistryError(
+        `Plugin "${manifest.pluginId}" is not registered.`
+      );
+    }
+
+    if (INSTALLED_STATUSES.includes(entry.record.status)) {
+      throw new PluginRegistryError(
+        `Plugin "${manifest.pluginId}" is already installed. Use update() instead.`
+      );
+    }
+
+    if (!isEntryPointAllowed(manifest, options.trustLevel)) {
+      throw new PluginRegistryError(
+        `Plugin "${manifest.pluginId}" cannot use a reserved id or built-in entry point at trust level "${options.trustLevel}".`
+      );
+    }
+
+    this.checkCompatibility(manifest);
+    this.validateContributionPolicy(manifest);
+    this.assertNoDependencyCycle(manifest.pluginId, manifest);
+
+    entry.record.manifest = manifest;
+    entry.record.trustLevel = options.trustLevel;
+    entry.record.source = options.source;
+    entry.record.updatedAt = this.now();
+    this.attachImplementation(entry);
+    await this.persist(entry);
     this.notify();
 
     return manifest;
@@ -1266,6 +1323,151 @@ export class PluginRegistry {
     }
   }
 
+  /**
+   * Reconciles an installed bundled plugin with the manifest shipped in the
+   * current app build. This repairs manifest drift for existing installs
+   * without changing user intent: newly declared permissions must be explicitly
+   * approved by the caller, removed permissions are revoked, and the plugin's
+   * enabled/disabled state is left for the caller to resume.
+   */
+  async reconcileBundledManifest(
+    rawManifest: unknown,
+    options: {
+      approveAddedPermissions?: readonly PluginPermission[];
+      grantSource?: PermissionGrantSource;
+      grantDetail?: string;
+    } = {}
+  ): Promise<{ record: PluginRecord; changed: boolean }> {
+    const result = validateManifest(rawManifest);
+
+    if (!result.ok) {
+      throw new PluginRegistryError(
+        `Invalid bundled plugin manifest: ${result.errors.join('; ')}`
+      );
+    }
+
+    const next = result.manifest;
+    const entry = this.requireEntry(next.pluginId);
+
+    if (
+      entry.record.trustLevel !== 'official' ||
+      entry.record.source !== 'builtin' ||
+      next.entryPoint.kind !== 'builtin'
+    ) {
+      throw new PluginRegistryError(
+        `Plugin "${next.pluginId}" is not a bundled built-in plugin and cannot be reconciled in place.`
+      );
+    }
+
+    if (!INSTALLED_STATUSES.includes(entry.record.status)) {
+      throw new PluginRegistryError(
+        `Plugin "${next.pluginId}" must be installed before its bundled manifest can be reconciled.`
+      );
+    }
+
+    if (ACTIVE_STATUSES.includes(entry.record.status)) {
+      throw new PluginRegistryError(
+        `Disable plugin "${next.pluginId}" before reconciling its bundled manifest.`
+      );
+    }
+
+    this.checkCompatibility(next);
+    this.validateContributionPolicy(next);
+
+    const previous = entry.record.manifest;
+
+    if (manifestsEqual(previous, next)) {
+      return { record: entry.record, changed: false };
+    }
+
+    const addedPermissions = next.permissions.filter(
+      (permission) => !previous.permissions.includes(permission)
+    );
+    const removedPermissions = previous.permissions.filter(
+      (permission) => !next.permissions.includes(permission)
+    );
+    const approved = new Set(options.approveAddedPermissions ?? []);
+    const unapproved = addedPermissions.filter(
+      (permission) => !approved.has(permission)
+    );
+
+    if (unapproved.length > 0) {
+      throw new PluginUpdatePermissionError(next.pluginId, unapproved);
+    }
+
+    const previousUpdatedAt = entry.record.updatedAt;
+    const previousGrants = this.options.permissions.activeGrants(next.pluginId);
+    let permissionsTouched = false;
+
+    try {
+      entry.record.manifest = next;
+      entry.record.updatedAt = this.now();
+
+      if (addedPermissions.length > 0) {
+        permissionsTouched = true;
+        await this.options.permissions.grant(
+          next.pluginId,
+          addedPermissions,
+          options.grantSource ?? 'core',
+          options.grantDetail ??
+            'Bundled plugin manifest added permissions that the host initialized.'
+        );
+      }
+
+      for (const permission of removedPermissions) {
+        permissionsTouched = true;
+        await this.options.permissions.revoke(
+          next.pluginId,
+          permission,
+          'Permission removed from the bundled plugin manifest.'
+        );
+      }
+
+      this.refreshGrants(entry);
+      await this.persist(entry);
+      await this.history({
+        pluginId: next.pluginId,
+        action: 'migrated',
+        fromVersion: previous.version,
+        toVersion: next.version,
+        status: 'succeeded',
+        detail:
+          'Reconciled the installed record with the bundled plugin manifest shipped in this app build.',
+      });
+      this.emitSafe('plugin.updated', {
+        pluginId: next.pluginId,
+        fromVersion: previous.version,
+        toVersion: next.version,
+      });
+      this.notify();
+      return { record: entry.record, changed: true };
+    } catch (error) {
+      entry.record.manifest = previous;
+      entry.record.updatedAt = previousUpdatedAt;
+
+      if (permissionsTouched) {
+        await this.restorePermissionSet(
+          next.pluginId,
+          previousGrants,
+          'Permission restored because bundled manifest reconciliation failed.'
+        );
+      }
+
+      this.refreshGrants(entry);
+
+      try {
+        await this.persist(entry);
+      } catch (persistError) {
+        this.log(
+          `Could not restore the persisted record for ${next.pluginId} after reconciliation failed.`,
+          persistError
+        );
+      }
+
+      throw error;
+    }
+  }
+
   async update(
     pluginId: string,
     rawManifest: unknown,
@@ -1334,6 +1536,7 @@ export class PluginRegistry {
     }
 
     const wasRunning = entry.record.status === 'running';
+    const previousGrants = this.options.permissions.activeGrants(pluginId);
 
     if (wasRunning) {
       await this.disable(pluginId, 'Plugin update.');
@@ -1341,39 +1544,44 @@ export class PluginRegistry {
 
     this.transition(entry, 'updating');
 
-    const oldData = await this.snapshotData(pluginId);
-    await this.options.persistence.saveBackup({
-      pluginId,
-      fromVersion: previousManifest.version,
-      toVersion: next.version,
-      data: JSON.stringify(oldData),
-      createdAt: this.now(),
-    });
-    await this.history({
-      pluginId,
-      action: 'update',
-      fromVersion: previousManifest.version,
-      toVersion: next.version,
-      status: 'started',
-      detail: 'Update started.',
-    });
-
-    let permissionsApplied = false;
+    let oldData: DataSnapshot | null = null;
+    let permissionsTouched = false;
 
     try {
+      oldData = await this.snapshotData(pluginId);
+      await this.options.persistence.saveBackup({
+        pluginId,
+        fromVersion: previousManifest.version,
+        toVersion: next.version,
+        data: JSON.stringify(oldData),
+        createdAt: this.now(),
+      });
+      await this.history({
+        pluginId,
+        action: 'update',
+        fromVersion: previousManifest.version,
+        toVersion: next.version,
+        status: 'started',
+        detail: 'Update started.',
+      });
+
       await this.runHook(entry, 'onUpdate');
       entry.record.manifest = next;
       entry.record.updatedAt = this.now();
       entry.record.error = null;
 
-      await this.options.permissions.grant(
-        pluginId,
-        addedPermissions,
-        'user',
-        'User approved new permissions for a plugin update.'
-      );
+      if (addedPermissions.length > 0) {
+        permissionsTouched = true;
+        await this.options.permissions.grant(
+          pluginId,
+          addedPermissions,
+          'user',
+          'User approved new permissions for a plugin update.'
+        );
+      }
 
       for (const permission of removedPermissions) {
+        permissionsTouched = true;
         await this.options.permissions.revoke(
           pluginId,
           permission,
@@ -1381,7 +1589,6 @@ export class PluginRegistry {
         );
       }
 
-      permissionsApplied = true;
       this.refreshGrants(entry);
       this.forceStatus(entry, 'disabled');
       entry.record.enabled = false;
@@ -1425,50 +1632,87 @@ export class PluginRegistry {
       entry.record.error = errorMessage(error);
       entry.record.health = this.failedHealth(entry.record.health, entry.record.error);
 
-      if (permissionsApplied) {
-        await this.rollbackUpdatePermissions(
-          pluginId,
-          addedPermissions,
-          removedPermissions
-        );
+      const attemptRollback = async (
+        label: string,
+        task: () => Promise<void>
+      ): Promise<boolean> => {
+        try {
+          await task();
+          return true;
+        } catch (rollbackError) {
+          this.log(
+            `Could not ${label} while rolling back plugin ${pluginId}.`,
+            rollbackError
+          );
+          return false;
+        }
+      };
+
+      let rollbackOk = true;
+
+      if (permissionsTouched) {
+        rollbackOk =
+          (await this.restorePermissionSet(
+            pluginId,
+            previousGrants,
+            'Permission restored because the plugin update was rolled back.'
+          )) && rollbackOk;
       }
 
       this.refreshGrants(entry);
-      await this.restoreData(pluginId, oldData);
-      await this.persist(entry);
-      await this.options.persistence.saveVersion(
-        pluginId,
-        previousManifest.version,
-        JSON.stringify(previousManifest),
-        entry.record.source
+
+      if (oldData) {
+        const dataToRestore = oldData;
+        rollbackOk =
+          (await attemptRollback('restore plugin data', () =>
+            this.restoreData(pluginId, dataToRestore)
+          )) && rollbackOk;
+      }
+
+      rollbackOk =
+        (await attemptRollback('persist restored plugin', () => this.persist(entry))) &&
+        rollbackOk;
+      rollbackOk =
+        (await attemptRollback('restore previous plugin version', () =>
+          this.options.persistence.saveVersion(
+            pluginId,
+            previousManifest.version,
+            JSON.stringify(previousManifest),
+            entry.record.source
+          )
+        )) && rollbackOk;
+      rollbackOk =
+        (await attemptRollback('record failed update', () =>
+          this.history({
+            pluginId,
+            action: 'update',
+            fromVersion: previousManifest.version,
+            toVersion: next.version,
+            status: 'failed',
+            detail: errorMessage(error),
+          })
+        )) && rollbackOk;
+      await attemptRollback('record update rollback', () =>
+        this.history({
+          pluginId,
+          action: 'rollback',
+          fromVersion: next.version,
+          toVersion: previousManifest.version,
+          status: rollbackOk ? 'succeeded' : 'failed',
+          detail: rollbackOk
+            ? 'Update failed; the previous manifest and data were restored.'
+            : 'Update failed; some rollback steps could not be completed.',
+        })
       );
-      await this.history({
-        pluginId,
-        action: 'update',
-        fromVersion: previousManifest.version,
-        toVersion: next.version,
-        status: 'failed',
-        detail: errorMessage(error),
-      });
-      await this.history({
-        pluginId,
-        action: 'rollback',
-        fromVersion: next.version,
-        toVersion: previousManifest.version,
-        status: 'succeeded',
-        detail: 'Update failed; the previous manifest and data were restored.',
-      });
       this.emitSafe('plugin.error', {
         pluginId,
         error: errorMessage(error),
         hook: 'update',
       });
 
-      if (wasRunning) {
+      if (wasRunning && rollbackOk) {
         try {
-          const restarted = await this.enable(pluginId);
-          this.notify();
-          return restarted;
+          await this.enable(pluginId);
         } catch (restartError) {
           this.log(
             `Plugin ${pluginId} could not restart after rolling back an update.`,
@@ -1482,27 +1726,57 @@ export class PluginRegistry {
     }
   }
 
-  private async rollbackUpdatePermissions(
+  /**
+   * Restores the exact active grant set captured before a failed mutation.
+   * Every permission is attempted so one persistence failure cannot strand the
+   * remaining grants, and the caller still reports the original error.
+   */
+  private async restorePermissionSet(
     pluginId: string,
-    addedPermissions: PluginPermission[],
-    removedPermissions: PluginPermission[]
-  ): Promise<void> {
-    for (const permission of addedPermissions) {
-      await this.options.permissions.revoke(
-        pluginId,
-        permission,
-        'Permission removed because the update was rolled back.'
-      );
+    previous: readonly PluginPermission[],
+    reason: string
+  ): Promise<boolean> {
+    const previousSet = new Set(previous);
+    let restored = true;
+
+    for (const permission of this.options.permissions.activeGrants(pluginId)) {
+      if (previousSet.has(permission)) {
+        continue;
+      }
+
+      try {
+        await this.options.permissions.revoke(pluginId, permission, reason);
+      } catch (error) {
+        restored = false;
+        this.log(
+          `Could not revoke permission ${permission} from ${pluginId} during rollback.`,
+          error
+        );
+      }
     }
 
-    if (removedPermissions.length > 0) {
-      await this.options.permissions.grant(
-        pluginId,
-        removedPermissions,
-        'user',
-        'Permission restored because the update was rolled back.'
-      );
+    for (const permission of previous) {
+      if (this.options.permissions.has(pluginId, permission)) {
+        continue;
+      }
+
+      try {
+        await this.options.permissions.grant(
+          pluginId,
+          [permission],
+          'user',
+          reason
+        );
+      } catch (error) {
+        restored = false;
+        this.log(
+          `Could not restore permission ${permission} to ${pluginId} during rollback.`,
+          error
+        );
+      }
     }
+
+    return restored;
   }
 
   private async initialize(entry: RegistryEntry): Promise<void> {

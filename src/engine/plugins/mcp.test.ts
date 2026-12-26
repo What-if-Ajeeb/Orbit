@@ -129,6 +129,33 @@ describe('MCP plugin bridge', () => {
     expect(registry.getRecord(mcpPluginId(alpha.id))?.status).toBe('disabled');
   });
 
+  it('blocks colliding synthetic ids and binds the tool gate to the record serverId', async () => {
+    const { registry, permissions } = createHarness({});
+    const first = mcpServer({ id: 'Alpha_Server', name: 'First' });
+    const second = mcpServer({ id: 'alpha-server', name: 'Second' });
+    const pluginId = mcpPluginId(first.id);
+
+    expect(mcpPluginId(second.id)).toBe(pluginId);
+
+    const result = await syncMcpPluginRecords({
+      registry,
+      permissions,
+      servers: [first, second],
+    });
+
+    expect(result).toEqual({ connected: [pluginId], blocked: [pluginId] });
+    expect(registry.getRecord(pluginId)?.manifest.entryPoint).toEqual({
+      kind: 'mcp',
+      serverId: first.id,
+    });
+    expect(mcpPluginAllowsTool(registry, permissions, first.id).allowed).toBe(true);
+    expect(mcpPluginAllowsTool(registry, permissions, second.id)).toMatchObject({
+      allowed: false,
+      pluginId,
+      reason: /different server id/,
+    });
+  });
+
   it('gates MCP tools on running status and both active permissions', async () => {
     const { registry, permissions } = createHarness({});
     const server = mcpServer();

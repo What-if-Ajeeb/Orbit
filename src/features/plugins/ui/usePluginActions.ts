@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 
 import { usePluginPlatform } from '@/features/plugins/state/context';
 import { pluginApprovalService } from '@/engine/plugins/approvals';
@@ -19,6 +19,7 @@ function messageOf(error: unknown, fallback: string): string {
 export function usePluginActions() {
   const platform = usePluginPlatform();
   const [busyPluginId, setBusyPluginId] = useState<string | null>(null);
+  const busyRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -56,10 +57,11 @@ export function usePluginActions() {
       label: string,
       task: () => Promise<void>
     ): Promise<boolean> => {
-      if (busyPluginId) {
+      if (busyRef.current) {
         return false;
       }
 
+      busyRef.current = true;
       setBusyPluginId(pluginId);
       setError(null);
       setNotice(null);
@@ -71,10 +73,11 @@ export function usePluginActions() {
         setError(messageOf(actionError, `${label} failed.`));
         return false;
       } finally {
+        busyRef.current = false;
         setBusyPluginId(null);
       }
     },
-    [busyPluginId]
+    []
   );
 
   const install = useCallback(
@@ -238,6 +241,12 @@ export function usePluginActions() {
   );
 
   const syncMcp = useCallback(async () => {
+    if (busyRef.current) {
+      return;
+    }
+
+    busyRef.current = true;
+    setBusyPluginId('mcp.sync');
     setError(null);
     setNotice(null);
 
@@ -252,6 +261,9 @@ export function usePluginActions() {
       );
     } catch (syncError) {
       setError(messageOf(syncError, 'Could not sync MCP integrations.'));
+    } finally {
+      busyRef.current = false;
+      setBusyPluginId(null);
     }
   }, [platform]);
 

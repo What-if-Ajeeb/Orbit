@@ -1,6 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { describe, expect, it, vi } from 'vitest';
 
+import { agentToolRegistry } from '@/engine/ai/tool-registry';
 import {
   CORE_PLUGIN_MANIFESTS,
   DIAGNOSTICS_MANIFEST,
@@ -11,9 +12,33 @@ import {
   MEMORY_PLUGIN_ID,
   NATIVE_PLUGIN_DEFINITIONS,
   NATIVE_PLUGIN_MANIFESTS,
+  registerNativePluginImplementations,
+  WEB_RESEARCH_PLUGIN_ID,
 } from '@/engine/plugins/native/index';
+import { createHarness } from '@/engine/plugins/__tests__/helpers';
 import { createNativeHarness } from '@/engine/plugins/__tests__/native-harness';
+import { createTestDatabase } from '@/testing/node-sqlite';
 
+const sandboxMocks = vi.hoisted(() => ({
+  body: 'alpha',
+  validateNetwork: vi.fn(async (url: string) => ({ ok: true, normalizedUrl: url })),
+  requestOperationApproval: vi.fn(async () => ({ id: 'approval' })),
+  fetchUrl: vi.fn(async () => ({
+    url: 'https://example.com/page',
+    status: 200,
+    headers: { 'content-type': 'text/plain' },
+    body: sandboxMocks.body,
+  })),
+}));
+
+vi.mock('@/engine/sandbox/manager', () => ({
+  getMobileSandboxManager: () => ({
+    initialize: vi.fn(async () => undefined),
+    validateNetwork: sandboxMocks.validateNetwork,
+    requestOperationApproval: sandboxMocks.requestOperationApproval,
+    fetchUrl: sandboxMocks.fetchUrl,
+  }),
+}));
 vi.mock('expo-crypto', () => ({ randomUUID: () => 'uuid-native-test' }));
 vi.mock('@/engine/safety/trash', () => ({
   SafetyTrash: class {
@@ -139,6 +164,35 @@ describe('ORBIT Agent native plugin', () => {
     const result = await tool!.execute({ db: {} as never, userId: 1 }, {});
     expect(JSON.parse(result.content)).toMatchObject({ ok: true });
 
+    const list = harness.toolHost.tools.get(
+      'plugin__orbit_builtin_agent__agent_list_tools'
+    )!;
+    const before = agentToolRegistry.descriptors().length;
+    const added = Array.from({ length: 5 }, (_, index) => `test_listing_tool_${index}`);
+    try {
+      for (const name of added) {
+        agentToolRegistry.register({
+          definition: {
+            name,
+            description: 'test',
+            parameters: { type: 'object', properties: {} },
+          },
+          meta: { source: 'builtin' },
+          execute: async () => ({ content: '{}', trace: '' }),
+        });
+      }
+
+      const listed = JSON.parse(
+        (await list.execute({ db: {} as never, userId: 1 }, { limit: 1 })).content
+      ) as { total: number; tools: unknown[] };
+      expect(listed.total).toBeGreaterThanOrEqual(before + 5);
+      expect(listed.tools).toHaveLength(1);
+    } finally {
+      for (const name of added) {
+        agentToolRegistry.unregister(name);
+      }
+    }
+
     await harness.registry.disable(AGENT_PLUGIN_ID);
     expect(harness.toolHost.has('plugin__orbit_builtin_agent__agent_status')).toBe(false);
   });
@@ -150,6 +204,190 @@ describe('ORBIT Agent native plugin', () => {
       expect(definition.manifest.entryPoint.kind).toBe('builtin');
       expect(typeof definition.implementation.activate).toBe('function');
     }
+  });
+
+  it('activates every native plugin with awaited, permission-valid tool registration', async () => {
+    const harness = await createNativeHarness();
+
+    for (const definition of NATIVE_PLUGIN_DEFINITIONS) {
+      const { manifest } = definition;
+      await harness.registry.install(manifest.pluginId);
+      await harness.permissions.grant(
+        manifest.pluginId,
+        manifest.permissions,
+        'core',
+        'test'
+      );
+      const record = await harness.registry.enable(manifest.pluginId);
+
+      expect(record.status, manifest.pluginId).toBe('running');
+      expect(record.error, manifest.pluginId).toBeNull();
+
+      const prefix = `plugin__${manifest.pluginId
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '_')}__`;
+      expect(
+        Array.from(harness.toolHost.tools.keys()).some((name) =>
+          name.startsWith(prefix)
+        ),
+        `${manifest.pluginId} should register at least one tool`
+      ).toBe(true);
+
+      await harness.registry.disable(manifest.pluginId);
+    }
+  });
+});
+
+describe('ORBIT Web Research native plugin', () => {
+  it('declares ai.invoke so its tools can register', async () => {
+    const manifest = NATIVE_PLUGIN_MANIFESTS.find(
+      (entry) => entry.pluginId === WEB_RESEARCH_PLUGIN_ID
+    );
+
+    expect(manifest?.permissions).toEqual(
+      expect.arrayContaining(['ai.invoke', 'network.access', 'storage.read', 'storage.write'])
+    );
+
+    const harness = await createNativeHarness();
+    await harness.registry.install(WEB_RESEARCH_PLUGIN_ID);
+    await harness.permissions.grant(
+      WEB_RESEARCH_PLUGIN_ID,
+      manifest!.permissions,
+      'core',
+      'test'
+    );
+    const record = await harness.registry.enable(WEB_RESEARCH_PLUGIN_ID);
+
+    expect(record.status).toBe('running');
+    for (const tool of ['web_fetch', 'news_digest', 'page_monitor']) {
+      expect(
+        harness.toolHost.has(`plugin__orbit_builtin_web_research__${tool}`),
+        tool
+      ).toBe(true);
+    }
+  });
+
+  it('isolates page-monitor baselines between users', async () => {
+    const harness = await createNativeHarness();
+    const manifest = NATIVE_PLUGIN_MANIFESTS.find(
+      (entry) => entry.pluginId === WEB_RESEARCH_PLUGIN_ID
+    )!;
+    await harness.registry.install(WEB_RESEARCH_PLUGIN_ID);
+    await harness.permissions.grant(
+      WEB_RESEARCH_PLUGIN_ID,
+      manifest.permissions,
+      'core',
+      'test'
+    );
+    await harness.registry.enable(WEB_RESEARCH_PLUGIN_ID);
+
+    const monitor = harness.toolHost.tools.get(
+      'plugin__orbit_builtin_web_research__page_monitor'
+    )!;
+    const db = createTestDatabase();
+
+    try {
+      await db.execAsync(`
+        CREATE TABLE plugin_kv (
+          plugin_id TEXT NOT NULL,
+          key TEXT NOT NULL,
+          value TEXT NOT NULL,
+          updated_at INTEGER NOT NULL,
+          bytes INTEGER NOT NULL DEFAULT 0,
+          PRIMARY KEY (plugin_id, key)
+        )
+      `);
+      const run = async (userId: number, body: string) => {
+        sandboxMocks.body = body;
+        const result = await monitor.execute(
+          { db, userId },
+          { url: 'https://example.com/page' }
+        );
+        return JSON.parse(result.content) as Record<string, unknown>;
+      };
+
+      const first = await run(7, 'alpha');
+      expect(first).toMatchObject({ ok: true, baselineCreated: true, previousHash: null });
+
+      const otherUser = await run(8, 'beta');
+      expect(otherUser).toMatchObject({
+        ok: true,
+        baselineCreated: true,
+        previousHash: null,
+      });
+
+      const ownerAgain = await run(7, 'beta');
+      expect(ownerAgain).toMatchObject({
+        ok: true,
+        baselineCreated: false,
+        changed: true,
+        previousHash: first.hash,
+      });
+    } finally {
+      db.close();
+    }
+  });
+
+  it('reconciles a persisted pre-fix manifest and recovers the failed install', async () => {
+    const harness = createHarness();
+    registerNativePluginImplementations(harness.registry);
+    const coreTools = CORE_PLUGIN_MANIFESTS.find(
+      (manifest) => manifest.pluginId === 'orbit.core.tools'
+    )!;
+    await harness.registry.adopt(coreTools, {
+      trustLevel: 'official',
+      source: 'builtin',
+      status: 'running',
+      enabled: true,
+    });
+
+    const current = NATIVE_PLUGIN_MANIFESTS.find(
+      (manifest) => manifest.pluginId === WEB_RESEARCH_PLUGIN_ID
+    )!;
+    const oldManifest = {
+      ...current,
+      permissions: current.permissions.filter(
+        (permission) => permission !== 'ai.invoke'
+      ),
+    };
+
+    harness.registry.discover(oldManifest, {
+      trustLevel: 'official',
+      source: 'builtin',
+    });
+    await harness.registry.install(WEB_RESEARCH_PLUGIN_ID);
+    await harness.permissions.grant(
+      WEB_RESEARCH_PLUGIN_ID,
+      oldManifest.permissions,
+      'core',
+      'test'
+    );
+    await expect(harness.registry.enable(WEB_RESEARCH_PLUGIN_ID)).rejects.toThrow(
+      /ai\.invoke/
+    );
+    expect(harness.registry.getRecord(WEB_RESEARCH_PLUGIN_ID)?.status).toBe('error');
+
+    await expect(
+      harness.registry.reconcileBundledManifest(current, {
+        approveAddedPermissions: [],
+      })
+    ).rejects.toThrow(/ai\.invoke/);
+
+    const reconciled = await harness.registry.reconcileBundledManifest(current, {
+      approveAddedPermissions: current.permissions,
+      grantSource: 'core',
+      grantDetail: 'test reconcile',
+    });
+    expect(reconciled.changed).toBe(true);
+    expect(reconciled.record.manifest.permissions).toContain('ai.invoke');
+    expect(harness.permissions.has(WEB_RESEARCH_PLUGIN_ID, 'ai.invoke')).toBe(true);
+    expect(reconciled.record.status).toBe('error');
+
+    const enabled = await harness.registry.enable(WEB_RESEARCH_PLUGIN_ID);
+    expect(enabled.status).toBe('running');
+    expect(
+      harness.toolHost.has('plugin__orbit_builtin_web_research__web_fetch')
+    ).toBe(true);
   });
 });
 
@@ -213,6 +451,13 @@ describe('ORBIT Memory native plugin', () => {
 
     const before = await read!.execute(context, {});
     expect(JSON.parse(before.content)).toMatchObject({
+      ok: true,
+      agentId: 'master',
+      memory: '',
+    });
+
+    const blankAgent = await read!.execute(context, { agentId: '   ' });
+    expect(JSON.parse(blankAgent.content)).toMatchObject({
       ok: true,
       agentId: 'master',
       memory: '',

@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -35,15 +35,32 @@ export function PluginApprovalHost() {
     pluginApprovalService.getPending()
   );
   const [busy, setBusy] = useState<'allow' | 'deny' | null>(null);
+  const denyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
+    if (denyTimerRef.current !== null) {
+      clearTimeout(denyTimerRef.current);
+      denyTimerRef.current = null;
+    }
+
     const update = () => {
       setRequest(pluginApprovalService.getPending());
       setBusy(null);
     };
 
     update();
-    return pluginApprovalService.subscribe(update);
+    const unsubscribe = pluginApprovalService.subscribe(update);
+
+    return () => {
+      unsubscribe();
+      // Defer one macrotask so a development StrictMode remount cancels the
+      // teardown instead of denying a live request. A real unmount still
+      // denies every blocked request on the next tick.
+      denyTimerRef.current = setTimeout(() => {
+        denyTimerRef.current = null;
+        pluginApprovalService.denyAll();
+      }, 0);
+    };
   }, []);
 
   if (!request) {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { AppText } from '@/shared/ui/AppText';
 import { AppTextInput } from '@/shared/ui/AppTextInput';
@@ -16,6 +16,26 @@ type PluginSettingsFormProps = {
   fields: PluginSettingField[];
 };
 
+function fieldText(
+  field: PluginSettingField,
+  value: unknown,
+  draft: string | undefined
+): string {
+  if (draft !== undefined) {
+    return draft;
+  }
+
+  if (field.type === 'string') {
+    return typeof value === 'string' ? value : '';
+  }
+
+  if (field.type === 'number') {
+    return typeof value === 'number' ? String(value) : '';
+  }
+
+  return '';
+}
+
 /**
  * Renders the plugin's declared settings schema. Values are written through the
  * registry, which validates the key and type against the manifest; a plugin can
@@ -29,12 +49,26 @@ export function PluginSettingsForm({
   const { colors } = useAppTheme();
   const styles = useStyles(makeStyles);
   const [values, setValues] = useState<Record<string, unknown>>({});
+  const [textDrafts, setTextDrafts] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+  const pluginIdRef = useRef(pluginId);
+  const saveQueuesRef = useRef<Record<string, Promise<void>>>({});
+
+  useEffect(() => {
+    mountedRef.current = true;
+
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
+    pluginIdRef.current = pluginId;
+    saveQueuesRef.current = {};
 
     void (async () => {
       try {
@@ -63,29 +97,82 @@ export function PluginSettingsForm({
     };
   }, [platform, pluginId]);
 
-  async function save(field: PluginSettingField, raw: unknown) {
+  function save(field: PluginSettingField, raw: unknown, requestText?: string): Promise<void> {
     const validation = validateSettingValue(field, raw);
 
     if (!validation.ok) {
       setError(validation.error);
       setNotice(null);
-      return;
+      return Promise.resolve();
     }
 
-    const previous = values[field.key];
-    setValues((current) => ({ ...current, [field.key]: validation.value }));
-    setError(null);
+    const requestPluginId = pluginId;
+    const previousTask = saveQueuesRef.current[field.key] ?? Promise.resolve();
 
-    try {
-      await platform.registry.setSetting(pluginId, field.key, validation.value);
-      setNotice(`${field.label} saved.`);
-    } catch (saveError) {
-      setValues((current) => ({ ...current, [field.key]: previous }));
-      setError(
-        saveError instanceof Error ? saveError.message : 'Could not save the setting.'
-      );
-      setNotice(null);
-    }
+    const nextTask = previousTask
+      .catch(() => undefined)
+      .then(async () => {
+        try {
+          await platform.registry.setSetting(
+            requestPluginId,
+            field.key,
+            validation.value
+          );
+
+          if (
+            !mountedRef.current ||
+            pluginIdRef.current !== requestPluginId
+          ) {
+            return;
+          }
+
+          setValues((current) => ({
+            ...current,
+            [field.key]: validation.value,
+          }));
+          setTextDrafts((current) => {
+            if (
+              requestText === undefined ||
+              current[field.key] !== requestText
+            ) {
+              return current;
+            }
+
+            const { [field.key]: _removed, ...rest } = current;
+            return rest;
+          });
+          setError(null);
+          setNotice(`${field.label} saved.`);
+        } catch (saveError) {
+          if (
+            !mountedRef.current ||
+            pluginIdRef.current !== requestPluginId
+          ) {
+            return;
+          }
+
+          setTextDrafts((current) => {
+            if (
+              requestText === undefined ||
+              current[field.key] !== requestText
+            ) {
+              return current;
+            }
+
+            const { [field.key]: _removed, ...rest } = current;
+            return rest;
+          });
+          setError(
+            saveError instanceof Error
+              ? saveError.message
+              : 'Could not save the setting.'
+          );
+          setNotice(null);
+        }
+      });
+
+    saveQueuesRef.current[field.key] = nextTask;
+    return nextTask;
   }
 
   if (fields.length === 0) {
@@ -130,12 +217,23 @@ export function PluginSettingsForm({
 
             {field.type === 'string' ? (
               <AppTextInput
-                defaultValue={typeof value === 'string' ? value : ''}
+                value={fieldText(field, value, textDrafts[field.key])}
                 editable={!disabled}
                 placeholder={field.default ?? ''}
                 placeholderTextColor={colors.textFaint}
-                onEndEditing={(event) => {
-                  void save(field, event.nativeEvent.text);
+                onChangeText={(text) => {
+                  setTextDrafts((current) => ({
+                    ...current,
+                    [field.key]: text,
+                  }));
+                }}
+                onEndEditing={() => {
+                  const text = fieldText(
+                    field,
+                    value,
+                    textDrafts[field.key]
+                  );
+                  void save(field, text, text);
                 }}
                 style={styles.input}
                 autoCapitalize="none"
@@ -144,16 +242,35 @@ export function PluginSettingsForm({
 
             {field.type === 'number' ? (
               <AppTextInput
-                defaultValue={typeof value === 'number' ? String(value) : ''}
+                value={fieldText(field, value, textDrafts[field.key])}
                 editable={!disabled}
                 keyboardType="numeric"
                 placeholder={
                   field.default !== undefined ? String(field.default) : ''
                 }
                 placeholderTextColor={colors.textFaint}
-                onEndEditing={(event) => {
-                  const parsed = Number(event.nativeEvent.text);
-                  void save(field, Number.isFinite(parsed) ? parsed : undefined);
+                onChangeText={(text) => {
+                  setTextDrafts((current) => ({
+                    ...current,
+                    [field.key]: text,
+                  }));
+                }}
+                onEndEditing={() => {
+                  const text = fieldText(
+                    field,
+                    value,
+                    textDrafts[field.key]
+                  );
+                  const parsed = Number(text);
+                  void save(
+                    field,
+                    text.trim() === ''
+                      ? undefined
+                      : Number.isFinite(parsed)
+                        ? parsed
+                        : undefined,
+                    text
+                  );
                 }}
                 style={styles.input}
               />

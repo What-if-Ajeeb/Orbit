@@ -959,6 +959,39 @@ export function emptySmartPluginState(): SmartPluginState {
   return { version: 1, autoInstalled: {}, usage: [] };
 }
 
+function cloneInspection(
+  inspection: PluginInstallInspection | null | undefined
+): PluginInstallInspection | null {
+  if (!inspection) {
+    return null;
+  }
+
+  return {
+    ...inspection,
+    platformSupport: [...inspection.platformSupport],
+    dependencies: inspection.dependencies.map((dependency) => ({ ...dependency })),
+    sensitivePermissions: [...inspection.sensitivePermissions],
+    warnings: [...inspection.warnings],
+  };
+}
+
+function cloneSmartPluginState(state: SmartPluginState): SmartPluginState {
+  const autoInstalled: Record<string, AutoInstalledPlugin> = {};
+
+  for (const [pluginId, record] of Object.entries(state.autoInstalled)) {
+    autoInstalled[pluginId] = { ...record };
+  }
+
+  return {
+    version: 1,
+    autoInstalled,
+    usage: state.usage.map((record) => ({
+      ...record,
+      ...(record.inspection ? { inspection: cloneInspection(record.inspection)! } : {}),
+    })),
+  };
+}
+
 function normalizeInspection(value: unknown): PluginInstallInspection | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return null;
@@ -1123,6 +1156,7 @@ function errorMessage(error: unknown): string {
 
 export class SmartPluginInstaller {
   private statePromise: Promise<SmartPluginState> | null = null;
+  private stateTail: Promise<void> = Promise.resolve();
 
   constructor(
     private readonly options: {
@@ -1145,15 +1179,52 @@ export class SmartPluginInstaller {
   }
 
   async getState(): Promise<SmartPluginState> {
-    this.statePromise ??= (async () => {
-      const saved = await this.options.storage.get(
-        DEMAND_STATE_PLUGIN_ID,
-        DEMAND_STATE_KEY
-      );
-      return normalizeSmartPluginState(saved);
-    })();
+    if (!this.statePromise) {
+      const loading = (async () => {
+        const saved = await this.options.storage.get(
+          DEMAND_STATE_PLUGIN_ID,
+          DEMAND_STATE_KEY
+        );
+        return normalizeSmartPluginState(saved);
+      })();
+      const guarded = loading.catch((error) => {
+        if (this.statePromise === guarded) {
+          this.statePromise = null;
+        }
+        throw error;
+      });
+      this.statePromise = guarded;
+    }
 
     return this.statePromise;
+  }
+
+  /**
+   * Serializes read-modify-write cycles and only replaces the cached state
+   * after persistence succeeds, so concurrent callers and failed writes never
+   * observe half-mutated usage history.
+   */
+  private async updateState<T>(
+    mutator: (draft: SmartPluginState, now: number) => T | Promise<T>
+  ): Promise<T> {
+    const previous = this.stateTail;
+    let release!: () => void;
+    this.stateTail = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+
+    await previous;
+
+    try {
+      const current = await this.getState();
+      const draft = cloneSmartPluginState(current);
+      const result = await mutator(draft, this.now());
+      await this.saveState(draft);
+      this.statePromise = Promise.resolve(draft);
+      return result;
+    } finally {
+      release();
+    }
   }
 
   async listCandidates(input: {
@@ -1190,96 +1261,127 @@ export class SmartPluginInstaller {
     requestId?: number | null;
     inspection?: PluginInstallInspection | null;
   }): Promise<void> {
-    const state = await this.getState();
-    const now = this.now();
-    state.usage.push({
-      pluginId: input.pluginId,
-      capability: input.capability,
-      agentId: input.agentId ?? null,
-      mode: input.mode,
-      status: input.status,
-      createdAt: now,
-      ...(typeof input.requestId === 'number' ? { requestId: input.requestId } : {}),
-      ...(input.inspection ? { inspection: input.inspection } : {}),
-    });
-
-    if (state.usage.length > MAX_HISTORY) {
-      state.usage = state.usage.slice(-MAX_HISTORY);
-    }
-
-    const auto = state.autoInstalled[input.pluginId];
-
-    if (auto) {
-      auto.usageCount = Math.min(auto.usageCount + 1, 100_000);
-      auto.lastUsedAt = now;
-      auto.disabledAt = null;
-    } else if (
-      (input.status === 'installed' ||
-        input.status === 'updated' ||
-        input.status === 'enabled') &&
-      input.pluginName &&
-      input.version
-    ) {
-      state.autoInstalled[input.pluginId] = {
+    await this.updateState((state, now) => {
+      state.usage.push({
         pluginId: input.pluginId,
-        pluginName: input.pluginName,
-        version: input.version,
         capability: input.capability,
-        registry: input.registry ?? 'bundled-catalog',
-        installedAt: now,
-        lastUsedAt: now,
-        usageCount: 1,
-        disabledAt: null,
-      };
-    }
+        agentId: input.agentId ?? null,
+        mode: input.mode,
+        status: input.status,
+        createdAt: now,
+        ...(typeof input.requestId === 'number' ? { requestId: input.requestId } : {}),
+        ...(input.inspection ? { inspection: cloneInspection(input.inspection) } : {}),
+      });
 
-    await this.saveState(state);
+      if (state.usage.length > MAX_HISTORY) {
+        state.usage = state.usage.slice(-MAX_HISTORY);
+      }
+
+      const succeeded =
+        input.status === 'reused' ||
+        input.status === 'installed' ||
+        input.status === 'updated' ||
+        input.status === 'enabled';
+
+      // Denied and failed attempts are history only; they must not count as
+      // plugin usage or clear an automatic-disable marker.
+      if (!succeeded) {
+        return;
+      }
+
+      const auto = state.autoInstalled[input.pluginId];
+
+      if (auto) {
+        auto.usageCount = Math.min(auto.usageCount + 1, 100_000);
+        auto.lastUsedAt = now;
+        auto.disabledAt = null;
+
+        if (input.pluginName) {
+          auto.pluginName = input.pluginName;
+        }
+
+        if (input.version) {
+          auto.version = input.version;
+        }
+
+        if (input.registry) {
+          auto.registry = input.registry;
+        }
+
+        return;
+      }
+
+      if (
+        (input.status === 'installed' ||
+          input.status === 'updated' ||
+          input.status === 'enabled') &&
+        input.pluginName &&
+        input.version
+      ) {
+        state.autoInstalled[input.pluginId] = {
+          pluginId: input.pluginId,
+          pluginName: input.pluginName,
+          version: input.version,
+          capability: input.capability,
+          registry: input.registry ?? 'bundled-catalog',
+          installedAt: now,
+          lastUsedAt: now,
+          usageCount: 1,
+          disabledAt: null,
+        };
+      }
+    });
   }
 
   /** Removes one demand record after a manual uninstall. Never calls uninstall itself. */
   async forget(pluginId: string): Promise<void> {
-    const state = await this.getState();
-    delete state.autoInstalled[pluginId];
-    await this.saveState(state);
+    await this.updateState((state) => {
+      delete state.autoInstalled[pluginId];
+    });
   }
 
   /** Disables only plugins this installer auto-installed and has not used recently. */
   async disableUnused(): Promise<string[]> {
-    const state = await this.getState();
-    const idleMs = Math.max(this.options.idleMs ?? DEFAULT_IDLE_MS, 60_000);
-    const now = this.now();
-    const disabled: string[] = [];
+    return this.updateState(async (state, now) => {
+      const idleMs = Math.max(this.options.idleMs ?? DEFAULT_IDLE_MS, 60_000);
+      const disabled: string[] = [];
 
-    for (const record of Object.values(state.autoInstalled)) {
-      const lastActivity = Math.max(record.lastUsedAt, record.installedAt);
+      for (const record of Object.values(state.autoInstalled)) {
+        const installed = this.options.registry.getRecord(record.pluginId);
 
-      if (record.disabledAt !== null || now - lastActivity < idleMs) {
-        continue;
+        if (!installed || !isInstalledStatus(installed.status) || !installed.enabled) {
+          continue;
+        }
+
+        if (record.disabledAt !== null) {
+          // The user manually re-enabled a previously auto-disabled plugin.
+          // Give it a fresh idle window instead of treating the stale marker
+          // as a permanent exemption.
+          record.disabledAt = null;
+          record.lastUsedAt = now;
+          continue;
+        }
+
+        const lastActivity = Math.max(record.lastUsedAt, record.installedAt);
+
+        if (now - lastActivity < idleMs) {
+          continue;
+        }
+
+        try {
+          await this.options.registry.disable(
+            record.pluginId,
+            'Automatically disabled after a period of non-use. It was not uninstalled.'
+          );
+          record.disabledAt = now;
+          disabled.push(record.pluginId);
+        } catch {
+          // A failed disable is recorded by the registry and retried on the next pass.
+        }
       }
 
-      const installed = this.options.registry.getRecord(record.pluginId);
-
-      if (!installed || !isInstalledStatus(installed.status) || !installed.enabled) {
-        continue;
-      }
-
-      try {
-        await this.options.registry.disable(
-          record.pluginId,
-          'Automatically disabled after a period of non-use. It was not uninstalled.'
-        );
-        record.disabledAt = now;
-        disabled.push(record.pluginId);
-      } catch {
-        // A failed disable is recorded by the registry and retried on the next pass.
-      }
-    }
-
-    if (disabled.length > 0) {
-      await this.saveState(state);
-    }
-
-    return disabled;
+      return disabled;
+    });
   }
 
   async resolve(request: DemandRequest): Promise<DemandResult> {
@@ -1486,7 +1588,13 @@ export class SmartPluginInstaller {
         requestId,
         inspection: plan.inspection,
       });
-      await this.disableUnused();
+
+      try {
+        await this.disableUnused();
+      } catch {
+        // Idle cleanup is maintenance; a failure must not undo a successful
+        // install/update/enable or trigger the rollback path.
+      }
 
       return {
         ok: true,
@@ -1524,15 +1632,19 @@ export class SmartPluginInstaller {
         }
       }
 
-      await this.recordUsage({
-        pluginId: plan.pluginId,
-        capability: plan.capability,
-        status: 'failed',
-        mode,
-        agentId: request.agentId,
-        requestId,
-        inspection: plan.inspection,
-      });
+      try {
+        await this.recordUsage({
+          pluginId: plan.pluginId,
+          capability: plan.capability,
+          status: 'failed',
+          mode,
+          agentId: request.agentId,
+          requestId,
+          inspection: plan.inspection,
+        });
+      } catch {
+        // Keep the original install failure even if history persistence fails.
+      }
 
       return {
         ok: false,
