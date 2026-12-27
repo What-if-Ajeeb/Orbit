@@ -22,7 +22,10 @@ const mockLoad = jest.fn(async (formId?: string) => ({
     <g id="body-group"><ellipse id="shadow" cx="1" cy="1" rx="1" ry="1"/><path id="body" d="M0 0"/></g>
     <g id="head-group">
       <g id="ear-left-group"></g><g id="ear-right-group"></g>
-      <g id="eyes-group"><ellipse id="eye-left" cx="136" cy="132" rx="9" ry="11"/><circle id="pupil-left" cx="138" cy="129" r="3.2"/><ellipse id="eye-right" cx="184" cy="132" rx="9" ry="11"/><circle id="pupil-right" cx="186" cy="129" r="3.2"/></g>
+      <g id="eyes-group">
+        <g id="eye-left-group"><ellipse id="eye-left" cx="136" cy="132" rx="9" ry="11"/><circle id="pupil-left" cx="138" cy="129" r="3.2"/></g>
+        <g id="eye-right-group"><ellipse id="eye-right" cx="184" cy="132" rx="9" ry="11"/><circle id="pupil-right" cx="186" cy="129" r="3.2"/></g>
+      </g>
       <path id="mouth" d="M150 173c3 4 6 6 10 6s7-2 10-6" stroke="#3A2A25" fill="none"/>
     </g>
     <g id="accessory-group"></g>
@@ -62,6 +65,17 @@ describe('KikoAvatar', () => {
     await waitFor(() => expect(view.queryAllByTestId('svgxml').length).toBeGreaterThan(0));
     await view.rerender(<KikoAvatar formId="fox_base_shiny" />);
     await waitFor(() => expect(mockLoad).toHaveBeenCalledWith('fox_base_shiny'));
+  });
+
+  it('keeps the sleeping eyes replacement SVG balanced with nested eye groups', async () => {
+    const view = await render(<KikoAvatar state="sleeping" />);
+    await waitFor(() => expect(view.queryAllByTestId('svgxml').length).toBeGreaterThan(0));
+    const headXml = view
+      .queryAllByTestId('svgxml')
+      .map((node) => node.props.accessibilityLabel as string)
+      .find((xml) => xml.includes('eyes-group'));
+    expect(headXml).toContain('M126 138');
+    expect((headXml?.match(/<g\b/g) ?? []).length).toBe((headXml?.match(/<\/g>/g) ?? []).length);
   });
 
   it('labels the interactive avatar for screen readers', async () => {

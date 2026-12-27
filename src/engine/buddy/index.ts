@@ -26,6 +26,11 @@ export {
   publishApprovalRequired,
   publishAgentIdle,
   publishUserInteraction,
+  publishChatMessageSent,
+  publishAssistantFinished,
+  publishApprovalResolved,
+  publishBuddyError,
+  publishAddressedByName,
 } from '@/engine/buddy/event-sources';
 export * from '@/engine/buddy/reward-ledger';
 export * from '@/engine/buddy/progression';

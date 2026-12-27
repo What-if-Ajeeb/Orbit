@@ -82,6 +82,11 @@ const BASE_ANIMATION: Record<BuddyEventType, BuddyAnimationState> = {
   task_failed: 'concerned',
   agent_idle: 'idle',
   user_interaction: 'happy',
+  assistant_finished: 'happy',
+  approval_granted: 'happy',
+  approval_denied: 'concerned',
+  error: 'concerned',
+  addressed_by_name: 'curious',
 };
 
 const GROUP_ANIMATION: Record<BuddyGroup, Partial<Record<BuddyEventType, BuddyAnimationState>>> = {
@@ -106,6 +111,11 @@ const GROUP_TEMPLATES: Record<BuddyGroup, TemplateMap> = {
     task_failed: ['That route failed. The failure is useful data.', 'Setback noted. We can revise the plan.'],
     agent_idle: ['All quiet. I am ready when you are.', 'No active thread. My attention is yours.'],
     user_interaction: ['Noted. What is the next objective?', 'I am with you. Shall we continue?'],
+    assistant_finished: ['Finished. The result is ready for review.', 'Reply complete. I kept the signal clear.'],
+    approval_granted: ['Approved. Proceeding with the agreed step.', 'Permission received. The path is clear.'],
+    approval_denied: ['Denied. I will leave that action untouched.', 'Permission declined. Holding position.'],
+    error: ['Something failed. The failure is contained and logged.', 'An error surfaced. We can inspect it safely.'],
+    addressed_by_name: ['I heard my name. I am listening.', 'You called? I am right here.'],
   },
   NF: {
     task_created: ['A new path is opening up. I am curious already.', 'Something new to work through together.'],
@@ -119,6 +129,11 @@ const GROUP_TEMPLATES: Record<BuddyGroup, TemplateMap> = {
     task_failed: ['That was hard. It is okay; we can try again.', 'A setback, not a verdict. I am still here.'],
     agent_idle: ['Things are calm now. I am still beside you.', 'Quiet moment. I am ready whenever you are.'],
     user_interaction: ['I am glad you are here.', 'That means a lot. What would feel good next?'],
+    assistant_finished: ['Your reply is ready. I am here with you.', 'That finished gently. Take your time.'],
+    approval_granted: ['You allowed it. I am staying close while it runs.', 'Permission given. Thank you for deciding carefully.'],
+    approval_denied: ['You said no, and that is okay. Nothing moved.', 'Declined. I will hold the boundary with you.'],
+    error: ['That was a rough moment. I am still here with you.', 'An error happened, but you are not alone.'],
+    addressed_by_name: ['I am here. What is on your mind?', 'You called me? I am listening warmly.'],
   },
   SJ: {
     task_created: ['A new task is recorded. Let us build it properly.', 'New work queued. I will keep the steps orderly.'],
@@ -132,6 +147,11 @@ const GROUP_TEMPLATES: Record<BuddyGroup, TemplateMap> = {
     task_failed: ['That did not complete cleanly. We can correct it.', 'A step failed. Let us restore order and try again.'],
     agent_idle: ['Everything is settled. Ready for the next item.', 'No active work. I am standing by.'],
     user_interaction: ['Thank you. What should we do next?', 'Acknowledged. I am ready to help.'],
+    assistant_finished: ['Reply saved and accounted for. Nicely done.', 'Finished cleanly. Everything is in order.'],
+    approval_granted: ['Approval recorded. The step may proceed.', 'Permission granted. Continuing in order.'],
+    approval_denied: ['Denied. The action remains blocked.', 'Permission declined. Nothing was changed.'],
+    error: ['An error was recorded. We can correct it step by step.', 'Something went wrong. Let us restore order.'],
+    addressed_by_name: ['I am here and ready. What do you need?', 'You called. I am listening.'],
   },
   SP: {
     task_created: ['Ooh, something new! Let us see what it can do.', 'New mission unlocked. I am in.'],
@@ -145,6 +165,11 @@ const GROUP_TEMPLATES: Record<BuddyGroup, TemplateMap> = {
     task_failed: ['Oops. That one missed. Shake it off — go again?', 'Wipeout. We can retry, no problem.'],
     agent_idle: ['All quiet. I am ready for the next fun thing.', 'Nothing happening. Bored fox energy.'],
     user_interaction: ['Hey! Good to see you.', 'Nice! What are we doing next?'],
+    assistant_finished: ['Done! That reply is ready to roll.', 'Finished. Nice and quick!'],
+    approval_granted: ['Green light! Let us go.', 'You said yes — moving ahead!'],
+    approval_denied: ['No problem, we hold there.', 'Denied. I will not touch it.'],
+    error: ['Oof, an error. Shake it off and regroup.', 'That missed. No drama, we can retry.'],
+    addressed_by_name: ['You called? I am right here!', 'Hey! I heard my name.'],
   },
 };
 

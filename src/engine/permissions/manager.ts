@@ -12,6 +12,7 @@ import type {
   StopReport,
 } from '@/engine/safety/types';
 
+import { publishApprovalRequired, publishApprovalResolved } from '@/engine/buddy/event-sources';
 import { listDynamicAgents } from '@/engine/permissions/agents';
 import { AuditBuffer } from '@/engine/permissions/audit-buffer';
 import { PermissionStore, type PermissionAuditInput } from '@/engine/permissions/store';
@@ -746,6 +747,19 @@ export class PermissionManager {
       requestId: request.id,
     });
 
+    try {
+      publishApprovalRequired({
+        userId: request.userId,
+        taskId: typeof request.metadata.taskId === 'string' ? request.metadata.taskId : undefined,
+        toolName: request.toolName,
+        reasonCode: request.risk === 'high' || request.risk === 'critical' ? 'risk' : 'policy',
+        occurrenceId: request.id,
+        occurredAt: request.createdAt,
+      });
+    } catch (error) {
+      console.warn('Buddy approval observation failed', error);
+    }
+
     return new Promise<PermissionOutcome>((resolve) => {
       const waiter: PendingWaiter = {
         request,
@@ -1392,7 +1406,30 @@ export class PermissionManager {
 
     this.pending.delete(requestId);
     this.refreshQueue();
-    void request;
+
+    try {
+      const approved =
+        request.status === 'approved_once' ||
+        request.status === 'approved_session' ||
+        request.status === 'approved_always' ||
+        request.status === 'auto_approved';
+      const rejected =
+        request.status === 'denied' ||
+        request.status === 'cancelled' ||
+        request.status === 'expired';
+      if (approved || rejected) {
+        publishApprovalResolved({
+          userId: request.userId,
+          taskId: typeof request.metadata.taskId === 'string' ? request.metadata.taskId : undefined,
+          toolName: request.toolName,
+          approvalId: request.id,
+          granted: approved,
+          occurredAt: request.resolvedAt ?? Date.now(),
+        });
+      }
+    } catch (error) {
+      console.warn('Buddy approval observation failed', error);
+    }
   }
 
   private expirePending(requestId: string): void {

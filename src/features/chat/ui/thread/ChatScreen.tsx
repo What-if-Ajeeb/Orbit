@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, View } from 'react-native';
 
 import { pickCamera, pickDocuments, pickImages } from '@/engine/chat/chat-attachments';
-import { BuddyChatSurface } from '@/features/buddy';
+import { BuddyChatSurface, DockedBuddyCompanion } from '@/features/buddy';
 import { pluginApprovalService } from '@/engine/plugins/approvals';
 import { removePluginMentionTokens } from '@/engine/plugins/mentions';
 import { composerBottomPadding } from '@/features/chat/ui/composerSpacing';
@@ -255,6 +255,13 @@ function ChatScreenReady({
               deps.isLandscape && deps.styles.landscapeMessageContent,
             ]}
           />
+          <View
+            pointerEvents="box-none"
+            style={deps.styles.buddyOverlay}
+            testID="buddy-reaction-overlay"
+          >
+            <DockedBuddyCompanion />
+          </View>
         </View>
       </View>
 
@@ -294,7 +301,6 @@ function ChatScreenReady({
         addSheetOpen={deps.addSheetOpen}
         agentStopped={hooks.agentStopped}
         attachments={deps.attachments}
-        buddyModeOn={hooks.buddyChatMode === 'on'}
         buddyNotice={hooks.buddyNotice}
         canSend={actions.canSend}
         conversationNotice={deps.conversationNotice}

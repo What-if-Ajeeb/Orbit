@@ -59,6 +59,14 @@ describe('Buddy reaction settings', () => {
     webStorage().setItem('orbit.buddy.reactions.v1', '{not-json');
     expect(await loadBuddyReactionMode()).toBe('full');
   });
+
+  it('migrates legacy booleans without turning full users off', async () => {
+    webStorage().setItem('orbit.buddy.reactions.v1', JSON.stringify(true));
+    expect(await loadBuddyReactionMode()).toBe('full');
+
+    webStorage().setItem('orbit.buddy.reactions.v1', JSON.stringify(false));
+    expect(await loadBuddyReactionMode()).toBe('minimal');
+  });
 });
 
 describe('reaction preference filtering', () => {
@@ -74,10 +82,11 @@ describe('reaction preference filtering', () => {
       interaction: 'play',
     }) as BuddyAgentEvent;
 
-  it('off hides agent events but keeps Buddy chat and pet care', () => {
+  it('off hides every event including Buddy chat and pet care', () => {
     expect(isReactionAllowed('off', taskEvent('task_completed'))).toBe(false);
     expect(isReactionAllowed('off', taskEvent('tool_started'))).toBe(false);
-    expect(isReactionAllowed('off', buddyEvent())).toBe(true);
+    expect(isReactionAllowed('off', buddyEvent())).toBe(false);
+    expect(isReactionAllowed('off', taskEvent('addressed_by_name'))).toBe(false);
   });
 
   it('minimal keeps only approvals and failures', () => {

@@ -7,7 +7,6 @@ import type { PickedAttachment } from '@/engine/chat/chat-attachments';
 import type { ChatProjectScope } from '@/engine/chat/project-scopes';
 import type { PluginMentionCandidate, ResolvedPluginMention } from '@/engine/plugins/mentions';
 import { permissionManager } from '@/engine/permissions/index';
-import { DockedBuddyCompanion } from '@/features/buddy';
 import { AddToChatSheet } from '@/features/chat/ui/AddToChatSheet';
 import { Composer } from '@/features/chat/ui/Composer';
 import type { VoiceInput } from '@/platform/voice/voice-input';
@@ -25,7 +24,6 @@ type ChatComposerAreaProps = {
   addSheetOpen: boolean;
   agentStopped: boolean;
   attachments: PickedAttachment[];
-  buddyModeOn: boolean;
   buddyNotice: string | null;
   canSend: boolean;
   conversationNotice: string | null;
@@ -68,7 +66,6 @@ export function ChatComposerArea({
   addSheetOpen,
   agentStopped,
   attachments,
-  buddyModeOn,
   buddyNotice,
   canSend,
   conversationNotice,
@@ -117,8 +114,6 @@ export function ChatComposerArea({
           { paddingBottom },
         ]}
       >
-        {buddyModeOn ? <DockedBuddyCompanion /> : null}
-
         {buddyNotice ? (
           <View
             accessibilityLiveRegion="polite"

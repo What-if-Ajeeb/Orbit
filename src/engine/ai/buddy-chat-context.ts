@@ -38,6 +38,16 @@ function eventLine(event: BuddyAgentEvent): string | null {
       return `Agent idle after ${event.idleReason}.`;
     case 'user_interaction':
       return `Interaction: ${event.interaction}.`;
+    case 'assistant_finished':
+      return `Assistant turn finished (${event.outcome}${event.hadTools ? ', tools used' : ''}).`;
+    case 'approval_granted':
+      return `Approval granted for a ${reactionToolCategory(event.toolName)} step.`;
+    case 'approval_denied':
+      return `Approval denied for a ${reactionToolCategory(event.toolName)} step.`;
+    case 'error':
+      return `An ${event.errorKind} error was recorded.`;
+    case 'addressed_by_name':
+      return 'The user addressed Buddy by name.';
   }
 }
 

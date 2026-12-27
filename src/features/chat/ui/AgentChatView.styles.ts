@@ -75,6 +75,14 @@ export const makeStyles = ({ colors }: AppTheme) =>
       minHeight: 0,
       minWidth: 0,
     },
+    buddyOverlay: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      bottom: spacing.sm,
+      paddingHorizontal: spacing.md,
+      zIndex: 10,
+    },
     messageContent: {
       width: '100%',
       flexGrow: 1,

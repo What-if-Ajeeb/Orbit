@@ -16,6 +16,7 @@ import {
 import { PermissionHost } from '@/features/permissions';
 import { PluginApprovalHost , PluginPlatformProvider } from '@/features/plugins';
 import { BuddyReactionProvider } from '@/features/buddy';
+import { setBuddyVoiceActive } from '@/engine/buddy/runtime-state';
 import { ChannelsProvider } from '@/features/channels';
 import { SidebarProvider } from '@/shared/shell/sidebar-context';
 import { TabletLayoutProvider, useTabletLayout } from '@/platform/layout/tablet-layout-context';
@@ -97,6 +98,11 @@ function AppLayoutContent() {
   const { reserve } = useNavigationFooter();
   const pathname = usePathname();
   const voiceRoute = pathname.startsWith('/voice');
+
+  useEffect(() => {
+    setBuddyVoiceActive(voiceRoute);
+    return () => setBuddyVoiceActive(false);
+  }, [voiceRoute]);
 
   useEffect(() => {
     setOrbitDb(db);
