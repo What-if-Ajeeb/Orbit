@@ -1,6 +1,5 @@
-import * as SecureStore from 'expo-secure-store';
 import * as SystemUI from 'expo-system-ui';
-import { Platform, useColorScheme } from 'react-native';
+import { useColorScheme } from 'react-native';
 import {
   createContext,
   useCallback,
@@ -11,6 +10,7 @@ import {
   type PropsWithChildren,
 } from 'react';
 
+import { getPreference, setPreference } from '@/shared/storage/preferences';
 import {
   darkColors,
   darkGlass,
@@ -42,15 +42,6 @@ type ThemeContextValue = {
 const THEME_KEY = 'orbit.theme.v1';
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
-type WebStorage = {
-  getItem: (key: string) => string | null;
-  setItem: (key: string, value: string) => void;
-};
-
-function getWebStorage(): WebStorage | null {
-  return (globalThis as { localStorage?: WebStorage }).localStorage ?? null;
-}
-
 function isThemeMode(value: string | null): value is ThemeMode {
   return value === 'system' || value === 'dark' || value === 'light';
 }
@@ -64,10 +55,7 @@ export function ThemeProvider({ children }: PropsWithChildren) {
 
     void (async () => {
       try {
-        const raw =
-          Platform.OS === 'web'
-            ? getWebStorage()?.getItem(THEME_KEY) ?? null
-            : await SecureStore.getItemAsync(THEME_KEY);
+        const raw = await getPreference(THEME_KEY);
 
         if (active && isThemeMode(raw)) {
           setModeState(raw);
@@ -87,11 +75,7 @@ export function ThemeProvider({ children }: PropsWithChildren) {
 
     void (async () => {
       try {
-        if (Platform.OS === 'web') {
-          getWebStorage()?.setItem(THEME_KEY, next);
-        } else {
-          await SecureStore.setItemAsync(THEME_KEY, next);
-        }
+        await setPreference(THEME_KEY, next);
       } catch (error) {
         console.warn('Could not save the theme.', error);
       }

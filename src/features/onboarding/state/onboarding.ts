@@ -1,4 +1,8 @@
-import { getSessionValue, removeSessionValue, setSessionValue } from '@/platform/storage/session-storage';
+import {
+  getPreference,
+  removePreference,
+  setPreference,
+} from '@/shared/storage/preferences';
 
 /**
  * Version the flag so a future flow can use a new key instead of inheriting an
@@ -57,13 +61,13 @@ export function resolveOnboardingState(input: {
 }
 
 export async function loadOnboardingFlag(): Promise<string | null> {
-  return getSessionValue(ONBOARDING_STORAGE_KEY);
+  return getPreference(ONBOARDING_STORAGE_KEY);
 }
 
 export async function persistOnboardingCompletion(): Promise<void> {
-  await setSessionValue(ONBOARDING_STORAGE_KEY, String(ONBOARDING_VERSION));
+  await setPreference(ONBOARDING_STORAGE_KEY, String(ONBOARDING_VERSION));
 }
 
 export async function clearOnboardingCompletion(): Promise<void> {
-  await removeSessionValue(ONBOARDING_STORAGE_KEY);
+  await removePreference(ONBOARDING_STORAGE_KEY);
 }

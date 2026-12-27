@@ -316,13 +316,17 @@ function SplashController() {
 
   useEffect(() => {
     if (!isLoading && !onboardingLoading && (fontsLoaded || fontsError)) {
-      void clearLaunchMarker();
       // A stale marker from an older crash is no longer relevant: the app is
       // live now, so remove the report before it hides the real UI.
       clearDiagnosticReport();
       markStartupStage('Session ready');
       SplashScreen.hide();
-      return;
+
+      // The crash marker is only needed during startup. Removing it from
+      // SecureStore can wait until after the first frame is visible.
+      return scheduleAfterPaint(() => {
+        void clearLaunchMarker();
+      }, 500);
     }
 
     // A provider that never resolves used to leave the native splash up with

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   DuplicatePluginError,
@@ -260,6 +260,58 @@ describe('plugin registry', () => {
     expect(updated.manifest.version).toBe('1.1.0');
     expect(updated.status).toBe('disabled');
     expect((await registry.installHistory('orbit.core.demo')).filter((row) => row.action === 'install')).toHaveLength(1);
+  });
+
+  it('skips persistence and notifications when adopting an unchanged record', async () => {
+    const { registry, persistence } = createHarness();
+    const manifest = makeManifest({
+      pluginId: 'orbit.core.demo',
+      entryPoint: { kind: 'builtin', moduleId: 'demo-module' },
+    });
+    const options = {
+      trustLevel: 'official' as const,
+      source: 'builtin' as const,
+      status: 'running' as const,
+      enabled: true,
+    };
+
+    const adopted = await registry.adopt(manifest, options);
+
+    expect(
+      (await registry.installHistory('orbit.core.demo')).filter(
+        (row) => row.action === 'install'
+      )
+    ).toHaveLength(1);
+
+    const upsert = vi.spyOn(persistence, 'upsertPlugin');
+    const history = vi.spyOn(persistence, 'appendInstallHistory');
+    let notifications = 0;
+    const unsubscribe = registry.subscribe(() => {
+      notifications += 1;
+    });
+
+    try {
+      const repeated = await registry.adopt(manifest, options);
+
+      expect(repeated).toBe(adopted);
+      expect(upsert).not.toHaveBeenCalled();
+      expect(history).not.toHaveBeenCalled();
+      expect(notifications).toBe(0);
+
+      await registry.adopt(
+        makeManifest({
+          pluginId: 'orbit.core.demo',
+          version: '1.1.0',
+          entryPoint: { kind: 'builtin', moduleId: 'demo-module' },
+        }),
+        options
+      );
+
+      expect(upsert).toHaveBeenCalledTimes(1);
+      expect(notifications).toBe(1);
+    } finally {
+      unsubscribe();
+    }
   });
 
   it('restores persisted records safely and reports interrupted operations', async () => {

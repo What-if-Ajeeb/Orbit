@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { usePluginPlatform } from '@/features/plugins/state/context';
+import {
+  PLUGIN_PLATFORM_LOADING_MESSAGE,
+  usePluginPlatform,
+} from '@/features/plugins/state/context';
 import {
   deleteBuilderDraft,
   duplicateBuilderDraft,
@@ -32,7 +35,7 @@ function draftErrorMessage(error: unknown, fallback: string): string {
 /** Loads and mutates builder drafts through the canonical persistence seam. */
 export function useBuilderDrafts(): BuilderDraftsState {
   const platform = usePluginPlatform();
-  const persistence = platform.persistence;
+  const persistence = platform?.persistence ?? null;
   const [drafts, setDrafts] = useState<BuilderDraft[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -65,6 +68,10 @@ export function useBuilderDrafts(): BuilderDraftsState {
   const reload = useCallback(async () => {
     const target = persistence;
 
+    if (!target) {
+      return;
+    }
+
     return enqueue(async () => {
       try {
         const next = await loadBuilderDrafts(target);
@@ -88,12 +95,20 @@ export function useBuilderDrafts(): BuilderDraftsState {
   }, [enqueue, persistence]);
 
   useEffect(() => {
+    if (!persistence) {
+      return;
+    }
+
     void reload();
-  }, [reload]);
+  }, [persistence, reload]);
 
   const save = useCallback(
     async (draft: BuilderDraft) => {
       const target = persistence;
+
+      if (!target) {
+        throw new Error(PLUGIN_PLATFORM_LOADING_MESSAGE);
+      }
 
       try {
         return await enqueue(async () => {
@@ -125,6 +140,10 @@ export function useBuilderDrafts(): BuilderDraftsState {
     async (pluginId: string) => {
       const target = persistence;
 
+      if (!target) {
+        throw new Error(PLUGIN_PLATFORM_LOADING_MESSAGE);
+      }
+
       try {
         await enqueue(async () => {
           await deleteBuilderDraft(target, pluginId);
@@ -151,6 +170,10 @@ export function useBuilderDrafts(): BuilderDraftsState {
   const duplicate = useCallback(
     async (pluginId: string, newPluginId: string, newName: string) => {
       const target = persistence;
+
+      if (!target) {
+        throw new Error(PLUGIN_PLATFORM_LOADING_MESSAGE);
+      }
 
       try {
         return await enqueue(async () => {
@@ -184,7 +207,8 @@ export function useBuilderDrafts(): BuilderDraftsState {
   );
 
   const find = useCallback(
-    async (pluginId: string) => getBuilderDraft(persistence, pluginId),
+    async (pluginId: string) =>
+      persistence ? getBuilderDraft(persistence, pluginId) : null,
     [persistence]
   );
 

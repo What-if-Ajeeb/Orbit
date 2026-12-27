@@ -1,6 +1,9 @@
 import { useCallback, useRef, useState } from 'react';
 
-import { usePluginPlatform } from '@/features/plugins/state/context';
+import {
+  PLUGIN_PLATFORM_LOADING_MESSAGE,
+  usePluginPlatform,
+} from '@/features/plugins/state/context';
 import { pluginApprovalService } from '@/engine/plugins/approvals';
 import {
   MissingPluginPermissionsError,
@@ -34,6 +37,10 @@ export function usePluginActions() {
       permissions: PluginPermission[],
       reason: string
     ): Promise<boolean> => {
+      if (!platform) {
+        return false;
+      }
+
       const record = platform.registry.getRecord(pluginId);
 
       if (!record || permissions.length === 0) {
@@ -83,6 +90,10 @@ export function usePluginActions() {
   const install = useCallback(
     (pluginId: string) =>
       run(pluginId, 'Install', async () => {
+        if (!platform) {
+          throw new Error(PLUGIN_PLATFORM_LOADING_MESSAGE);
+        }
+
         await platform.registry.install(pluginId);
         setNotice('Plugin installed. Enable it when you are ready.');
       }),
@@ -92,6 +103,10 @@ export function usePluginActions() {
   const enable = useCallback(
     (pluginId: string) =>
       run(pluginId, 'Enable', async () => {
+        if (!platform) {
+          throw new Error(PLUGIN_PLATFORM_LOADING_MESSAGE);
+        }
+
         const record = platform.registry.getRecord(pluginId);
 
         if (!record) {
@@ -140,6 +155,10 @@ export function usePluginActions() {
   const disable = useCallback(
     (pluginId: string) =>
       run(pluginId, 'Disable', async () => {
+        if (!platform) {
+          throw new Error(PLUGIN_PLATFORM_LOADING_MESSAGE);
+        }
+
         await platform.registry.disable(pluginId);
         setNotice('Plugin disabled. Its contributions were removed.');
       }),
@@ -149,6 +168,10 @@ export function usePluginActions() {
   const uninstall = useCallback(
     (pluginId: string, deleteData: boolean) =>
       run(pluginId, 'Uninstall', async () => {
+        if (!platform) {
+          throw new Error(PLUGIN_PLATFORM_LOADING_MESSAGE);
+        }
+
         await platform.registry.uninstall(pluginId, { deleteData });
         setNotice(
           deleteData
@@ -162,6 +185,10 @@ export function usePluginActions() {
   const update = useCallback(
     (pluginId: string) =>
       run(pluginId, 'Update', async () => {
+        if (!platform) {
+          throw new Error(PLUGIN_PLATFORM_LOADING_MESSAGE);
+        }
+
         const record = platform.registry.getRecord(pluginId);
         const catalog = platform.registry
           .getCatalogEntries()
@@ -204,6 +231,10 @@ export function usePluginActions() {
   const revokePermission = useCallback(
     (pluginId: string, permission: PluginPermission) =>
       run(pluginId, 'Revoke permission', async () => {
+        if (!platform) {
+          throw new Error(PLUGIN_PLATFORM_LOADING_MESSAGE);
+        }
+
         await platform.registry.revokePermission(pluginId, permission);
         setNotice('Permission revoked. The plugin was stopped.');
       }),
@@ -213,6 +244,10 @@ export function usePluginActions() {
   const grantPermission = useCallback(
     (pluginId: string, permission: PluginPermission) =>
       run(pluginId, 'Grant permission', async () => {
+        if (!platform) {
+          throw new Error(PLUGIN_PLATFORM_LOADING_MESSAGE);
+        }
+
         const record = platform.registry.getRecord(pluginId);
 
         if (!record) {
@@ -241,6 +276,11 @@ export function usePluginActions() {
   );
 
   const syncMcp = useCallback(async () => {
+    if (!platform) {
+      setError(PLUGIN_PLATFORM_LOADING_MESSAGE);
+      return;
+    }
+
     if (busyRef.current) {
       return;
     }
