@@ -3,12 +3,10 @@ import type { LlmToolDefinition } from '@/engine/ai/types';
 import { mcpPluginId } from '@/engine/plugins/mcp-bridge';
 import { McpClient, type McpTool } from '@/engine/mcp/client';
 import { loadMcpServers, type McpServerConfig } from '@/engine/mcp/settings';
+import { getMcpToolGate } from '@/engine/mcp/gate';
 
-export type McpToolGate = (serverId: string) => {
-  allowed: boolean;
-  pluginId: string;
-  reason?: string;
-};
+export { getMcpToolGate, setMcpToolGate } from '@/engine/mcp/gate';
+export type { McpToolGate } from '@/engine/mcp/gate';
 
 export type McpServerSyncStatus = {
   serverId: string;
@@ -42,20 +40,6 @@ let syncInFlight: Promise<McpSyncResult> | null = null;
 const clientCache = new Map<string, ClientCacheEntry>();
 const TOOL_PREFIX = 'mcp__';
 const MAX_TOOL_NAME = 64;
-
-let toolGate: McpToolGate | null = null;
-
-/**
- * Installs the plugin-platform gate for MCP tool execution. When no gate is
- * installed (headless tests, early boot) tools behave as before.
- */
-export function setMcpToolGate(gate: McpToolGate | null): void {
-  toolGate = gate;
-}
-
-export function getMcpToolGate(): McpToolGate | null {
-  return toolGate;
-}
 
 function slug(value: string): string {
   const clean = value
@@ -164,7 +148,7 @@ function buildAgentTool(
     definition,
     async execute(_context, args) {
       const label = tool.title || tool.name;
-      const gate = toolGate?.(server.id);
+      const gate = getMcpToolGate()?.(server.id);
 
       if (gate && !gate.allowed) {
         return {

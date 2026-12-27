@@ -21,6 +21,7 @@ import {
   BuilderJsonField,
   BuilderStepper,
   BuilderToggleRow,
+  PLUGIN_PLATFORM_LOADING_MESSAGE,
   pluginChatHref,
   pluginChatMention,
   usePluginPlatform,
@@ -128,11 +129,18 @@ export default function PluginBuilderScreen() {
       return previewError instanceof Error ? previewError.message : 'Preview unavailable.';
     }
   }, [step, draft]);
-  const record = editingId ? platform.registry.getRecord(editingId) : null;
+  const record =
+    editingId && platform ? platform.registry.getRecord(editingId) : null;
   const installed = Boolean(record && ['installed', 'disabled', 'running', 'enabled', 'error'].includes(record.status));
 
   useEffect(() => {
     let active = true;
+
+    if (!platform) {
+      return () => {
+        active = false;
+      };
+    }
 
     void (async () => {
       try {
@@ -171,7 +179,7 @@ export default function PluginBuilderScreen() {
     return () => {
       active = false;
     };
-  }, [editingId, platform.persistence]);
+  }, [editingId, platform]);
 
   const update = useCallback(<K extends keyof BuilderDraft>(key: K, value: BuilderDraft[K]) => {
     setDraft((current) => ({ ...current, [key]: value, updatedAt: Date.now() }));
@@ -211,6 +219,11 @@ export default function PluginBuilderScreen() {
   );
 
   async function persistDraft(snapshot: BuilderDraft): Promise<BuilderDraft | null> {
+    if (!platform) {
+      setError(PLUGIN_PLATFORM_LOADING_MESSAGE);
+      return null;
+    }
+
     try {
       const { saveBuilderDraft } = await import('@/engine/plugins/builder-store');
       const saved = await saveBuilderDraft(platform.persistence, snapshot);
@@ -257,6 +270,11 @@ export default function PluginBuilderScreen() {
 
     if (!validation.ok) {
       setError('Fix validation issues before installing.');
+      return;
+    }
+
+    if (!platform) {
+      setError(PLUGIN_PLATFORM_LOADING_MESSAGE);
       return;
     }
 
@@ -326,6 +344,11 @@ export default function PluginBuilderScreen() {
   async function markForReview() {
     if (operationRef.current) return;
 
+    if (!platform) {
+      setError(PLUGIN_PLATFORM_LOADING_MESSAGE);
+      return;
+    }
+
     operationRef.current = true;
     setSaving(true);
     setError(null);
@@ -346,7 +369,7 @@ export default function PluginBuilderScreen() {
     }
   }
 
-  if (loading) {
+  if (loading || (Boolean(editingId) && !platform)) {
     return (
       <View style={styles.root}>
         <GlassBackdrop />
@@ -491,7 +514,7 @@ export default function PluginBuilderScreen() {
 
         <AppText style={styles.footnote}>
           Local plugins are declarative only. Actions are metadata; the sandbox never executes
-          guest code. Platform: {snapshot.ready ? platform.platform : 'loading'} ·{' '}
+          guest code. Platform: {snapshot.ready && platform ? platform.platform : 'loading'} ·{' '}
           {formatRelative(draft.updatedAt)}
         </AppText>
       </ScrollView>

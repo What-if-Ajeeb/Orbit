@@ -1,4 +1,7 @@
-import { usePluginPlatform } from '@/features/plugins';
+import {
+  PLUGIN_PLATFORM_LOADING_MESSAGE,
+  usePluginPlatform,
+} from '@/features/plugins';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect } from 'expo-router';
@@ -128,7 +131,7 @@ export function McpServersCard({ onNotice, onError }: McpServersCardProps) {
       void (async () => {
         const list = await loadMcpServers();
 
-        if (platform.isReady()) {
+        if (platform?.isReady()) {
           try {
             await platform.syncMcpServers(list, { refreshTools: false });
             if (active) {
@@ -202,6 +205,16 @@ export function McpServersCard({ onNotice, onError }: McpServersCardProps) {
 
       if (announce) {
         onError(null);
+      }
+
+      if (!platform) {
+        const message = PLUGIN_PLATFORM_LOADING_MESSAGE;
+        setSyncError(message);
+        if (announce) {
+          onError(message);
+        }
+        setIsSyncing(false);
+        return null;
       }
 
       try {

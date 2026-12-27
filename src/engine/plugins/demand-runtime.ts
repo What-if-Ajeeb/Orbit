@@ -2,7 +2,7 @@ import { loadMcpServers } from '@/engine/mcp/settings';
 
 import { pluginApprovalService } from '@/engine/plugins/approvals';
 import { SmartPluginInstaller } from '@/engine/plugins/demand';
-import { getPluginPlatform, type PluginPlatformRuntime } from '@/engine/plugins/platform';
+import type { PluginPlatformRuntime } from '@/engine/plugins/platform';
 
 const installers = new WeakMap<PluginPlatformRuntime, SmartPluginInstaller>();
 
@@ -12,7 +12,7 @@ const installers = new WeakMap<PluginPlatformRuntime, SmartPluginInstaller>();
  * store; installation itself is delegated to `PluginRegistry.install/enable`.
  */
 export function getSmartPluginInstaller(
-  platform: PluginPlatformRuntime | null = getPluginPlatform()
+  platform: PluginPlatformRuntime | null
 ): SmartPluginInstaller | null {
   if (!platform) {
     return null;

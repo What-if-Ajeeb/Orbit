@@ -112,8 +112,9 @@ export default function PluginDetailScreen() {
   const loadingActivity = loadedActivityKey !== activityKey;
   const currentActivityError =
     activityError?.key === activityKey ? activityError.message : null;
+  const platform = actions.platform;
   const updateEntry =
-    actions.platform.registry
+    platform?.registry
       .getCatalogEntries()
       .find(
         (entry) =>
@@ -121,13 +122,17 @@ export default function PluginDetailScreen() {
       ) ?? null;
 
   useEffect(() => {
+    if (!platform) {
+      return;
+    }
+
     let active = true;
 
     void (async () => {
       try {
         const [nextHistory, nextAudit] = await Promise.all([
-          actions.platform.registry.installHistory(pluginId, 20),
-          actions.platform.registry.permissionAudit(pluginId, 30),
+          platform.registry.installHistory(pluginId, 20),
+          platform.registry.permissionAudit(pluginId, 30),
         ]);
 
         if (active) {
@@ -157,7 +162,7 @@ export default function PluginDetailScreen() {
     return () => {
       active = false;
     };
-  }, [actions.platform, pluginId, activityKey]);
+  }, [platform, pluginId, activityKey]);
 
   useEffect(() => {
     if (!mentionCopied) return;
@@ -533,7 +538,7 @@ export default function PluginDetailScreen() {
                   const meta = PLUGIN_PERMISSION_META[permission];
                   const granted =
                     summary.grantedPermissions.includes(permission) &&
-                    actions.platform.permissions.has(pluginId, permission);
+                    (platform?.permissions.has(pluginId, permission) ?? false);
                   const sensitive = isSensitivePermission(permission);
 
                   return (
@@ -598,12 +603,18 @@ export default function PluginDetailScreen() {
             title="Settings"
             description="Values are saved on this device."
           >
-            <PluginSettingsForm
-              key={pluginId}
-              platform={actions.platform}
-              pluginId={pluginId}
-              fields={manifest.settingsSchema}
-            />
+            {platform ? (
+              <PluginSettingsForm
+                key={pluginId}
+                platform={platform}
+                pluginId={pluginId}
+                fields={manifest.settingsSchema}
+              />
+            ) : (
+              <AppText style={styles.muted}>
+                Starting the plugin platform…
+              </AppText>
+            )}
           </SettingsSection>
         </GlassView>
 

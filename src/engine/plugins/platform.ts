@@ -121,6 +121,7 @@ export class PluginPlatformRuntime {
   private initializePromise: Promise<void> | null = null;
   private ready = false;
   private disposed = false;
+  private batching = false;
   private error: string | null = null;
   private bootstrapMs: number | null = null;
   private snapshot: PluginPlatformSnapshot | null = null;
@@ -183,7 +184,10 @@ export class PluginPlatformRuntime {
       this.registry.subscribe(() => {
         this.snapshot = null;
         this.snapshotVersion += 1;
-        this.emitChange();
+
+        if (!this.batching) {
+          this.emitChange();
+        }
       })
     );
 
@@ -243,6 +247,16 @@ export class PluginPlatformRuntime {
 
     // Install the gate before bootstrap finishes. Until MCP records are synced,
     // the registry has no matching record and every tool call is denied.
+    this.installMcpToolGate();
+  }
+
+  /**
+   * Re-installs the real MCP tool gate for this runtime. The provider installs
+   * a fail-closed gate before the platform module loads; returning an already
+   * initialized singleton (for example after Fast Refresh) must hand control
+   * back to the live registry.
+   */
+  installMcpToolGate(): void {
     setMcpToolGate((serverId) =>
       mcpPluginAllowsTool(this.registry, this.permissions, serverId)
     );
@@ -331,11 +345,13 @@ export class PluginPlatformRuntime {
 
   private async bootstrap(): Promise<void> {
     const started = Date.now();
+    this.batching = true;
 
     try {
-      await this.permissions.initialize();
-
-      const saved = await this.persistence.loadPlugins();
+      const [, saved] = await Promise.all([
+        this.permissions.initialize(),
+        this.persistence.loadPlugins(),
+      ]);
       const resumable = await this.registry.restore(saved);
 
       registerBundledCatalog(this.registry);
@@ -359,6 +375,7 @@ export class PluginPlatformRuntime {
       this.logger('Plugin platform failed to start.', error);
       throw error;
     } finally {
+      this.batching = false;
       this.snapshot = null;
       this.snapshotVersion += 1;
       this.emitChange();
@@ -366,22 +383,32 @@ export class PluginPlatformRuntime {
   }
 
   private async adoptCorePlugins(): Promise<void> {
-    for (const manifest of this.registry
+    const manifests = this.registry
       .getCatalogEntries()
       .filter((entry) => CORE_PLUGIN_IDS.includes(entry.manifest.pluginId))
-      .map((entry) => entry.manifest)) {
-      try {
-        await this.registry.adopt(manifest, {
-          trustLevel: 'official',
-          source: 'builtin',
-          status: 'running',
-          enabled: true,
-          detail: 'Core Cordis service observed by the plugin platform.',
-        });
-      } catch (error) {
-        this.logger(`Could not adopt core plugin ${manifest.pluginId}.`, error);
-      }
+      .map((entry) => entry.manifest);
+
+    if (manifests.length === 0) {
+      return;
     }
+
+    await this.persistence.transaction(async () => {
+      for (const manifest of manifests) {
+        try {
+          await this.registry.adopt(manifest, {
+            trustLevel: 'official',
+            source: 'builtin',
+            status: 'running',
+            enabled: true,
+            detail: 'Core Cordis service observed by the plugin platform.',
+          });
+        } catch (error) {
+          this.logger(`Could not adopt core plugin ${manifest.pluginId}.`, error);
+        }
+      }
+
+      return true;
+    });
   }
 
   private async ensureDiagnostics(): Promise<void> {
@@ -428,14 +455,27 @@ export class PluginPlatformRuntime {
    * fix reaches devices that already initialized the plugin.
    */
   private async ensureNativePlugins(): Promise<void> {
-    for (const manifest of NATIVE_PLUGIN_MANIFESTS) {
-      if (!manifest.platformSupport.includes(this.platform)) {
-        continue;
-      }
+    const manifests = NATIVE_PLUGIN_MANIFESTS.filter((manifest) =>
+      manifest.platformSupport.includes(this.platform)
+    );
 
-      const marker = `${NATIVE_PLUGIN_KEY_PREFIX}${manifest.pluginId}`;
-      const initialized = Boolean(await this.persistence.getMeta(marker));
+    if (manifests.length === 0) {
+      return;
+    }
 
+    const initialization = await Promise.all(
+      manifests.map(async (manifest) => ({
+        manifest,
+        marker: `${NATIVE_PLUGIN_KEY_PREFIX}${manifest.pluginId}`,
+        initialized: Boolean(
+          await this.persistence.getMeta(
+            `${NATIVE_PLUGIN_KEY_PREFIX}${manifest.pluginId}`
+          )
+        ),
+      }))
+    );
+
+    for (const { manifest, marker, initialized } of initialization) {
       try {
         let record = this.registry.getRecord(manifest.pluginId);
 
@@ -477,13 +517,26 @@ export class PluginPlatformRuntime {
             grantSource: 'core',
             grantDetail: `Reviewed native plugin ${manifest.pluginId} initialized its declared permissions.`,
           });
-          await this.permissions.grant(
+
+          const missing = this.permissions.missing(
             manifest.pluginId,
-            manifest.permissions,
-            'core',
-            `Reviewed native plugin ${manifest.pluginId} initialized its declared permissions.`
+            manifest.permissions
           );
-          await this.registry.enable(manifest.pluginId);
+
+          if (missing.length > 0) {
+            await this.permissions.grant(
+              manifest.pluginId,
+              missing,
+              'core',
+              `Reviewed native plugin ${manifest.pluginId} initialized its declared permissions.`
+            );
+          }
+
+          const current = this.registry.getRecord(manifest.pluginId);
+
+          if (current && current.status !== 'running') {
+            await this.registry.enable(manifest.pluginId);
+          }
         }
 
         await this.persistence.setMeta(marker, new Date().toISOString());
@@ -506,23 +559,27 @@ export class PluginPlatformRuntime {
       order = [...pluginIds].sort();
     }
 
-    for (const pluginId of order) {
-      if (!pluginIds.includes(pluginId)) {
-        continue;
+    await this.persistence.transaction(async () => {
+      for (const pluginId of order) {
+        if (!pluginIds.includes(pluginId)) {
+          continue;
+        }
+
+        const record = this.registry.getRecord(pluginId);
+
+        if (!record || !['installed', 'disabled'].includes(record.status)) {
+          continue;
+        }
+
+        try {
+          await this.registry.enable(pluginId);
+        } catch (error) {
+          this.logger(`Could not resume plugin ${pluginId}.`, error);
+        }
       }
 
-      const record = this.registry.getRecord(pluginId);
-
-      if (!record || !['installed', 'disabled'].includes(record.status)) {
-        continue;
-      }
-
-      try {
-        await this.registry.enable(pluginId);
-      } catch (error) {
-        this.logger(`Could not resume plugin ${pluginId}.`, error);
-      }
-    }
+      return true;
+    });
   }
 
   private legacyManifest(plugin: {
@@ -643,7 +700,11 @@ export class PluginPlatformRuntime {
 
     this.snapshot = null;
     this.snapshotVersion += 1;
-    this.emitChange();
+
+    if (!this.batching) {
+      this.emitChange();
+    }
+
     return { plugins, tools };
   }
 
@@ -675,6 +736,7 @@ export function initializePluginPlatform(
     return platformSingleton;
   }
 
+  platformSingleton.installMcpToolGate();
   return platformSingleton;
 }
 

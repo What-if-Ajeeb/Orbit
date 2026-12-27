@@ -1,5 +1,8 @@
-import { Platform } from 'react-native';
-import * as SecureStore from 'expo-secure-store';
+import {
+  getPreference,
+  removePreference,
+  setPreference,
+} from '@/shared/storage/preferences';
 
 import {
   BOTTOM_NAV_DEFAULT_IDS,
@@ -27,44 +30,16 @@ export type StoredBottomNavConfig = {
   checkInsMuted: boolean;
 };
 
-type WebStorage = {
-  getItem: (key: string) => string | null;
-  setItem: (key: string, value: string) => void;
-  removeItem: (key: string) => void;
-};
-
-function getWebStorage(): WebStorage | null {
-  return (globalThis as { localStorage?: WebStorage }).localStorage ?? null;
-}
-
 async function readRaw(key: string): Promise<string | null> {
-  return Platform.OS === 'web'
-    ? getWebStorage()?.getItem(key) ?? null
-    : await SecureStore.getItemAsync(key);
+  return getPreference(key);
 }
 
 async function writeRaw(key: string, value: string): Promise<void> {
-  if (Platform.OS === 'web') {
-    const storage = getWebStorage();
-
-    if (!storage) {
-      throw new Error('Web storage is unavailable.');
-    }
-
-    storage.setItem(key, value);
-    return;
-  }
-
-  await SecureStore.setItemAsync(key, value);
+  await setPreference(key, value);
 }
 
 async function removeRaw(key: string): Promise<void> {
-  if (Platform.OS === 'web') {
-    getWebStorage()?.removeItem(key);
-    return;
-  }
-
-  await SecureStore.deleteItemAsync(key);
+  await removePreference(key);
 }
 
 export function defaultBottomNavConfig(): StoredBottomNavConfig {

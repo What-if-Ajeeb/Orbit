@@ -733,16 +733,34 @@ export class PluginRegistry {
     const now = this.now();
 
     if (existing) {
-      existing.record.manifest = manifest;
+      const nextGrants = this.options.permissions.activeGrants(manifest.pluginId);
+      const currentGrants = existing.record.grantedPermissions;
+      const manifestChanged = !manifestsEqual(existing.record.manifest, manifest);
+      const grantsChanged =
+        currentGrants.length !== nextGrants.length ||
+        currentGrants.some((permission, index) => permission !== nextGrants[index]);
+      const statusChanged = existing.record.status !== status;
+      const metadataChanged =
+        existing.record.trustLevel !== options.trustLevel ||
+        existing.record.source !== options.source ||
+        existing.record.enabled !== enabled;
+
+      if (!manifestChanged && !grantsChanged && !statusChanged && !metadataChanged) {
+        return existing.record;
+      }
+
+      if (manifestChanged) {
+        existing.record.manifest = manifest;
+      }
+
       existing.record.trustLevel = options.trustLevel;
       existing.record.source = options.source;
-      existing.record.updatedAt = now;
-      existing.record.grantedPermissions = this.options.permissions.activeGrants(
-        manifest.pluginId
-      );
+      existing.record.grantedPermissions = nextGrants;
 
-      if (existing.record.status !== status) {
+      if (statusChanged) {
         this.forceStatus(existing, status);
+      } else {
+        existing.record.updatedAt = now;
       }
 
       existing.record.enabled = enabled;

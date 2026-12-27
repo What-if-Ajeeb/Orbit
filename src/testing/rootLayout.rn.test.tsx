@@ -3,6 +3,8 @@ import React from 'react';
 import { act, render, waitFor } from '@testing-library/react-native';
 
 import RootLayout, { ErrorBoundary } from '@/app/_layout';
+import { scheduleAfterPaint } from '@/shared/utils/afterPaint';
+import * as diagnostics from '@/platform/observability/diagnostics';
 
 jest.setTimeout(30_000);
 
@@ -98,6 +100,23 @@ jest.mock('@/lib/notifications', () => ({
   configureNotifications: jest.fn(async () => undefined),
 }));
 
+jest.mock('@/shared/utils/afterPaint', () => ({
+  scheduleAfterPaint: jest.fn((_task: () => void, _delayMs?: number) => jest.fn()),
+}));
+
+jest.mock('@/platform/observability/diagnostics', () => ({
+  clearDiagnosticReport: jest.fn(),
+  clearLaunchMarker: jest.fn(async () => undefined),
+  getStartupStage: jest.fn(() => 'stage'),
+  installGlobalDiagnostics: jest.fn(),
+  isUiReady: jest.fn(() => false),
+  markLaunchStarted: jest.fn(async () => undefined),
+  markStartupStage: jest.fn(),
+  markUiReady: jest.fn(),
+  reportDiagnostic: jest.fn(),
+  subscribeUiReady: jest.fn(() => () => undefined),
+}));
+
 jest.mock('@/engine/agent-runtime/scheduler', () => ({
   recoverAgentRuntimeOnStartup: jest.fn(async () => undefined),
 }));
@@ -134,5 +153,31 @@ describe('RootLayout', () => {
     );
 
     expect(view.getByTestId('fatal-fallback')).toBeTruthy();
+  });
+
+  it('deletes the launch marker only after first paint', async () => {
+    jest.clearAllMocks();
+    await render(<RootLayout />);
+
+    await waitFor(() =>
+      expect(scheduleAfterPaint).toHaveBeenCalledWith(
+        expect.any(Function),
+        500
+      )
+    );
+    expect(diagnostics.clearLaunchMarker).not.toHaveBeenCalled();
+
+    const call = (scheduleAfterPaint as jest.Mock).mock.calls.find(
+      ([, delayMs]) => delayMs === 500
+    );
+    expect(call).toBeDefined();
+
+    await act(async () => {
+      (call![0] as () => void)();
+    });
+
+    await waitFor(() =>
+      expect(diagnostics.clearLaunchMarker).toHaveBeenCalledTimes(1)
+    );
   });
 });

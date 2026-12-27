@@ -686,16 +686,7 @@ export class SqlitePluginPersistence implements PluginPersistence {
   }
 
   async transaction<T>(task: () => Promise<T>): Promise<T> {
-    let result: T | undefined;
-    await runInTransaction(this.db, async () => {
-      result = await task();
-    });
-
-    if (result === undefined) {
-      throw new Error('Plugin transaction completed without a result.');
-    }
-
-    return result;
+    return runInTransaction(this.db, task);
   }
 }
 
