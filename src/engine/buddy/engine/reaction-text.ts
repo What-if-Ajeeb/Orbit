@@ -24,6 +24,11 @@ export const REACTION_EVENT_TYPES: BuddyEventType[] = [
   'task_failed',
   'agent_idle',
   'user_interaction',
+  'assistant_finished',
+  'approval_granted',
+  'approval_denied',
+  'error',
+  'addressed_by_name',
 ];
 
 export type ReactionTone = 'default' | 'attention';
@@ -47,7 +52,9 @@ export type ReactionFactSlot =
   | 'progress'
   | 'waitReason'
   | 'reason'
-  | 'interaction';
+  | 'interaction'
+  | 'toolsSuffix'
+  | 'errorKind';
 
 export type ReactionFacts = Partial<Record<ReactionFactSlot, string>>;
 
@@ -85,6 +92,11 @@ const EVENT_CUES: Record<BuddyEventType, readonly string[]> = {
   task_failed: ['takes a setback in stride', 'regroups after a miss'],
   agent_idle: ['settles into the quiet', 'looks up from the quiet'],
   user_interaction: ['notices you', 'turns toward you'],
+  assistant_finished: ['finishes the reply', 'wraps up the answer'],
+  approval_granted: ['sees the green light', 'welcomes the go-ahead'],
+  approval_denied: ['respects the boundary', 'holds steady after the no'],
+  error: ['catches a stumble', 'steady after an error'],
+  addressed_by_name: ['perks up at its name', 'turns toward your call'],
 };
 
 /**
@@ -124,6 +136,14 @@ export const REACTION_COMMENT_TEMPLATES: Record<BuddyEventType, readonly string[
   ],
   agent_idle: ['The workspace is quiet.', 'No active work is in progress.'],
   user_interaction: ['{{interaction}} noted.', 'Thanks for the check-in.'],
+  assistant_finished: [
+    'The reply is ready{{toolsSuffix}}.',
+    'Turn finished{{toolsSuffix}}. Nothing else is pending.',
+  ],
+  approval_granted: ['Approval was granted for a {{toolCategory}} step.', 'Green light received. Nothing else changed.'],
+  approval_denied: ['Approval was denied for a {{toolCategory}} step.', 'The action stayed blocked. Nothing moved.'],
+  error: ['A {{errorKind}} error surfaced. Details stay hidden.', 'Something slipped, but the workspace is safe.'],
+  addressed_by_name: ['You called, so I am listening.', 'Right here. What is on your mind?'],
 };
 
 export const REACTION_FACT_SLOTS: ReactionFactSlot[] = [
@@ -136,6 +156,8 @@ export const REACTION_FACT_SLOTS: ReactionFactSlot[] = [
   'waitReason',
   'reason',
   'interaction',
+  'toolsSuffix',
+  'errorKind',
 ];
 
 const SAFE_VALUES: Record<ReactionFactSlot, Record<string, string>> = {
@@ -173,6 +195,8 @@ const SAFE_VALUES: Record<ReactionFactSlot, Record<string, string>> = {
     pet: 'Pet',
     train: 'Training',
   },
+  toolsSuffix: { yes: ' after using tools', no: '' },
+  errorKind: { provider: 'provider', tool: 'tool', turn: 'turn', save: 'save' },
 };
 
 function stableHash(value: string): number {
@@ -229,6 +253,15 @@ function factsFor(event: BuddyAgentEvent): ReactionFacts {
       return {};
     case 'user_interaction':
       return { interaction: event.interaction };
+    case 'assistant_finished':
+      return { toolsSuffix: event.hadTools ? 'yes' : 'no' };
+    case 'approval_granted':
+    case 'approval_denied':
+      return { toolCategory: reactionToolCategory(event.toolName) };
+    case 'error':
+      return { errorKind: event.errorKind };
+    case 'addressed_by_name':
+      return {};
   }
 }
 
@@ -244,7 +277,12 @@ function renderComment(template: string, facts: ReactionFacts): string {
 }
 
 function toneFor(event: BuddyAgentEvent): ReactionTone {
-  return event.type === 'approval_required' || event.type === 'task_failed' ? 'attention' : 'default';
+  return event.type === 'approval_required' ||
+    event.type === 'approval_denied' ||
+    event.type === 'task_failed' ||
+    event.type === 'error'
+    ? 'attention'
+    : 'default';
 }
 
 /**

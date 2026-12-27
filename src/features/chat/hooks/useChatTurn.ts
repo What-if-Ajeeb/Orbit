@@ -8,6 +8,10 @@ import type { LlmAttachment } from '@/engine/ai/types';
 import { isAiConfigured, loadAiSettings, type AiSettings } from '@/engine/ai/settings';
 import { shareArtifactFile } from '@/engine/artifacts/export';
 import {
+  publishAssistantFinished,
+  publishBuddyError,
+} from '@/engine/buddy/event-sources';
+import {
   dropHeldTaskCompletions,
   holdTaskCompletions,
   releaseTaskCompletions,
@@ -254,6 +258,33 @@ export function useChatTurn({
       runningRef.current = true;
       const controller = new AbortController();
       const turnKey = Crypto.randomUUID();
+      let terminalPublished = false;
+      const publishTerminal = (
+        outcome: 'done' | 'stopped' | 'failed',
+        errorKind?: 'provider' | 'tool' | 'turn' | 'save'
+      ) => {
+        if (terminalPublished) return;
+        terminalPublished = true;
+        try {
+          publishAssistantFinished({
+            userId: user.id,
+            turnKey,
+            taskId: activeTaskIdRef.current ?? undefined,
+            outcome,
+            hadTools: toolEventsRef.current.size > 0,
+          });
+          if (errorKind) {
+            publishBuddyError({
+              userId: user.id,
+              occurrenceId: turnKey,
+              errorKind,
+              taskId: activeTaskIdRef.current ?? undefined,
+            });
+          }
+        } catch (error) {
+          console.warn('Buddy turn observation failed', error);
+        }
+      };
       const nextPayload: ChatTurnPayload = {
         ...payload,
         text,
@@ -431,6 +462,7 @@ mainChannelIndex: context.mainChannelIndex,
             type: 'failed',
             failure: mapChatError({ kind: 'provider_unreachable' }, userMessageId),
           });
+          publishTerminal('failed', 'provider');
           return;
         }
 
@@ -486,6 +518,7 @@ mainChannelIndex: context.mainChannelIndex,
             releaseTaskCompletions();
             completionHoldRef.current = false;
           }
+          publishTerminal('done');
           for (const file of result.fileExports ?? []) {
             void shareArtifactFile(file).catch((shareError) => {
               console.warn('Could not share the exported calendar file.', shareError);
@@ -503,6 +536,7 @@ mainChannelIndex: context.mainChannelIndex,
             type: 'failed',
             failure: mapChatError(saveError, userMessageId),
           });
+          publishTerminal('failed', 'save');
           return;
         }
 
@@ -555,6 +589,7 @@ mainChannelIndex: context.mainChannelIndex,
               console.warn('Could not save the stopped reply.', persistError);
             }
           }
+          publishTerminal('stopped');
         } else {
           const failure = mapChatError(error, userMessageId);
           console.warn('[chat-turn] failed', { kind: failure.kind, details: failure.details });
@@ -585,6 +620,7 @@ mainChannelIndex: context.mainChannelIndex,
               console.warn('Could not save the interrupted reply.', persistError);
             }
           }
+          publishTerminal('failed', 'turn');
         }
       } finally {
         // A finished channel turn changes digest facts (awaiting reply,

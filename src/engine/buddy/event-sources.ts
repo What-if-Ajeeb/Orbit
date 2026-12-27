@@ -13,6 +13,7 @@ import {
   sanitizeToolName,
   type BuddyAgentEvent,
 } from '@/engine/buddy/events';
+import { reactionToolCategory } from '@/engine/buddy/engine/reaction-text';
 import { priorityBucketFromNumber, type PriorityBucket } from '@/engine/buddy/reward-policy';
 
 function text(value: unknown): string | undefined {
@@ -248,5 +249,108 @@ export function publishUserInteraction(input: {
     eventKey: makeBuddyEventKey('interaction', input.userId, input.surface, input.occurrenceId),
     interaction: input.interaction,
     surface: input.surface,
+  });
+}
+
+/** User sent a normal chat message. Only an opaque occurrence id is hashed. */
+export function publishChatMessageSent(input: {
+  userId: number;
+  occurrenceId: string;
+  occurredAt?: number;
+}): boolean {
+  return publishUserInteraction({
+    userId: input.userId,
+    interaction: 'chat_message',
+    surface: 'agent_chat',
+    occurrenceId: input.occurrenceId,
+    occurredAt: input.occurredAt,
+  });
+}
+
+/** Assistant turn finished after the reply was durably saved (or stopped). */
+export function publishAssistantFinished(input: {
+  userId: number;
+  turnKey: string;
+  taskId?: string;
+  outcome: 'done' | 'stopped' | 'failed';
+  hadTools?: boolean;
+  occurredAt?: number;
+}): boolean {
+  const toolPart = input.hadTools === true ? 'tools' : 'plain';
+  return publishBuddyEvent({
+    userId: input.userId,
+    occurredAt: input.occurredAt ?? Date.now(),
+    source: 'chat',
+    type: 'assistant_finished',
+    eventKey: makeBuddyEventKey(
+      'assistant',
+      input.userId,
+      input.turnKey,
+      input.outcome,
+      toolPart
+    ),
+    ...(input.taskId ? { taskId: input.taskId } : {}),
+    outcome: input.outcome,
+    hadTools: input.hadTools === true,
+  });
+}
+
+/** Approval decision resolved; raw approval ids and args never leave here. */
+export function publishApprovalResolved(input: {
+  userId: number;
+  taskId?: string;
+  toolName: string;
+  approvalId: string;
+  granted: boolean;
+  occurredAt?: number;
+}): boolean {
+  return publishBuddyEvent({
+    userId: input.userId,
+    occurredAt: input.occurredAt ?? Date.now(),
+    source: 'runtime',
+    type: input.granted ? 'approval_granted' : 'approval_denied',
+    eventKey: makeBuddyEventKey(
+      'approval',
+      input.userId,
+      input.approvalId,
+      input.granted ? 'granted' : 'denied'
+    ),
+    ...(input.taskId ? { taskId: input.taskId } : {}),
+    toolName: reactionToolCategory(input.toolName),
+  });
+}
+
+/** Agent/chat error observation; only a bounded error kind is carried. */
+export function publishBuddyError(input: {
+  userId: number;
+  occurrenceId: string;
+  errorKind: 'provider' | 'tool' | 'turn' | 'save';
+  taskId?: string;
+  occurredAt?: number;
+}): boolean {
+  return publishBuddyEvent({
+    userId: input.userId,
+    occurredAt: input.occurredAt ?? Date.now(),
+    source: 'runtime',
+    type: 'error',
+    eventKey: makeBuddyEventKey('error', input.userId, input.errorKind, input.occurrenceId),
+    ...(input.taskId ? { taskId: input.taskId } : {}),
+    errorKind: input.errorKind,
+  });
+}
+
+/** The user addressed Buddy by name; carries no message content. */
+export function publishAddressedByName(input: {
+  userId: number;
+  occurrenceId: string;
+  occurredAt?: number;
+}): boolean {
+  return publishBuddyEvent({
+    userId: input.userId,
+    occurredAt: input.occurredAt ?? Date.now(),
+    source: 'chat',
+    type: 'addressed_by_name',
+    eventKey: makeBuddyEventKey('addressed', input.userId, input.occurrenceId),
+    surface: 'agent_chat',
   });
 }

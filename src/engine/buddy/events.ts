@@ -19,7 +19,12 @@ export type BuddyEventType =
   | 'task_completed'
   | 'task_failed'
   | 'agent_idle'
-  | 'user_interaction';
+  | 'user_interaction'
+  | 'assistant_finished'
+  | 'approval_granted'
+  | 'approval_denied'
+  | 'error'
+  | 'addressed_by_name';
 
 export type BuddyEventSourceKind = 'task' | 'runtime' | 'chat' | 'buddy';
 
@@ -97,6 +102,31 @@ export type BuddyAgentEvent = BuddyEventBase &
           | 'pet'
           | 'train';
         surface: 'agent_chat' | 'buddy_home' | 'buddy_chat';
+      }
+    | {
+        type: 'assistant_finished';
+        taskId?: string;
+        outcome: 'done' | 'stopped' | 'failed';
+        hadTools: boolean;
+      }
+    | {
+        type: 'approval_granted';
+        taskId?: string;
+        toolName: string;
+      }
+    | {
+        type: 'approval_denied';
+        taskId?: string;
+        toolName: string;
+      }
+    | {
+        type: 'error';
+        taskId?: string;
+        errorKind: 'provider' | 'tool' | 'turn' | 'save';
+      }
+    | {
+        type: 'addressed_by_name';
+        surface: 'agent_chat';
       }
   );
 

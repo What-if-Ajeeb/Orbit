@@ -660,6 +660,44 @@ describe('AgentChatView', () => {
     expect(view.getByText('AI reply')).toBeTruthy();
   });
 
+  it('runs the main turn for a non-vocative Buddy mention and adds the watcher note', async () => {
+    mockBuddyStore.getActiveBuddy.mockResolvedValue(ACTIVE_BUDDY);
+    seedConversation([]);
+
+    const view = await render(<AgentChatView agent={AGENT} />);
+    await waitFor(() => expect(view.getByLabelText('Message')).toBeTruthy());
+
+    mockAgent.runAgent.mockClear();
+    const buddyCompletion = require('@/engine/ai/buddy-chat').requestBuddyCompletion as jest.Mock;
+    buddyCompletion.mockClear();
+
+    await act(async () => {
+      fireEvent.changeText(view.getByLabelText('Message'), 'Please check what Kiko said');
+    });
+    await waitFor(() =>
+      expect(view.getByLabelText('Send message').props.accessibilityState.disabled).toBe(false)
+    );
+    await act(async () => {
+      fireEvent.press(view.getByLabelText('Send message'));
+    });
+
+    await waitFor(() => expect(mockAgent.runAgent).toHaveBeenCalledTimes(1));
+    const input = mockAgent.runAgent.mock.calls[0][0] as { pluginContextNotes: string[] };
+    expect(input.pluginContextNotes.join('\n')).toContain('do not impersonate');
+    expect(input.pluginContextNotes.join('\n')).toContain('Kiko');
+    expect(buddyCompletion).not.toHaveBeenCalled();
+  });
+
+  it('keeps the Buddy overlay outside the composer flow even when chat mode is off', async () => {
+    seedConversation([]);
+    const view = await render(<AgentChatView agent={AGENT} />);
+    await waitFor(() => expect(view.getByLabelText('Message')).toBeTruthy());
+
+    const overlay = view.getByTestId('buddy-reaction-overlay');
+    expect(overlay).toBeTruthy();
+    expect(view.queryByTestId('docked-buddy-companion')).toBeNull();
+  });
+
   it('opens Buddy mode in chat with #buddy-on, switches panels, and hides with #buddy-off', async () => {
     mockBuddyStore.getActiveBuddy.mockResolvedValue(ACTIVE_BUDDY);
     seedConversation([]);

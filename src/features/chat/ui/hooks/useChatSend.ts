@@ -9,8 +9,13 @@ import {
 } from 'react';
 import { Alert } from 'react-native';
 
-import { detectBuddyAsk, type BuddyAsk } from '@/engine/buddy/ask-detector';
+import { detectBuddyAddress, buddyWatcherInstruction } from '@/engine/buddy/address';
 import { parseBuddyCommand, type BuddyCommand } from '@/engine/buddy/commands';
+import {
+  publishAddressedByName,
+  publishChatMessageSent,
+} from '@/engine/buddy/event-sources';
+import { setBuddyTyping } from '@/engine/buddy/runtime-state';
 import { getActiveBuddy } from '@/engine/buddy/store';
 import type { ChatMessage, ChatStore, Conversation } from '@/engine/chat/chat';
 import { isTaskNoticeActionable, type ChatTurnPayload } from '@/engine/chat/chat-turn';
@@ -64,7 +69,6 @@ type UseChatSendOptions = {
   handleBuddyCommand: (command: BuddyCommand) => Promise<void>;
   runBuddyAsk: (
     buddy: NonNullable<Awaited<ReturnType<typeof getActiveBuddy>>>,
-    prompt: string,
     originalText: string
   ) => Promise<void>;
   messages: ChatMessage[];
@@ -189,6 +193,12 @@ export function useChatSend({
   runBuddyAsk,
   messages,
 }: UseChatSendOptions) {
+  const activeBuddyRef = useRef(activeBuddy);
+
+  useEffect(() => {
+    activeBuddyRef.current = activeBuddy;
+  }, [activeBuddy]);
+
   const turn = useChatTurn({
     db,
     user,
@@ -208,6 +218,14 @@ export function useChatSend({
       const pluginTurn = buildPluginTurnContext(text, mentionCandidates, {
         includeUnmentionedLocal: channel?.onlyBoundPluginTools !== true,
       });
+      const pluginContextNotes = [...pluginTurn.pluginContextNotes];
+      const currentBuddy = activeBuddyRef.current;
+      if (currentBuddy) {
+        const address = detectBuddyAddress(text, buddyAddressNames(currentBuddy));
+        if (address.matched && !address.vocative) {
+          pluginContextNotes.push(buddyWatcherInstruction(address.name));
+        }
+      }
 
       return {
         projectId: selectedProject?.id ?? WORKSPACE_PROJECT_ID,
@@ -218,7 +236,7 @@ export function useChatSend({
         channelPluginId: channel?.pluginId ?? null,
         onlyBoundPluginTools: channel?.onlyBoundPluginTools === true,
         mentionedPlugins: pluginTurn.mentionedPlugins,
-        pluginContextNotes: pluginTurn.pluginContextNotes,
+        pluginContextNotes,
       };
     },
   });
@@ -277,22 +295,27 @@ export function useChatSend({
       const payload: ChatTurnPayload = { text, attachments: [...attachments] };
       clearDraft();
       setAttachments([]);
+      setBuddyTyping(false);
+
+      const occurrence = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
       if (text && attachments.length === 0 && user) {
-        let ask: BuddyAsk = { matched: false, pattern: null, prompt: '' };
         try {
           const buddy = activeBuddy ?? (await getActiveBuddy(db, user.id));
           if (buddy) {
+            activeBuddyRef.current = buddy;
             setActiveBuddy(buddy);
-            ask = detectBuddyAsk(text, buddyAddressNames(buddy));
-          }
-          if (ask.matched && buddy) {
-            await runBuddyAsk(buddy, ask.prompt, text);
-            return;
+            const address = detectBuddyAddress(text, buddyAddressNames(buddy));
+            if (address.matched && address.vocative) {
+              publishAddressedByName({ userId: user.id, occurrenceId: occurrence });
+              await runBuddyAsk(buddy, text);
+              return;
+            }
           }
         } catch {
           // A failed Buddy lookup must never prevent the agent from answering.
         }
+        publishChatMessageSent({ userId: user.id, occurrenceId: occurrence });
       }
 
       await runTurn(payload, true);

@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 import { AppText } from '@/shared/ui/AppText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,6 +10,11 @@ import { ScreenHeader } from '@/shared/ui/ScreenHeader';
 import { appTopBarHeight, RootTopBar } from '@/features/navigation';
 import { useSession } from '@/platform/auth/context';
 import { TelemetryStore, type TelemetrySummary } from '@/lib/telemetry';
+import {
+  getBuddyDiagnostics,
+  subscribeBuddyDiagnostics,
+  type BuddyDiagnosticEntry,
+} from '@/engine/buddy/diagnostics';
 import { radius, spacing } from '@/shared/theme/theme';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 
@@ -21,6 +26,13 @@ export default function TelemetryScreen() {
   const { user } = useSession();
   const [summary, setSummary] = useState<TelemetrySummary | null>(null);
   const [loading, setLoading] = useState(true);
+  const [buddyDecisions, setBuddyDecisions] = useState<readonly BuddyDiagnosticEntry[]>(
+    () => getBuddyDiagnostics()
+  );
+
+  useEffect(() => {
+    return subscribeBuddyDiagnostics((next) => setBuddyDecisions(next));
+  }, []);
 
   const load = useCallback(async () => {
     if (!user) {
@@ -139,6 +151,34 @@ export default function TelemetryScreen() {
                   </View>
                 );
               })}
+            </View>
+          )}
+        </View>
+
+        <View style={styles.section} testID="buddy-diagnostics-section">
+          <AppText style={styles.sectionLabel}>Buddy decisions</AppText>
+          {buddyDecisions.length === 0 ? (
+            <View style={styles.empty}>
+              <AppText style={styles.emptyText}>No Buddy decisions yet.</AppText>
+            </View>
+          ) : (
+            <View style={styles.list}>
+              {buddyDecisions
+                .slice()
+                .reverse()
+                .map((entry, index) => (
+                  <View key={`${entry.at}-${index}`} style={styles.toolRow}>
+                    <AppText style={styles.toolName}>{entry.reason}</AppText>
+                    <View style={styles.toolMeta}>
+                      {entry.eventType ? (
+                        <AppText style={styles.toolValue}>{entry.eventType}</AppText>
+                      ) : null}
+                      {entry.mode ? (
+                        <AppText style={styles.toolValue}>{entry.mode}</AppText>
+                      ) : null}
+                    </View>
+                  </View>
+                ))}
             </View>
           )}
         </View>

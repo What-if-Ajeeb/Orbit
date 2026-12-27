@@ -70,6 +70,16 @@ function eventFor(type: BuddyEventType, seed = 'evt_test'): BuddyAgentEvent {
       return { ...base, source: 'runtime', type, idleReason: 'turn_end' };
     case 'user_interaction':
       return { ...base, source: 'buddy', type, interaction: 'pet', surface: 'buddy_home' };
+    case 'assistant_finished':
+      return { ...base, source: 'chat', type, outcome: 'done', hadTools: false };
+    case 'approval_granted':
+      return { ...base, source: 'runtime', type, toolName: 'files.write' };
+    case 'approval_denied':
+      return { ...base, source: 'runtime', type, toolName: 'files.write' };
+    case 'error':
+      return { ...base, source: 'runtime', type, errorKind: 'provider' };
+    case 'addressed_by_name':
+      return { ...base, source: 'chat', type, surface: 'agent_chat' };
   }
 }
 

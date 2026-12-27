@@ -13,6 +13,11 @@ export const EVENT_COOLDOWN_MS: Record<BuddyEventType, number> = {
   task_failed: 0,
   agent_idle: 5_000,
   user_interaction: 600,
+  assistant_finished: 0,
+  approval_granted: 0,
+  approval_denied: 0,
+  error: 0,
+  addressed_by_name: 0,
 };
 
 function scopeFor(event: BuddyAgentEvent): string {
@@ -28,7 +33,15 @@ function scopeFor(event: BuddyAgentEvent): string {
     case 'tool_completed':
       return `${event.type}:${event.toolName}`;
     case 'approval_required':
+    case 'approval_granted':
+    case 'approval_denied':
       return `${event.type}:${event.toolName}`;
+    case 'assistant_finished':
+      return `${event.type}:${event.taskId ?? 'turn'}`;
+    case 'error':
+      return `${event.type}:${event.errorKind}`;
+    case 'addressed_by_name':
+      return event.type;
     case 'agent_idle':
       return event.type;
     case 'user_interaction':

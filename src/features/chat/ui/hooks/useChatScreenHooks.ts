@@ -1,5 +1,7 @@
 
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
+
+import { setBuddyTyping } from '@/engine/buddy/runtime-state';
 
 import { usePluginMentions } from '@/features/chat/hooks/usePluginMentions';
 
@@ -37,6 +39,10 @@ export function useChatScreenHooks(options: Deps) {
     scopeAgentId,
     activeId
   );
+  useEffect(() => {
+    setBuddyTyping(input.trim().length > 0);
+    return () => setBuddyTyping(false);
+  }, [input]);
   const mentionCandidates = usePluginMentions();
   const mentionResolution = useMemo(
     () => resolvePluginMentions(input, mentionCandidates),

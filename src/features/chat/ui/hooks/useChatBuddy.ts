@@ -10,7 +10,7 @@ import {
   type SetStateAction,
 } from 'react';
 
-import { requestBuddyCompletion } from '@/engine/ai/buddy-chat';
+import { requestBuddyCompletion, type BuddyChatResult } from '@/engine/ai/buddy-chat';
 import { loadBuddyChatContextEnabled } from '@/engine/buddy/chat-settings';
 import {
   loadBuddyChatMode,
@@ -20,12 +20,16 @@ import {
 } from '@/engine/buddy/chat-mode';
 import type { BuddyCommand } from '@/engine/buddy/commands';
 import { evaluateBuddyProgress } from '@/engine/buddy/progression';
+import {
+  buildAddressedBuddyInput,
+  stockBuddyReply,
+} from '@/engine/buddy/reaction-reply';
 import { rewardDailyLogin } from '@/engine/buddy/rewards';
-import { requestBuddySoul } from '@/engine/buddy/soul';
+import { localBuddySoul, requestBuddySoul } from '@/engine/buddy/soul';
 import { ensureStarterBuddy, getActiveBuddy } from '@/engine/buddy/store';
 import type { PickedAttachment } from '@/engine/chat/chat-attachments';
 import type { ChatMessage, ChatStore, Conversation } from '@/engine/chat/chat';
-import { useBuddyReactions } from '@/features/buddy';
+import { loadBuddySoul, saveBuddySoul, useBuddyReactions } from '@/features/buddy';
 import { announce } from '@/platform/observability/announcements';
 
 import type { BuddySoulState } from '../AgentChatView.types';
@@ -65,6 +69,7 @@ export function useChatBuddy({
     events: buddyEvents,
     mode: buddyReactionMode,
     setReactionMode: setBuddyReactionMode,
+    requestAddressedReply,
   } = useBuddyReactions();
   const [buddyThinking, setBuddyThinking] = useState(false);
   const [activeBuddy, setActiveBuddy] = useState<
@@ -144,12 +149,37 @@ export function useChatBuddy({
     return () => clearTimeout(timer);
   }, [buddyNotice]);
 
+  useEffect(() => {
+    if (!activeBuddy) return;
+    let cancelled = false;
+    const buddy = activeBuddy;
+    void (async () => {
+      try {
+        const stored = await loadBuddySoul(buddy.id);
+        if (cancelled) return;
+        if (stored) {
+          setBuddySoul({ buddyId: buddy.id, ...stored });
+          return;
+        }
+        const local = localBuddySoul(buddy);
+        setBuddySoul({ buddyId: buddy.id, ...local });
+        await saveBuddySoul(buddy.id, local);
+      } catch (error) {
+        console.warn('Could not load Buddy soul.', error);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeBuddy]);
+
   const generateBuddySoul = useCallback(
     async (buddy: NonNullable<Awaited<ReturnType<typeof getActiveBuddy>>>) => {
       setBuddySoulPending(true);
       try {
         const soul = await requestBuddySoul(buddy);
         setBuddySoul({ buddyId: buddy.id, ...soul });
+        await saveBuddySoul(buddy.id, soul);
         return soul;
       } finally {
         setBuddySoulPending(false);
@@ -221,10 +251,10 @@ export function useChatBuddy({
   const runBuddyAsk = useCallback(
     async (
       buddy: NonNullable<Awaited<ReturnType<typeof getActiveBuddy>>>,
-      prompt: string,
       originalText: string
     ) => {
       if (!user || buddyAskRef.current) return;
+      if (buddyReactionMode === 'off') return;
       buddyAskRef.current = true;
       setBuddyThinking(true);
 
@@ -266,38 +296,60 @@ export function useChatBuddy({
           }
         }
 
-        const reply = await requestBuddyCompletion({
-          buddy,
-          message: prompt || originalText,
-          contextEvents: buddyEvents,
-          lastAssistantReply,
-          includeChatContext,
-        });
+        let reply: BuddyChatResult | null = null;
+        if (requestAddressedReply) {
+          reply = await requestAddressedReply({
+            message: originalText,
+            includeChatContext,
+            contextEvents: buddyEvents,
+            lastAssistantReply,
+          });
+        }
+        if (!reply) {
+          const raw = await requestBuddyCompletion(
+            buildAddressedBuddyInput({
+              buddy,
+              message: originalText,
+              includeChatContext,
+              contextEvents: buddyEvents,
+              lastAssistantReply,
+            })
+          );
+          reply = raw;
+        }
+
+        const stock = stockBuddyReply(buddy);
+        const finalReply: BuddyChatResult =
+          reply.source === 'ai' && reply.text.trim()
+            ? { ...reply, text: reply.text.trim() }
+            : { text: stock, source: 'local', offline: true };
 
         await store.addMessage(
           user.id,
           conversationId,
           'assistant',
-          reply.text,
+          finalReply.text,
           [],
           [],
           {
             agentId: scopeAgentId,
             turnKey,
             buddy: {
-              source: reply.source,
-              offline: reply.offline,
+              source: finalReply.source,
+              offline: finalReply.offline,
               speciesId: buddy.speciesId,
               formId: buddy.currentFormId,
             },
           }
         );
 
+        const replyResult = finalReply;
+
         const refreshed = await store.listMessages(user.id, conversationId, 200);
         setMessages(refreshed);
         await refreshList();
 
-        announce(`${buddyDisplayName(buddy)} replied: ${reply.text}`);
+        announce(`${buddyDisplayName(buddy)} replied: ${replyResult.text}`);
       } catch {
         // A Buddy exchange never blocks or changes the agent. Failures are local.
       } finally {
@@ -309,8 +361,10 @@ export function useChatBuddy({
       activeIdRef,
       adoptConversation,
       buddyEvents,
+      buddyReactionMode,
       messages,
       refreshList,
+      requestAddressedReply,
       scopeAgentId,
       setMessages,
       store,

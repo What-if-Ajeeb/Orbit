@@ -4,6 +4,7 @@ import { AccessibilityInfo, Animated, AppState, Easing, PanResponder, Pressable,
 import { AppText } from '@/shared/ui/AppText';
 import { SvgXml } from 'react-native-svg';
 
+import { extractGroup } from '@/engine/buddy/characters/core/xml';
 import { getCachedParsed, loadKikoFormSvg, preloadKikoAssets, setCachedParsed } from '@/engine/buddy/characters/kiko/svgLoader';
 import { parseKikoSvgParts, wrapSvg, type KikoSvgParts } from '@/engine/buddy/characters/kiko/svgParts';
 import { isTransient, transientMs, transition } from '@/engine/buddy/engine/stateMachine';
@@ -32,7 +33,13 @@ function applyStateToHead(headXml: string, state: BuddyAnimationState, speaking:
   const mouthFill = speaking || state === 'speaking' ? '#7C2D12' : 'none';
   out = out.replace(/<path id="mouth"[^/]*\/>/, `<path id="mouth" d="${mouth}" stroke="#3A2A25" stroke-width="3.5" stroke-linecap="round" fill="${mouthFill}"/>`);
   if (blinkClosed || state === 'sleeping') {
-    out = out.replace(/<g id="eyes-group">[\s\S]*?<\/g>/, `<g id="eyes-group"><path d="M126 138c4 4 8 4 20 0" stroke="#241B18" stroke-width="3.5" stroke-linecap="round"/><path d="M174 138c12 4 16 4 20 0" stroke="#241B18" stroke-width="3.5" stroke-linecap="round"/></g>`);
+    const eyesGroup = extractGroup(out, 'eyes-group');
+    if (eyesGroup) {
+      out = out.replace(
+        eyesGroup,
+        `<g id="eyes-group"><path d="M126 138c4 4 8 4 20 0" stroke="#241B18" stroke-width="3.5" stroke-linecap="round"/><path d="M174 138c12 4 16 4 20 0" stroke="#241B18" stroke-width="3.5" stroke-linecap="round"/></g>`
+      );
+    }
   } else if (['thinking', 'curious'].includes(state)) {
     out = out.replace(/<circle id="pupil-left"[^/]*\/>/, '<circle id="pupil-left" cx="140" cy="128" r="3.2" fill="#FFFFFF"/>');
     out = out.replace(/<circle id="pupil-right"[^/]*\/>/, '<circle id="pupil-right" cx="188" cy="128" r="3.2" fill="#FFFFFF"/>');

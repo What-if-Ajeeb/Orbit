@@ -69,6 +69,19 @@ function animationAndMood(
       return { animation: 'waiting', mood: 'focused' };
     case 'agent_idle':
       return { animation: 'idle', mood: 'calm' };
+    case 'assistant_finished':
+      return {
+        animation: event.outcome === 'done' ? profile.animationMap.assistant_finished : 'concerned',
+        mood: event.outcome === 'done' ? 'happy' : 'calm',
+      };
+    case 'approval_granted':
+      return { animation: profile.animationMap.approval_granted, mood: 'happy' };
+    case 'approval_denied':
+      return { animation: 'concerned', mood: 'curious' };
+    case 'error':
+      return { animation: 'concerned', mood: 'sad' };
+    case 'addressed_by_name':
+      return { animation: profile.animationMap.addressed_by_name, mood: 'curious' };
     case 'user_interaction':
       switch (event.interaction) {
         case 'play':

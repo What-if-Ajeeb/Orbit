@@ -4,20 +4,25 @@ import { AppText } from '@/shared/ui/AppText';
 
 import { BuddyAvatar } from '@/features/buddy/ui/BuddyAvatar';
 import { useBuddyReactions } from '@/features/buddy/state/reactions-context';
+import { clampBuddyBubble } from '@/engine/buddy/reaction-reply';
 import { useStyles, type AppTheme } from '@/shared/theme/context';
+import { useReducedMotion } from '@/shared/hooks/useReducedMotion';
 import { DOCK_REACTION_MS } from '@/engine/buddy/engine/reactionEngine';
 import { layout, radius, spacing } from '@/shared/theme/theme';
+import { announce } from '@/platform/observability/announcements';
 
 const SPRITE_SIZE = layout.touchTarget;
 
 export function DockedBuddyCompanion() {
   const styles = useStyles(makeStyles);
+  const reducedMotion = useReducedMotion();
   const { reaction, mode, dismiss } = useBuddyReactions();
   const [dismissedKey, setDismissedKey] = useState<string | null>(null);
   const reactionKey = reaction ? `${reaction.eventKey}:${reaction.templateId}` : null;
   const visible = Boolean(
     reaction && reactionKey && dismissedKey !== reactionKey && mode !== 'off' && reaction.presentation === 'inline'
   );
+  const comment = reaction ? clampBuddyBubble(reaction.comment) : '';
 
   useEffect(() => {
     if (!reactionKey || dismissedKey === reactionKey) return;
@@ -29,6 +34,11 @@ export function DockedBuddyCompanion() {
 
     return () => clearTimeout(timer);
   }, [dismiss, dismissedKey, reactionKey]);
+
+  useEffect(() => {
+    if (!visible || !reaction || !comment) return;
+    announce(`${reaction.displayName}: ${comment}`);
+  }, [comment, reaction, visible]);
 
   if (!visible || !reaction) {
     return null;
@@ -43,7 +53,8 @@ export function DockedBuddyCompanion() {
   return (
     <Pressable
       accessibilityHint="Dismisses this Buddy reaction. Nothing is approved or changed."
-      accessibilityLabel={`${reaction.displayName} reaction: ${reaction.action} ${reaction.comment} Tap to dismiss.`}
+      accessibilityLabel={`${reaction.displayName} reaction: ${reaction.action} ${comment} Tap to dismiss.`}
+      accessibilityLiveRegion="polite"
       accessibilityRole="button"
       onPress={handleDismiss}
       style={({ pressed }) => [
@@ -65,7 +76,7 @@ export function DockedBuddyCompanion() {
         <AppText
           allowFontScaling
           maxFontSizeMultiplier={1.5}
-          numberOfLines={2}
+          numberOfLines={1}
           style={styles.action}
           testID="buddy-reaction-action"
         >
@@ -74,11 +85,11 @@ export function DockedBuddyCompanion() {
         <AppText
           allowFontScaling
           maxFontSizeMultiplier={1.5}
-          numberOfLines={3}
+          numberOfLines={2}
           style={styles.comment}
           testID="buddy-reaction-comment"
         >
-          {reaction.comment}
+          {comment}
         </AppText>
       </View>
       <View style={styles.sprite}>
@@ -87,7 +98,7 @@ export function DockedBuddyCompanion() {
           interactive={false}
           size={SPRITE_SIZE}
           speciesId={reaction.speciesId}
-          state={reaction.animate ? reaction.animation : 'idle'}
+          state={reaction.animate && !reducedMotion ? reaction.animation : 'idle'}
         />
       </View>
     </Pressable>
