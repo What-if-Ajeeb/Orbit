@@ -41,7 +41,9 @@ export async function setSessionValue(key: string, value: string): Promise<void>
     return;
   }
 
-  await SecureStore.setItemAsync(key, value);
+  await SecureStore.setItemAsync(key, value, {
+    keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+  });
 }
 
 export async function removeSessionValue(key: string): Promise<void> {

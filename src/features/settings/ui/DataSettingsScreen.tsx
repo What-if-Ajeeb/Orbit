@@ -1,24 +1,81 @@
 import { router, useFocusEffect, type Href } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { Database, MessagesSquare, Trash2 } from 'lucide-react-native';
+import {
+  Activity,
+  Database,
+  HardDrive,
+  MessagesSquare,
+  ShieldCheck,
+  Trash2,
+} from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { Alert } from 'react-native';
 
 import { useSession } from '@/platform/auth/context';
 import { getChatStore, type Conversation } from '@/engine/chat/chat';
+import {
+  checkDatabaseIntegrity,
+  clearUserEvents,
+  compactDatabase,
+  getDatabaseStats,
+  pruneEventsOlderThan,
+  type DatabaseStats,
+} from '@/platform/database/maintenance';
 import { SettingsFeedback } from './SettingsFeedback';
 import { SettingsGroup } from './SettingsGroup';
 import { SettingsRow } from './SettingsRow';
 import { SettingsScreen } from './SettingsScreen';
 
+function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) {
+    return '0 B';
+  }
+
+  if (bytes < 1024) {
+    return `${Math.round(bytes)} B`;
+  }
+
+  const units = ['KB', 'MB', 'GB'];
+  let value = bytes / 1024;
+  let unitIndex = 0;
+
+  while (value >= 1024 && unitIndex < units.length - 1) {
+    value /= 1024;
+    unitIndex += 1;
+  }
+
+  const rounded = value >= 10 ? Math.round(value) : Math.round(value * 10) / 10;
+  return `${rounded} ${units[unitIndex]}`;
+}
+
+type BusyAction = 'clear-chat' | 'clear-events' | 'prune-events' | 'check' | 'compact' | null;
+
+const EVENT_RETENTION_DAYS = 30;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 export default function DataSettingsScreen() {
   const db = useSQLiteContext();
   const { user } = useSession();
   const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [stats, setStats] = useState<DatabaseStats | null>(null);
   const [loading, setLoading] = useState(true);
-  const [clearing, setClearing] = useState(false);
+  const [busyAction, setBusyAction] = useState<BusyAction>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const refresh = useCallback(async () => {
+    if (!user) {
+      return;
+    }
+
+    const [nextConversations, nextStats] = await Promise.all([
+      getChatStore(db).listConversations(user.id),
+      getDatabaseStats(db, user.id),
+    ]);
+
+    setConversations(nextConversations);
+    setStats(nextStats);
+  }, [db, user]);
 
   useFocusEffect(
     useCallback(() => {
@@ -31,17 +88,21 @@ export default function DataSettingsScreen() {
 
       void (async () => {
         try {
-          const next = await getChatStore(db).listConversations(user.id);
+          const [nextConversations, nextStats] = await Promise.all([
+            getChatStore(db).listConversations(user.id),
+            getDatabaseStats(db, user.id),
+          ]);
 
           if (active) {
-            setConversations(next);
+            setConversations(nextConversations);
+            setStats(nextStats);
           }
         } catch (loadError) {
           if (active) {
             setError(
               loadError instanceof Error
                 ? loadError.message
-                : 'Could not read local chat history.'
+                : 'Could not read local data.'
             );
           }
         } finally {
@@ -66,13 +127,21 @@ export default function DataSettingsScreen() {
   }
 
   const activeUser = user;
-  const messageCount = conversations.reduce(
-    (total, conversation) => total + conversation.messageCount,
-    0
-  );
+  const messageCount = stats?.messages ?? 0;
+
+  async function finishAction(successNotice: string): Promise<void> {
+    try {
+      await refresh();
+      setNotice(successNotice);
+    } catch {
+      setError('The action finished, but the local data summary could not be refreshed.');
+    } finally {
+      setBusyAction(null);
+    }
+  }
 
   function confirmClearChat() {
-    if (clearing) {
+    if (busyAction) {
       return;
     }
 
@@ -92,18 +161,17 @@ export default function DataSettingsScreen() {
           style: 'destructive',
           onPress: () => {
             void (async () => {
-              setClearing(true);
+              setBusyAction('clear-chat');
               setError(null);
               setNotice(null);
 
               try {
                 await getChatStore(db).clearAllChat(activeUser.id);
                 setConversations([]);
-                setNotice('Chat history cleared. Tasks and reminders were kept.');
+                await finishAction('Chat history cleared. Tasks and reminders were kept.');
               } catch {
+                setBusyAction(null);
                 setError('Could not clear chat history. Please try again.');
-              } finally {
-                setClearing(false);
               }
             })();
           },
@@ -112,10 +180,148 @@ export default function DataSettingsScreen() {
     );
   }
 
+  function confirmClearEvents() {
+    if (busyAction) {
+      return;
+    }
+
+    Alert.alert(
+      'Clear activity & telemetry?',
+      `This deletes ${stats?.events ?? 0} activity event${
+        stats?.events === 1 ? '' : 's'
+      } for ${activeUser.name}. Chats, tasks, reminders and permissions are not affected.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Clear',
+          style: 'destructive',
+          onPress: () => {
+            void (async () => {
+              setBusyAction('clear-events');
+              setError(null);
+              setNotice(null);
+
+              try {
+                await clearUserEvents(db, activeUser.id);
+                await finishAction('Activity and telemetry events cleared.');
+              } catch {
+                setBusyAction(null);
+                setError('Could not clear activity events. Please try again.');
+              }
+            })();
+          },
+        },
+      ]
+    );
+  }
+
+  function confirmPruneEvents() {
+    if (busyAction) {
+      return;
+    }
+
+    Alert.alert(
+      `Prune activity older than ${EVENT_RETENTION_DAYS} days?`,
+      'This deletes old agent and tool events for every account while keeping recent activity. Chats, tasks and reminders are not affected.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Prune',
+          style: 'destructive',
+          onPress: () => {
+            void (async () => {
+              setBusyAction('prune-events');
+              setError(null);
+              setNotice(null);
+
+              try {
+                const removed = await pruneEventsOlderThan(
+                  db,
+                  EVENT_RETENTION_DAYS * DAY_MS
+                );
+                await finishAction(
+                  removed > 0
+                    ? `Removed ${removed} old activity event${removed === 1 ? '' : 's'}.`
+                    : 'No activity events were older than the retention window.'
+                );
+              } catch {
+                setBusyAction(null);
+                setError('Could not prune old activity events. Please try again.');
+              }
+            })();
+          },
+        },
+      ]
+    );
+  }
+
+  async function runIntegrityCheck() {
+    if (busyAction) {
+      return;
+    }
+
+    setBusyAction('check');
+    setError(null);
+    setNotice(null);
+
+    try {
+      const result = await checkDatabaseIntegrity(db);
+      await refresh();
+
+      if (result.ok) {
+        setNotice('Database check passed. Local data is structurally healthy.');
+      } else {
+        setError(`Database check reported a problem: ${result.detail}`);
+      }
+    } catch {
+      setError('Could not check the database. Please try again.');
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  function confirmCompact() {
+    if (busyAction) {
+      return;
+    }
+
+    Alert.alert(
+      'Compact database?',
+      'This rewrites the local database file and may take a moment. Keep the app open while it finishes.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Compact',
+          onPress: () => {
+            void (async () => {
+              setBusyAction('compact');
+              setError(null);
+              setNotice(null);
+
+              try {
+                const result = await compactDatabase(db);
+                await finishAction(
+                  result.freedBytes > 0
+                    ? `Database compacted. Reclaimed ${formatBytes(result.freedBytes)}.`
+                    : 'Database compacted and query statistics refreshed.'
+                );
+              } catch {
+                setBusyAction(null);
+                setError('Could not compact the database. Close other work and try again.');
+              }
+            })();
+          },
+        },
+      ]
+    );
+  }
+
+  const disabled = busyAction !== null;
+
   return (
     <SettingsScreen
       title="Data Management"
-      subtitle="Review local chat data and remove it without touching your tasks or account."
+      subtitle="Review local data, run storage maintenance and remove it without touching your account."
     >
       <SettingsFeedback
         error={error}
@@ -124,26 +330,104 @@ export default function DataSettingsScreen() {
       />
 
       <SettingsGroup
-        title="Chat history"
-        footer="Activity history, telemetry and permission audit records are separate and are not deleted here."
+        title="On-device storage"
+        footer="Everything stays in the app's private SQLite database on this device. No cloud copy is uploaded."
       >
         <SettingsRow
+          icon={HardDrive}
+          title="Database size"
+          description={
+            stats
+              ? `${formatBytes(stats.sizeBytes)} used · ${formatBytes(stats.freeBytes)} free to reclaim`
+              : 'Reading local database size…'
+          }
+          value={`v${stats?.userVersion ?? '—'}`}
+          showChevron={false}
+        />
+        <SettingsRow
           icon={MessagesSquare}
-          title="Conversations"
-          description={`${conversations.length} conversation${
-            conversations.length === 1 ? '' : 's'
+          title="Chats"
+          description={`${stats?.conversations ?? conversations.length} conversation${
+            (stats?.conversations ?? conversations.length) === 1 ? '' : 's'
           } · ${messageCount} message${messageCount === 1 ? '' : 's'}`}
           value="Review"
+          disabled={disabled}
           onPress={() => router.push('/conversations' as Href)}
+        />
+        <SettingsRow
+          icon={Database}
+          title="Tasks & memories"
+          description={`${stats?.tasks ?? 0} task${stats?.tasks === 1 ? '' : 's'} · ${
+            stats?.memories ?? 0
+          } memor${stats?.memories === 1 ? 'y' : 'ies'}`}
+          showChevron={false}
+        />
+        <SettingsRow
+          icon={Activity}
+          title="Activity & telemetry"
+          description={`${stats?.events ?? 0} event${stats?.events === 1 ? '' : 's'} recorded for this account`}
+          value={busyAction === 'clear-events' ? 'Clearing…' : undefined}
+          showChevron={false}
+        />
+      </SettingsGroup>
+
+      <SettingsGroup
+        title="Maintenance"
+        footer="Run these while the app is idle. Compacting temporarily locks the database while it rewrites the file."
+      >
+        <SettingsRow
+          icon={ShieldCheck}
+          title="Check database"
+          description="Run SQLite quick_check to verify local data integrity."
+          value={busyAction === 'check' ? 'Checking…' : 'Run'}
+          showChevron={false}
+          disabled={disabled}
+          onPress={() => {
+            void runIntegrityCheck();
+          }}
+        />
+        <SettingsRow
+          icon={Database}
+          title="Optimize & compact"
+          description="Refresh query statistics, then reclaim unused space from deleted rows."
+          value={busyAction === 'compact' ? 'Compacting…' : 'Run'}
+          showChevron={false}
+          disabled={disabled}
+          onPress={confirmCompact}
+        />
+      </SettingsGroup>
+
+      <SettingsGroup
+        title="Remove local data"
+        footer="Activity history, telemetry and permission audit records are separate from chats and are removed on their own."
+      >
+        <SettingsRow
+          icon={Trash2}
+          title={`Prune activity older than ${EVENT_RETENTION_DAYS} days`}
+          description="Delete only old agent and tool events, keeping the recent activity log."
+          value={busyAction === 'prune-events' ? 'Pruning…' : 'Prune'}
+          showChevron={false}
+          disabled={disabled}
+          onPress={confirmPruneEvents}
+        />
+        <SettingsRow
+          icon={Trash2}
+          title="Clear activity & telemetry"
+          description="Delete tool and agent events for this account. Chats and tasks are kept."
+          value={busyAction === 'clear-events' ? 'Clearing…' : 'Clear'}
+          destructive
+          showChevron={false}
+          disabled={disabled}
+          onPress={confirmClearEvents}
         />
         <SettingsRow
           icon={Trash2}
           title="Clear chat history"
           description="Delete every agent conversation for this account. This cannot be undone."
-          value={clearing ? 'Clearing…' : 'Clear'}
+          value={busyAction === 'clear-chat' ? 'Clearing…' : 'Clear'}
           destructive
           showChevron={false}
-          disabled={clearing}
+          disabled={disabled}
           onPress={confirmClearChat}
         />
       </SettingsGroup>

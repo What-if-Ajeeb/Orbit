@@ -104,6 +104,13 @@ async function initializeDatabase(db: SQLiteDatabase): Promise<void> {
           reportDiagnostic('Legacy calendar cleanup', error);
         });
     }, 900);
+    scheduleAfterPaint(() => {
+      void import('@/platform/database/maintenance')
+        .then(({ runStartupMaintenance }) => runStartupMaintenance(db))
+        .catch((error: unknown) => {
+          reportDiagnostic('Database maintenance', error);
+        });
+    }, 1200);
   } catch (error) {
     reportDiagnostic('Database initialization', error);
     throw error;

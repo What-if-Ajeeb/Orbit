@@ -22,6 +22,7 @@ const SCHEMA = `
     title TEXT NOT NULL DEFAULT '',
     agent_id TEXT,
     channel_id TEXT,
+    message_count INTEGER NOT NULL DEFAULT 0,
     created_at INTEGER NOT NULL DEFAULT 0,
     updated_at INTEGER NOT NULL DEFAULT 0
   );
@@ -41,6 +42,35 @@ const SCHEMA = `
   CREATE INDEX idx_messages_conversation_created ON messages (conversation_id, id);
   CREATE UNIQUE INDEX idx_messages_turn_key ON messages (user_id, conversation_id, role, turn_key)
     WHERE turn_key IS NOT NULL;
+
+  CREATE TRIGGER trg_messages_count_insert
+  AFTER INSERT ON messages
+  BEGIN
+    UPDATE conversations
+    SET message_count = message_count + 1
+    WHERE id = NEW.conversation_id;
+  END;
+
+  CREATE TRIGGER trg_messages_count_delete
+  AFTER DELETE ON messages
+  BEGIN
+    UPDATE conversations
+    SET message_count = MAX(message_count - 1, 0)
+    WHERE id = OLD.conversation_id;
+  END;
+
+  CREATE TRIGGER trg_messages_count_move
+  AFTER UPDATE OF conversation_id ON messages
+  WHEN OLD.conversation_id IS NOT NEW.conversation_id
+  BEGIN
+    UPDATE conversations
+    SET message_count = MAX(message_count - 1, 0)
+    WHERE id = OLD.conversation_id;
+
+    UPDATE conversations
+    SET message_count = message_count + 1
+    WHERE id = NEW.conversation_id;
+  END;
 
   CREATE TABLE workflows (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

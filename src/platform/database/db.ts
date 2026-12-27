@@ -2,6 +2,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { runInTransaction } from '@/platform/database/db-transaction';
 import { migratePinnedPluginsToChannels } from '@/platform/database/migrations/channel-migration';
+import { applyConnectionPragmas } from '@/platform/database/pragmas';
 
 export const DATABASE_NAME = 'orbit.db';
 
@@ -32,7 +33,12 @@ export async function migrateDbIfNeeded(
   db: SQLiteDatabase,
   options: DbMigrationOptions = {}
 ): Promise<void> {
-  const DATABASE_VERSION = 31;
+  const DATABASE_VERSION = 33;
+
+  // Connection pragmas are per connection (except WAL, which persists in the
+  // file). Apply them before the version check so returning installs also get
+  // foreign key enforcement and busy timeout.
+  await applyConnectionPragmas(db);
 
   const result = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
   let currentDbVersion = result?.user_version ?? 0;
@@ -1897,6 +1903,168 @@ export async function migrateDbIfNeeded(
     `);
 
     currentDbVersion = 31;
+  }
+
+  if (currentDbVersion === 31) {
+    await runInTransaction(db, async () => {
+      // Tables that used to be created lazily on first use now come from the
+      // versioned schema so every install has the same shape.
+      await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS local_saf_grants (
+          id TEXT PRIMARY KEY,
+          user_id INTEGER NOT NULL DEFAULT 0,
+          tree_uri TEXT NOT NULL,
+          display_name TEXT,
+          persisted INTEGER NOT NULL DEFAULT 1,
+          granted_at INTEGER NOT NULL,
+          last_used_at INTEGER
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_local_saf_grants_user
+          ON local_saf_grants (user_id, granted_at DESC);
+
+        CREATE TABLE IF NOT EXISTS outbound_holds (
+          id TEXT PRIMARY KEY,
+          user_id INTEGER NOT NULL,
+          conversation_id INTEGER,
+          channel TEXT NOT NULL DEFAULT 'chat',
+          recipient TEXT,
+          subject TEXT,
+          body TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'held',
+          delay_seconds INTEGER NOT NULL DEFAULT 60,
+          undo_seconds INTEGER NOT NULL DEFAULT 60,
+          created_at INTEGER NOT NULL,
+          deliver_at INTEGER NOT NULL,
+          undo_until INTEGER NOT NULL,
+          cancelled_at INTEGER,
+          updated_at INTEGER NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_outbound_holds_user_status
+          ON outbound_holds (user_id, status, created_at DESC);
+      `);
+
+      // Repair rows orphaned while foreign keys were disabled on returning
+      // sessions. Conversations cascade to messages/events once FK is on.
+      await db.execAsync(`
+        DELETE FROM conversations
+        WHERE user_id NOT IN (SELECT id FROM users);
+
+        DELETE FROM events
+        WHERE user_id NOT IN (SELECT id FROM users)
+           OR conversation_id NOT IN (SELECT id FROM conversations);
+
+        DELETE FROM messages
+        WHERE user_id NOT IN (SELECT id FROM users)
+           OR (conversation_id IS NOT NULL
+               AND conversation_id NOT IN (SELECT id FROM conversations));
+
+        DELETE FROM sessions
+        WHERE user_id NOT IN (SELECT id FROM users);
+      `);
+
+      // Keep conversation message counts in a column maintained by triggers.
+      // The old list query ran a correlated COUNT(*) for every conversation.
+      const conversationColumns = await db.getAllAsync<{ name: string }>(
+        'PRAGMA table_info(conversations)'
+      );
+      const hasMessageCount = conversationColumns.some(
+        (column) => column.name === 'message_count'
+      );
+
+      if (!hasMessageCount) {
+        await db.execAsync(
+          'ALTER TABLE conversations ADD COLUMN message_count INTEGER NOT NULL DEFAULT 0;'
+        );
+      }
+
+      await db.execAsync(`
+        UPDATE conversations
+        SET message_count = (
+          SELECT COUNT(*) FROM messages m WHERE m.conversation_id = conversations.id
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_events_user_created
+          ON events (user_id, created_at);
+
+        DROP INDEX IF EXISTS idx_sessions_token_hash;
+
+        CREATE TRIGGER IF NOT EXISTS trg_messages_count_insert
+        AFTER INSERT ON messages
+        BEGIN
+          UPDATE conversations
+          SET message_count = message_count + 1
+          WHERE id = NEW.conversation_id;
+        END;
+
+        CREATE TRIGGER IF NOT EXISTS trg_messages_count_delete
+        AFTER DELETE ON messages
+        BEGIN
+          UPDATE conversations
+          SET message_count = MAX(message_count - 1, 0)
+          WHERE id = OLD.conversation_id;
+        END;
+
+        CREATE TRIGGER IF NOT EXISTS trg_messages_count_move
+        AFTER UPDATE OF conversation_id ON messages
+        WHEN OLD.conversation_id IS NOT NEW.conversation_id
+        BEGIN
+          UPDATE conversations
+          SET message_count = MAX(message_count - 1, 0)
+          WHERE id = OLD.conversation_id;
+
+          UPDATE conversations
+          SET message_count = message_count + 1
+          WHERE id = NEW.conversation_id;
+        END;
+      `);
+    });
+
+    currentDbVersion = 32;
+  }
+
+  if (currentDbVersion === 32) {
+    // Full-text search over chat messages. An external-content FTS5 table
+    // mirrors `messages.content` through triggers, so no message text is
+    // duplicated on disk and deletes cascade with the owning row.
+    await runInTransaction(db, async () => {
+      await db.execAsync(`
+        CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(
+          content,
+          content='messages',
+          content_rowid='id',
+          tokenize='unicode61 remove_diacritics 2'
+        );
+
+        CREATE TRIGGER IF NOT EXISTS messages_fts_insert
+        AFTER INSERT ON messages
+        BEGIN
+          INSERT INTO messages_fts (rowid, content)
+          VALUES (NEW.id, NEW.content);
+        END;
+
+        CREATE TRIGGER IF NOT EXISTS messages_fts_delete
+        AFTER DELETE ON messages
+        BEGIN
+          INSERT INTO messages_fts (messages_fts, rowid, content)
+          VALUES ('delete', OLD.id, OLD.content);
+        END;
+
+        CREATE TRIGGER IF NOT EXISTS messages_fts_update
+        AFTER UPDATE OF content ON messages
+        BEGIN
+          INSERT INTO messages_fts (messages_fts, rowid, content)
+          VALUES ('delete', OLD.id, OLD.content);
+          INSERT INTO messages_fts (rowid, content)
+          VALUES (NEW.id, NEW.content);
+        END;
+
+        INSERT INTO messages_fts (messages_fts) VALUES ('rebuild');
+      `);
+    });
+
+    currentDbVersion = 33;
   }
 
   if (currentDbVersion !== DATABASE_VERSION) {
