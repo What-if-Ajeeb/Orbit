@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { usePluginPlatform } from '@/features/plugins/state/context';
+import {
+  PLUGIN_PLATFORM_LOADING_MESSAGE,
+  usePluginPlatform,
+} from '@/features/plugins/state/context';
 import type { BuilderLog } from '@/engine/plugins/builder';
 import { clearBuilderLogs, loadBuilderLogs } from '@/engine/plugins/builder-store';
 
@@ -14,7 +17,7 @@ export type BuilderLogsState = {
 
 export function useBuilderLogs(pluginId: string): BuilderLogsState {
   const platform = usePluginPlatform();
-  const persistence = platform.persistence;
+  const persistence = platform?.persistence ?? null;
   const [logs, setLogs] = useState<BuilderLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -47,6 +50,10 @@ export function useBuilderLogs(pluginId: string): BuilderLogsState {
   const reload = useCallback(async () => {
     const target = pluginId;
 
+    if (!persistence) {
+      return;
+    }
+
     return enqueue(async () => {
       try {
         const next = await loadBuilderLogs(persistence, target || undefined);
@@ -73,13 +80,21 @@ export function useBuilderLogs(pluginId: string): BuilderLogsState {
   }, [enqueue, persistence, pluginId]);
 
   useEffect(() => {
+    if (!persistence) {
+      return;
+    }
+
     void reload().catch((loadError: unknown) => {
       console.warn('Could not load builder logs.', loadError);
     });
-  }, [reload]);
+  }, [persistence, reload]);
 
   const clear = useCallback(async () => {
     const target = pluginId;
+
+    if (!persistence) {
+      throw new Error(PLUGIN_PLATFORM_LOADING_MESSAGE);
+    }
 
     return enqueue(async () => {
       try {

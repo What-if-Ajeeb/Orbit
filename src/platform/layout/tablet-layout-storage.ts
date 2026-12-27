@@ -1,5 +1,4 @@
-import * as SecureStore from 'expo-secure-store';
-import { Platform } from 'react-native';
+import { getPreference, setPreference } from '@/shared/storage/preferences';
 
 const TABLET_LAYOUT_KEY = 'orbit.tablet-layout.v1';
 
@@ -19,16 +18,6 @@ export const DEFAULT_TABLET_LAYOUT_PREFS: TabletLayoutPrefs = {
   contextPanelOpen: null,
   contextPanelRatio: DEFAULT_CONTEXT_PANEL_RATIO,
 };
-
-type WebStorage = {
-  getItem: (key: string) => string | null;
-  setItem: (key: string, value: string) => void;
-  removeItem: (key: string) => void;
-};
-
-function getWebStorage(): WebStorage | null {
-  return (globalThis as { localStorage?: WebStorage }).localStorage ?? null;
-}
 
 function optionalBoolean(value: unknown): boolean | null {
   return typeof value === 'boolean' ? value : null;
@@ -53,10 +42,7 @@ export function normalizeTabletLayoutPrefs(value: unknown): TabletLayoutPrefs {
 
 export async function loadTabletLayoutPrefs(): Promise<TabletLayoutPrefs> {
   try {
-    const raw =
-      Platform.OS === 'web'
-        ? getWebStorage()?.getItem(TABLET_LAYOUT_KEY) ?? null
-        : await SecureStore.getItemAsync(TABLET_LAYOUT_KEY);
+    const raw = await getPreference(TABLET_LAYOUT_KEY);
 
     return normalizeTabletLayoutPrefs(raw ? JSON.parse(raw) : null);
   } catch (error) {
@@ -67,12 +53,5 @@ export async function loadTabletLayoutPrefs(): Promise<TabletLayoutPrefs> {
 
 export async function saveTabletLayoutPrefs(prefs: TabletLayoutPrefs): Promise<void> {
   const normalized = normalizeTabletLayoutPrefs(prefs);
-  const raw = JSON.stringify(normalized);
-
-  if (Platform.OS === 'web') {
-    getWebStorage()?.setItem(TABLET_LAYOUT_KEY, raw);
-    return;
-  }
-
-  await SecureStore.setItemAsync(TABLET_LAYOUT_KEY, raw);
+  await setPreference(TABLET_LAYOUT_KEY, JSON.stringify(normalized));
 }

@@ -16,6 +16,7 @@ import { SettingsSection } from '@/features/settings';
 import { appTopBarHeight, RootTopBar } from '@/features/navigation';
 import { StatusPill, type StatusTone } from '@/shared/ui/StatusPill';
 import {
+  PLUGIN_PLATFORM_LOADING_MESSAGE,
   pluginChatHref,
   pluginChatMention,
   usePluginPlatform,
@@ -238,6 +239,10 @@ export default function MyPluginsScreen() {
           style: 'destructive',
           onPress: () => {
             void run(pluginId, 'Uninstall', async () => {
+              if (!platform) {
+                throw new Error(PLUGIN_PLATFORM_LOADING_MESSAGE);
+              }
+
               const result = await uninstallBuilderPlugin(
                 platform,
                 pluginId
@@ -253,6 +258,10 @@ export default function MyPluginsScreen() {
 
   function toggleLocalPlugin(pluginId: string, enable: boolean) {
     void run(pluginId, enable ? 'Enable' : 'Disable', async () => {
+      if (!platform) {
+        throw new Error(PLUGIN_PLATFORM_LOADING_MESSAGE);
+      }
+
       const result = enable
         ? await enableBuilderPlugin(platform, pluginId)
         : await disableBuilderPlugin(platform, pluginId);

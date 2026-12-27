@@ -416,7 +416,7 @@ export default function PluginsScreen() {
           </Pressable>
         </View>
 
-        {platform.isCorePlugin('orbit.core.session') ? (
+        {platform?.isCorePlugin('orbit.core.session') ?? false ? (
           <AppText style={styles.footnote}>
             Core ORBIT services are mounted by the Cordis harness and appear here for
             visibility. Third-party plugins are declarative and never execute downloaded
