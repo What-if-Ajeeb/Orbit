@@ -74,6 +74,11 @@ jest.mock('@/platform/database/db', () => ({
   migrateDbIfNeeded: jest.fn(async () => undefined),
 }));
 
+jest.mock('@/platform/database/encryption', () => ({
+  prepareDatabaseEncryption: jest.fn(async () => 'already-encrypted'),
+  unlockEncryptedDatabase: jest.fn(async () => undefined),
+}));
+
 jest.mock('@/platform/storage/session-storage', () => ({
   clearStoredSessionToken: jest.fn(async () => undefined),
   getSessionValue: jest.fn(async () => null),

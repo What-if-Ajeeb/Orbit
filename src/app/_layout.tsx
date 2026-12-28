@@ -10,7 +10,7 @@ import { useFonts } from 'expo-font';
 import { Stack, SplashScreen, type ErrorBoundaryProps } from 'expo-router';
 import { SQLiteProvider, useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { useEffect, useState, type PropsWithChildren } from 'react';
 import { AppState } from 'react-native';
 
 import { FatalErrorBoundary } from '@/platform/observability/ui/FatalErrorBoundary';
@@ -20,6 +20,10 @@ import { OnboardingProvider, useOnboarding } from '@/features/onboarding';
 import { ThemeProvider, useAppTheme } from '@/shared/theme/context';
 import { PaperThemeBridge } from '@/shared/ui/PaperThemeBridge';
 import { DATABASE_NAME, migrateDbIfNeeded } from '@/platform/database/db';
+import {
+  prepareDatabaseEncryption,
+  unlockEncryptedDatabase,
+} from '@/platform/database/encryption';
 import {
   clearDiagnosticReport,
   clearLaunchMarker,
@@ -93,6 +97,7 @@ function BootWatchdog() {
 async function initializeDatabase(db: SQLiteDatabase): Promise<void> {
   try {
     markStartupStage('Database initialization started');
+    await unlockEncryptedDatabase(db);
     await migrateDbIfNeeded(db);
     markStartupStage('Database ready');
     // Retired Google Calendar tokens and monitor cache are removed in the
@@ -131,17 +136,62 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   );
 }
 
+function DatabaseBootstrap({ children }: PropsWithChildren) {
+  const [phase, setPhase] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [error, setError] = useState<Error | null>(null);
+
+  useEffect(() => {
+    let active = true;
+
+    void prepareDatabaseEncryption()
+      .then((result) => {
+        markStartupStage(`Database encryption: ${result}`);
+        if (active) {
+          setPhase('ready');
+        }
+      })
+      .catch((cause: unknown) => {
+        if (!active) {
+          return;
+        }
+
+        const nextError = cause instanceof Error ? cause : new Error(String(cause));
+        reportDiagnostic('Database encryption bootstrap', nextError);
+        setError(nextError);
+        setPhase('error');
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  if (phase === 'loading') {
+    return null;
+  }
+
+  if (phase === 'error') {
+    throw error ?? new Error('Database encryption could not be prepared.');
+  }
+
+  return (
+    <SQLiteProvider
+      databaseName={DATABASE_NAME}
+      onInit={initializeDatabase}
+      onError={(providerError: Error) => {
+        reportDiagnostic('Database provider', providerError);
+      }}
+    >
+      {children}
+    </SQLiteProvider>
+  );
+}
+
 export default function RootLayout() {
   return (
     <FatalErrorBoundary>
       <BootWatchdog />
-      <SQLiteProvider
-        databaseName={DATABASE_NAME}
-        onInit={initializeDatabase}
-        onError={(error: Error) => {
-          reportDiagnostic('Database provider', error);
-        }}
-      >
+      <DatabaseBootstrap>
         <OnboardingProvider>
           <ThemeProvider>
             <PaperThemeBridge>
@@ -159,7 +209,7 @@ export default function RootLayout() {
             </PaperThemeBridge>
           </ThemeProvider>
         </OnboardingProvider>
-      </SQLiteProvider>
+      </DatabaseBootstrap>
       <FatalErrorScreen />
     </FatalErrorBoundary>
   );
