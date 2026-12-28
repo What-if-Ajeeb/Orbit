@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect, type Href } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { AppText } from '@/shared/ui/AppText';
 import { AppTextInput } from '@/shared/ui/AppTextInput';
@@ -16,6 +16,7 @@ import { appTopBarHeight, RootTopBar } from '@/features/navigation';
 import { useSession } from '@/platform/auth/context';
 import { useAppTheme, useStyles, type AppTheme } from '@/shared/theme/context';
 import { getChatStore, type Conversation } from '@/engine/chat/chat';
+import type { GlobalMessageSearchHit } from '@/engine/chat/chat-store';
 import { resolveAgentIdentity } from '@/engine/permissions/agents';
 import type { AgentIdentity } from '@/engine/permissions/index';
 import { radius, spacing } from '@/shared/theme/theme';
@@ -28,6 +29,10 @@ function conversationHref(conversation: Conversation): Href {
   const agentId = conversation.agentId ?? 'master';
 
   return `/agents/${encodeURIComponent(agentId)}?c=${conversation.id}&t=${Date.now()}` as Href;
+}
+
+function messageHitHref(conversationId: number): Href {
+  return `/agents/master?c=${conversationId}&t=${Date.now()}` as Href;
 }
 
 function formatDate(timestamp: number): string {
@@ -52,6 +57,10 @@ export default function ConversationsScreen() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [agents, setAgents] = useState<Record<string, AgentIdentity>>({});
   const [query, setQuery] = useState('');
+  const [searchResult, setSearchResult] = useState<{
+    term: string;
+    hits: GlobalMessageSearchHit[];
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -105,6 +114,41 @@ export default function ConversationsScreen() {
     }, [db, user])
   );
 
+  const searchTerm = query.trim();
+
+  useEffect(() => {
+    const term = query.trim();
+
+    if (!user || term.length === 0) {
+      return;
+    }
+
+    let active = true;
+    const timer = setTimeout(() => {
+      void (async () => {
+        try {
+          const hits = await getChatStore(db).searchAllMessages(user.id, term, 20);
+          if (active) {
+            setSearchResult({ term, hits });
+          }
+        } catch {
+          if (active) {
+            setSearchResult({ term, hits: [] });
+          }
+        }
+      })();
+    }, 200);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [db, query, user]);
+
+  const messageHits = searchResult?.term === searchTerm ? searchResult.hits : [];
+  const searchingMessages =
+    searchTerm.length > 0 && searchResult?.term !== searchTerm;
+
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();
 
@@ -126,6 +170,17 @@ export default function ConversationsScreen() {
 
   function open(conversation: Conversation) {
     router.push(conversationHref(conversation));
+  }
+
+  function openHit(hit: GlobalMessageSearchHit) {
+    const conversation = conversations.find((item) => item.id === hit.conversationId);
+
+    if (conversation) {
+      open(conversation);
+      return;
+    }
+
+    router.push(messageHitHref(hit.conversationId));
   }
 
   function confirmDelete(conversation: Conversation) {
@@ -184,6 +239,37 @@ export default function ConversationsScreen() {
           accessibilityLabel="Search conversations"
           style={styles.search}
         />
+
+        {searchTerm.length > 0 && messageHits.length > 0 ? (
+          <View style={styles.hitsSection}>
+            <AppText style={styles.sectionLabel}>
+              Messages · {messageHits.length}
+            </AppText>
+            <View style={styles.list}>
+              {messageHits.map((hit) => (
+                <GlassView
+                  key={`${hit.conversationId}-${hit.message.id}`}
+                  onPress={() => openHit(hit)}
+                  accessibilityLabel={`Open message in ${hit.conversationTitle}`}
+                  style={styles.hitCard}
+                >
+                  <AppText style={styles.hitTitle} numberOfLines={1}>
+                    {hit.conversationTitle}
+                  </AppText>
+                  <AppText style={styles.hitContent} numberOfLines={2}>
+                    {hit.message.content}
+                  </AppText>
+                  <AppText style={styles.meta}>
+                    {hit.message.role === 'assistant' ? 'Assistant' : 'You'} ·{' '}
+                    {formatDate(hit.message.createdAt)}
+                  </AppText>
+                </GlassView>
+              ))}
+            </View>
+          </View>
+        ) : searchTerm.length > 0 && searchingMessages ? (
+          <AppText style={styles.meta}>Searching messages…</AppText>
+        ) : null}
 
         {loading ? (
           <View style={styles.loading}>
@@ -293,6 +379,30 @@ const makeStyles = ({ colors }: AppTheme) =>
     },
     list: {
       gap: spacing.sm,
+    },
+    hitsSection: {
+      gap: spacing.xs,
+    },
+    sectionLabel: {
+      color: colors.textMuted,
+      fontSize: 12,
+      fontWeight: '700',
+      letterSpacing: 0.4,
+      textTransform: 'uppercase',
+    },
+    hitCard: {
+      padding: spacing.md,
+      gap: 4,
+    },
+    hitTitle: {
+      color: colors.text,
+      fontSize: 14,
+      fontWeight: '700',
+    },
+    hitContent: {
+      color: colors.textMuted,
+      fontSize: 13,
+      lineHeight: 18,
     },
     card: {
       padding: spacing.md,

@@ -38,7 +38,12 @@
     },
     "plugins": [
       "expo-router",
-      "expo-sqlite",
+      [
+        "expo-sqlite",
+        {
+          "useSQLCipher": true
+        }
+      ],
       "expo-secure-store",
       [
         "expo-screen-orientation",
@@ -78,6 +83,7 @@
         }
       ],
       "./config-plugins/withLocalhostCleartext.js",
+      "./config-plugins/withSecurityHardening.js",
       "./config-plugins/withSpeechRecognitionQueries.js",
       "expo-asset",
       [

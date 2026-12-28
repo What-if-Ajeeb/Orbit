@@ -1,14 +1,17 @@
 import { getRandomBytes } from 'expo-crypto';
-import { pbkdf2Async } from '@noble/hashes/pbkdf2.js';
 import { sha256 } from '@noble/hashes/sha2.js';
-import { bytesToHex, hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js';
+import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
 import type { SQLiteDatabase } from 'expo-sqlite';
 
+import {
+  hashPassword,
+  MAX_PASSWORD_LENGTH,
+  verifyPassword,
+} from '@/platform/auth/password';
 import { isValidEmail, normalizeEmail } from '@/shared/utils/validation';
 
 export const MIN_PASSWORD_LENGTH = 8;
 
-const PBKDF2_ITERATIONS = 120_000;
 const SESSION_DURATION_MS = 30 * 24 * 60 * 60 * 1000;
 
 export type User = {
@@ -44,26 +47,6 @@ function toUser(row: UserRow): User {
     email: row.email,
     createdAt: row.created_at,
   };
-}
-
-async function hashPassword(password: string, saltHex: string): Promise<string> {
-  const hash = await pbkdf2Async(sha256, utf8ToBytes(password), hexToBytes(saltHex), {
-    c: PBKDF2_ITERATIONS,
-    dkLen: 32,
-  });
-  return bytesToHex(hash);
-}
-
-function constantTimeEqual(a: string, b: string): boolean {
-  if (a.length !== b.length) {
-    return false;
-  }
-
-  let difference = 0;
-  for (let index = 0; index < a.length; index += 1) {
-    difference |= a.charCodeAt(index) ^ b.charCodeAt(index);
-  }
-  return difference === 0;
 }
 
 function hashSessionToken(token: string): string {
@@ -116,6 +99,10 @@ export async function signUpWithEmail(
     throw new AuthError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
   }
 
+  if (input.password.length > MAX_PASSWORD_LENGTH) {
+    throw new AuthError(`Password must be at most ${MAX_PASSWORD_LENGTH} characters.`);
+  }
+
   const existing = await db.getFirstAsync<{ id: number }>(
     'SELECT id FROM users WHERE email = ?',
     email
@@ -155,7 +142,11 @@ export async function signInWithEmail(
 ): Promise<{ user: User; token: string }> {
   const email = normalizeEmail(input.email);
 
-  if (!isValidEmail(email) || input.password.length === 0) {
+  if (
+    !isValidEmail(email) ||
+    input.password.length === 0 ||
+    input.password.length > MAX_PASSWORD_LENGTH
+  ) {
     throw new AuthError('Enter your email and password.');
   }
 
@@ -168,10 +159,23 @@ export async function signInWithEmail(
     throw new AuthError('Email or password is incorrect.');
   }
 
-  const candidateHash = await hashPassword(input.password, row.password_salt);
+  const verification = await verifyPassword(
+    input.password,
+    row.password_salt,
+    row.password_hash
+  );
 
-  if (!constantTimeEqual(candidateHash, row.password_hash)) {
+  if (!verification.valid) {
     throw new AuthError('Email or password is incorrect.');
+  }
+
+  if (verification.needsRehash) {
+    const upgradedHash = await hashPassword(input.password, row.password_salt);
+    await db.runAsync(
+      'UPDATE users SET password_hash = ? WHERE id = ?',
+      upgradedHash,
+      row.id
+    );
   }
 
   const user = toUser(row);

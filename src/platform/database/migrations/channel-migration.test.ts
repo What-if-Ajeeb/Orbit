@@ -98,7 +98,7 @@ describe('legacy pinned plugin migration', () => {
       { user_id: 2, name: 'Mail', position: 0, plugin_id: 'mail' },
       { user_id: 2, name: 'Calendar', position: 1, plugin_id: 'calendar' },
     ]);
-    expect(await readVersion(db)).toBe(31);
+    expect(await readVersion(db)).toBe(34);
 
     await migratePinnedPluginsToChannels(db, {
       pinnedPluginIds: ['mail', 'calendar'],
@@ -140,7 +140,7 @@ describe('legacy pinned plugin migration', () => {
       now: () => 1234,
     });
 
-    expect(await readVersion(db)).toBe(31);
+    expect(await readVersion(db)).toBe(34);
     expect(
       await db.getFirstAsync<{ count: number }>('SELECT COUNT(*) AS count FROM channels')
     ).toEqual({ count: 1 });
@@ -178,12 +178,51 @@ describe('legacy pinned plugin migration', () => {
         INSERT INTO channels (id, user_id, name, plugin_id, position, created_at)
         VALUES ('ch_legacy', 1, 'Mail', 'mail', 0, 2);
 
+        CREATE TABLE conversations (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          user_id INTEGER NOT NULL,
+          title TEXT NOT NULL,
+          agent_id TEXT,
+          channel_id TEXT,
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
+
+        CREATE TABLE messages (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          user_id INTEGER NOT NULL,
+          conversation_id INTEGER,
+          role TEXT NOT NULL,
+          content TEXT NOT NULL,
+          meta TEXT,
+          created_at INTEGER NOT NULL,
+          turn_key TEXT
+        );
+
+        CREATE TABLE events (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          conversation_id INTEGER NOT NULL,
+          user_id INTEGER NOT NULL,
+          type TEXT NOT NULL,
+          payload TEXT NOT NULL,
+          created_at INTEGER NOT NULL,
+          sequence_number INTEGER NOT NULL
+        );
+
+        CREATE TABLE sessions (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          user_id INTEGER NOT NULL,
+          token_hash TEXT NOT NULL UNIQUE,
+          created_at INTEGER NOT NULL,
+          expires_at INTEGER NOT NULL
+        );
+
         PRAGMA user_version = 26;
       `);
 
       await migrateDbIfNeeded(legacy, { loadLegacyPinnedPluginIds: async () => [] });
 
-      expect(await readVersion(legacy as TestDb)).toBe(31);
+      expect(await readVersion(legacy as TestDb)).toBe(34);
       expect(
         await legacy.getFirstAsync(
           "SELECT name, plugin_id, icon, purpose FROM channels WHERE id = 'ch_legacy'"

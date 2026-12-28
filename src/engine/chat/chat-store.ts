@@ -1,5 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
+import { buildFtsQuery } from '@/engine/chat/chat-search';
 import { runInTransaction } from '@/platform/database/db-transaction';
 import { rewardChatMessage } from '@/engine/buddy/rewards';
 import { isArtifactType, type ArtifactRef, type ArtifactType } from '@/engine/artifacts/types';
@@ -167,6 +168,12 @@ export type ChatStore = {
     query: string,
     limit?: number
   ): Promise<ChatMessage[]>;
+  /** Ranked full-text search across every conversation owned by the user. */
+  searchAllMessages(
+    userId: number,
+    query: string,
+    limit?: number
+  ): Promise<GlobalMessageSearchHit[]>;
   addMessage(
     userId: number,
     conversationId: number,
@@ -205,6 +212,12 @@ type MessageRow = {
   created_at: number;
 };
 
+export type GlobalMessageSearchHit = {
+  conversationId: number;
+  conversationTitle: string;
+  message: ChatMessage;
+};
+
 type ConversationRow = {
   id: number;
   user_id: number;
@@ -218,7 +231,7 @@ type ConversationRow = {
 
 const CONVERSATION_SELECT = `
   SELECT c.id, c.user_id, c.title, c.agent_id, c.channel_id, c.created_at, c.updated_at,
-    (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id) AS message_count
+    c.message_count AS message_count
   FROM conversations c
 `;
 
@@ -873,6 +886,38 @@ export function createSqliteChatStore(db: SQLiteDatabase): ChatStore {
       );
 
       return rows.map(toMessage);
+    },
+
+    async searchAllMessages(userId, query, limit = 30) {
+      const match = buildFtsQuery(query);
+
+      if (!match) {
+        return [];
+      }
+
+      const clampedLimit = Math.min(Math.max(Math.trunc(limit), 1), 50);
+      const rows = await db.getAllAsync<
+        MessageRow & { conversation_id: number; conversation_title: string }
+      >(
+        `SELECT m.id, m.role, m.content, m.meta, m.created_at,
+                m.conversation_id, c.title AS conversation_title
+         FROM messages_fts
+         JOIN messages m ON m.id = messages_fts.rowid
+         JOIN conversations c ON c.id = m.conversation_id AND c.user_id = m.user_id
+         WHERE messages_fts MATCH ?
+           AND m.user_id = ?
+         ORDER BY bm25(messages_fts), m.id DESC
+         LIMIT ?`,
+        match,
+        userId,
+        clampedLimit
+      );
+
+      return rows.map((row) => ({
+        conversationId: row.conversation_id,
+        conversationTitle: row.conversation_title,
+        message: toMessage(row),
+      }));
     },
 
     async addMessage(
