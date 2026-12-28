@@ -53,7 +53,7 @@ describe('database connection and v33 migration', () => {
       'PRAGMA busy_timeout'
     );
 
-    expect(version?.user_version).toBe(33);
+    expect(version?.user_version).toBe(34);
     expect(foreignKeys?.foreign_keys).toBe(1);
     expect(busyTimeout?.timeout).toBe(5000);
 
@@ -230,7 +230,7 @@ describe('database connection and v33 migration', () => {
       (
         await target.getFirstAsync<{ user_version: number }>('PRAGMA user_version')
       )?.user_version
-    ).toBe(33);
+    ).toBe(34);
 
     expect(
       await target.getAllAsync<{ id: number }>('SELECT id FROM conversations ORDER BY id')
@@ -307,7 +307,7 @@ describe('database maintenance', () => {
     );
 
     const stats = await getDatabaseStats(target, 1, now);
-    expect(stats.userVersion).toBe(33);
+    expect(stats.userVersion).toBe(34);
     expect(stats.sizeBytes).toBeGreaterThan(0);
     expect(stats.freeBytes).toBeGreaterThanOrEqual(0);
     expect(stats.conversations).toBe(1);

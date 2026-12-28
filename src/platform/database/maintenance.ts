@@ -1,5 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
+import { runRetentionCleanup } from '@/platform/database/retention';
+
 export type DatabaseStats = {
   /** Total on-disk size of the database file. */
   sizeBytes: number;
@@ -160,7 +162,11 @@ export async function compactDatabase(
 }
 
 /** Small, safe maintenance pass scheduled after the first paint. */
-export async function runStartupMaintenance(db: SQLiteDatabase): Promise<void> {
-  await pruneExpiredSessions(db);
+export async function runStartupMaintenance(
+  db: SQLiteDatabase,
+  now = Date.now()
+): Promise<void> {
+  await pruneExpiredSessions(db, now);
+  await runRetentionCleanup(db, now);
   await optimizeDatabase(db);
 }

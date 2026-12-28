@@ -18,9 +18,18 @@ import {
   clearUserEvents,
   compactDatabase,
   getDatabaseStats,
-  pruneEventsOlderThan,
   type DatabaseStats,
 } from '@/platform/database/maintenance';
+import {
+  applyEventRetentionForUser,
+  DEFAULT_EVENT_RETENTION_DAYS,
+  eventRetentionLabel,
+  getEventRetentionDays,
+  setEventRetentionDays,
+  type EventRetentionDays,
+} from '@/platform/database/retention';
+import { EncryptedBackupGroup } from './EncryptedBackupGroup';
+import { RetentionPickerModal } from './RetentionPickerModal';
 import { SettingsFeedback } from './SettingsFeedback';
 import { SettingsGroup } from './SettingsGroup';
 import { SettingsRow } from './SettingsRow';
@@ -48,10 +57,7 @@ function formatBytes(bytes: number): string {
   return `${rounded} ${units[unitIndex]}`;
 }
 
-type BusyAction = 'clear-chat' | 'clear-events' | 'prune-events' | 'check' | 'compact' | null;
-
-const EVENT_RETENTION_DAYS = 30;
-const DAY_MS = 24 * 60 * 60 * 1000;
+type BusyAction = 'clear-chat' | 'clear-events' | 'retention' | 'check' | 'compact' | null;
 
 export default function DataSettingsScreen() {
   const db = useSQLiteContext();
@@ -60,6 +66,11 @@ export default function DataSettingsScreen() {
   const [stats, setStats] = useState<DatabaseStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyAction, setBusyAction] = useState<BusyAction>(null);
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [retentionDays, setRetentionDays] = useState<EventRetentionDays>(
+    DEFAULT_EVENT_RETENTION_DAYS
+  );
+  const [retentionOpen, setRetentionOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -68,13 +79,15 @@ export default function DataSettingsScreen() {
       return;
     }
 
-    const [nextConversations, nextStats] = await Promise.all([
+    const [nextConversations, nextStats, nextRetention] = await Promise.all([
       getChatStore(db).listConversations(user.id),
       getDatabaseStats(db, user.id),
+      getEventRetentionDays(db, user.id),
     ]);
 
     setConversations(nextConversations);
     setStats(nextStats);
+    setRetentionDays(nextRetention);
   }, [db, user]);
 
   useFocusEffect(
@@ -88,14 +101,16 @@ export default function DataSettingsScreen() {
 
       void (async () => {
         try {
-          const [nextConversations, nextStats] = await Promise.all([
+          const [nextConversations, nextStats, nextRetention] = await Promise.all([
             getChatStore(db).listConversations(user.id),
             getDatabaseStats(db, user.id),
+            getEventRetentionDays(db, user.id),
           ]);
 
           if (active) {
             setConversations(nextConversations);
             setStats(nextStats);
+            setRetentionDays(nextRetention);
           }
         } catch (loadError) {
           if (active) {
@@ -215,44 +230,29 @@ export default function DataSettingsScreen() {
     );
   }
 
-  function confirmPruneEvents() {
+  async function selectRetention(days: EventRetentionDays) {
     if (busyAction) {
       return;
     }
 
-    Alert.alert(
-      `Prune activity older than ${EVENT_RETENTION_DAYS} days?`,
-      'This deletes old agent and tool events for every account while keeping recent activity. Chats, tasks and reminders are not affected.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Prune',
-          style: 'destructive',
-          onPress: () => {
-            void (async () => {
-              setBusyAction('prune-events');
-              setError(null);
-              setNotice(null);
+    setBusyAction('retention');
+    setError(null);
+    setNotice(null);
 
-              try {
-                const removed = await pruneEventsOlderThan(
-                  db,
-                  EVENT_RETENTION_DAYS * DAY_MS
-                );
-                await finishAction(
-                  removed > 0
-                    ? `Removed ${removed} old activity event${removed === 1 ? '' : 's'}.`
-                    : 'No activity events were older than the retention window.'
-                );
-              } catch {
-                setBusyAction(null);
-                setError('Could not prune old activity events. Please try again.');
-              }
-            })();
-          },
-        },
-      ]
-    );
+    try {
+      await setEventRetentionDays(db, activeUser.id, days);
+      const removed = await applyEventRetentionForUser(db, activeUser.id, days);
+      setRetentionDays(days);
+      setRetentionOpen(false);
+      await finishAction(
+        removed > 0
+          ? `Retention set to ${eventRetentionLabel(days)}. Removed ${removed} old activity event${removed === 1 ? '' : 's'}.`
+          : `Activity retention set to ${eventRetentionLabel(days)}.`
+      );
+    } catch {
+      setBusyAction(null);
+      setError('Could not update activity retention. Please try again.');
+    }
   }
 
   async function runIntegrityCheck() {
@@ -316,7 +316,7 @@ export default function DataSettingsScreen() {
     );
   }
 
-  const disabled = busyAction !== null;
+  const disabled = busyAction !== null || backupBusy;
 
   return (
     <SettingsScreen
@@ -371,6 +371,20 @@ export default function DataSettingsScreen() {
         />
       </SettingsGroup>
 
+      <EncryptedBackupGroup
+        userId={activeUser.id}
+        disabled={disabled}
+        onBusyChange={setBackupBusy}
+        onFinished={(successNotice) => {
+          void finishAction(successNotice);
+        }}
+        onError={(message) => {
+          if (message) {
+            setError(message);
+          }
+        }}
+      />
+
       <SettingsGroup
         title="Maintenance"
         footer="Run these while the app is idle. Compacting temporarily locks the database while it rewrites the file."
@@ -402,13 +416,17 @@ export default function DataSettingsScreen() {
         footer="Activity history, telemetry and permission audit records are separate from chats and are removed on their own."
       >
         <SettingsRow
-          icon={Trash2}
-          title={`Prune activity older than ${EVENT_RETENTION_DAYS} days`}
-          description="Delete only old agent and tool events, keeping the recent activity log."
-          value={busyAction === 'prune-events' ? 'Pruning…' : 'Prune'}
+          icon={Activity}
+          title="Activity retention"
+          description="Automatically delete agent and tool events older than this. Chats, tasks and reminders are kept."
+          value={
+            busyAction === 'retention'
+              ? 'Saving…'
+              : eventRetentionLabel(retentionDays)
+          }
           showChevron={false}
           disabled={disabled}
-          onPress={confirmPruneEvents}
+          onPress={() => setRetentionOpen(true)}
         />
         <SettingsRow
           icon={Trash2}
@@ -440,6 +458,20 @@ export default function DataSettingsScreen() {
           showChevron={false}
         />
       </SettingsGroup>
+
+      <RetentionPickerModal
+        visible={retentionOpen}
+        current={retentionDays}
+        busy={busyAction === 'retention'}
+        onClose={() => {
+          if (busyAction !== 'retention') {
+            setRetentionOpen(false);
+          }
+        }}
+        onSelect={(days) => {
+          void selectRetention(days);
+        }}
+      />
     </SettingsScreen>
   );
 }

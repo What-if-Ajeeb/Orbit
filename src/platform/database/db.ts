@@ -33,7 +33,7 @@ export async function migrateDbIfNeeded(
   db: SQLiteDatabase,
   options: DbMigrationOptions = {}
 ): Promise<void> {
-  const DATABASE_VERSION = 33;
+  const DATABASE_VERSION = 34;
 
   // Connection pragmas are per connection (except WAL, which persists in the
   // file). Apply them before the version check so returning installs also get
@@ -2065,6 +2065,23 @@ export async function migrateDbIfNeeded(
     });
 
     currentDbVersion = 33;
+  }
+
+  if (currentDbVersion === 33) {
+    // Per-account preferences live in SQLite so they stay encrypted with the
+    // database and are removed by the users foreign-key cascade.
+    await db.execAsync(`
+      CREATE TABLE IF NOT EXISTS app_settings (
+        user_id INTEGER NOT NULL,
+        key TEXT NOT NULL,
+        value TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (user_id, key),
+        FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+      );
+    `);
+
+    currentDbVersion = 34;
   }
 
   if (currentDbVersion !== DATABASE_VERSION) {
